@@ -1,5 +1,6 @@
 // Station profiles: every station file loads, its triggers all land, a new space is config only,
 // and a KFSN copy runs end to end (panel tabs, Companion, live feed).
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import { checkStation, resolvePanel, productOf, PRODUCT_DEFAULT } from '../src/s
 import { stationIds, defaultStation, stationFile, dataDirFor, brandFile } from '../src/stations.js';
 import { handleRossTalk, handleClosure } from '../src/triggers.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = id => JSON.parse(fs.readFileSync(path.join(ROOT, 'stations', id, 'station.json'), 'utf8'));
 const ids = stationIds(ROOT);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
