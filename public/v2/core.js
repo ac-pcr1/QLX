@@ -280,18 +280,18 @@
   let cmdIdx = -1;
   // Eos keypad shorthand: 130A5 = CH 130 AT 5, 101T110A80 = CH 101 THRU 110 AT 80, @ = AT, F/FL = FULL, Q = CUE, S = SUB.
   const eosShort = raw => {
-    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', G: 'GROUP', GR: 'GROUP', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', CHAN: 'CH', CHANNEL: 'CH', S: 'SUB' };
-    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB|GROUP)$/;
+    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', G: 'GROUP', GR: 'GROUP', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', CHAN: 'CH', CHANNEL: 'CH', S: 'SUB', DEL: 'DELETE' };
+    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB|GROUP|DELETE)$/;
     const words = raw.trim().replace(/@/g, ' @ ').split(/\s+/).filter(Boolean), out = [];
     words.forEach((w, i) => {
       const U = w.toUpperCase(), prev = (out[out.length - 1] || '').toUpperCase();
       if (/^(SUB|TAKE|FIRE|GO|FIND|MACRO)$/.test(prev) && !/^\d/.test(U)) { out.push(w); return; }   // a name, leave it
       if (MAP[U]) { out.push(MAP[U]); return; }
-      const parts = U.match(/\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|[A-Z]+|[+\-]/g) || [];
+      const parts = U.match(/\d+(?:\.\d+)?(?:\/(?:\d+(?:\.\d+)?)?)?|[A-Z]+|[+\-]/g) || [];
       const glued = parts.length > 1 && /\d/.test(U) && parts.every(p => /^[\d+\-]/.test(p) || MAP[p] || KEEP.test(p)) && parts.join('') === U;
       if (glued) out.push(...parts.map(p => MAP[p] || p)); else out.push(w);
     });
-    return out.join(' ');
+    return out.join(' ').replace(/\bAT ([+\-]) (?=\d)/g, 'AT $1');   // AT +10, AT -5: relative, as in the 3D cue editor
   };
   lx.eosShort = eosShort;
   lx.runCmd = async (raw) => {
@@ -307,7 +307,7 @@
     };
     const addrs = str => str.replace(/^CH\s+/i, '').split(/\s*\+\s*|\s+AND\s+/i).map(a => a.trim()).filter(Boolean).flatMap(a => {
       if (/^\d+\/\d+$/.test(a)) return [a];
-      const r = a.match(/^(\d+)(?:\s+(?:THRU|T)\s+(\d+))?$/i); if (!r) throw new Error(`BAD ADDRESS ${a}`);
+      const r = a.match(/^(\d+)(?:(?:\s+(?:THRU|T)\s+|\s*-\s*)(\d+))?$/i); if (!r) throw new Error(`BAD ADDRESS ${a}`);
       const lo = +r[1], hi = +(r[2] || r[1]), out = [];
       for (let n = lo; n <= hi; n++) if (!r[2] || (patch?.fixtures || []).some(x => x[0] === n)) out.push(chAddr(n));
       return out;
@@ -319,7 +319,7 @@
     if ((m = U.match(/^SOURCE\s+(.+)$/))) {
       const a = addrs(m[1])[0];
       const r = await backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(a)}`);
-      return r?.error ? `ERROR · ${r.error}` : `${m[1]} (${a}) = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${r.under}` : ''}`;
+      return r?.error ? `ERROR · ${r.error}` : `${m[1]} (${a}) = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${typeof r.under === 'object' ? `${r.under.name || r.under.layer || ''}${r.under.value != null ? ` ${r.under.value}%` : ''}` : r.under}` : ''}`;
     }
     if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+([\d.]+)(?:\s*\/\s*([\d.]+))?)?$/))) {
       const time = m[3] ? (m[4] ? `${m[3]}/${m[4]}` : m[3]) : null;
@@ -344,9 +344,24 @@
       const r = say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(ad.map(a => [a, v])) }));
       return r === 'OK' ? `${hit.map(e => `G${e.num} ${e.label}`).join(' + ')} AT ${v} · ${ad.length} CH` : r;
     }
-    if (/^CLEAR MANUAL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
+    // Same command line as the KGO 3D cue editor, read live: there it edits a cue, here it acts on MANUAL.
+    // CUE 201/4.5 takes the look the 3D editor saved for that cue (q201-4_5); CUE 4.5 when only one list has it.
+    if ((m = U.match(/^CUE\s+(?:(\d+)\/)?(\d+(?:\.\d+)?)$/))) {
+      const tail = m[2].replace(/\./g, '_'), hit = (S.looks || []).filter(l => m[1] ? l.name === `q${m[1]}-${tail}` : /^q\d+-/.test(l.name) && l.name.endsWith(`-${tail}`));
+      if (hit.length !== 1) return hit.length ? `CUE ${m[2]} IS IN ${hit.length} LISTS · CUE ${hit[0].name.slice(1).split('-')[0]}/${m[2]}` : `NO CUE ${m[1] ? m[1] + '/' : ''}${m[2]} · save it from the 3D cue editor first`;
+      return say(await lx.fire(sp, hit[0].name));
+    }
+    // CH 101 AT (no level), 101 DELETE, 101 RELEASE: let go of the manual level, the look underneath shows again
+    if ((m = U.match(/^(.+?)\s+(?:AT|DELETE|RELEASE)$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { release: addrs(m[1]) }));
+    // CH 101 THRU 105 AT +10 / AT -5: from what each channel shows now
+    if ((m = U.match(/^(.+?)\s+AT\s+([+\-])\s*(\d+(?:\.\d+)?)$/)) && /^(CH\s+)?\d/.test(m[1])) {
+      const ad = addrs(m[1]), d = (m[2] === '-' ? -1 : 1) * +m[3];
+      const now = await Promise.all(ad.map(a => backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(a)}`).then(r => +(r?.value ?? 0))));
+      return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(ad.map((a, i) => [a, Math.max(0, Math.min(100, Math.round(now[i] + d)))])) }));
+    }
+    if (/^(CLEAR MANUAL|RELEASE)$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
-    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T = THRU, @ = AT, F = FULL, S3A70 = SUB 3 AT 70 · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
+    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T or - = THRU, @ = AT, F = FULL, O = OUT, S3A70 = SUB 3 AT 70 · CH 101 AT +10 / AT -5 · CH 101 AT (or 101 DEL) releases it · CUE 201/4.5 takes that saved cue · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL (or RELEASE)';
     } catch (e) { return String(e.message || e); }
     return `NOT UNDERSTOOD · F1 for help`;
   };
