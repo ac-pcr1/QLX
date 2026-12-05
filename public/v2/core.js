@@ -331,6 +331,37 @@
       const time = m[3] ? (m[4] ? `${m[3]}/${m[4]}` : m[3]) : null;
       return say(await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]), time }));
     }
+    // Cue lists (tracking spec §4). CUE 202/ puts the command line in list 202; GO, BACK, HOLD then mean that list.
+    {
+      const lists = S.lists || [], has = id => lists.some(l => l.id === id);
+      const cur = () => lx.curList && has(lx.curList) ? lx.curList : lists.length === 1 ? lists[0].id : null;
+      const want = id => { const L = id || cur(); if (!L) throw new Error(lists.length ? 'WHICH LIST? · CUE 2/ OR GO LIST 2' : 'NO CUE LISTS IN THIS SPACE'); if (!has(L)) throw new Error(`NO LIST ${L}`); return L; };
+      const cueSay = r => r?.ok === false ? (r.ask ? `ON AIR · ${r.message} · ADD ! TO SEND` : say(r)) : r?.q != null ? `LIST ${r.list} · CUE ${r.q}${r.label ? ` ${r.label}` : ''}${r.held ? ' · HELD' : ''}${r.next ? ` · NEXT ${r.next}` : ''}` : r?.released ? `LIST ${r.list} RELEASED` : say(r);
+      const play = (id, verb, body = {}) => lx.act(`/api/spaces/${sp}/lists/${encodeURIComponent(id)}/${verb}`, body).then(cueSay);
+      const force = /!$/.test(U), V = U.replace(/\s*!$/, '');
+      if ((m = V.match(/^CUE\s+([\w.-]+)\/$/))) {
+        if (!has(m[1])) return `NO LIST ${m[1]} · ${lists.map(l => l.id).join(', ') || 'none yet'}`;
+        lx.curList = m[1]; lx.onCurList?.(m[1]);
+        return `IN LIST ${m[1]}${lists.find(l => l.id === m[1])?.label ? ` ${lists.find(l => l.id === m[1]).label.toUpperCase()}` : ''} · CUE 4.5 MEANS ${m[1]}/4.5`;
+      }
+      if ((m = V.match(/^(GO|BACK|HOLD)(?:\s+LIST\s+([\w.-]+))?$/))) return play(want(m[2]), m[1].toLowerCase(), { override: force });
+      if ((m = V.match(/^RELEASE\s+LIST\s+([\w.-]+)(?:\s+TIME\s+([\d.]+))?$/))) return play(want(m[1]), 'release', { time: m[2] != null ? +m[2] : null, override: force });
+      if ((m = V.match(/^GOTO\s+(?:CUE\s+)?(?:([\w.-]+)\/)?(\d+(?:\.\d+)?)(?:\s+TIME\s+([\d.]+))?$/))) return play(want(m[1]), 'goto', { cue: m[2], time: m[3] != null ? +m[3] : null, override: force });
+      // CUE 201/4.5 on a real list jumps to it (live, as GOTO); otherwise the cue the 3D editor saved as a look, below.
+      if ((m = V.match(/^CUE\s+(?:([\w.-]+)\/)?(\d+(?:\.\d+)?)$/)) && (m[1] ? has(m[1]) : cur())) return play(want(m[1]), 'goto', { cue: m[2], override: force });
+      // RECORD CUE [list/]q [CUE ONLY|TRACK] stores MANUAL as moves; UPDATE [CUE ONLY|TRACK] writes it into the current cue.
+      if ((m = V.match(/^RECORD\s+(?:CUE\s+)?(?:([\w.-]+)\/)?(\d+(?:\.\d+)?)?(?:\s+(CUE ONLY|TRACK))?$/)) && (m[1] || m[2] || lists.length)) {
+        const L = m[1] || cur() || (lists.length ? null : '1');
+        if (!L) return 'WHICH LIST? · RECORD CUE 2/5';
+        const r = await lx.act(`/api/spaces/${sp}/lists/${encodeURIComponent(L)}/record`, { cue: m[2] ?? null, mode: m[3] ? m[3].toLowerCase().replace(' ', '-') : undefined });
+        return r?.ok === false ? say(r) : `RECORDED ${r.list}/${r.q}${r.created ? ' (NEW)' : ''} · ${r.moves} MOVE${r.moves === 1 ? '' : 'S'}`;
+      }
+      if ((m = V.match(/^UPDATE(?:\s+(?:LIST\s+)?([\w.-]+)\/(\d+(?:\.\d+)?))?(?:\s+(CUE ONLY|TRACK))?$/)) && lists.length) {
+        const L = want(m[1]);
+        const r = await lx.act(`/api/spaces/${sp}/lists/${encodeURIComponent(L)}/update`, { cue: m[2] ?? null, mode: m[3] ? m[3].toLowerCase().replace(' ', '-') : undefined });
+        return r?.ok === false ? say(r) : `UPDATED ${r.list}/${r.q} ${r.mode.toUpperCase()} · ${r.moves} VALUE${r.moves === 1 ? '' : 'S'}`;
+      }
+    }
     if ((m = U.match(/^(?:TAKE|FIRE|GO)\s+(.+)$/))) {
       const name = (S.looks || []).find(l => l.name.toUpperCase() === m[1] || (l.label || '').toUpperCase() === m[1])?.name;
       if (!name) return `NO LOOK ${m[1]}`;
@@ -367,7 +398,7 @@
     }
     if (/^(CLEAR MANUAL|RELEASE)$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
-    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T or - = THRU, @ = AT, F = FULL, O = OUT, S3A70 = SUB 3 AT 70 · CH 101 AT +10 / AT -5 · CH 101 AT (or 101 DEL) releases it · CUE 201/4.5 takes that saved cue · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL (or RELEASE)';
+    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T or - = THRU, @ = AT, F = FULL, O = OUT, S3A70 = SUB 3 AT 70 · CH 101 AT +10 / AT -5 · CH 101 AT (or 101 DEL) releases it · CUE 201/4.5 takes that saved cue · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL (or RELEASE) · Cue lists: CUE 2/ (be in list 2) · GO · BACK · HOLD · GO LIST 2 · GOTO CUE 2/14 [TIME 3] · CUE 14 · RELEASE LIST 2 [TIME 3] · RECORD CUE 5 [CUE ONLY|TRACK] · UPDATE [CUE ONLY|TRACK] · end with ! to send on air';
     } catch (e) { return String(e.message || e); }
     return `NOT UNDERSTOOD · F1 for help`;
   };

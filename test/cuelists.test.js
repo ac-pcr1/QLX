@@ -285,3 +285,18 @@ test('discrete times per target and attribute', () => {
   assert.ok(e.listsState('main')[0].running, 'complete only when the longest fade ends');
   adv(9100); assert.equal(e.listsState('main')[0].running, false);
 });
+
+test('RossTalk and trigger map drive lists without asking on air', async () => {
+  const { handleRossTalk, runAction } = await import('../src/triggers.js');
+  const { e, adv, kfwh } = make();
+  e.fire('main', 'night'); e.saveList('main', '2', exampleA('track'));
+  e.setOnAir('main', true);
+  assert.equal(handleRossTalk(e, {}, 'GO LIST 2').q, '1');
+  assert.equal(handleRossTalk(e, {}, 'GOTO main 2/4 TIME 0').q, '4');
+  adv(10); assert.deepEqual(kfwh(), [85, 70, BLUE, 40]);
+  assert.equal(handleRossTalk(e, {}, 'BACK LIST main 2').q, '3');
+  assert.equal(handleRossTalk(e, {}, 'HOLD LIST 2').held, true);
+  assert.equal(runAction(e, { list: '2', cue: '1' }, 'closure').q, '1');
+  assert.equal(handleRossTalk(e, {}, 'RELEASE LIST 2 TIME 0').released, true);
+  adv(10); assert.deepEqual(kfwh(), [60, 50, WHITE, 70]);
+});

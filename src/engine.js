@@ -299,6 +299,8 @@ export class Engine {
         case 'onair': return { kind: 'onair', space: e.space, text: `${where}: ${e.on ? 'on air' : 'off air'}` };
         case 'panic': return { kind: 'panic', space: e.space, text: `${where}: work light on` };
         case 'release': return { kind: 'release', space: e.space, text: `${where}: work light off` };
+        case 'cue': return { kind: 'cue', space: e.space, list: e.list, q: e.q, text: `${where}: LIST ${e.list} cue ${e.q}${e.label ? ` ${e.label}` : ''}` };
+        case 'cuelist': return ['hold', 'resume', 'release', 'released', 'delay started', 'cut to end'].includes(e.what) ? { kind: 'cuelist', space: e.space, list: e.list, text: `${where}: LIST ${e.list} ${e.what}` } : null;
         case 'rundown': return { kind: 'rundown', text: 'Rundown changed' };
         case 'refused': return { kind: 'refused', space: e.space, text: `${where ? where + ': ' : ''}refused (${e.reason})` };
         case 'unmapped': return { kind: 'unmapped', text: 'Not mapped to anything' };
@@ -1478,6 +1480,25 @@ export class Engine {
   _resetRt(S, id, rt) {
     if (rt.held) S.frozen.delete(this._tagOf(S, id));
     Object.assign(rt, { q: null, completeAt: 0, followAt: null, hangAt: null, held: null, rushed: false, loops: {} });
+  }
+
+  // The space a list lives in: the one named, else the first space that has a list with that number.
+  findList(listId, spaceId = null) {
+    if (spaceId) { this.space(spaceId); return spaceId; }
+    for (const S of this.spaces.values()) if (this.listDef(S.id, listId)) return S.id;
+    throw new Error(`No cue list ${listId}`);
+  }
+  // One entry point for panels, RossTalk, Companion and the command line: verb go | back | goto | hold | release.
+  listCommand(spaceId, listId, verb, { q = null, time = null, ...o } = {}) {
+    const sp = this.findList(String(listId), spaceId || null);
+    switch (String(verb || 'go').toLowerCase()) {
+      case 'go': return this.goList(sp, listId, o);
+      case 'back': return this.backList(sp, listId, o);
+      case 'goto': return this.gotoCue(sp, listId, q, { ...o, time: time === '' ? null : time });
+      case 'hold': return this.holdList(sp, listId, o);
+      case 'release': return this.releaseList(sp, listId, { ...o, time: time === '' ? null : time });
+      default: throw new Error('A list command is go, back, goto, hold or release');
+    }
   }
 
   // ---------- cue list playback ----------

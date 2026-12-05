@@ -7,12 +7,12 @@ import { handleRossTalk, handleClosure } from './triggers.js';
 //   UDP). Those are matched between the copies instead of being forwarded.
 // Commands that come from a trigger (a switcher, a closure, Companion, a panel button) go in the trigger-to-look log
 // with the input that sent them and what they did.
-const TRIGGER_OPS = new Set(['fire', 'onair', 'panic', 'release', 'chase', 'stopChase', 'rundownGo', 'rundownCue', 'rosstalk', 'closure']);
+const TRIGGER_OPS = new Set(['fire', 'onair', 'panic', 'release', 'chase', 'stopChase', 'rundownGo', 'rundownCue', 'rosstalk', 'closure', 'list']);
 export function describeInput(cmd) {
   const src = cmd.source || 'api';
   const input = cmd.op === 'rosstalk' ? `RossTalk "${String(cmd.text || '').slice(0, 80)}"`
     : cmd.op === 'closure' ? `Closure ${cmd.n} ${cmd.state === 'open' ? 'open' : 'close'}`
-    : `${{ companion: 'Companion', panel: 'Panel', rundown: 'Rundown', api: 'API', system: 'System' }[src] || src} ${cmd.op}${cmd.look ? ` ${cmd.look}` : cmd.chase ? ` ${cmd.chase}` : cmd.op === 'onair' ? (cmd.on ? ' on' : ' off') : ''}${cmd.space ? ` (${cmd.space})` : ''}`;
+    : `${{ companion: 'Companion', panel: 'Panel', rundown: 'Rundown', api: 'API', system: 'System' }[src] || src} ${cmd.op}${cmd.op === 'list' ? ` ${String(cmd.verb || 'go').toUpperCase()} ${cmd.list}${cmd.q != null ? `/${cmd.q}` : ''}` : cmd.look ? ` ${cmd.look}` : cmd.chase ? ` ${cmd.chase}` : cmd.op === 'onair' ? (cmd.on ? ' on' : ' off') : ''}${cmd.space ? ` (${cmd.space})` : ''}`;
   return { source: cmd.op === 'rosstalk' || cmd.op === 'closure' ? cmd.op : src, input, by: String(cmd.by || src).slice(0, 60) };
 }
 export function execCommand(engine, triggers, cmd, ctx = {}) {
@@ -69,6 +69,15 @@ function runCommand(engine, triggers, cmd, ctx) {
     case 'rundownGo': return engine.rundownGo({ ...o, row: cmd.row });
     case 'stopChase': return engine.stopChase(cmd.space, o);
     case 'rosstalk': return handleRossTalk(engine, triggers, String(cmd.text || ''), o.by) || { ok: false, message: 'Empty RossTalk line' };
+    // cue lists: playback, then edits (programmer only at the server)
+    case 'list': return engine.listCommand(cmd.space || null, cmd.list, cmd.verb, { ...o, q: cmd.q ?? null, time: cmd.time ?? null });
+    case 'listSave': return engine.saveList(cmd.space, cmd.list, cmd.data || {}, { by: o.by });
+    case 'listDelete': return engine.deleteList(cmd.space, cmd.list, { by: o.by });
+    case 'listOptions': return engine.setListOptions(cmd.space, cmd.list, cmd.options || {}, { by: o.by });
+    case 'cueRecord': return engine.recordCue(cmd.space, cmd.list, cmd.q ?? null, { values: cmd.values ?? undefined, mode: cmd.mode, label: cmd.label, time: cmd.time, by: o.by });
+    case 'cueUpdate': return engine.updateCue(cmd.space, cmd.list, { q: cmd.q ?? null, values: cmd.values ?? undefined, mode: cmd.mode, by: o.by });
+    case 'cueDelete': return engine.deleteCue(cmd.space, cmd.list, cmd.q, { mode: cmd.mode || 'cue-only', by: o.by });
+    case 'cueEdit': return engine.editCue(cmd.space, cmd.list, cmd.q, cmd.patch || {}, { by: o.by });
     case 'closure': return handleClosure(engine, triggers, Number(cmd.n), cmd.state === 'open' ? 'open' : 'close', o.by);
     default: throw new Error(`Unknown command: ${cmd.op}`);
   }

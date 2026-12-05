@@ -48,6 +48,7 @@ const looksFile = path.join(dataDir, 'looks.json');
 const logFile = path.join(dataDir, 'events.log');
 const stateFile = path.join(dataDir, 'state.json');
 const rigFile = path.join(dataDir, 'rig.json'); // patch, groups and palettes edited on the Setup screens
+const listsFile = path.join(dataDir, 'cuelists.json'); // cue lists (Phase 2): cues, moves, times and flags per space
 const httpPort = +(args.port || ctl.httpPort || 8080);
 const nodeName = String(args.node || 'A').toUpperCase().slice(0, 1);
 const peerUrl = typeof args.peer === 'string' ? args.peer.replace(/\/$/, '') : null;
@@ -86,6 +87,8 @@ const bindHost = args.host || undefined;
 // ---------- engine ----------
 let looksState = {};
 try { looksState = JSON.parse(fs.readFileSync(looksFile, 'utf8')); } catch {}
+let listsState = {};
+try { listsState = JSON.parse(fs.readFileSync(listsFile, 'utf8')); } catch {}
 let rigState = {};
 try { rigState = JSON.parse(fs.readFileSync(rigFile, 'utf8')); } catch {}
 const library = { ...loadProfileLibrary(path.join(ROOT, 'config/fixtures')), ...loadProfileLibrary(path.join(stationHome, 'fixtures'), path.relative(ROOT, path.join(stationHome, 'fixtures')).split(path.sep).join('/')) };
@@ -99,6 +102,12 @@ try { engine = new Engine(config, {
   outputRole: peerUrl ? 'syncing' : 'leader',
   logoUrl: logoFile ? '/brand/logo' : null,
   looksState,
+  listsState,
+  persistLists(lists) {
+    const tmp = listsFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(lists, null, 1));
+    fs.renameSync(tmp, listsFile);
+  },
   rigState,
   library,
   persistRig(rig) {
@@ -454,6 +463,18 @@ route('POST', '/api/spaces/:id/preview', (q, p, b) => submit({ op: 'preview', sp
 route('POST', '/api/spaces/:id/looks/:look/rollback', (q, p, b) => submit({ op: 'rollback', space: p.id, look: p.look, version: b.version, by: by(b, 'edit') }));
 route('POST', '/api/spaces/:id/chase', (q, p, b) => submit({ op: 'chase', space: p.id, chase: b.chase, loop: b.loop, override: !!b.override, source: panelSrc(b), by: by(b) }));
 route('POST', '/api/spaces/:id/chase/stop', (q, p, b) => submit({ op: 'stopChase', space: p.id, override: !!b.override, source: panelSrc(b), by: by(b) }));
+// Cue lists (docs/design/tracking-spec.md). Playback from panels; edits are programmer only.
+route('GET', '/api/spaces/:id/lists', (q, p) => engine.listsState(p.id));
+route('GET', '/api/spaces/:id/lists/:list', (q, p) => engine.cueSheet(p.id, p.list));
+for (const verb of ['go', 'back', 'goto', 'hold', 'release'])
+  route('POST', `/api/spaces/:id/lists/:list/${verb}`, (q, p, b) => submit({ op: 'list', space: p.id, list: p.list, verb, q: b.cue ?? b.q ?? null, time: b.time ?? null, override: !!b.override, source: panelSrc(b), by: by(b) }));
+prog('POST', '/api/spaces/:id/lists/:list/save', (q, p, b) => submit({ op: 'listSave', space: p.id, list: p.list, data: b.list || b, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/delete', (q, p, b) => submit({ op: 'listDelete', space: p.id, list: p.list, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/options', (q, p, b) => submit({ op: 'listOptions', space: p.id, list: p.list, options: b, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/record', (q, p, b) => submit({ op: 'cueRecord', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, label: b.label, time: b.time, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/update', (q, p, b) => submit({ op: 'cueUpdate', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/cues/:q/delete', (q, p, b) => submit({ op: 'cueDelete', space: p.id, list: p.list, q: p.q, mode: b.mode, by: by(b, 'Programmer') }));
+prog('POST', '/api/spaces/:id/lists/:list/cues/:q', (q, p, b) => submit({ op: 'cueEdit', space: p.id, list: p.list, q: p.q, patch: b.patch || b, by: by(b, 'Programmer') }));
 route('POST', '/api/closure/:n', (q, p, b) => submit({ op: 'closure', n: +p.n, state: b.state === 'open' ? 'open' : 'close', source: 'closure', by: by(b, 'closure-http') }));
 route('POST', '/api/rosstalk', (q, p, b) => submit({ op: 'rosstalk', text: String(b.text || ''), source: 'rosstalk', by: by(b, 'rosstalk-http') }));
 
@@ -468,6 +489,8 @@ route('POST', '/api/peer/handover', (q, p, b) => peer.handover(by(b)));
 const hitSpace = defaultHitSpace(config);
 const qby = q => String(q.get('by') || 'companion').slice(0, 60);
 route('GET', '/api/fire', (q) => submit({ op: 'fire', space: q.get('space'), look: q.get('look'), override: q.get('override') === '1', source: 'companion', by: qby(q) }));
+// Companion: /api/list?list=2&verb=go|back|hold|release (&space=main) or /api/list?list=2&cue=14 for GOTO (&time=2)
+route('GET', '/api/list', (q) => submit({ op: 'list', space: q.get('space') || null, list: q.get('list'), verb: q.get('cue') ? 'goto' : q.get('verb') || 'go', q: q.get('cue') || null, time: q.get('time') ? +q.get('time') : null, override: q.get('override') === '1', source: 'companion', by: qby(q) }));
 route('GET', '/api/onair', (q) => submit({ op: 'onair', space: q.get('space'), on: q.get('on') === '1', source: 'companion', by: qby(q) }));
 route('GET', '/api/panic', (q) => submit({ op: 'panic', space: q.get('space') || 'all', source: 'companion', by: qby(q) }));
 route('GET', '/api/release', (q) => submit({ op: 'release', space: q.get('space') || 'all', source: 'companion', by: qby(q) }));
