@@ -428,3 +428,4 @@ dialog .pp-pop{position:static;width:auto;box-shadow:none;margin-top:4px}
 .pp-row.sel .nm{color:var(--acc,#6aa8ff)}
 .pp-row .star{background:none;border:0;padding:0;min-width:0;font-size:15px;color:var(--dim);cursor:pointer}
 .pp-row .star.on{color:#f5b942}
+.form{grid-template-columns:minmax(0,1fr)}.form>*{min-width:0}
