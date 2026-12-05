@@ -108,6 +108,6 @@ If Sidus Link Pro is also outputting DMX on that universe, set it below the engi
 - sACN, Art-Net, or CRMX from the iPad.
 - Speaking the Sidus Bluetooth mesh.
 - Edit or Setup on the remote.
-- User accounts. A show token on an untrusted path is the control.
+- User accounts here. See `2026-12-05-access.md` (proposed) for accounts, roles, device keys and DGN.
 - The iPad as the leader, or as a peer copy.
 - RDM, addressing, or a USB DMX adaptor. That is a Setup tool on a local segment: `2026-12-05-local-rdm.md`.
