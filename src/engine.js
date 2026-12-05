@@ -353,8 +353,11 @@ export class Engine {
     return !(cctGrp && cctGrp.u == u && cctGrp.ch.includes(i + 1));
   }
 
+  // Priority stack, bottom to top: looks, FX, subs, manual, work-light hold, then the work light (panic) on top.
+  // Panic is the last word: nothing below it (an inhibitive sub pulled down, a manual 0) may dim it.
   _computeTarget(S) {
     const out = this._computeTargetRaw(S);
+    if (S.panic) return out;
     this._applySubs(S, out, this.cueOwn.get(S.id));
     const grp = this._workLightsHeld(S);
     if (grp) for (const c of grp.ch) if (out[grp.u]) out[grp.u][c - 1] = 0;
