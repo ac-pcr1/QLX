@@ -19,6 +19,14 @@ pub fn run_action(engine: &mut Engine, action: Option<&Value>, source: &str, by:
             _ => Ok(json!({"ok": false, "message": "Rundown action is go, next, back or cue"})),
         };
     }
+    // Cue lists: {"list": "2", "space"?, "verb"?: go|back|hold|release, "cue"?: "14" (means GOTO), "time"?: 2}.
+    if let Some(l) = a.get("list").filter(|v| !v.is_null()) {
+        let id = match l { Value::String(x) => x.clone(), v => v.to_string() };
+        let cue = a.get("cue").filter(|v| !v.is_null());
+        let verb = if cue.is_some() { "goto" } else { s(a, "verb").unwrap_or("go") };
+        let time = a.get("time").filter(|v| !v.is_null()).map(crate::util::to_num);
+        return engine.list_command(s(a, "space"), &id, verb, cue, time, &o);
+    }
     if let Some(t) = s(a, "panic") { return engine.panic(t, &o); }
     if let Some(t) = s(a, "release") { return engine.release(t, &o); }
     if let Some(on) = a.get("onair") { return engine.set_on_air(s(a, "space").unwrap_or(""), crate::util::truthy(on), &o); }
@@ -38,6 +46,7 @@ pub fn handle_rosstalk(engine: &mut Engine, triggers: &Value, line: &str, by: &s
     let w = words(text);
     let o = Opts::by("rosstalk", by);
     let all = |x: &str| if x.eq_ignore_ascii_case("all") { "all".to_string() } else { x.to_string() };
+    if let Some(r) = list_line(engine, &w, &o) { return Some(r); }
     let r = match w.as_slice() {
         ["GPI", n] if n.chars().all(|c| c.is_ascii_digit()) => run_action(engine, triggers.get("gpi").and_then(|g| g.get(*n)), "gpi", by),
         ["CC", k] if k.split('/').count() == 3 && k.split('/').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) =>
@@ -61,6 +70,34 @@ pub fn handle_rosstalk(engine: &mut Engine, triggers: &Value, line: &str, by: &s
         }
     };
     Some(r)
+}
+
+fn is_num(x: &str) -> bool { !x.is_empty() && x.parse::<f64>().is_ok() && x.chars().all(|c| c.is_ascii_digit() || c == '.') }
+
+/// GO|BACK|HOLD|RELEASE LIST [space] id [TIME t]  and  GOTO [space] [CUE] list/q [TIME t] (same as the Node regexes).
+fn list_line(engine: &mut Engine, w: &[&str], o: &Opts) -> Option<R> {
+    let mut w = w.to_vec();
+    let mut time = None;
+    if w.len() >= 3 && w[w.len() - 2].eq_ignore_ascii_case("TIME") && is_num(w[w.len() - 1]) {
+        time = w[w.len() - 1].parse::<f64>().ok();
+        w.truncate(w.len() - 2);
+    }
+    let v = w.first()?.to_ascii_uppercase();
+    if matches!(v.as_str(), "GO" | "BACK" | "HOLD" | "RELEASE") && w.len() >= 3 && w.len() <= 4 && w[1].eq_ignore_ascii_case("LIST") {
+        let (sp, id) = if w.len() == 4 { (Some(w[2]), w[3]) } else { (None, w[2]) };
+        return Some(engine.list_command(sp, id, &v.to_lowercase(), None, time, o));
+    }
+    if v == "GOTO" && w.len() >= 2 {
+        let mut rest = &w[1..];
+        let mut sp = None;
+        if rest.len() >= 2 && !rest[0].contains('/') && !rest[0].eq_ignore_ascii_case("CUE") { sp = Some(rest[0]); rest = &rest[1..]; }
+        if rest.len() == 2 && rest[0].eq_ignore_ascii_case("CUE") { rest = &rest[1..]; }
+        if rest.len() != 1 { return None; }
+        let (id, q) = rest[0].split_once('/')?;
+        if id.is_empty() || !id.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-') || !is_num(q) { return None; }
+        return Some(engine.list_command(sp, id, "goto", Some(&Value::String(q.to_string())), time, o));
+    }
+    None
 }
 
 /// Contact closures. A GPI-to-network box (or the simulator) sends "CLOSE n" / "OPEN n" over UDP.

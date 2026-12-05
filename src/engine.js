@@ -112,6 +112,30 @@ export function normTsl(c = {}) {
 }
 export const lookMerge = d => (d?.intensity === 'htp' ? 'htp' : 'ltp');
 
+// Cue lists. Cue numbers are strings compared as numbers: "1", "2.5", up to 3 decimal places.
+export const LIST_MODES = ['cue-only', 'track', 'clock'];
+export function normQ(q) {
+  const s = String(q ?? '').trim();
+  if (!/^\d+(\.\d{1,3})?$/.test(s)) throw new Error(`Bad cue number ${q}. Use 1, 2.5 or 14.125`);
+  return String(Number(s));
+}
+const byQ = (a, b) => Number(a.q) - Number(b.q);
+const akey = s => { const [u, c] = String(s).split('/').map(Number); return u * 512 + c - 1; };
+const astr = k => `${(k / 512) | 0}/${(k % 512) + 1}`;
+const pctOf = v => Math.round((v / 2.55) * 1000) / 1000;
+// A cue's moves: {"u/ch": percent}.
+function parseMoves(m, q) {
+  const out = {};
+  for (const [k, v] of Object.entries(m || {})) {
+    const [u, c] = String(k).split('/').map(Number);
+    if (!(Number.isInteger(u) && u >= 1 && Number.isInteger(c) && c >= 1 && c <= 512)) throw new Error(`Cue ${q}: bad address ${k}`);
+    const p = Number(v);
+    if (!(p >= 0 && p <= 100)) throw new Error(`Cue ${q}: level for ${k} is 0 to 100`);
+    out[`${u}/${c}`] = Math.round(p * 1000) / 1000;
+  }
+  return out;
+}
+
 // Piecewise-linear on log10(lux + 1), so dusk and night get most of the resolution.
 export function luxToLevel(curve, lux) {
   const x = Math.log10(Math.max(0, lux) + 1);
@@ -157,6 +181,9 @@ export class Engine {
     this.health = {};
     this.cueOwn = new Map(); // space id -> { universe: Uint8Array(512) } priority that last owned each address
     this.rundown = { rows: null, next: 0 }; // shared rundown: null rows = the Studio's dayparts
+    this.cueLists = structuredClone(opts.listsState || {}); // cueLists[space][list] = {label, mode, priority, role, releaseOnBase, cues}
+    this.persistLists = opts.persistLists || (() => {});
+    this._seq = 0; // take order: looks pushed on the stack and cue lists, merged by it at equal priority
     const saved = opts.looksState || {};
     for (const cfg of config.spaces) this._addSpace(cfg, saved[cfg.id] || {});
     this._updateLooksTag();
@@ -191,6 +218,8 @@ export class Engine {
     S.groups = groups;
     S.universes = [...universes];
     for (const k of ['cur', 'from', 'target']) { S[k] ||= {}; for (const u of S.universes) S[k][u] ||= new Float32Array(512); }
+    // Per-address fades: start (ms), up and down times, up and down delays (ms), and the cue list that started it (tag).
+    for (const k of ['fs', 'fu', 'fd', 'fdu', 'fdd', 'ft']) { S[k] ||= {}; for (const u of S.universes) S[k][u] ||= k === 'fs' ? new Float64Array(512) : k === 'ft' ? new Uint16Array(512) : new Float32Array(512); }
   }
 
   _addSpace(baseCfg, savedLooks) {
@@ -210,6 +239,10 @@ export class Engine {
       park: {},      // "u/ch" -> percent. Above manual, below the work-light hold; survives TAKE and CLEAR MANUAL.
       held: {},      // on-air edit lock: look name -> version still on output until the look is fired again
       stack: [],     // "ltp" spaces: looks in the order fired; each holds only the addresses it names
+      takenAt: {},   // stack look -> take order (engine _seq), merged against cue lists
+      lists: {},     // cue list id -> playback {q, takenAt, completeAt, followAt, hangAt, held, rushed, loops}
+      tags: [null],  // fade tag n -> cue list id (0 = not a list)
+      frozen: new Set(), // fade tags a HOLD froze
     };
     this._buildGroups(S, cfg);
     this.spaces.set(cfg.id, S);
@@ -239,7 +272,7 @@ export class Engine {
   }
   _updateLooksTag() {
     // FNV-1a over the looks as JSON: cheap, and only compared for equality.
-    const str = JSON.stringify(this.looks) + (Object.keys(this.rig).length ? JSON.stringify(this.rig) : '');
+    const str = JSON.stringify(this.looks) + (Object.keys(this.rig).length ? JSON.stringify(this.rig) : '') + (Object.keys(this.cueLists || {}).length ? JSON.stringify(this.cueLists) : '');
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     this.looksTag = h.toString(16).padStart(8, '0') + ':' + str.length;
@@ -266,6 +299,8 @@ export class Engine {
         case 'onair': return { kind: 'onair', space: e.space, text: `${where}: ${e.on ? 'on air' : 'off air'}` };
         case 'panic': return { kind: 'panic', space: e.space, text: `${where}: work light on` };
         case 'release': return { kind: 'release', space: e.space, text: `${where}: work light off` };
+        case 'cue': return { kind: 'cue', space: e.space, list: e.list, q: e.q, text: `${where}: LIST ${e.list} cue ${e.q}${e.label ? ` ${e.label}` : ''}` };
+        case 'cuelist': return ['hold', 'resume', 'release', 'released', 'delay started', 'cut to end'].includes(e.what) ? { kind: 'cuelist', space: e.space, list: e.list, text: `${where}: LIST ${e.list} ${e.what}` } : null;
         case 'rundown': return { kind: 'rundown', text: 'Rundown changed' };
         case 'refused': return { kind: 'refused', space: e.space, text: `${where ? where + ': ' : ''}refused (${e.reason})` };
         case 'unmapped': return { kind: 'unmapped', text: 'Not mapped to anything' };
@@ -311,6 +346,8 @@ export class Engine {
       if (pct > 0) any = true;
     }
     if (def.palettes && this._applyPaletteRefs(S, def.palettes, out)) any = true;
+    // a cue list's state: address key (u*512 + i) -> DMX level, already rendered
+    if (def.raw) for (const [k, v] of def.raw) (out[(k / 512) | 0] ||= new Float32Array(512))[k % 512] = v;
     if (mods && cct && any && S.cfg.cct && S.cct != null) {
       const { group, min, max } = S.cfg.cct;
       const grp = S.groups[group];
@@ -435,9 +472,12 @@ export class Engine {
   _computeLooks(S) {
     if (S.preview) { this._ownDef(S, S.preview); return this._render(S, S.preview); }
     if (S.cfg.ltp) return this._renderStack(S);
-    if (S.sensor && S.sensor.auto && S.sensor.level != null) { this._ownDef(S, null); return this._renderLevel(S, S.sensor.level); }
+    const lists = this._activeLists(S).sort((a, b) => a.order - b.order).map(x => x.def);
+    const over = out => { if (lists.length) this._mergeLooks(S, lists, out, this.cueOwn.get(S.id)); return out; };
+    if (S.sensor && S.sensor.auto && S.sensor.level != null) { this._ownDef(S, null); return over(this._renderLevel(S, S.sensor.level)); }
     const def = S.look ? this._liveDef(S, S.look) : null;
-    if (S.sensor && def && def.level != null && S.sensor.trim) { this._ownDef(S, def); return this._renderLevel(S, clamp(def.level + S.sensor.trim, 0, 100)); }
+    if (S.sensor && def && def.level != null && S.sensor.trim) { this._ownDef(S, def); return over(this._renderLevel(S, clamp(def.level + S.sensor.trim, 0, 100))); }
+    if (lists.length) { const out = this._render(S, null); this._mergeLooks(S, [def, ...lists], out, this._blankOwn(S)); return out; }
     this._ownDef(S, def);
     return this._render(S, def);
   }
@@ -458,6 +498,18 @@ export class Engine {
     for (const u of Object.keys(mark)) for (let i = 0; i < 512; i++) if (mark[u][i] !== -1 && p >= own[u][i]) own[u][i] = p;
   }
 
+  // The addresses some looks (or cue states) name: {u: Float32Array}, -1 where none of them writes.
+  _marks(S, defs) {
+    const m = {};
+    for (const u of S.universes) m[u] = new Float32Array(512).fill(-1);
+    for (const d of defs) if (d) {
+      for (const key of Object.keys(d.channels || {})) { const u = Number(key.split('/')[0]); m[u] ||= new Float32Array(512).fill(-1); }
+      if (d.raw) for (const k of d.raw.keys()) m[(k / 512) | 0] ||= new Float32Array(512).fill(-1);
+      this._applyDef(S, d, m);
+    }
+    return m;
+  }
+
   // Latest takes precedence, as an Eos fader stack: each look writes only the addresses it names,
   // so a scenic look fired after a talent look changes the set and leaves the talent light alone.
   // Playback priority comes first, as on Eos: a look at a higher priority keeps the addresses it names
@@ -465,7 +517,7 @@ export class Engine {
   _renderStack(S) {
     const out = this._render(S, null);
     const own = this._blankOwn(S);
-    this._mergeLooks(S, S.stack.map(name => this._liveDef(S, name)), out, own);
+    this._mergeLooks(S, this._levelTwo(S).map(x => x.def), out, own);
     return out;
   }
   // Merge looks, oldest first, into out. Per address the highest priority wins; at equal priority the
@@ -484,6 +536,7 @@ export class Engine {
       // Render the look over a copy of what is there (so palettes that scale levels see them), and over -1
       // everywhere to find which addresses it actually names.
       for (const key of Object.keys(d.channels || {})) { const u = Number(key.split('/')[0]); if (!out[u]) out[u] = new Float32Array(512); }
+      if (d.raw) for (const k of d.raw.keys()) out[(k / 512) | 0] ||= new Float32Array(512);
       const val = {}, mark = {};
       for (const u of Object.keys(out)) { val[u] = Float32Array.from(out[u]); mark[u] = new Float32Array(512).fill(-1); }
       this._applyDef(S, d, val);
@@ -522,39 +575,63 @@ export class Engine {
     if (def.base || name === 'off') S.stack = [];
     S.stack = S.stack.filter(n => n !== name);
     S.stack.push(name);
+    S.takenAt[name] = ++this._seq;
     if (S.stack.length > 8) S.stack.shift();
   }
   _stackLabel(S) {
     return S.stack.map(n => this.lookDef(S.id, n)?.label || n).join(' + ') || null;
   }
 
-  // fade: seconds, "up/down" ("5/3"), or {up, down, delayUp, delayDown}. Each address picks UP or DOWN by its own
-  // direction from where it is now, so a fade taken over mid-way uses the right time.
-  _retarget(S, fade) {
+  // Fades are per address: only the addresses whose target changes start a new fade, from where they are now.
+  // An address the change does not touch finishes the fade it was in (a GO mid-fade, a manual tweak during a TAKE).
+  // tag: the cue list that started the fade (HOLD freezes it, GO in a delay starts it). discrete: Map of
+  // address key (u*512+i) -> fade for that address. start: when the fade began (ms). touch: 'all', or marks
+  // ({u: Float32Array, -1 = not named}) of addresses a TAKE or GO names: those take the new time even when their
+  // level does not change.
+  _retarget(S, fade, { tag = 0, discrete = null, start = null, touch = null } = {}) {
     const tgt = this._computeTarget(S);
-    for (const u of S.universes) {
-      S.from[u].set(S.cur[u]);
-      S.target[u].set(tgt[u] || new Float32Array(512));
-    }
     const f = parseFade(fade, this.ctl.defaultFadeSec ?? 3);
-    S.fadeStart = this.now();
-    S.fadeUp = f.up * 1000; S.fadeDown = f.down * 1000; S.delayUp = f.delayUp * 1000; S.delayDown = f.delayDown * 1000;
-    S.fadeMs = Math.max(S.delayUp + S.fadeUp, S.delayDown + S.fadeDown);
+    const now = this.now(), t0 = start ?? now;
+    const ms = x => ({ up: x.up * 1000, down: x.down * 1000, du: x.delayUp * 1000, dd: x.delayDown * 1000 });
+    const base = ms(f);
+    let end = S.fading ? S.fadeEnd || 0 : 0;
+    for (const u of S.universes) {
+      const T = tgt[u], from = S.from[u], to = S.target[u], cur = S.cur[u], tm = touch === 'all' ? null : touch?.[u];
+      const fs = S.fs[u], fu = S.fu[u], fd = S.fd[u], fdu = S.fdu[u], fdd = S.fdd[u], ft = S.ft[u];
+      for (let i = 0; i < 512; i++) {
+        const nt = T ? T[i] : 0;
+        if (nt === to[i] && touch !== 'all' && !(tm && tm[i] !== -1)) continue;
+        const d = discrete?.get(u * 512 + i);
+        const x = d ? ms(parseFade(d, 0)) : base;
+        from[i] = cur[i]; to[i] = nt; fs[i] = t0; fu[i] = x.up; fd[i] = x.down; fdu[i] = x.du; fdd[i] = x.dd; ft[i] = tag;
+        const e = t0 + (nt >= cur[i] ? x.du + x.up : x.dd + x.down);
+        if (e > end) end = e;
+      }
+    }
+    S.fadeStart = t0;
+    S.fadeUp = base.up; S.fadeDown = base.down; S.delayUp = base.du; S.delayDown = base.dd;
+    S.fadeMs = Math.max(base.du + base.up, base.dd + base.down);
+    S.fadeEnd = Math.max(end, t0);
     S.fading = true;
-    if (S.fadeMs === 0) this._step(S, this.now());
+    this._step(S, now);
     this.onChange('space', S.id);
   }
 
   _step(S, now) {
     if (!S.fading) return false;
-    const el = now - S.fadeStart;
-    const part = (d, ms) => ms <= 0 ? (el >= d ? 1 : 0) : clamp((el - d) / ms, 0, 1);
-    const tUp = part(S.delayUp || 0, S.fadeUp ?? S.fadeMs), tDown = part(S.delayDown || 0, S.fadeDown ?? S.fadeMs);
+    const frozen = S.frozen?.size ? S.frozen : null;
     for (const u of S.universes) {
       const a = S.from[u], b = S.target[u], c = S.cur[u];
-      for (let i = 0; i < 512; i++) c[i] = a[i] + (b[i] - a[i]) * (b[i] >= a[i] ? tUp : tDown);
+      const fs = S.fs[u], fu = S.fu[u], fd = S.fd[u], fdu = S.fdu[u], fdd = S.fdd[u], ft = S.ft[u];
+      for (let i = 0; i < 512; i++) {
+        if (c[i] === b[i]) continue;
+        if (frozen && ft[i] && frozen.has(ft[i])) continue;
+        const up = b[i] >= a[i], d = up ? fdu[i] : fdd[i], len = up ? fu[i] : fd[i], el = now - fs[i];
+        const t = len <= 0 ? (el >= d ? 1 : 0) : clamp((el - d) / len, 0, 1);
+        c[i] = t >= 1 ? b[i] : a[i] + (b[i] - a[i]) * t;
+      }
     }
-    if (el >= S.fadeMs) S.fading = false;
+    if (now >= S.fadeEnd && !frozen) S.fading = false;
     return true;
   }
 
@@ -571,10 +648,11 @@ export class Engine {
     S.look = look;
     // An explicit fire sends the saved version, ending any on-air hold on this look and the looks it brings.
     for (const n of [look, ...(def.then || [])]) delete S.held[n];
+    if (!S.cfg.ltp || def.base || look === 'off') this._releaseOnBase(S);
     if (S.cfg.ltp) { this._push(S, look); for (const n of def.then || []) this._push(S, n); }
     if (S.sensor) S.sensor.auto = false;
     this._touch(S);
-    this._retarget(S, fade ?? def.fade);
+    this._retarget(S, fade ?? def.fade, { touch: this._marks(S, [def, ...(S.cfg.ltp ? (def.then || []).map(n => this.lookDef(S.id, n)) : [])]) });
     this.log('fire', { space: spaceId, look, source, by, version: this.looks[spaceId][look].current, ...(override ? { override: true } : {}), ...(S.panic ? { note: 'work light still on: look will show on release' } : {}) });
     if (S.linkedTo && !_linked) {
       const L = this.spaces.get(S.linkedTo);
@@ -589,14 +667,14 @@ export class Engine {
     const stopped = [];
     for (const S of list) {
       if (S.chase) { stopped.push(`${S.id}:${S.chase.name}`); S.look = S.chase.prevLook; S.chase = null; }
-      S.panic = true; this._touch(S); this._retarget(S, 0);
+      S.panic = true; this._touch(S); this._retarget(S, 0, { touch: 'all' });
     }
     this.log('panic', { space: target, by, source, ...(stopped.length ? { chasesStopped: stopped } : {}) });
     return { ok: true };
   }
   release(target = 'all', { by = 'api', source = 'api' } = {}) {
     const list = target === 'all' ? [...this.spaces.values()] : [this.space(target)];
-    for (const S of list) { if (!S.panic) continue; S.panic = false; this._touch(S); this._retarget(S, this.ctl.defaultFadeSec ?? 3); }
+    for (const S of list) { if (!S.panic) continue; S.panic = false; this._touch(S); this._retarget(S, this.ctl.defaultFadeSec ?? 3, { touch: 'all' }); }
     this.log('release', { space: target, by, source });
     return { ok: true };
   }
@@ -831,9 +909,7 @@ export class Engine {
     }
     if (moved) {
       // the step's fade starts at its place on the timeline, not at whichever tick noticed it
-      this._retarget(S, def.steps[c.step].fade ?? 0);
-      S.fadeStart = Math.min(now, c.stepAt);
-      this._step(S, now);
+      this._retarget(S, def.steps[c.step].fade ?? 0, { start: Math.min(now, c.stepAt) });
     }
   }
 
@@ -893,7 +969,8 @@ export class Engine {
     this._updateLooksTag();
     this.log('save', { space: spaceId, look: name, version: v, by, note });
     this.persist(this.looks);
-    const live = S.look === name || S.stack.includes(name) || S.chase?.prevLook === name;
+    const live = S.look === name || S.stack.includes(name) || S.chase?.prevLook === name
+      || Object.entries(S.lists).some(([id, rt]) => rt.q != null && this.listDef(S.id, id)?.cues.some(c => c.look === name));
     if (live && S.onAir) {
       // On-air edit lock: the new version is saved, but output keeps the version that was fired until it is fired again.
       if (was && !S.held[name]) S.held[name] = was;
@@ -1141,9 +1218,19 @@ export class Engine {
     const value = round1((S.target[u]?.[i] ?? 0) / 2.55);
     const names = d => { if (!d) return false; const m = {}; for (const x of S.universes) m[x] = new Float32Array(512).fill(-1); m[u] ||= new Float32Array(512).fill(-1); this._applyDef(S, d, m); return m[u][i] !== -1; };
     let looks = null;
-    const defs = S.preview ? [['preview', S.preview]] : S.cfg.ltp ? S.stack.map(n => [n, this._liveDef(S, n)]) : S.look ? [[S.look, this._liveDef(S, S.look)]] : [];
+    const items = S.preview ? [{ kind: 'look', name: 'preview', def: S.preview }] : this._levelTwo(S);
     let best = -1;
-    for (const [n, d] of defs) if (d && names(d) && lookPriority(d) >= best) { best = lookPriority(d); looks = { layer: S.preview ? 'preview' : 'look', name: this.lookDef(S.id, n)?.label || n }; }
+    for (const it of items) {
+      const d = it.def;
+      if (!d || !names(d) || lookPriority(d) < best) continue;
+      best = lookPriority(d);
+      if (it.kind === 'list') {
+        // "LIST 2 cue 4 · T from cue 3 (look DESK)"
+        const L = this.listDef(S.id, it.id), from = this._listOrigin(S, L, it.q, u * 512 + i);
+        const lk = from?.look && from.moves?.[key] == null && from.blocked?.[key] == null ? ` (look ${this.lookDef(S.id, from.look)?.label || from.look})` : '';
+        looks = { layer: 'list', name: `LIST ${it.id} cue ${it.q}${from && from.q !== it.q ? ` · T from cue ${from.q}` : ''}${lk}`, list: it.id, q: it.q, from: from?.q ?? null, tracked: !!from && from.q !== it.q };
+      } else looks = { layer: S.preview ? 'preview' : 'look', name: this.lookDef(S.id, it.name)?.label || it.name };
+    }
     const at = (layer, name) => ({ key, value, layer, name, under: looks });
     if (S.panic) return at('work light', 'WORK LIGHT');
     const grp = this._workLightsHeld(S);
@@ -1198,6 +1285,529 @@ export class Engine {
     return rec ? { current: rec.current, versions: rec.versions.map(({ v, at, by, note }) => ({ v, version: v, at, by: by || 'unknown', note: note || '' })) } : null;
   }
 
+  // ---------- cue lists (docs/design/tracking-spec.md) ----------
+  // A list is one more layer in the looks level: its state at the current cue is merged with the look stack by
+  // priority, then by when it last took (base looks sit underneath). The state is computed from the list's data
+  // alone, never by replaying cues, so GO, BACK, GOTO and a restart all land on the same output.
+  listDef(spaceId, listId) { return this.cueLists[spaceId]?.[String(listId)] || null; }
+  _list(S, listId) {
+    const L = this.listDef(S.id, listId);
+    if (!L) throw new Error(`No cue list ${listId} in ${S.cfg.name}`);
+    return L;
+  }
+  _rt(S, listId) {
+    return (S.lists[String(listId)] ||= { q: null, takenAt: 0, startedAt: 0, completeAt: 0, followAt: null, hangAt: null, held: null, rushed: false, loops: {} });
+  }
+  // Fades started by a list carry its tag, so HOLD can freeze them and GO can start a delay or cut to the end.
+  _tagOf(S, listId) {
+    let n = S.tags.indexOf(String(listId));
+    if (n < 0) { S.tags.push(String(listId)); n = S.tags.length - 1; }
+    return n;
+  }
+
+  saveList(spaceId, listId, data = {}, { by = 'api' } = {}) {
+    const S = this.space(spaceId), id = String(listId ?? '').trim();
+    if (!/^[A-Za-z0-9_.-]{1,20}$/.test(id)) throw new Error('A list number is up to 20 letters, digits, dots, dashes or underscores');
+    const L = this._normList(S, data);
+    (this.cueLists[S.id] ||= {})[id] = L;
+    this._materializeBlocks(S, L);
+    this._listsChanged(S, id, { by, what: 'save' });
+    return { ok: true, space: S.id, list: id, cues: L.cues.length };
+  }
+  deleteList(spaceId, listId, { by = 'api' } = {}) {
+    const S = this.space(spaceId), id = String(listId);
+    this._list(S, id);
+    const rt = S.lists[id];
+    delete this.cueLists[S.id][id];
+    if (rt?.q != null) { this._resetRt(S, id, rt); this._retarget(S, this.ctl.defaultFadeSec ?? 3, { tag: this._tagOf(S, id) }); }
+    delete S.lists[id];
+    this._listsChanged(S, null, { by, what: 'delete', list: id });
+    return { ok: true, space: S.id, list: id, deleted: true };
+  }
+  _normList(S, d) {
+    const mode = d.mode ?? 'cue-only';
+    if (!LIST_MODES.includes(mode)) throw new Error(`List mode is ${LIST_MODES.join(', ')}`);
+    const role = d.role === 'hold' ? 'hold' : 'layer';
+    const priority = d.priority == null ? (role === 'hold' ? 8 : LOOK_PRIORITY_DEFAULT) : Number(d.priority);
+    if (!(Number.isInteger(priority) && priority >= 1 && priority <= 10)) throw new Error('List priority is a whole number from 1 to 10 (5 is normal)');
+    if (role === 'hold' && priority < 8) throw new Error('A Hold list plays at priority 8 or above');
+    const cues = (d.cues || []).map(c => this._normCue(S, c)).sort(byQ);
+    for (let i = 1; i < cues.length; i++) if (cues[i].q === cues[i - 1].q) throw new Error(`Cue ${cues[i].q} is in the list twice`);
+    return { label: String(d.label ?? ''), mode, priority, role, releaseOnBase: !!d.releaseOnBase, ...(d.intensity === 'htp' ? { intensity: 'htp' } : {}), cues };
+  }
+  _normCue(S, c) {
+    const q = normQ(c.q), out = { q };
+    if (c.label) out.label = String(c.label);
+    if (c.look != null && c.look !== '') {
+      if (!this.lookDef(S.id, c.look)) throw new Error(`Cue ${q}: no look ${c.look}`);
+      out.look = String(c.look);
+      if (Array.isArray(c.only) && c.only.length) out.only = c.only.map(String);
+    }
+    if (c.moves && Object.keys(c.moves).length) out.moves = parseMoves(c.moves, q);
+    if (c.blocked && Object.keys(c.blocked).length) out.blocked = parseMoves(c.blocked, q);
+    if (c.time != null && c.time !== '') out.time = parseFade(c.time, this.ctl.defaultFadeSec ?? 3);
+    if (Array.isArray(c.discrete) && c.discrete.length) out.discrete = c.discrete.map(x => {
+      if (!x?.target) throw new Error(`Cue ${q}: a discrete time names a target (group:NAME, a channel or u/ch)`);
+      const attr = x.attr ?? 'all';
+      if (!['all', 'intensity', 'colour', 'beam', 'focus'].includes(attr)) throw new Error(`Cue ${q}: discrete attr is all, intensity, colour, beam or focus`);
+      return { target: String(x.target), attr, ...parseFade(x, 0) };
+    });
+    for (const k of ['follow', 'hang']) if (c[k] != null && c[k] !== '') {
+      const n = Number(c[k]);
+      if (!(n >= 0)) throw new Error(`Cue ${q}: ${k.toUpperCase()} is seconds, 0 or more`);
+      out[k] = n;
+    }
+    if (c.link != null && c.link !== '') out.link = normQ(c.link);
+    if (c.loop != null && c.loop !== '') {
+      const inf = c.loop === 'inf' || c.loop === '∞' || c.loop === Infinity;
+      if (!inf && !(Number.isInteger(Number(c.loop)) && Number(c.loop) >= 1)) throw new Error(`Cue ${q}: LOOP is a count of 1 or more, or inf`);
+      out.loop = inf ? 'inf' : Number(c.loop);
+    }
+    if (c.block) out.block = true;
+    if (c.allfade) out.allfade = true;
+    return out;
+  }
+  // A BLOCK cue stores every value the list asserts at that point, so a later TRACK edit to an earlier cue
+  // stops at it. Done when the cue is marked, so the cue keeps the values it had then.
+  _materializeBlocks(S, L) {
+    if (L.mode !== 'track') return;
+    L.cues.forEach((c, i) => {
+      if (!c.block || c.blocked || i === 0) return;
+      const prev = this._listState(S, L, L.cues[i - 1].q) || new Map(), own = this._cueContrib(S, c), b = {};
+      for (const [k, v] of prev) if (!own.has(k)) b[astr(k)] = pctOf(v);
+      if (Object.keys(b).length) c.blocked = b;
+    });
+  }
+  _listsChanged(S, listId, { by = 'api', what = 'edit', list = listId } = {}) {
+    this.persistLists(this.cueLists);
+    this._updateLooksTag();
+    this.log('cuelist', { space: S.id, list, what, by });
+    // A list on output shows its edit straight away, as a live look does.
+    if (listId != null && S.lists[listId]?.q != null) {
+      const L = this.listDef(S.id, listId);
+      if (!L.cues.some(c => c.q === S.lists[listId].q)) S.lists[listId].q = [...L.cues].reverse().find(c => Number(c.q) < Number(S.lists[listId].q))?.q ?? null;
+      this._retarget(S, 1, { tag: this._tagOf(S, listId) });
+    }
+    this.onChange('lists', S.id);
+  }
+
+  // What one cue asserts by itself: its look (or part of it), then its blocked values, then its own moves.
+  // Map of address key (u*512 + i) -> DMX level.
+  _cueContrib(S, cue) {
+    const m = new Map();
+    if (cue.look) {
+      const d = this._liveDef(S, cue.look);
+      if (d) {
+        const mk = this._marks(S, [d]), allow = cue.only ? this._targetKeys(S, cue.only) : null;
+        for (const [u, a] of Object.entries(mk)) for (let i = 0; i < 512; i++) {
+          if (a[i] === -1) continue;
+          const k = Number(u) * 512 + i;
+          if (!allow || allow.has(k)) m.set(k, a[i]);
+        }
+      }
+    }
+    for (const src of [cue.blocked, cue.moves]) for (const [key, pct] of Object.entries(src || {})) m.set(akey(key), clamp(pct, 0, 100) * 2.55);
+    return m;
+  }
+  // Addresses for "group:NAME", "u/ch" or a fixture channel ("143" or "ch:143").
+  _targetKeys(S, targets) {
+    const set = new Set(), types = S.cfg.fixtureTypes || {};
+    const fx = f => { const t = types[f[1]]; if (t) for (const a of footprintAddrs(f, t)) set.add(Number(f[2]) * 512 + a - 1); };
+    for (const o of targets) {
+      let m;
+      if ((m = /^group:(.+)$/.exec(o))) {
+        const g = S.groups[m[1]];
+        if (g?.u) { for (const c of g.ch) set.add(g.u * 512 + c - 1); for (const f of g.fixtures || []) fx(f); }
+      } else if ((m = /^(\d+)\/(\d+)$/.exec(o))) set.add(Number(m[1]) * 512 + Number(m[2]) - 1);
+      else if ((m = /^(?:ch:)?(\d+)$/.exec(o))) for (const f of S.cfg.fixtures || []) if (String(f[0]) === m[1]) fx(f);
+    }
+    return set;
+  }
+  // The list's state once cue q has completed (§2). CUE ONLY: that cue's contents. TRACK: every address moved in
+  // cues up to q at its latest value, restarting at an ALLFADE cue. BLOCK values are stored moves (see above).
+  _listState(S, L, q) {
+    if (q == null) return null;
+    const idx = L.cues.findIndex(c => c.q === q);
+    if (idx < 0) return null;
+    if (L.mode !== 'track') return this._cueContrib(S, L.cues[idx]);
+    let st = new Map();
+    for (let j = 0; j <= idx; j++) {
+      const c = this._cueContrib(S, L.cues[j]);
+      if (L.cues[j].allfade) st = c; else for (const [k, v] of c) st.set(k, v);
+    }
+    return st;
+  }
+  // The cue that gave an address its value at cue q (itself, or the earlier cue it tracks from).
+  _listOrigin(S, L, q, k) {
+    const idx = L.cues.findIndex(c => c.q === q);
+    for (let j = idx; j >= 0; j--) {
+      if (this._cueContrib(S, L.cues[j]).has(k)) return L.cues[j];
+      if (L.mode !== 'track' || L.cues[j].allfade) break;
+    }
+    return null;
+  }
+  _activeLists(S) {
+    const out = [];
+    for (const [id, rt] of Object.entries(S.lists)) {
+      if (rt.q == null) continue;
+      const L = this.listDef(S.id, id), raw = L && this._listState(S, L, rt.q);
+      if (raw) out.push({ kind: 'list', id, q: rt.q, order: rt.takenAt, def: { raw, priority: L.priority, ...(L.intensity === 'htp' ? { intensity: 'htp' } : {}) } });
+    }
+    return out;
+  }
+  // The looks level in merge order: base looks at the bottom, then the looks and lists by when each took.
+  _levelTwo(S) {
+    const items = [];
+    if (S.cfg.ltp) {
+      let last = -Infinity;
+      for (const name of S.stack) {
+        const def = this._liveDef(S, name), base = !!def?.base || name === 'off';
+        const order = base ? -Infinity : Math.max(last, S.takenAt[name] ?? last);
+        if (!base) last = order;
+        items.push({ kind: 'look', name, def, order });
+      }
+    } else if (S.look) items.push({ kind: 'look', name: S.look, def: this._liveDef(S, S.look), order: -Infinity });
+    items.push(...this._activeLists(S));
+    return items.sort((a, b) => (a.order === b.order ? 0 : a.order < b.order ? -1 : 1));
+  }
+  _releaseOnBase(S) {
+    for (const [id, rt] of Object.entries(S.lists)) {
+      if (rt.q == null || !this.listDef(S.id, id)?.releaseOnBase) continue;
+      this._resetRt(S, id, rt);
+      this.log('cuelist', { space: S.id, list: id, what: 'released', note: 'base look taken' });
+    }
+  }
+  _resetRt(S, id, rt) {
+    if (rt.held) S.frozen.delete(this._tagOf(S, id));
+    Object.assign(rt, { q: null, completeAt: 0, followAt: null, hangAt: null, held: null, rushed: false, loops: {} });
+  }
+
+  // The space a list lives in: the one named, else the first space that has a list with that number.
+  findList(listId, spaceId = null) {
+    if (spaceId) { this.space(spaceId); return spaceId; }
+    for (const S of this.spaces.values()) if (this.listDef(S.id, listId)) return S.id;
+    throw new Error(`No cue list ${listId}`);
+  }
+  // One entry point for panels, RossTalk, Companion and the command line: verb go | back | goto | hold | release.
+  listCommand(spaceId, listId, verb, { q = null, time = null, ...o } = {}) {
+    const sp = this.findList(String(listId), spaceId || null);
+    switch (String(verb || 'go').toLowerCase()) {
+      case 'go': return this.goList(sp, listId, o);
+      case 'back': return this.backList(sp, listId, o);
+      case 'goto': return this.gotoCue(sp, listId, q, { ...o, time: time === '' ? null : time });
+      case 'hold': return this.holdList(sp, listId, o);
+      case 'release': return this.releaseList(sp, listId, { ...o, time: time === '' ? null : time });
+      default: throw new Error('A list command is go, back, goto, hold or release');
+    }
+  }
+
+  // ---------- cue list playback ----------
+  // On air: automation (RossTalk, closures, rundown, FOLLOW/HANG) never asks. A manual command follows the
+  // controller's manualGoOnAir setting: ask (default: refused with ask: true until sent again with override),
+  // allow, or block.
+  _listGate(S, id, verb, { source, by, override, auto }) {
+    if (!S.onAir || auto || SOURCES_ALLOWED_ON_AIR.has(source)) return null;
+    const mode = this.ctl.manualGoOnAir ?? 'ask';
+    if (mode === 'allow' || (mode === 'ask' && override)) return null;
+    this.log('refused', { space: S.id, list: id, verb, source, by, reason: 'on-air lockout' });
+    return mode === 'block'
+      ? { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. ${verb} on list ${id} is blocked.` }
+      : { ok: false, refused: 'on-air lockout', ask: true, message: `${S.cfg.name} is ON AIR. ${verb} list ${id} anyway?` };
+  }
+  _nextQ(L, rt, consume) {
+    const cues = L.cues;
+    if (!cues.length) return null;
+    if (rt.q == null) return cues[0].q;
+    const cur = cues.find(c => c.q === rt.q);
+    if (cur?.link != null && cues.some(c => c.q === cur.link)) {
+      if (cur.loop == null || cur.loop === 'inf') return cur.link;
+      const done = rt.loops[cur.q] || 0;
+      if (done < cur.loop) { if (consume) rt.loops[cur.q] = done + 1; return cur.link; }
+      if (consume) delete rt.loops[cur.q];
+    }
+    return cues.find(c => Number(c.q) > Number(rt.q))?.q ?? null;
+  }
+  _listResult(S, id, extra = {}) {
+    const L = this.listDef(S.id, id), rt = this._rt(S, id), cue = L?.cues.find(c => c.q === rt.q);
+    return { ok: true, space: S.id, list: id, q: rt.q, label: cue?.label || null, next: L ? this._nextQ(L, rt, false) : null, held: !!rt.held, ...extra };
+  }
+  goList(spaceId, listId, { source = 'api', by = source, override = false, auto = false, _advance = false } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id), rt = this._rt(S, id);
+    if (!L.cues.length) return { ok: false, message: `List ${id} has no cues` };
+    const gate = this._listGate(S, id, 'GO', { source, by, override, auto });
+    if (gate) return gate;
+    const now = this.now(), tag = this._tagOf(S, id);
+    if (rt.held && !_advance) {
+      this._resume(S, id, rt);
+      this.log('cuelist', { space: S.id, list: id, what: 'resume', q: rt.q, source, by });
+      return this._listResult(S, id, { resumed: true });
+    }
+    if (!_advance && rt.q != null && now < rt.completeAt) {
+      // GO during a delay starts the delayed part now; GO again during that fade cuts to the end.
+      if (!rt.rushed && this._startDelayed(S, tag, now)) {
+        rt.rushed = true; this._recomplete(S, id, rt, now);
+        this.log('cuelist', { space: S.id, list: id, what: 'delay started', q: rt.q, source, by });
+        return this._listResult(S, id, { delayStarted: true });
+      }
+      if (rt.rushed) {
+        this._cutFades(S, tag); rt.rushed = false; this._recomplete(S, id, rt, now);
+        this.log('cuelist', { space: S.id, list: id, what: 'cut to end', q: rt.q, source, by });
+        return this._listResult(S, id, { cut: true });
+      }
+    }
+    const q = this._nextQ(L, rt, true);
+    if (q == null) return { ok: false, end: true, space: S.id, list: id, q: rt.q, message: `List ${id} is on its last cue` };
+    return this._take(S, id, L, q, { source, by, verb: 'go' });
+  }
+  backList(spaceId, listId, { source = 'api', by = source, override = false, auto = false } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id), rt = this._rt(S, id);
+    if (rt.q == null) return { ok: false, space: S.id, list: id, message: `List ${id} is not running` };
+    const prev = [...L.cues].reverse().find(c => Number(c.q) < Number(rt.q));
+    if (!prev) return { ok: false, space: S.id, list: id, q: rt.q, message: `List ${id} is on its first cue` };
+    const gate = this._listGate(S, id, 'BACK', { source, by, override, auto });
+    if (gate) return gate;
+    return this._take(S, id, L, prev.q, { fade: this.ctl.backTimeSec ?? 1, source, by, verb: 'back' });
+  }
+  gotoCue(spaceId, listId, q, { time = null, source = 'api', by = source, override = false, auto = false } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    q = normQ(q);
+    if (!L.cues.some(c => c.q === q)) throw new Error(`List ${id} has no cue ${q}`);
+    const gate = this._listGate(S, id, 'GOTO', { source, by, override, auto });
+    if (gate) return gate;
+    return this._take(S, id, L, q, { fade: time, source, by, verb: 'goto' });
+  }
+  holdList(spaceId, listId, { source = 'api', by = source } = {}) {
+    const S = this.space(spaceId), id = String(listId);
+    this._list(S, id);
+    const rt = this._rt(S, id);
+    if (rt.q == null) return { ok: false, space: S.id, list: id, message: `List ${id} is not running` };
+    if (!rt.held) {
+      rt.held = { at: this.now() };
+      S.frozen.add(this._tagOf(S, id));
+      S.fading = true;
+      this.log('cuelist', { space: S.id, list: id, what: 'hold', q: rt.q, source, by });
+      this.onChange('space', S.id);
+    }
+    return this._listResult(S, id);
+  }
+  releaseList(spaceId, listId, { time = null, source = 'api', by = source, override = false, auto = false } = {}) {
+    const S = this.space(spaceId), id = String(listId);
+    this._list(S, id);
+    const rt = this._rt(S, id);
+    if (rt.q == null) return { ok: true, space: S.id, list: id, q: null, unchanged: true };
+    const gate = this._listGate(S, id, 'RELEASE', { source, by, override, auto });
+    if (gate) return gate;
+    this._resetRt(S, id, rt);
+    this._touch(S);
+    this._retarget(S, time ?? this.ctl.defaultFadeSec ?? 3, { tag: this._tagOf(S, id) });
+    this.log('cuelist', { space: S.id, list: id, what: 'release', source, by });
+    return { ok: true, space: S.id, list: id, q: null, released: true };
+  }
+  _take(S, id, L, q, { fade = null, source, by, verb }) {
+    const rt = this._rt(S, id), now = this.now(), tag = this._tagOf(S, id);
+    if (rt.held) this._resume(S, id, rt);
+    const cue = L.cues.find(c => c.q === q);
+    rt.q = q; rt.takenAt = ++this._seq; rt.startedAt = now; rt.rushed = false;
+    const ownTimes = fade == null;
+    const pf = parseFade(ownTimes ? cue.time : fade, this.ctl.defaultFadeSec ?? 3);
+    const discrete = ownTimes ? this._discreteMap(S, cue) : null;
+    this._touch(S);
+    // The cue's own contents take its times even where the level does not change; tracked values sit still.
+    this._retarget(S, pf, { tag, discrete, touch: this._marks(S, [{ raw: this._cueContrib(S, cue) }]) });
+    const span = x => Math.max(x.delayUp + x.up, x.delayDown + x.down);
+    const longest = Math.max(span(pf), ...(ownTimes ? (cue.discrete || []).map(span) : []));
+    rt.completeAt = now + longest * 1000;
+    rt.followAt = cue.follow != null ? rt.completeAt + cue.follow * 1000 : null;
+    rt.hangAt = cue.hang != null ? now + cue.hang * 1000 : null;
+    this.log('cue', { space: S.id, list: id, q, verb, source, by, ...(cue.label ? { label: cue.label } : {}) });
+    return this._listResult(S, id);
+  }
+  _discreteMap(S, cue) {
+    if (!cue.discrete?.length) return null;
+    const m = new Map(), ni = this._nonIntensity(S);
+    for (const d of cue.discrete) for (const k of this._targetKeys(S, [d.target])) {
+      const intensity = !ni.has(`${(k / 512) | 0}/${k % 512}`);
+      if (d.attr !== 'all' && (d.attr === 'intensity') !== intensity) continue;
+      m.set(k, d);
+    }
+    return m;
+  }
+  _eachTagged(S, tag, fn) {
+    for (const u of S.universes) {
+      const ft = S.ft[u], cur = S.cur[u], to = S.target[u];
+      for (let i = 0; i < 512; i++) if (ft[i] === tag && cur[i] !== to[i]) fn(u, i);
+    }
+  }
+  _startDelayed(S, tag, now) {
+    let n = 0;
+    this._eachTagged(S, tag, (u, i) => {
+      const up = S.target[u][i] >= S.from[u][i], d = up ? S.fdu[u][i] : S.fdd[u][i];
+      if (now - S.fs[u][i] >= d) return;
+      S.from[u][i] = S.cur[u][i]; S.fs[u][i] = now; S.fdu[u][i] = 0; S.fdd[u][i] = 0;
+      S.fadeEnd = Math.max(S.fadeEnd, now + (up ? S.fu[u][i] : S.fd[u][i]));
+      n++;
+    });
+    return n > 0;
+  }
+  _cutFades(S, tag) { this._eachTagged(S, tag, (u, i) => { S.cur[u][i] = S.target[u][i]; }); this.onChange('space', S.id); }
+  // When the list's fades now end (after GO started a delay or cut), and FOLLOW from there.
+  _recomplete(S, id, rt, now) {
+    let end = now;
+    this._eachTagged(S, this._tagOf(S, id), (u, i) => {
+      const up = S.target[u][i] >= S.from[u][i];
+      end = Math.max(end, S.fs[u][i] + (up ? S.fdu[u][i] + S.fu[u][i] : S.fdd[u][i] + S.fd[u][i]));
+    });
+    rt.completeAt = end;
+    const cue = this.listDef(S.id, id)?.cues.find(c => c.q === rt.q);
+    rt.followAt = cue?.follow != null ? end + cue.follow * 1000 : null;
+  }
+  _resume(S, id, rt) {
+    const now = this.now(), tag = this._tagOf(S, id), dt = now - rt.held.at;
+    for (const u of S.universes) { const ft = S.ft[u], fs = S.fs[u]; for (let i = 0; i < 512; i++) if (ft[i] === tag) fs[i] += dt; }
+    S.fadeEnd = (S.fadeEnd || now) + dt;
+    rt.completeAt += dt; rt.startedAt += dt;
+    if (rt.followAt != null) rt.followAt += dt;
+    if (rt.hangAt != null) rt.hangAt += dt;
+    rt.held = null;
+    S.frozen.delete(tag);
+    S.fading = true;
+    this.onChange('space', S.id);
+  }
+  // FOLLOW and HANG, from tick. A follower copy mirrors the leader instead.
+  _advanceLists(S, now) {
+    for (const [id, rt] of Object.entries(S.lists)) {
+      if (rt.q == null || rt.held) continue;
+      let why = null;
+      if (rt.hangAt != null && now >= rt.hangAt) why = 'hang';
+      else if (rt.followAt != null && now >= rt.followAt) why = 'follow';
+      if (!why) continue;
+      rt.hangAt = null; rt.followAt = null;
+      if (this.listDef(S.id, id)) this.goList(S.id, id, { source: 'system', by: why, auto: true, _advance: true });
+    }
+  }
+
+  // ---------- recording into cue lists ----------
+  // values: {"u/ch": percent}; the programmer's MANUAL values unless given. mode: 'track' or 'cue-only' for this
+  // one command; the list's own mode otherwise.
+  recordCue(spaceId, listId, q, { values, mode, label, time, by = 'Programmer' } = {}) {
+    const S = this.space(spaceId), id = String(listId);
+    if (!this.listDef(S.id, id)) this.saveList(S.id, id, {}, { by });
+    const L = this._list(S, id);
+    q = q == null || q === '' ? String(Math.floor(Number(L.cues.at(-1)?.q ?? 0)) + 1) : normQ(q);
+    const vals = parseMoves(values ?? S.manual, q);
+    let cue = L.cues.find(c => c.q === q);
+    const created = !cue;
+    const prevQ = created ? [...L.cues].reverse().find(c => Number(c.q) < Number(q))?.q ?? null : q;
+    const before = this._listState(S, L, prevQ) || new Map();
+    const changed = {};
+    for (const [k, pct] of Object.entries(vals)) { const old = before.get(akey(k)); if (old == null || Math.abs(old - pct * 2.55) > 0.01) changed[k] = pct; }
+    if (created) { cue = { q }; L.cues.push(cue); L.cues.sort(byQ); }
+    if (label != null) cue.label = String(label);
+    if (time != null && time !== '') cue.time = parseFade(time, this.ctl.defaultFadeSec ?? 3);
+    if (L.mode !== 'track' && created) {
+      // a cue-only cue holds its whole state: what the list showed at the cue before, plus the changes
+      const all = {};
+      for (const [k, v] of before) all[astr(k)] = pctOf(v);
+      cue.moves = { ...all, ...changed };
+    } else cue.moves = { ...(cue.moves || {}), ...changed };
+    if (!Object.keys(cue.moves).length) delete cue.moves;
+    if (L.mode === 'track' && (mode ?? L.mode) === 'cue-only') this._restoreAfter(S, L, q, changed, before);
+    this._listsChanged(S, id, { by, what: created ? 'record' : 're-record' });
+    return { ok: true, space: S.id, list: id, q, created, moves: Object.keys(changed).length };
+  }
+  // UPDATE: TRACK writes each value into the cue that gives the address its value (it then tracks on);
+  // CUE ONLY writes into this cue and restores the old value in the next one, so later cues look as before.
+  updateCue(spaceId, listId, { q, values, mode, by = 'Programmer' } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    q = q == null || q === '' ? S.lists[id]?.q : normQ(q);
+    if (q == null || !L.cues.some(c => c.q === q)) throw new Error(`List ${id}: no cue ${q ?? 'selected'} to update`);
+    const vals = parseMoves(values ?? S.manual, q);
+    const before = this._listState(S, L, q) || new Map();
+    const m = L.mode === 'track' ? mode ?? 'track' : 'cue-only';
+    for (const [k, pct] of Object.entries(vals)) {
+      const owner = m === 'track' ? this._listOrigin(S, L, q, akey(k)) || L.cues.find(c => c.q === q) : L.cues.find(c => c.q === q);
+      (owner.moves ||= {})[k] = pct;
+    }
+    if (L.mode === 'track' && m === 'cue-only') this._restoreAfter(S, L, q, vals, before);
+    this._listsChanged(S, id, { by, what: `update ${m}` });
+    return { ok: true, space: S.id, list: id, q, mode: m, moves: Object.keys(vals).length };
+  }
+  _restoreAfter(S, L, q, changed, before) {
+    const next = L.cues[L.cues.findIndex(c => c.q === q) + 1];
+    if (!next || next.allfade) return;
+    const own = this._cueContrib(S, next);
+    for (const k of Object.keys(changed)) {
+      const key = akey(k);
+      if (own.has(key) || !before.has(key)) continue;
+      (next.moves ||= {})[k] = pctOf(before.get(key));
+    }
+  }
+  // DELETE in a TRACK list: cue-only (default) pushes the cue's values into the next cue where it does not move
+  // the address, so later cues keep their look; track lets them vanish.
+  deleteCue(spaceId, listId, q, { mode = 'cue-only', by = 'Programmer' } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    q = normQ(q);
+    const idx = L.cues.findIndex(c => c.q === q);
+    if (idx < 0) throw new Error(`List ${id} has no cue ${q}`);
+    const cue = L.cues[idx], next = L.cues[idx + 1];
+    if (L.mode === 'track' && mode !== 'track' && next && !next.allfade) {
+      const own = this._cueContrib(S, cue), nOwn = this._cueContrib(S, next);
+      for (const [k, v] of own) if (!nOwn.has(k)) (next.moves ||= {})[astr(k)] = pctOf(v);
+    }
+    L.cues.splice(idx, 1);
+    this._listsChanged(S, id, { by, what: `delete cue ${q}${L.mode === 'track' ? ` ${mode}` : ''}` });
+    return { ok: true, space: S.id, list: id, deleted: q };
+  }
+  // Change a cue's label, look, times or flags (or add a blank point cue: no moves, so in TRACK it shows the
+  // cue before it).
+  editCue(spaceId, listId, q, patch = {}, { by = 'Programmer' } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    q = normQ(q);
+    const idx = L.cues.findIndex(c => c.q === q);
+    const old = idx < 0 ? { q } : L.cues[idx];
+    const next = this._normCue(S, { ...old, ...patch, q });
+    // a cue newly marked BLOCK takes the values it shows now; unmarked, it lets earlier cues track through again
+    if (!next.block || (!old.block && !patch.blocked)) delete next.blocked;
+    if (idx < 0) L.cues.push(next); else L.cues[idx] = next;
+    L.cues.sort(byQ);
+    this._materializeBlocks(S, L);
+    this._listsChanged(S, id, { by, what: idx < 0 ? `add cue ${q}` : `edit cue ${q}` });
+    return { ok: true, space: S.id, list: id, q, created: idx < 0 };
+  }
+  setListOptions(spaceId, listId, opts = {}, { by = 'Programmer' } = {}) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    const n = this._normList(S, { ...L, ...opts, cues: [] });
+    Object.assign(L, { ...n, cues: L.cues });
+    if (!n.intensity) delete L.intensity;
+    this._listsChanged(S, id, { by, what: 'options' });
+    return { ok: true, space: S.id, list: id, mode: L.mode, priority: L.priority, role: L.role, releaseOnBase: L.releaseOnBase };
+  }
+
+  // ---------- cue list views ----------
+  listsState(spaceId) {
+    const S = this.space(spaceId), now = this.now();
+    return Object.entries(this.cueLists[S.id] || {}).map(([id, L]) => {
+      const rt = S.lists[id], on = rt?.q != null, cue = on ? L.cues.find(c => c.q === rt.q) : null;
+      return { id, label: L.label, mode: L.mode, priority: L.priority, role: L.role, releaseOnBase: L.releaseOnBase, cues: L.cues.length,
+        q: on ? rt.q : null, cueLabel: cue?.label || null, next: this._nextQ(L, rt || { q: null, loops: {} }, false),
+        held: !!rt?.held, running: on && !rt.held && now < rt.completeAt };
+    });
+  }
+  // Every cue with the list's state at it: {"u/ch": {v: percent, t: true if tracked from an earlier cue}}.
+  cueSheet(spaceId, listId) {
+    const S = this.space(spaceId), id = String(listId), L = this._list(S, id);
+    let st = new Map();
+    const cues = L.cues.map(c => {
+      const own = this._cueContrib(S, c);
+      if (L.mode !== 'track' || c.allfade) st = new Map(own); else for (const [k, v] of own) st.set(k, v);
+      const values = {};
+      for (const [k, v] of st) values[astr(k)] = own.has(k) ? { v: round1(v / 2.55) } : { v: round1(v / 2.55), t: true };
+      return { ...structuredClone(c), values };
+    });
+    const { cues: _, ...opts } = L;
+    return { space: S.id, list: id, ...structuredClone(opts), q: S.lists[id]?.q ?? null, cues };
+  }
+
   // ---------- time ----------
   tick() {
     const now = this.now();
@@ -1207,6 +1817,7 @@ export class Engine {
     const warnMs = (this.ctl.shutoffWarnMin ?? 5) * 60000;
     for (const S of this.spaces.values()) {
       this._advanceChase(S, now);
+      if (!this.passive) this._advanceLists(S, now);
       if (!this.passive && this._advanceSubFades(S, now)) changed = true;
       if (this.passive) { if (this._step(S, now)) changed = true; continue; }
       // sensor smoothing (exponential, ~smoothingSec time constant)
@@ -1247,10 +1858,12 @@ export class Engine {
     const sparse = arrs => { const o = {}; for (const [u, a] of Object.entries(arrs)) { const m = {}; a.forEach((v, i) => { if (v > 0.001) m[i] = Math.round(v * 100) / 100; }); o[u] = m; } return o; };
     const spaces = {};
     for (const S of this.spaces.values()) {
-      const remain = S.fading ? Math.max(0, S.fadeStart + S.fadeMs - now) : 0;
+      const remain = S.fading ? Math.max(0, (S.fadeEnd || 0) - now) : 0;
       spaces[S.id] = {
         look: S.look, onAir: S.onAir, panic: S.panic, linkedTo: S.linkedTo, trims: { ...S.trims }, cct: S.cct,
-        preview: S.preview, stack: [...S.stack], held: { ...S.held },
+        preview: S.preview, stack: [...S.stack], held: { ...S.held }, takenAt: { ...S.takenAt },
+        lists: Object.fromEntries(Object.entries(S.lists).filter(([, r]) => r.q != null).map(([id, r]) => [id, { q: r.q, takenAt: r.takenAt, held: !!r.held,
+          completeInMs: Math.max(0, r.completeAt - now), followInMs: r.followAt == null ? null : r.followAt - now, hangInMs: r.hangAt == null ? null : r.hangAt - now, loops: { ...r.loops } }])),
         subLevel: { ...(S.subLevel || {}) }, manual: { ...(S.manual || {}) }, park: { ...(S.park || {}) },
         sensor: S.sensor ? { ...S.sensor } : null, idleMs: now - S.lastActivity, shutoffWarned: S.shutoffWarned,
         fadeRemainingMs: remain, cur: sparse(S.cur), target: sparse(S.target),
@@ -1258,7 +1871,7 @@ export class Engine {
           remainingMs: S.chase.endsAt == null ? null : Math.max(0, S.chase.endsAt - now), loop: S.chase.loop, prevLook: S.chase.prevLook, source: S.chase.source, by: S.chase.by } : null,
       };
     }
-    return { looksTag: this.looksTag, spaces, rundown: structuredClone(this.rundown), ...(withLooks ? { looks: this.looks, rig: this.rig } : {}) };
+    return { looksTag: this.looksTag, seq: this._seq, spaces, rundown: structuredClone(this.rundown), ...(withLooks ? { looks: this.looks, rig: this.rig, cueLists: this.cueLists } : {}) };
   }
   importState(snap, { resumeFades = true } = {}) {
     const now = this.now();
@@ -1272,7 +1885,9 @@ export class Engine {
         this.onRig(null);
       }
     }
-    if (snap.looks) { this.looks = structuredClone(snap.looks); this._updateLooksTag(); }
+    if (snap.cueLists) { this.cueLists = structuredClone(snap.cueLists); this.persistLists(this.cueLists); }
+    if (snap.looks || snap.cueLists) { if (snap.looks) this.looks = structuredClone(snap.looks); this._updateLooksTag(); }
+    if (Number.isFinite(snap.seq)) this._seq = Math.max(this._seq, snap.seq);
     if (snap.rundown) this.rundown = { rows: Array.isArray(snap.rundown.rows) ? snap.rundown.rows : null, next: Number(snap.rundown.next) || 0 };
 
     for (const [id, x] of Object.entries(snap.spaces || {})) {
@@ -1285,6 +1900,18 @@ export class Engine {
       S.park = { ...(x.park || {}) };
       S.held = { ...(x.held || {}) };
       S.stack = (x.stack || []).filter(n => this.looks[id]?.[n]);
+      S.takenAt = { ...(x.takenAt || {}) };
+      // Cue lists come back on the cue they were on; their state is worked out from the list data, not replayed.
+      S.frozen.clear(); S.lists = {};
+      for (const [lid, r] of Object.entries(x.lists || {})) {
+        const L = this.listDef(id, lid);
+        if (!L || !L.cues.some(c => c.q === r.q)) continue;
+        const rt = this._rt(S, lid);
+        Object.assign(rt, { q: r.q, takenAt: r.takenAt || 0, startedAt: now, completeAt: now + (r.completeInMs || 0), loops: { ...(r.loops || {}) },
+          followAt: r.followInMs == null ? null : now + r.followInMs, hangAt: r.hangInMs == null ? null : now + r.hangInMs, held: r.held ? { at: now } : null });
+        if (rt.held) S.frozen.add(this._tagOf(S, lid));
+        this._seq = Math.max(this._seq, rt.takenAt);
+      }
       for (const g of Object.keys(S.trims)) if (x.trims && g in x.trims) S.trims[g] = x.trims[g];
       if (S.cfg.cct && x.cct != null) S.cct = x.cct;
       if (S.sensor && x.sensor) Object.assign(S.sensor, x.sensor);
@@ -1295,12 +1922,28 @@ export class Engine {
         source: x.chase.source, by: x.chase.by } : null;
       const fill = (dst, src) => { for (const u of S.universes) { dst[u].fill(0); for (const [i, v] of Object.entries((src || {})[u] || {})) dst[u][+i] = v; } };
       fill(S.cur, x.cur); fill(S.target, x.target);
-      for (const u of S.universes) S.from[u].set(S.cur[u]);
       const remain = resumeFades ? x.fadeRemainingMs || 0 : 0;
-      S.fadeStart = now; S.fadeMs = S.fadeUp = S.fadeDown = remain; S.delayUp = S.delayDown = 0; S.fading = remain > 0;
+      for (const u of S.universes) { S.from[u].set(S.cur[u]); S.fs[u].fill(now); S.fu[u].fill(remain); S.fd[u].fill(remain); S.fdu[u].fill(0); S.fdd[u].fill(0); S.ft[u].fill(0); }
+      S.fadeStart = now; S.fadeMs = S.fadeUp = S.fadeDown = remain; S.delayUp = S.delayDown = 0; S.fadeEnd = now + remain; S.fading = remain > 0;
       if (!S.fading) for (const u of S.universes) S.cur[u].set(S.target[u]);
     }
     this.onChange('import');
+  }
+
+  // ---------- trigger map (RossTalk strings, GPI, CC, closures) ----------
+  // The station file's "triggers" is the default; a programmer's Setup edit (rig._triggers) replaces the whole map
+  // and goes to the peer copy, like TSL.
+  triggerMap(station) { return this.rig._triggers || station || {}; }
+  setTriggers(map, { by = 'Programmer' } = {}) {
+    let msg;
+    if (map == null) { delete this.rig._triggers; msg = 'Triggers back to the station file'; }
+    else { const t = normTriggers(map); this.rig._triggers = t; msg = `Triggers edited (${Object.values(t).reduce((n, m) => n + Object.keys(m).length, 0)} mapped)`; }
+    this._updateLooksTag();
+    this.persistRig(this.rig);
+    this.log('setup', { by, message: msg });
+    this.onRig(null);
+    this.onChange('triggers');
+    return { ok: true, triggers: this.rig._triggers || null, message: msg };
   }
 
   // ---------- output ----------
@@ -1540,8 +2183,29 @@ export class Engine {
             loop: S.chase.loop, remainingSec: S.chase.endsAt == null ? null : Math.max(0, Math.round((S.chase.endsAt - now) / 1000)), returnTo: S.chase.prevLook } : null,
           looks: Object.entries(this.looks[S.id]).map(([name, rec]) => { const d = this.lookDef(S.id, name); return { name, label: d.label || name, layer: d.layer || null, priority: lookPriority(d), intensity: lookMerge(d), version: rec.current, versions: rec.versions.length, recorded: !(S.cfg.looks && name in S.cfg.looks) }; }),
           subs: this.subState(S.id), manual: { ...S.manual }, park: { ...(S.park || {}) },
+          lists: this.listsState(S.id),
         };
       }),
     };
   }
+}
+
+// Trigger map from the Setup editor: only the four kinds, keys checked, each action a plain object.
+export function normTriggers(map) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('Triggers are an object');
+  const keyOk = { rosstalk: k => k.trim().length > 0 && k.length <= 120 && !/[\r\n]/.test(k), gpi: k => /^\d{1,4}$/.test(k), cc: k => /^\d+\/\d+\/\d+$/.test(k), closures: k => /^\d{1,4}$/.test(k) };
+  const name = { rosstalk: 'RossTalk string', gpi: 'GPI number', cc: 'CC bank/page/button', closures: 'Closure number' };
+  const out = {};
+  for (const kind of Object.keys(keyOk)) {
+    const m = map[kind]; if (m == null) continue;
+    if (typeof m !== 'object' || Array.isArray(m)) throw new Error(`${kind} is an object`);
+    const o = {};
+    for (const [k, a] of Object.entries(m)) {
+      if (!keyOk[kind](k)) throw new Error(`Bad ${name[kind]}: ${k}`);
+      if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error(`${name[kind]} ${k} needs an action`);
+      o[k] = a;
+    }
+    if (Object.keys(o).length) out[kind] = o;
+  }
+  return out;
 }

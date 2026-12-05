@@ -120,3 +120,21 @@ fn trigger_to_look_log_each_input_with_what_it_fired_or_why_it_was_refused() {
     // each trigger also lands in the event log, summarised
     assert!(t.logged("trigger").iter().any(|x| x["did"] == "Studio: Morning"));
 }
+
+#[test]
+fn trigger_map_setup_edit_replaces_the_station_map_is_checked_and_goes_back() {
+    let mut t = T::with(layers());
+    let station = json!({"rosstalk": {"OLD LINE": {"panic": "main"}}});
+    let rt = |t: &mut T, text: &str| exec(&mut t.e, &station, &json!({"op": "rosstalk", "text": text, "source": "rosstalk", "by": "t"})).unwrap();
+    assert_eq!(rt(&mut t, "NEW LINE")["ok"], false);
+    assert_ne!(rt(&mut t, "OLD LINE")["ok"], false);
+    let r = exec(&mut t.e, &station, &json!({"op": "triggers", "triggers": {"rosstalk": {"NEW LINE": {"panic": "main"}}, "cc": {"1/2/3": {"release": "main"}}}, "by": "Programmer"})).unwrap();
+    assert!(r["message"].as_str().unwrap().contains("2 mapped"));
+    assert_ne!(rt(&mut t, "NEW LINE")["ok"], false);
+    assert_eq!(rt(&mut t, "OLD LINE")["ok"], false, "the edit replaces the whole station map");
+    assert!(t.e.set_triggers(Some(&json!({"cc": {"1/2": {"panic": "main"}}})), "P").unwrap_err().contains("Bad CC"));
+    assert!(t.e.set_triggers(Some(&json!({"closures": {"3": "look"}})), "P").unwrap_err().contains("needs an action"));
+    t.e.set_triggers(None, "P").unwrap();
+    assert!(!t.e.rig_state.contains_key("_triggers"));
+    assert_ne!(rt(&mut t, "OLD LINE")["ok"], false);
+}

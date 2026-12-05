@@ -13,7 +13,7 @@ fn opt_bool(c: &Value, k: &str) -> Option<bool> { c.get(k).filter(|v| !v.is_null
 
 /// Commands that come from a trigger (a switcher, a closure, Companion, a panel button) go in the trigger-to-look log
 /// with the input that sent them and what they did.
-const TRIGGER_OPS: [&str; 10] = ["fire", "onair", "panic", "release", "chase", "stopChase", "rundownGo", "rundownCue", "rosstalk", "closure"];
+const TRIGGER_OPS: [&str; 11] = ["fire", "onair", "panic", "release", "chase", "stopChase", "rundownGo", "rundownCue", "rosstalk", "closure", "list"];
 
 /// {source, input, by} for the trigger log (describeInput in src/commands.js).
 pub fn describe_input(cmd: &Value) -> Value {
@@ -25,7 +25,8 @@ pub fn describe_input(cmd: &Value) -> Value {
         "closure" => format!("Closure {} {}", js_str(cmd.get("n")), if st(cmd, "state") == "open" { "open" } else { "close" }),
         _ => {
             let who = match src.as_str() { "companion" => "Companion", "panel" => "Panel", "rundown" => "Rundown", "api" => "API", "system" => "System", o => o };
-            let what = if let Some(l) = cmd.get("look").filter(|v| truthy(v)) { format!(" {}", js_str(Some(l))) }
+            let what = if op == "list" { format!(" {} {}{}", if st(cmd, "verb").is_empty() { "GO".to_string() } else { st(cmd, "verb").to_uppercase() }, js_str(cmd.get("list")), cmd.get("q").filter(|v| !v.is_null()).map(|q| format!("/{}", js_str(Some(q)))).unwrap_or_default()) }
+                else if let Some(l) = cmd.get("look").filter(|v| truthy(v)) { format!(" {}", js_str(Some(l))) }
                 else if let Some(c) = cmd.get("chase").filter(|v| truthy(v)) { format!(" {}", js_str(Some(c))) }
                 else if op == "onair" { if cmd.get("on").map(truthy).unwrap_or(false) { " on".into() } else { " off".into() } }
                 else { String::new() };
@@ -47,7 +48,9 @@ pub fn exec(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
     r
 }
 
-fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
+fn run(engine: &mut Engine, station: &Value, cmd: &Value) -> R {
+    let map = engine.trigger_map(station);
+    let triggers = &map;
     let source = cmd.get("source").and_then(|v| v.as_str()).unwrap_or("api");
     let by = cmd.get("by").and_then(|v| v.as_str()).unwrap_or(source);
     let o = Opts::by(source, by).with_override(cmd.get("override").map(truthy).unwrap_or(false));
@@ -110,6 +113,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
         "universePriority" => engine.set_universe_priority(cmd["universe"].as_i64().unwrap_or(0), cmd.get("priority").and_then(|v| v.as_i64()), &o.by),
         "lookPlayback" => engine.set_look_playback(space, st(cmd, "look"), cmd.get("priority"), cmd.get("intensity"), &o.by),
         "rig" => engine.edit_rig(space, st(cmd, "action"), cmd.get("args").unwrap_or(&Value::Null), &o.by, o.override_),
+        "triggers" => engine.set_triggers(cmd.get("triggers").filter(|v| !v.is_null()), &o.by),
         "tsl" => engine.set_tsl(space, cmd.get("tsl").filter(|v| !v.is_null()), &o.by),
         "programmerPin" => engine.set_programmer_pin(cmd.get("access").filter(|v| !v.is_null()), &o.by),
         "rosstalk" => handle_rosstalk(engine, triggers, st(cmd, "text"), &o.by).unwrap_or_else(|| Ok(json!({"ok": false, "message": "Empty RossTalk line"}))),
@@ -117,6 +121,21 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
             let n = to_num(cmd.get("n").unwrap_or(&Value::Null)) as i64;
             handle_closure(engine, triggers, n, if st(cmd, "state") == "open" { "open" } else { "close" }, &o.by)
         }
+        // cue lists: playback, then edits (programmer only at the server)
+        "list" => {
+            let time = cmd.get("time").filter(|v| !v.is_null() && v.as_str() != Some("")).map(to_num);
+            let sp = Some(space).filter(|s| !s.is_empty());
+            let verb = if st(cmd, "verb").is_empty() { "go" } else { st(cmd, "verb") };
+            engine.list_command(sp, &crate::rigedit::js_str(cmd.get("list")), verb, cmd.get("q").filter(|v| !v.is_null()), time, &o)
+        }
+        "listSave" => engine.save_list(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("data").unwrap_or(&json!({})), &o.by),
+        "listDelete" => engine.delete_list(space, &crate::rigedit::js_str(cmd.get("list")), &o.by),
+        "listOptions" => engine.set_list_options(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("options").unwrap_or(&json!({})), &o.by),
+        "cueRecord" => engine.record_cue(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("q").filter(|v| !v.is_null()), cmd.get("values").filter(|v| !v.is_null()),
+            cmd.get("mode").and_then(|v| v.as_str()), cmd.get("label").and_then(|v| v.as_str()), cmd.get("time").filter(|v| !v.is_null()), &o.by),
+        "cueUpdate" => engine.update_cue(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("q").filter(|v| !v.is_null()), cmd.get("values").filter(|v| !v.is_null()), cmd.get("mode").and_then(|v| v.as_str()), &o.by),
+        "cueDelete" => engine.delete_cue(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("q").unwrap_or(&Value::Null), cmd.get("mode").and_then(|v| v.as_str()).unwrap_or("cue-only"), &o.by),
+        "cueEdit" => engine.edit_cue(space, &crate::rigedit::js_str(cmd.get("list")), cmd.get("q").unwrap_or(&Value::Null), cmd.get("patch").unwrap_or(&json!({})), &o.by),
         other => Err(format!("Unknown command: {}", other)),
     }
 }

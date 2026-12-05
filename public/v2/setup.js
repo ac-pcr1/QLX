@@ -7,6 +7,7 @@
   const su = { space: null, rig: null, loading: false, ver: 0, filter: '', group: null, kind: 'cp', pal: null, form: {}, gform: {}, pform: null };
 
   const spaces = () => lx.state?.spaces || [];
+  const NEW = '+new'; // the picked row is a new group or sub
   async function load(id = su.space) {
     if (!id) return;
     su.loading = true;
@@ -17,9 +18,12 @@
     su.ver++; lx.render();
   }
   (lx.onRig ||= []).push(m => { if (!m.space || m.space === su.space) load(); });
+  // SETUP > CONFIG opens a space here
+  lx.setupSpace = id => { su.space = id; su.rig = null; su.err = null; su.group = null; su.pal = null; su.pform = null; su.ver++; };
   function ensure() {
     if (!su.space) su.space = (spaces().find(s => s.id === lx.studio?.id) || spaces()[0])?.id;
     if (su.space && !su.rig && !su.loading && !su.err) load();
+    lx.cmdSpace = su.space;
   }
   // Run a Setup edit through lx.act (on-air lockout asks first), then reload the rig.
   async function edit(action, args) {
@@ -59,12 +63,66 @@
   };
 
   // ---------- PATCH ----------
-  function profileOptions(sel) {
-    const types = Object.entries(su.rig.fixtureTypes || {}), lib = Object.entries(su.rig.profiles || {}).filter(([id, t]) => t.library && !su.rig.fixtureTypes[id]);
-    const opt = ([id, t]) => h('option', { value: id, selected: id === sel }, `${t.model || id}${t.footprint ? ` · ${t.footprint} ch` : ''}${t.unconfirmed ? ' · UNCONFIRMED' : ''}`);
-    return [h('option', { value: '' }, '— pick a mode —'),
-      h('optgroup', { label: 'In this rig' }, types.sort((a, b) => String(a[1].model).localeCompare(b[1].model)).map(opt)),
-      lib.length ? h('optgroup', { label: 'Library (check on a fixture first)' }, lib.map(opt)) : null];
+  // Searchable mode picker: type to filter (Enter takes the top match), FAVORITES / IN SHOW / LIBRARY, sort by
+  // name, how many are patched, or channel count. Favorites are kept in this browser.
+  const favKey = 'lx2.favProfiles';
+  const favs = () => { try { return new Set(JSON.parse(localStorage.getItem(favKey) || '[]')); } catch { return new Set(); } };
+  const setFavs = f => { try { localStorage.setItem(favKey, JSON.stringify([...f])); } catch {} };
+  const pk = su.pick ||= { tab: 'all', sort: 'name' };
+  function profilePicker(sel, onPick) {
+    const types = su.rig.fixtureTypes || {};
+    const used = {}; for (const f of su.rig.fixtures || []) used[f[1]] = (used[f[1]] || 0) + 1;
+    const all = [...Object.entries(types).map(([id, t]) => ({ id, t, show: true })),
+      ...Object.entries(su.rig.profiles || {}).filter(([id, t]) => t.library && !types[id]).map(([id, t]) => ({ id, t, show: false }))];
+    const name = x => String(x.t.model || x.id);
+    const label = id => { const t = prof(id); return t ? `${t.model || id}${t.footprint ? ` · ${t.footprint} ch` : ''}` : ''; };
+    let q = '', hi = 0, shown = [];
+    const inp = h('input', { class: 'pp-in', value: label(sel), placeholder: 'Search modes: name, maker, 4 ch…', spellcheck: false, autocomplete: 'off' });
+    const list = h('div', { class: 'pp-list' });
+    const bar = h('div', { class: 'pp-bar' });
+    const pop = h('div', { class: 'pp-pop', hidden: true }, bar, list);
+    const wrap = h('div', { class: 'pp' }, inp, pop);
+    Object.defineProperty(wrap, 'value', { get: () => sel || '' });
+    const choose = id => { sel = id; inp.value = label(id); close(); onPick?.(id); };
+    const close = () => { pop.hidden = true; document.removeEventListener('pointerdown', outside, true); };
+    const outside = e => { if (!wrap.contains(e.target)) { close(); inp.value = label(sel); } };
+    const open = () => { if (!pop.hidden) return; pop.hidden = false; q = ''; inp.select(); draw(); document.addEventListener('pointerdown', outside, true); };
+    function draw() {
+      const F = favs();
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const match = x => { const s = `${name(x)} ${x.id} ${x.t.footprint || ''} ch ${x.t.note || ''}`.toLowerCase(); return words.every(w => s.includes(w)); };
+      const inTab = x => pk.tab === 'fav' ? F.has(x.id) : pk.tab === 'show' ? x.show : pk.tab === 'lib' ? !x.show : true;
+      const cmp = { name: (a, b) => name(a).localeCompare(name(b)), used: (a, b) => (used[b.id] || 0) - (used[a.id] || 0) || name(a).localeCompare(name(b)), ch: (a, b) => (a.t.footprint || 0) - (b.t.footprint || 0) || name(a).localeCompare(name(b)) }[pk.sort];
+      // favorites first, then in show, then library, each sorted
+      const rank = x => F.has(x.id) ? 0 : x.show ? 1 : 2;
+      shown = all.filter(x => inTab(x) && match(x)).sort((a, b) => rank(a) - rank(b) || cmp(a, b));
+      hi = Math.min(hi, Math.max(0, shown.length - 1));
+      const n = t => all.filter(t).length;
+      const tab = (k, t, c) => h('button', { class: pk.tab === k ? 'sel' : '', onclick: () => { pk.tab = k; hi = 0; draw(); inp.focus(); } }, `${t} ${c}`);
+      const srt = (k, t) => h('button', { class: pk.sort === k ? 'sel' : '', onclick: () => { pk.sort = k; draw(); inp.focus(); } }, t);
+      bar.replaceChildren(h('div', { class: 'seg' }, tab('all', 'ALL', all.length), tab('fav', '★', n(x => F.has(x.id))), tab('show', 'IN SHOW', n(x => x.show)), tab('lib', 'LIBRARY', n(x => !x.show))),
+        h('div', { class: 'seg' }, h('span', { class: 'mut' }, 'SORT'), srt('name', 'NAME'), srt('used', 'USED'), srt('ch', 'CH')));
+      let last = -1;
+      list.replaceChildren(...(shown.length ? shown.flatMap((x, i) => {
+        const r = rank(x), hd = r !== last ? h('div', { class: 'pp-hd' }, ['FAVORITES', 'IN THIS SHOW', 'LIBRARY · CHECK ON A FIXTURE FIRST'][r]) : null; last = r;
+        const row = h('div', { class: 'pp-row' + (i === hi ? ' hi' : '') + (x.id === sel ? ' sel' : ''), onmousedown: e => e.preventDefault(), onclick: () => choose(x.id), onmouseenter: () => { hi = i; for (const el of list.querySelectorAll('.pp-row')) el.classList.toggle('hi', el === row); } },
+          h('button', { class: 'star' + (F.has(x.id) ? ' on' : ''), title: F.has(x.id) ? 'Take out of favorites' : 'Add to favorites', onclick: e => { e.stopPropagation(); const f = favs(); f.has(x.id) ? f.delete(x.id) : f.add(x.id); setFavs(f); draw(); } }, F.has(x.id) ? '★' : '☆'),
+          h('span', { class: 'nm' }, name(x)), h('span', { class: 'ch' }, `${x.t.footprint || '?'} ch`),
+          used[x.id] ? h('span', { class: 'n', title: 'Patched in this space' }, `×${used[x.id]}`) : h('span', { class: 'n' }),
+          x.t.unconfirmed ? h('span', { class: 'tag unc' }, 'UNCONFIRMED') : null);
+        return [hd, row].filter(Boolean);
+      }) : [h('div', { class: 'note' }, q ? `No mode matches "${q}"` : 'Nothing here yet. ☆ a mode to add it to favorites.')]));
+      list.querySelector('.pp-row.hi')?.scrollIntoView({ block: 'nearest' });
+    }
+    inp.onfocus = open; inp.onclick = open;
+    inp.oninput = () => { q = inp.value; hi = 0; if (pop.hidden) { pop.hidden = false; document.addEventListener('pointerdown', outside, true); } draw(); };
+    inp.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (pop.hidden) open(); hi = Math.max(0, Math.min(shown.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (shown[hi]) choose(shown[hi].id); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); inp.value = label(sel); inp.blur(); }
+      else if (e.key === 'Tab') { close(); inp.value = label(sel); }
+    };
+    return wrap;
   }
   function profileNote(id) {
     const t = prof(id); if (!t) return h('div', { class: 'note' }, 'The mode sets how many addresses the fixture takes and what each one does.');
@@ -82,8 +140,8 @@
   }
   function fixtureDialog(f) {
     const F = { label: f[4] || '', type: f[1], universe: f[2], address: f[3] };
-    const lb = h('input', { value: F.label }), tp = h('select', {}, profileOptions(F.type)), un = h('input', { type: 'number', min: 1, value: F.universe, style: { width: '80px' } }), ad = h('input', { type: 'number', min: 1, max: 512, value: F.address, style: { width: '80px' } });
-    const note = h('div', {}, profileNote(F.type)); tp.onchange = () => note.replaceChildren(profileNote(tp.value));
+    const note = h('div', {}, profileNote(F.type));
+    const lb = h('input', { value: F.label }), tp = profilePicker(F.type, id => note.replaceChildren(profileNote(id))), un = h('input', { type: 'number', min: 1, value: F.universe, style: { width: '80px' } }), ad = h('input', { type: 'number', min: 1, max: 512, value: F.address, style: { width: '80px' } });
     const d = h('dialog', {}, h('div', { class: 'm form', style: { minWidth: '380px' } },
       h('div', { class: 'hd' }, `CHANNEL ${f[0]}`),
       h('label', {}, 'LABEL', lb), h('label', {}, 'MODE (PROFILE)', tp), note,
@@ -216,7 +274,7 @@
       if (p) { cls.push('ghost', p.x.ok ? 'fit' : 'bad'); if (p.j === 0) { cls.push('gfirst'); txt = String(p.x.ch); } title += ` · NEW CH ${p.x.ch}${p.x.ok ? '' : ': ' + p.x.why}`; }
       if (!txt) txt = a % 8 === 1 || a === 512 ? String(a) : '';
       cells.push(h('div', { class: cls.join(' '), title, style, 'data-a': a, onclick: () => {
-        if (o?.f) { su.psel = o.f[0]; su.ver++; lx.render(); return; }
+        if (o?.f) { su.psel = o.f[0]; lx.cmdPut?.(`CH ${o.f[0]}`); su.ver++; lx.render(); return; }
         if (o?.other) return lx.toast(`${o.other.space.toUpperCase()} USES ${su.pu}/${a}`, true);
         if (!prof(P.type)) return lx.toast('PICK A MODE FIRST, THEN THE GRID SHOWS WHERE IT FITS', true);
         if (P.mode === 'pick') { const k = Math.max(1, Number(P.count) || 1); let i = P.addrs.findIndex((x, j) => j < k && !x); if (i < 0) i = (P.next || 0) % k; P.addrs[i] = a; P.next = i + 1; }
@@ -249,7 +307,7 @@
     const gapRow = h('div', { class: 'gaps' }, h('span', { class: 'mut' }, 'FREE:'), gl.length ? gl.map(([a, b]) => h('button', { class: prof(P.type) && b - a + 1 < need ? 'na' : '', title: `${b - a + 1} free addresses`, onclick: () => { if (P.mode === 'pick') { P.addrs = []; P.next = 0; const k = Math.max(1, Number(P.count) || 1); for (let i = 0; i < k && a + (i + 1) * pl.n - 1 <= b; i++) P.addrs[i] = a + i * pl.n; } else P.from = a; redo(); } }, `${a}${b > a ? `-${b}` : ''}`, h('small', {}, ` ${b - a + 1}`))) : h('span', { class: 'mut' }, 'NONE'));
 
     // ---- the add form ----
-    const tp = h('select', { onchange: e => { P.type = e.target.value; redo(); } }, profileOptions(P.type));
+    const tp = profilePicker(P.type, id => { P.type = id; redo(); });
     const cnt = h('input', { type: 'number', min: 1, max: 100, value: P.count, style: { width: '100%' }, onchange: e => { P.count = Math.max(1, Math.min(100, Number(e.target.value) || 1)); redo(); } });
     const ch = h('input', { type: 'number', min: 1, value: P.channel, style: { width: '100%' }, onchange: e => { P.channel = Number(e.target.value) || ''; redo(); } });
     const lb = h('input', { value: P.label, placeholder: 'e.g. Key Cam L', oninput: e => (P.label = e.target.value) });
@@ -275,13 +333,14 @@
     const status = !prof(P.type) ? h('div', { class: 'note' }, 'Pick a mode: the grid then shows where each fixture would go.')
       : okAll ? h('div', { class: 'fitmsg ok' }, `FITS: ${pl.k} × ${pl.n} ADDRESS${pl.n > 1 ? 'ES' : ''} AT ${su.pu}/${pl.list.map(x => x.start).join(', ')}`)
       : h('div', { class: 'fitmsg bad' }, bad.slice(0, 3).map(x => h('div', {}, `CH ${x.ch}: ${x.why}`)), bad.length > 3 ? h('div', {}, `+${bad.length - 3} MORE`) : null);
-    const form = h('div', { class: 'panel form' },
+    const form = h('div', { class: 'panel form addf' },
       h('div', { class: 'hd' }, 'ADD FIXTURES'),
-      h('label', {}, 'MODE (PROFILE)', tp), profileNote(P.type),
-      h('div', { class: 'two' }, h('label', {}, 'HOW MANY', cnt), h('label', {}, 'FIRST CHANNEL', ch)),
-      h('button', { onclick: () => { P.channel = maxCh + 1; redo(); } }, `NEXT FREE CHANNEL (${maxCh + 1})`),
-      modeSeg, placeBox, status,
-      h('label', {}, 'LABEL', lb), h('label', {}, 'ADD TO GROUP', gp),
+      h('div', { class: 'fa' },
+        h('label', {}, 'MODE (PROFILE)', tp), profileNote(P.type),
+        h('div', { class: 'two' }, h('label', {}, 'HOW MANY', cnt), h('label', {}, 'FIRST CHANNEL', ch)),
+        h('button', { onclick: () => { P.channel = maxCh + 1; redo(); } }, `NEXT FREE CHANNEL (${maxCh + 1})`),
+        h('label', {}, 'LABEL', lb), h('label', {}, 'ADD TO GROUP', gp)),
+      h('div', { class: 'fb' }, modeSeg, placeBox, status),
       h('button', { class: 'on', disabled: !okAll, onclick: async () => {
         const r = await edit('addFixture', { channel: Number(P.channel), count: pl.k, type: P.type, universe: Number(su.pu), addresses: pl.list.map(x => x.start), label: (P.label || '').trim(), group: P.group || undefined });
         if (r && r.ok !== false && !r.refused) { su.pp = { ...P, channel: '', from: '', addrs: [], next: 0, label: '' }; redo(); }
@@ -300,7 +359,7 @@
     const selF = su.psel != null && su.rig.fixtures.find(f => f[0] === su.psel);
     root.replaceChildren(h('div', { class: 'pad' },
       spaceBar([h('div', { class: 'seg' }, h('button', { class: view === 'grid' ? 'sel' : '', onclick: () => { su.pview = 'grid'; redo(); } }, 'GRID'), h('button', { class: view === 'list' ? 'sel' : '', onclick: () => { su.pview = 'list'; redo(); } }, 'LIST')), editedTag(), resetBtn()]),
-      h('div', { class: 'setup patch' }, left, h('div', {}, selF ? fixturePanel(selF) : null, form))));
+      h('div', { class: 'setup patch' + (view === 'grid' ? ' pgridv' : '') }, h('div', { class: 'pl' }, left), h('div', { class: 'ps' }, selF ? fixturePanel(selF) : h('div', { class: 'panel ps-empty' }, h('div', { class: 'hd' }, 'FIXTURE'), h('div', { class: 'note' }, 'Click a fixture on the grid to see its mode, addresses and groups, and to edit or delete it.'))), form)));
     if (view === 'list') count.textContent = `${fixtureRows(tbody)}`;
   });
 
@@ -349,6 +408,7 @@
           su.anchors[anchorKey] = r.anchor;
           input.value = formatChans(r.selected);
           input.dispatchEvent(new Event('input', { bubbles: true }));
+          lx.cmdPut?.(lx.chLine(r.selected));
           paint();
         },
       }, h('td', {}, String(f[0])), h('td', {}, f[4] || ''), h('td', {}, prof(f[1])?.model || f[1]), h('td', {}, `${f[2]}/${f[3]}`),
@@ -366,50 +426,75 @@
     if (!su.rig) return wait(root);
     if (!fresh(root, 'groups')) return;
     const G = su.gform, gs = Object.entries(su.rig.groups);
-    if (su.group && !su.rig.groups[su.group]) su.group = null;
-    const nl = h('input', { value: G.label ?? '', placeholder: 'e.g. Set LEDs left', oninput: e => (G.label = e.target.value) });
-    const nc = h('input', { value: G.channels ?? '', placeholder: '101-110, 205', oninput: e => (G.channels = e.target.value) });
-    const g = su.group && su.rig.groups[su.group];
-    let detail = h('div', { class: 'panel dim' }, 'PICK A GROUP, OR MAKE A NEW ONE');
-    if (g) {
-      const rn = h('input', { value: g.label || su.group, style: { width: '260px' } });
-      const add = h('input', { placeholder: '101-110, 205', style: { width: '220px' }, value: G.pick || '', oninput: e => (G.pick = e.target.value) });
+    if (su.group && su.group !== NEW && !su.rig.groups[su.group]) su.group = null;
+    // LIST: numbered as the command line and EDIT number them (GROUP 3 AT 50); universe copies share a number
+    const cat = lx.groupCatalog(su.rig), numOf = id => cat.find(e => e.ids.includes(id))?.num;
+    const order = cat.flatMap(e => e.ids.filter(id => su.rig.groups[id]).map(id => [id, su.rig.groups[id]]));
+    const pickG = id => { su.group = id; su.gform = {}; if (id && id !== NEW) lx.cmdPut?.(`GROUP ${numOf(id)}`); su.ver++; lx.render(); };
+    if (!su.group && order.length) su.group = order[0][0];
+    const shown = order.map(([n, d]) => [n, d, numOf(n)]);
+    // filter in place, so the field keeps focus while typing
+    const filt = () => { const q = (su.gfind || '').trim().toLowerCase(); for (const b of rowsBox.children) if (b.dataset.q) b.hidden = !!q && !b.dataset.q.includes(q); };
+    const find = h('input', { placeholder: 'Find a group', value: su.gfind || '', oninput: e => { su.gfind = e.target.value; filt(); } });
+    const rowsBox = h('div', { class: 'brows' });
+    const aside = h('div', { class: 'panel blist' },
+      h('div', { class: 'hd' }, 'GROUPS', h('span', { class: 'r' }, String(gs.length))),
+      find,
+      rowsBox);
+    rowsBox.replaceChildren(...(shown.length ? shown.map(([n, d, i]) => h('button', { class: 'brow' + (n === su.group ? ' sel' : ''), 'data-q': `${i} ${d.label || n} ${n}`.toLowerCase(), onclick: () => pickG(n) },
+        h('span', { class: 'num' }, String(i)), h('span', { class: 'lb' }, d.label || n),
+        d.locked ? h('span', { class: 'tag', title: d.locked }, 'LOCKED') : null,
+        h('span', { class: 'mt' }, `U${d.u ?? '—'} · ${(d.fixtures || []).length}`))) : [h('div', { class: 'note' }, 'No groups yet.')]));
+    filt();
+    aside.append(h('button', { class: 'add' + (su.group === NEW ? ' sel' : ''), onclick: () => pickG(NEW) }, '+ NEW GROUP'));
+
+    let main, side;
+    const g = su.group && su.group !== NEW && su.rig.groups[su.group];
+    if (su.group === NEW) {
+      const nl = h('input', { value: G.label ?? '', placeholder: 'e.g. Set LEDs left', oninput: e => (G.label = e.target.value) });
+      const nc = h('input', { value: G.channels ?? '', placeholder: '101-110, 205', oninput: e => (G.channels = e.target.value) });
+      main = h('div', { class: 'panel form bmain' },
+        h('div', { class: 'hd' }, 'NEW GROUP'),
+        h('div', { class: 'two' }, h('label', {}, 'LABEL', nl), h('label', {}, 'CHANNELS', nc)),
+        channelField('gnew', nc, su.rig.fixtures, new Set()),
+        h('div', { class: 'row' }, h('button', { class: 'on big', onclick: async () => {
+          const r = await edit('createGroup', { label: (G.label || '').trim(), channels: G.channels || '' });
+          if (r && r.ok !== false && !r.refused) pickG(r.group);
+        } }, 'CREATE GROUP')));
+      side = h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'GROUPS'),
+        h('div', { class: 'note' }, 'A group is a saved selection of fixtures, like an Eos group. It plays on one universe. Type channels (101-110, 205) or click rows: Shift selects a range, Ctrl adds or removes one.'));
+    } else if (g) {
+      const rn = h('input', { value: g.label || su.group });
+      const add = h('input', { placeholder: '101-110, 205', value: G.pick || '', oninput: e => (G.pick = e.target.value) });
       const members = new Set(g.fixtures || []);
-      detail = h('div', { class: 'panel' },
-        h('div', { class: 'hd' }, (g.label || su.group).toUpperCase(), h('span', { class: 'r' }, `${su.group} · ${g.u ? `UNIVERSE ${g.u}` : 'EMPTY'}`)),
-        g.locked ? h('div', { class: 'note', style: { color: 'var(--warn)', marginBottom: '8px' } }, g.locked) : null,
-        h('div', { class: 'row', style: { marginBottom: '8px' } }, rn, h('button', { onclick: () => edit('editGroup', { group: su.group, label: rn.value }) }, 'RENAME')),
-        h('div', { class: 'row', style: { marginBottom: '10px' } }, add,
-          h('button', { class: 'on', onclick: () => edit('assign', { group: su.group, channels: add.value }) }, 'ADD CHANNELS'),
-          h('button', { onclick: () => edit('unassign', { group: su.group, channels: add.value }) }, 'TAKE OUT')),
-        channelField('gedit', add, su.rig.fixtures, members),
-        (g.looks || []).length ? h('div', { class: 'note', style: { marginTop: '8px' } }, `USED BY ${g.looks.length} LOOK${g.looks.length > 1 ? 'S' : ''}: ${g.looks.join(', ')}`) : null,
-        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'danger', disabled: !!g.locked, title: g.locked || '', onclick: async () => {
+      const num = numOf(su.group);
+      main = h('div', { class: 'panel form bmain' },
+        h('div', { class: 'hd' }, `GROUP ${num} · ${(g.label || su.group).toUpperCase()}`, h('span', { class: 'r' }, `${su.group} · ${g.u ? `UNIVERSE ${g.u}` : 'EMPTY'}`)),
+        g.locked ? h('div', { class: 'note', style: { color: 'var(--warn)' } }, g.locked) : null,
+        h('div', { class: 'row' }, h('label', { style: { flex: '1' } }, 'LABEL', rn), h('button', { style: { alignSelf: 'end' }, onclick: () => edit('editGroup', { group: su.group, label: rn.value }) }, 'RENAME')),
+        h('div', { class: 'row' }, h('label', { style: { flex: '1' } }, 'CHANNELS TO ADD OR TAKE OUT', add),
+          h('button', { class: 'on', style: { alignSelf: 'end' }, onclick: () => edit('assign', { group: su.group, channels: add.value }) }, 'ADD'),
+          h('button', { style: { alignSelf: 'end' }, onclick: () => edit('unassign', { group: su.group, channels: add.value }) }, 'TAKE OUT')),
+        channelField('gedit', add, su.rig.fixtures, members));
+      side = h('div', { class: 'bside' },
+        h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'IN THIS GROUP', h('span', { class: 'r' }, `${members.size} FIX`)),
+          h('div', { class: 'note' }, members.size ? formatChans(members) : 'No fixtures yet.')),
+        h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'USED BY', h('span', { class: 'r' }, String((g.looks || []).length))),
+          (g.looks || []).length ? h('div', { class: 'note' }, g.looks.join(', ')) : h('div', { class: 'note' }, 'No looks use this group.'),
+          h('div', { class: 'note' }, `Command line: GROUP ${num} AT 50`)),
+        h('button', { class: 'danger big', disabled: !!g.locked, title: g.locked || '', onclick: async () => {
           const c = await check('deleteGroup', { group: su.group });
           if (c && c.ok === false) return lx.toast(c.message?.toUpperCase() || 'REFUSED', true);
           const ok = await listDialog(`DELETE GROUP ${(g.label || su.group).toUpperCase()}? THE FIXTURES STAY PATCHED.`, [['THESE LOOKS USE IT, AND LOSE THAT PART', (c.looks || []).map(l => `${l.label} (${l.why})`)]], 'DELETE');
-          if (ok) { await edit('deleteGroup', { group: su.group }); su.group = null; su.ver++; lx.render(); }
-        } }, 'DELETE GROUP')));
+          if (ok) { await edit('deleteGroup', { group: su.group }); pickG(null); }
+        } }, 'DELETE GROUP'));
+    } else {
+      main = h('div', { class: 'panel bmain' }, h('div', { class: 'note' }, 'Pick a group on the left, or make one with + NEW GROUP.'));
+      side = h('div', {});
     }
     root.replaceChildren(h('div', { class: 'pad' },
       spaceBar([editedTag(), resetBtn()]),
-      h('div', { class: 'setup' },
-        h('div', {},
-          h('div', { class: 'panel form', style: { marginBottom: '10px' } },
-            h('div', { class: 'hd' }, 'NEW GROUP'),
-            h('label', {}, 'LABEL', nl), h('label', {}, 'CHANNELS', nc),
-            channelField('gnew', nc, su.rig.fixtures, new Set()),
-            h('button', { class: 'on', onclick: async () => {
-              const r = await edit('createGroup', { label: (G.label || '').trim(), channels: G.channels || '' });
-              if (r && r.ok !== false && !r.refused) { su.group = r.group; su.gform = {}; su.ver++; lx.render(); }
-            } }, 'CREATE'),
-            h('div', { class: 'note' }, 'A group is a saved selection of fixtures, like an Eos group. It plays on one universe.')),
-          h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'GROUPS', h('span', { class: 'r' }, String(gs.length))),
-            h('div', { class: 'scroll' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['GROUP', 'U', 'FIX', 'LOOKS'].map(x => h('th', {}, x)))),
-              h('tbody', {}, gs.map(([n, d]) => h('tr', { class: `click${n === su.group ? ' sel' : ''}`, onclick: () => { su.group = n; su.ver++; lx.render(); } },
-                h('td', {}, d.label || n, d.locked ? h('span', { class: 'tag', style: { marginLeft: '6px' }, title: d.locked }, 'LOCKED') : null),
-                h('td', {}, d.u ?? '—'), h('td', {}, String((d.fixtures || []).length)), h('td', {}, String((d.looks || []).length))))))))),
-        detail)));
+      h('div', { class: 'board3' }, aside, main, side)));
   });
 
   // ---------- PALETTES ----------
@@ -541,39 +626,70 @@
   lx.addPage('playback', 'PLAYBACK', (root) => {
     ensure();
     if (!su.rig) return wait(root);
-    if (!fresh(root, 'playback')) return;
-    const looks = (su.rig.looks || []).filter(l => l.name !== 'off');
     const sp = spaces().find(s => s.id === su.space);
+    // the stack panel is live, so the key carries what it shows
+    const live = sp ? [sp.stack, sp.panic, (sp.held || []).length, sp.chase?.chase || sp.chase?.id || '', Object.keys(sp.manual || {}).length, Object.keys(sp.park || {}).length,
+      (sp.lists || []).map(l => `${l.id}:${l.q}:${l.priority}`).join(','), (sp.subs || []).map(s => s.level).join(',')].join('|') : '';
+    if (!fresh(root, `playback|${live}`)) return;
+    const looks = (su.rig.looks || []).filter(l => l.name !== 'off');
+    const lists = sp?.lists || [];
     const setPb = async (l, body) => {
       const r = await lx.act(`/api/spaces/${su.space}/looks/${l.name}/playback`, body);
       if (r && r.ok !== false && !r.refused) { lx.toast((r.held ? 'SAVED · ON AIR, TAKES EFFECT WHEN FIRED AGAIN' : `${l.label} · P${r.priority} ${String(r.intensity).toUpperCase()}`).toUpperCase()); await load(); }
     };
-    const row = l => {
-      const pr = h('select', { onchange: e => setPb(l, { priority: Number(e.target.value) }) },
-        Array.from({ length: 10 }, (_, i) => i + 1).map(n => h('option', { value: n, selected: n === l.priority }, n === 5 ? '5 · NORMAL' : String(n))));
-      const seg = h('div', { class: 'seg' }, [['ltp', 'LTP'], ['htp', 'HTP']].map(([k, t]) =>
-        h('button', { class: l.intensity === k ? 'sel' : '', onclick: () => l.intensity !== k && setPb(l, { intensity: k }) }, t)));
+    const setList = async (L, priority) => {
+      const r = await lx.act(`/api/spaces/${su.space}/lists/${encodeURIComponent(L.id)}/options`, { priority });
+      if (r && r.ok !== false && !r.refused) lx.toast(`LIST ${L.id} · P${priority}`);
+    };
+    const prSel = (v, on) => h('select', { onchange: e => on(Number(e.target.value)) },
+      Array.from({ length: 10 }, (_, i) => i + 1).map(n => h('option', { value: n, selected: n === v }, n === 5 ? '5 · NORMAL' : n === 8 ? '8 · HOLD' : String(n))));
+    const role = (base, p) => base ? h('span', { class: 'tag' }, 'BASE') : p >= 8 ? h('span', { class: 'tag warn', title: 'Priority 8 and up holds over layers until the next base look' }, 'HOLD') : h('span', { class: 'tag prev' }, 'LAYER');
+    const inStack = new Set(sp?.stack || []);
+    const lookRow = l => {
       const odd = l.priority !== 5 || l.intensity === 'htp';
-      return h('tr', {}, h('td', {}, l.label, odd ? h('span', { class: 'tag warn', style: { marginLeft: '6px' } }, lx.pbTag({ looks: [l] }, l.name)) : null),
-        h('td', { class: 'dim' }, l.base ? 'BASE' : (l.layer || '').toUpperCase()), h('td', {}, pr), h('td', {}, seg),
+      return h('tr', { class: 'click' + (inStack.has(l.name) ? ' live' : ''), title: 'Puts TAKE on the command line', onclick: e => { if (!e.target.closest('select,button')) lx.cmdPut?.(`TAKE ${l.name}`); } },
+        h('td', {}, inStack.has(l.name) ? h('b', {}, '▶ ', l.label) : l.label),
+        h('td', { class: 'dim' }, (l.layer || '').toUpperCase()), h('td', {}, role(l.base, l.priority)),
+        h('td', {}, prSel(l.priority, n => setPb(l, { priority: n }))),
+        h('td', {}, h('div', { class: 'seg' }, [['ltp', 'LTP'], ['htp', 'HTP']].map(([k, t]) => h('button', { class: l.intensity === k ? 'sel' : '', onclick: () => l.intensity !== k && setPb(l, { intensity: k }) }, t)))),
         h('td', { class: 'act' }, odd ? h('button', { onclick: () => setPb(l, { priority: 5, intensity: 'ltp' }) }, 'NORMAL') : null));
     };
+    const listRow = L => h('tr', { class: 'click' + (L.q != null ? ' live' : ''), onclick: e => { if (!e.target.closest('select,button')) lx.cmdPut?.(`GO LIST ${L.id}`); } },
+      h('td', {}, L.q != null ? h('b', {}, '▶ ', `LIST ${L.id}`) : `LIST ${L.id}`, L.label ? h('span', { class: 'dim' }, ` ${L.label}`) : null),
+      h('td', { class: 'dim' }, (L.mode || '').toUpperCase().replace('-', ' ')), h('td', {}, role(false, L.priority)),
+      h('td', {}, prSel(L.priority, n => setList(L, n))), h('td', { class: 'dim' }, 'LTP'),
+      h('td', { class: 'act' }, h('button', { onclick: () => { lx.curList = L.id; lx.go?.('cues') ?? (lx.page = 'cues', lx.render()); } }, 'CUES ▸')));
+    const table = h('table', { class: 't pbt' },
+      h('thead', {}, h('tr', {}, ['LOOK', 'LAYER', 'ROLE', 'PRIORITY', 'INTENSITY', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, looks.map(lookRow), lists.length ? [h('tr', { class: 'sub' }, h('td', { colspan: 6 }, 'CUE LISTS · each list is its own layer')), ...lists.map(listRow)] : null));
+
+    // CONTROL PRIORITY, highest first, with what is in each layer in this space now
+    const subsUp = (sp?.subs || su.rig.subs || []).filter(s => (s.inhibit ? s.level < 100 : s.level > 0));
+    const nMan = Object.keys(sp?.manual || {}).length, nPark = Object.keys(sp?.park || {}).length;
+    const listsOn = lists.filter(l => l.q != null);
+    const layer = (n, name, cls, what, now) => h('div', { class: `play ${cls}${now ? ' on' : ''}` },
+      h('span', { class: 'n' }, String(n)), h('b', { class: 'nm' }, name), h('span', { class: 'what' }, what), h('span', { class: 'now' }, now || '—'));
+    const stack = h('div', { class: 'panel' },
+      h('div', { class: 'hd' }, 'CONTROL PRIORITY', h('span', { class: 'r' }, `${(sp?.name || '').toUpperCase()} · HIGHER WINS, PER ADDRESS`)),
+      layer(8, 'WORK LIGHT', 'wl', 'Panic. Always wins.', sp?.panic ? 'ON' : ''),
+      layer(7, 'WORK LT HOLD', 'wlh', 'Work-light group held at 0 unless the work look is up.', (sp?.held || []).length ? `${sp.held.length} held` : ''),
+      layer(6, 'P · PARK', 'pk', 'Forced values. Survive TAKE and CLEAR MANUAL.', nPark ? `${nPark} addr` : ''),
+      layer(5, 'M · MANUAL', 'mn', 'Operator values. Clear on TAKE or CLEAR.', nMan ? `${nMan} addr` : ''),
+      layer(4, 'SUBMASTERS', 'sb', 'ADD by priority, INH scales down.', subsUp.length ? subsUp.map(s => `${s.label} ${s.level}%`).join(', ') : ''),
+      layer(3, 'FX', 'fx', 'HIT, CHASE, PULSE.', sp?.chase ? String(sp.chase.label || sp.chase.chase || sp.chase.id || 'running').toUpperCase() : ''),
+      layer(2, 'LOOKS + CUES', 'lk', 'One base, layers on top, holds (P8+) above layers. Each cue list is a layer.',
+        [...(sp?.stack || []).map(n => looks.find(l => l.name === n)?.label || n), ...listsOn.map(l => `LIST ${l.id}/${l.q}`)].join(' + ')));
+    const notes = h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'HOW LOOKS MERGE'),
+      h('ul', { class: 'note' },
+        h('li', {}, 'Priority 1 to 10, 5 is normal. A higher-priority look keeps every address it names, whatever is fired after it at a lower priority. A base look still clears the stack.'),
+        h('li', {}, 'At equal priority the latest wins (LTP).'),
+        h('li', {}, 'HTP: intensity merges with the looks at its priority by the higher level. Colour and other parameters stay latest takes precedence.'),
+        h('li', {}, 'Each change saves a new version of the look. On air, output keeps the old version until the look is fired again.')));
     root.replaceChildren(h('div', { class: 'pad' },
       spaceBar([]),
-      h('div', { class: 'setup' },
-        h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'LOOKS', h('span', { class: 'r' }, String(looks.length))),
-          h('div', { class: 'scroll' }, h('table', { class: 't' },
-            h('thead', {}, h('tr', {}, ['LOOK', 'LAYER', 'PRIORITY', 'INTENSITY', ''].map(x => h('th', {}, x)))),
-            h('tbody', {}, looks.map(row))))),
-        h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'HOW LOOKS MERGE'),
-          h('div', { class: 'note' }, sp && !sp.stack ? 'This space plays one look at a time, so priority only matters when it gets layered looks.' : 'Looks stack in the order they are fired, as on an Eos fader stack.'),
-          h('ul', { class: 'note' },
-            h('li', {}, 'PRIORITY 1 TO 10, 5 IS NORMAL. A higher-priority look keeps every address it names, whatever is fired after it at a lower priority. A base look still clears the stack.'),
-            h('li', {}, 'At equal priority the latest look wins (LTP), as today.'),
-            h('li', {}, 'HTP: the look\'s intensity merges with the looks at its priority by the higher level. Colour and other parameters stay latest takes precedence.'),
-            h('li', {}, 'A submaster lives on SUBS. Priority 8 and HTP. While its fader is up it wins over a cue at a lower priority; at the same priority the brighter level wins. A fader at 0 leaves the cue alone.'),
-            h('li', {}, 'Manual addresses are written last, so they win over every cue and every submaster. Set them on SUBS.'),
-            h('li', {}, 'Each change saves a new version of the look, so it rolls back with it. On air, output keeps the old version until the look is fired again.'))))));
+      h('div', { class: 'board2' },
+        h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'LOOKS AND LISTS', h('span', { class: 'r' }, `${looks.length} LOOKS · ${lists.length} LISTS`)), h('div', { class: 'scroll' }, table)),
+        h('div', { class: 'bside' }, stack, notes))));
   });
   function addrList(channels) {
     const byU = {};
@@ -606,16 +722,41 @@
     }
     return parts.join(', ');
   }
+  const emptySub = () => ({ id: null, label: '', groups: [], extra: [], omit: [], priority: 8, intensity: 'htp', inhibit: false, gq: '', cq: '' });
   lx.addPage('subs', 'SUBS', (root) => {
     ensure();
     if (!su.rig) return wait(root);
-    if (!fresh(root, 'subs')) return;
-    const subs = su.rig.subs || [];
-    const form = su.subForm ||= { label: '', groups: [], extra: [], omit: [], priority: 8, intensity: 'htp', inhibit: false, gq: '', cq: '' };
+    // fader levels are live (state), the rest comes from the rig
+    const liveSubs = spaces().find(x => x.id === su.space)?.subs || [];
+    const lvl = new Map(liveSubs.map(x => [x.id, x.level]));
+    if (!fresh(root, `subs|${liveSubs.map(x => x.level).join(',')}`)) return;
+    const subs = (su.rig.subs || []).map(x => (lvl.has(x.id) ? { ...x, level: lvl.get(x.id) } : x));
+    if (su.sub && su.sub !== NEW && !subs.some(s => s.id === su.sub)) { su.sub = null; su.subForm = null; }
     const groups = Object.entries(su.rig.groups || {});
     const fixtures = su.rig.fixtures || [];
+    const groupFix = ids => { const inn = new Set(); for (const id of ids) for (const c of su.rig.groups[id]?.fixtures || []) inn.add(Number(c)); return inn; };
+    // The form for the picked sub: its groups, plus the channels that differ from what the groups give.
+    const formOf = s => {
+      const has = new Set(Object.keys(s.fixtures || {}).map(Number)), inn = groupFix(s.groups || []);
+      return { ...emptySub(), id: s.id, label: s.label, groups: [...(s.groups || [])], extra: [...has].filter(c => !inn.has(c)), omit: s.fixtures ? [...inn].filter(c => !has.has(c)) : [],
+        priority: s.priority, intensity: s.intensity, inhibit: !!s.inhibit, legacy: !s.fixtures && s.channels ? s.channels : null };
+    };
+    const pickS = id => { const i = subs.findIndex(s => s.id === id); if (i >= 0) lx.cmdPut?.(`SUB ${i + 1}`); su.sub = id; su.subForm = id === NEW ? emptySub() : id ? formOf(subs.find(s => s.id === id)) : null; su.ver++; lx.render(); };
+    if (!su.sub && subs.length) { su.sub = subs[0].id; su.subForm = formOf(subs[0]); }
+    if (!su.sub && !subs.length) { su.sub = NEW; su.subForm = emptySub(); }
+    const form = su.subForm ||= su.sub === NEW ? emptySub() : formOf(subs.find(s => s.id === su.sub));
+    const cur = form.id ? subs.find(s => s.id === form.id) : null;
     const bodyOf = s => ({ id: s.id, label: s.label, fixtures: s.fixtures || undefined, channels: s.fixtures ? undefined : s.channels, groups: s.groups || [], priority: s.priority, intensity: s.intensity, inhibit: !!s.inhibit });
-    const save = async (body) => {
+    const chosen = () => {
+      const ch = groupFix(form.groups);
+      for (const c of form.omit) ch.delete(Number(c));
+      for (const c of form.extra) ch.add(Number(c));
+      return ch;
+    };
+    const inSub = chosen();
+    const save = async () => {
+      let body = form.legacy ? { ...bodyOf(cur), label: form.label, priority: form.priority, intensity: form.intensity, inhibit: form.inhibit }
+        : { id: form.id || undefined, label: form.label, fixtures: Object.fromEntries([...inSub].map(c => [c, 100])), groups: form.groups, priority: form.priority, intensity: form.intensity, inhibit: form.inhibit };
       if (!body.id && body.label) {
         const slug = body.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         const had = subs.find(s => s.label.toLowerCase() === body.label.trim().toLowerCase() || s.id === slug);
@@ -623,36 +764,21 @@
         if (had) body = { ...body, id: had.id };
       }
       const r = await lx.act(`/api/spaces/${su.space}/subs`, body);
-      if (r && r.ok !== false && !r.refused) { su.subForm = { label: '', groups: [], extra: [], omit: [], priority: 8, intensity: 'htp', inhibit: false, gq: '', cq: '' }; await load(); }
+      if (r && r.ok !== false && !r.refused) { lx.toast(`${(body.label || 'SUB').toUpperCase()} SAVED`); su.sub = r.id || body.id || null; su.subForm = null; await load(); }
     };
-    const chosen = () => {
-      const ch = new Set();
-      for (const id of form.groups) for (const c of su.rig.groups[id]?.fixtures || []) ch.add(Number(c));
-      for (const c of form.omit) ch.delete(Number(c));
-      for (const c of form.extra) ch.add(Number(c));
-      return ch;
-    };
-    const inSub = chosen();
-    const shown = s => s.fixtures ? chanList(s.fixtures) : addrList(s.channels);
-    const groupSetOf = () => {
-      const inn = new Set();
-      for (const id of form.groups) for (const c of su.rig.groups[id]?.fixtures || []) inn.add(Number(c));
-      return inn;
-    };
-    const applyChanSet = (next) => {
-      const inn = groupSetOf();
-      form.omit = [...inn].filter(c => !next.has(c));
-      form.extra = [...next].filter(c => !inn.has(c));
+    const setLevel = (s, level) => lx.cmdRun?.(`SUB ${subs.findIndex(x => x.id === s.id) + 1} AT ${level}`);
+    const applyChanSet = next => { const inn = groupFix(form.groups); form.omit = [...inn].filter(c => !next.has(c)); form.extra = [...next].filter(c => !inn.has(c)); lx.cmdPut?.(lx.chLine(next)); su.ver++; lx.render(); };
+    // group picks are by catalog entry (a group and its universe copies are one GROUP n)
+    const catalog = lx.groupCatalog(su.rig);
+    const onKeys = () => new Set(catalog.filter(e => e.ids.length && e.ids.every(id => form.groups.includes(id))).map(e => e.key));
+    const toggleGroup = (key, ev, order) => {
+      const r = lx.rangeClick(order || [key], onKeys(), form.ga, key, ev); form.ga = r.anchor;
+      const picked = catalog.filter(e => r.selected.has(e.key));
+      form.groups = picked.flatMap(e => e.ids);
+      lx.cmdPut?.(lx.chLine(picked.map(e => e.num), 'GROUP'));
       su.ver++; lx.render();
     };
-    const toggleGroup = (id, ev, order) => {
-      const r = lx.rangeClick(order || [id], new Set(form.groups), form.ga, id, ev);
-      form.ga = r.anchor; form.groups = [...r.selected]; su.ver++; lx.render();
-    };
-    const toggleChan = (ch, ev, order) => {
-      const r = lx.rangeClick(order || [ch], new Set(inSub), form.ca, ch, ev);
-      form.ca = r.anchor; applyChanSet(r.selected);
-    };
+    const toggleChan = (ch, ev, order) => { const r = lx.rangeClick(order || [ch], new Set(inSub), form.ca, ch, ev); form.ca = r.anchor; applyChanSet(r.selected); };
     const pickBox = (items, on, placeholder, key, asTable) => {
       const paint = (q) => {
         const qq = q.trim().toLowerCase();
@@ -676,58 +802,67 @@
       const list = asTable ? h('div', { class: 'scroll', style: { maxHeight: '220px' } }, h('table', { class: 't pick' }, box)) : h('div', { class: 'pickbox' }, box);
       return h('div', {}, input, list, more);
     };
-    const row = s => {
-      const pr = s.inhibit ? h('span', { class: 'dim' }, 'INH') : h('select', { onchange: e => save({ ...bodyOf(s), priority: Number(e.target.value) }) },
-        Array.from({ length: 10 }, (_, i) => i + 1).map(n => h('option', { value: n, selected: n === s.priority }, n === 8 ? '8 · OVER CUES' : String(n))));
-      const seg = h('div', { class: 'seg' },
-        h('button', { class: s.inhibit ? '' : 'sel', onclick: () => s.inhibit && save({ ...bodyOf(s), inhibit: false }) }, s.inhibit ? 'ADD' : s.intensity.toUpperCase()),
-        h('button', { class: s.inhibit ? 'sel' : '', onclick: () => !s.inhibit && save({ ...bodyOf(s), inhibit: true }) }, 'INH'));
-      const gtxt = (s.groups || []).map(id => su.rig.groups[id]?.label || id).join(', ');
-      return h('tr', {},
-        h('td', {}, s.label, h('div', { class: 'dim', style: { fontSize: '11px' } }, shown(s) || 'NO CHANNELS'), gtxt ? h('div', { class: 'dim', style: { fontSize: '11px' } }, gtxt) : null),
-        h('td', {}, h('input', { type: 'range', min: 0, max: 100, value: s.level, style: { width: '140px' }, oninput: e => { e.target.nextSibling.textContent = e.target.value; }, onchange: async e => { const r = await lx.act(`/api/spaces/${su.space}/subs/${s.id}/level`, { level: Number(e.target.value) }); if (r && r.ok === false) lx.toast((r.message || 'REFUSED').toUpperCase(), true); } }), h('span', { class: 'dim', style: { marginLeft: '6px' } }, String(s.level))),
-        h('td', {}, pr), h('td', {}, seg),
-        h('td', { class: 'act' }, h('button', { onclick: async () => { if (await lx.confirm(`DELETE SUBMASTER ${s.label.toUpperCase()}?`, 'DELETE')) { const r = await lx.act(`/api/spaces/${su.space}/subs/${s.id}/delete`, {}); if (r && r.ok !== false && !r.refused) await load(); } } }, 'DELETE')));
-    };
-    const table = h('table', { class: 't' },
-      h('thead', {}, h('tr', {}, ['SUBMASTER', 'FADER', 'PRIORITY', 'INTENSITY', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, subs.map(row)));
-    const list = subs.length ? h('div', { class: 'scroll' }, table) : h('div', { class: 'note' }, 'No submasters yet. Pick groups or channels on the right, or record one from EDIT.');
-    const catalog = [...groups].sort((a, b) => (a[1].label || a[0]).localeCompare(b[1].label || b[0])).map(([g, d], i) => ({ num: i + 1, ids: [g], label: d.label || g }));
-    const groupItems = catalog.map(g => ({ id: g.ids[0], on: form.groups.includes(g.ids[0]), text: `${g.num}  ${g.label}`, title: g.label, q: `${g.num} ${g.label} ${g.ids[0]}`.toLowerCase() }));
+
+    // LIST: slot, ADD/INH, name, fader level
+    const active = s => (s.inhibit ? s.level < 100 : s.level > 0);
+    const aside = h('div', { class: 'panel blist' },
+      h('div', { class: 'hd' }, 'SUBS', h('span', { class: 'r' }, String(subs.length))),
+      h('div', { class: 'brows' }, subs.length ? subs.map((s, i) => h('button', { class: 'brow' + (s.id === su.sub ? ' sel' : ''), onclick: () => pickS(s.id) },
+        h('span', { class: 'num' }, String(i + 1)), h('span', { class: `tag ${s.inhibit ? 'inh' : 'addt'}` }, s.inhibit ? 'INH' : 'ADD'),
+        h('span', { class: 'lb' }, s.label), h('b', { class: `lv ${active(s) ? (s.inhibit ? 'down' : 'up') : 'off'}` }, `${s.level}%`))) : h('div', { class: 'note' }, 'No submasters yet.')),
+      h('button', { class: 'add' + (su.sub === NEW ? ' sel' : ''), onclick: () => pickS(NEW) }, '+ NEW SUB'));
+
+    // EDITOR
+    const onK = onKeys();
+    const groupItems = catalog.map(g => ({ id: g.key, on: onK.has(g.key), text: `${g.num}  ${g.label}`, title: g.label, q: `${g.num} ${g.label} ${g.ids.join(' ')}`.toLowerCase() }));
     const selText = lx.formatSelection(catalog, { groupIds: form.groups, except: form.omit, plus: form.extra, action: form.inhibit ? 'RECORD INHIBIT SUB' : 'RECORD SUB' }) || 'NONE';
     const selInput = h('input', { class: 'cl', placeholder: 'GROUP 23 EXCEPT 8 12', title: 'Group number or name, then EXCEPT and the channels to leave out. + adds a channel. CLEAR empties the line.' });
     const applySel = () => {
-      const valid = new Set(fixtures.map(f => f[0]));
-      const r = lx.parseSelection(selInput.value, catalog, valid);
+      const r = lx.parseSelection(selInput.value, catalog, new Set(fixtures.map(f => f[0])));
       if (r.error) return lx.toast(r.error, true);
       form.groups = r.groups; form.omit = r.except; form.extra = r.plus; selInput.value = ''; su.ver++; lx.render();
     };
     selInput.addEventListener('keydown', e => { if (e.key === 'Enter') applySel(); });
     const chanItems = fixtures.map(f => ({ id: f[0], on: inSub.has(f[0]), text: `${f[0]} ${f[4] || prof(f[1])?.model || ''}`.trim(), title: `${f[0]} ${f[4] || ''} ${prof(f[1])?.model || f[1]}`, q: `${f[0]} ${f[4] || ''} ${prof(f[1])?.model || ''} ${f[1]}`.toLowerCase() }));
     const summary = chanList(Object.fromEntries([...inSub].map(c => [c, 100])));
-    root.replaceChildren(h('div', { class: 'pad' },
-      spaceBar([]),
-      h('div', { class: 'setup' },
-        h('div', { class: 'panel' },
-          h('div', { class: 'hd' }, 'SUBMASTERS', h('span', { class: 'r' }, String(subs.length))),
-          h('div', { class: 'note' }, 'Additive: fader at 0 leaves the cue. Priority 8 wins over a normal cue. Inhibitive: fader at full leaves the cue, and bringing it down limits those channels.'),
-          list),
-        h('div', { class: 'panel form subform' },
-          h('div', { class: 'hd' }, 'NEW SUBMASTER'),
-          h('div', { class: 'cmd selcmd' }, h('span', { class: 'mut' }, 'SELECT'), h('span', { class: 'clread', title: selText }, selText), selInput, h('button', { onclick: applySel }, 'ENTER')),
-          h('label', {}, 'LABEL', h('input', { value: form.label, placeholder: 'Chroma', oninput: e => { form.label = e.target.value; } })),
-          h('div', { class: 'dim', style: { font: '11px var(--mono)', margin: '8px 0 4px' } }, `GROUPS · ${form.groups.length}`),
-          groupItems.length ? pickBox(groupItems, toggleGroup, 'Find a group', 'gq') : h('div', { class: 'note' }, 'No groups in this space.'),
-          h('div', { class: 'dim', style: { font: '11px var(--mono)', margin: '8px 0 4px' } }, `CHANNELS · ${inSub.size}`),
-          chanItems.length ? pickBox(chanItems, toggleChan, 'Find a channel', 'cq', true) : h('div', { class: 'note' }, 'No fixtures patched.'),
-          h('div', { class: 'note' }, summary || 'Nothing selected. Groups fill their fixtures. Channels add or remove a single fixture.'),
-          h('div', { class: 'row' },
-            form.inhibit ? null : h('label', {}, 'PRIORITY', h('select', { onchange: e => { form.priority = Number(e.target.value); } }, Array.from({ length: 10 }, (_, i) => i + 1).map(n => h('option', { value: n, selected: n === form.priority }, n === 8 ? '8 · OVER CUES' : String(n))))),
-            h('div', { class: 'seg' }, [['add', 'ADD'], ['inh', 'INHIBIT']].map(([k, t]) => h('button', { class: (form.inhibit ? k === 'inh' : k === 'add') ? 'sel' : '', onclick: () => { form.inhibit = k === 'inh'; su.ver++; lx.render(); } }, t))),
-            form.inhibit ? null : h('div', { class: 'seg' }, [['htp', 'HTP'], ['ltp', 'LTP']].map(([k, t]) => h('button', { class: form.intensity === k ? 'sel' : '', onclick: () => { form.intensity = k; su.ver++; lx.render(); } }, t)))),
-          h('div', { class: 'note' }, form.inhibit ? 'Inhibitive. The fader comes up at full, so the stage does not change until you pull it down. At 0 those channels are held at 0.' : 'Additive. A fader at 0 contributes nothing. HTP takes the brighter level when priority matches the cue.'),
-          h('div', { class: 'stickygo' }, h('button', { class: 'on', onclick: () => save({ label: form.label, fixtures: Object.fromEntries([...inSub].map(c => [c, 100])), groups: form.groups, priority: form.priority, intensity: form.intensity, inhibit: form.inhibit }) }, 'ADD SUBMASTER'))))));
+    const typeBtn = (inh, t) => h('button', { class: 'type' + (form.inhibit === inh ? (inh ? ' inh sel' : ' sel') : ''), onclick: () => { form.inhibit = inh; su.ver++; lx.render(); } }, t);
+    const contents = form.legacy
+      ? h('div', { class: 'note' }, `Addresses: ${addrList(form.legacy)}. This sub was made from addresses; record it again from groups or channels to change them here.`)
+      : h('div', {},
+        h('div', { class: 'cmd selcmd' }, h('span', { class: 'mut' }, 'SELECT'), h('span', { class: 'clread', title: selText }, selText), selInput, h('button', { onclick: applySel }, 'ENTER')),
+        h('div', { class: 'two' },
+          h('div', {}, h('div', { class: 'mut sm' }, `GROUPS · ${form.groups.length}`), groupItems.length ? pickBox(groupItems, toggleGroup, 'Find a group', 'gq') : h('div', { class: 'note' }, 'No groups in this space.')),
+          h('div', {}, h('div', { class: 'mut sm' }, `CHANNELS · ${inSub.size}`), chanItems.length ? pickBox(chanItems, toggleChan, 'Find a channel', 'cq', true) : h('div', { class: 'note' }, 'No fixtures patched.'))),
+        h('div', { class: 'note' }, summary ? `IN THIS SUB: ${summary}` : 'Nothing selected. Groups fill their fixtures. Channels add or remove a single fixture.'));
+    const main = h('div', { class: 'bmain bcol' },
+      h('div', { class: 'panel form' },
+        h('div', { class: 'hd' }, form.id ? `SUB ${subs.findIndex(s => s.id === form.id) + 1} · ${(cur?.label || '').toUpperCase()}` : 'NEW SUB'),
+        h('div', { class: 'two' },
+          h('label', {}, 'NAME', h('input', { value: form.label, placeholder: 'Desk dim', oninput: e => { form.label = e.target.value; } })),
+          h('div', { class: 'f' }, h('span', { class: 'mut sm' }, 'TYPE'), h('div', { class: 'types' }, typeBtn(false, 'ADD ▲'), typeBtn(true, 'INH ▼')))),
+        h('div', { class: 'mut sm' }, 'CONTENTS'), contents,
+        h('div', { class: 'row more' },
+          form.inhibit ? h('span', { class: 'mut' }, 'INHIBITIVE: no priority') : h('label', { class: 'inl' }, 'PRIORITY ', h('select', { onchange: e => { form.priority = Number(e.target.value); } }, Array.from({ length: 10 }, (_, i) => i + 1).map(n => h('option', { value: n, selected: n === form.priority }, n === 8 ? '8 · OVER CUES' : String(n))))),
+          form.inhibit ? null : h('div', { class: 'seg' }, [['htp', 'HTP'], ['ltp', 'LTP']].map(([k, t]) => h('button', { class: form.intensity === k ? 'sel' : '', onclick: () => { form.intensity = k; su.ver++; lx.render(); } }, t))),
+          h('span', { class: 'mut', style: { marginLeft: 'auto' } }, form.inhibit ? 'Fader at full leaves the stage alone; pulling it down limits these channels.' : 'Fader at 0 adds nothing. HTP takes the brighter level when priority matches the cue.'))),
+      cur ? h('div', { class: 'panel' },
+        h('div', { class: 'hd' }, 'FADER', h('span', { class: 'r' }, cur.inhibit ? 'INH · 100 = NO EFFECT' : 'ADD · 0 = NO EFFECT')),
+        h('div', { class: 'row fader' },
+          h('input', { type: 'range', min: 0, max: 100, value: cur.level, oninput: e => { e.target.nextSibling.textContent = `${e.target.value}%`; }, onchange: e => setLevel(cur, Number(e.target.value)) }),
+          h('b', { class: 'pct' }, `${cur.level}%`),
+          h('button', { onclick: () => setLevel(cur, 0) }, '0'), h('button', { onclick: () => setLevel(cur, 100) }, 'FULL')),
+        h('div', { class: 'note' }, `Command line: SUB ${subs.findIndex(s => s.id === cur.id) + 1} AT 70 TIME 3`)) : null);
+
+    const side = h('div', { class: 'bside' },
+      h('button', { class: 'on big', onclick: save }, form.id ? 'UPDATE SUB' : 'ADD SUB'),
+      form.id ? h('button', { class: 'big', onclick: () => pickS(form.id) }, 'UNDO CHANGES') : null,
+      cur ? h('button', { class: 'danger big', onclick: async () => { if (await lx.confirm(`DELETE SUBMASTER ${cur.label.toUpperCase()}?`, 'DELETE')) { const r = await lx.act(`/api/spaces/${su.space}/subs/${cur.id}/delete`, {}); if (r && r.ok !== false && !r.refused) { su.sub = null; su.subForm = null; await load(); } } } }, 'DELETE SUB') : null,
+      h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'HOW SUBS MERGE'),
+        h('div', { class: 'note' }, 'ADD: priority 8 and HTP by default, so a sub that is up wins over a normal cue; a fader at 0 leaves the cue alone.'),
+        h('div', { class: 'note' }, 'INH: scales its channels down. At full nothing changes.'),
+        h('div', { class: 'note' }, 'Manual and PARK sit above subs; the work light above everything.')));
+
+    root.replaceChildren(h('div', { class: 'pad' }, spaceBar([]), h('div', { class: 'board3' }, aside, main, side)));
   });
 
   // ---------- TALLY ----------

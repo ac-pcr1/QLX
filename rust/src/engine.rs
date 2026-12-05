@@ -9,8 +9,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
+mod cuelists;
+pub use cuelists::{Cue, CueList, ListRt, Touch};
+
 pub const SOURCES_ALLOWED_ON_AIR: [&str; 7] = ["rosstalk", "gpi", "cc", "closure", "rundown", "shutoff", "system"];
 pub type Frames = BTreeMap<u16, Vec<f32>>;
+pub type Frames64 = BTreeMap<u16, Vec<f64>>;
 pub type Clock = Box<dyn Fn() -> f64 + Send>;
 
 /// DMX addresses with levels, as Node's parseAddressList: {"1/41": 85} or "1/1, 1/1-24, 2/5@40" (bare = 100%).
@@ -171,6 +175,18 @@ pub struct Space {
     pub delay_up: f64,
     pub delay_down: f64,
     pub fading: bool,
+    /// per-address fades: start (ms), up and down times and delays (ms), and the cue list that started it (tag)
+    pub fs: Frames64, pub fu: Frames64, pub fd: Frames64, pub fdu: Frames64, pub fdd: Frames64,
+    pub ft: BTreeMap<u16, Vec<u16>>,
+    pub fade_end: f64,
+    /// stack look -> take order, merged against cue lists
+    pub taken_at: std::collections::HashMap<String, u64>,
+    /// cue list id -> playback
+    pub lists: IndexMap<String, ListRt>,
+    /// fade tag n -> cue list id (0 = not a list)
+    pub tags: Vec<String>,
+    /// fade tags a HOLD froze
+    pub frozen: std::collections::HashSet<u16>,
     pub trims: IndexMap<String, f64>,
     pub cct: Option<f64>,
     pub sensor: Option<Sensor>,
@@ -262,6 +278,12 @@ pub struct Engine {
     /// Log lines caught while a trigger runs, so they can be tied to the input that caused them.
     cap: Option<Vec<Value>>,
     last_tick: f64,
+    /// cue lists per space (cuelists.json): list id -> list
+    pub cue_lists: IndexMap<String, IndexMap<String, CueList>>,
+    /// cue lists changed and should be written to cuelists.json
+    pub lists_dirty: bool,
+    /// take order for looks pushed on the stack and cue lists
+    pub seq: u64,
 }
 
 fn buf(universes: &[u16]) -> Frames { universes.iter().map(|u| (*u, vec![0f32; 512])).collect() }
@@ -283,6 +305,7 @@ impl Engine {
             rig_state: Map::new(), station_rig: std::collections::HashMap::new(), rig_dirty: false, library: Map::new(), rig_notes: vec![],
             trigger_log: vec![], cap: None,
             last_tick: 0.0,
+            cue_lists: IndexMap::new(), lists_dirty: false, seq: 0,
         };
         for cfg in &config.spaces {
             let saved: IndexMap<String, LookRec> = looks_state
@@ -326,6 +349,8 @@ impl Engine {
             id: cfg.id.clone(), groups, universes: universes.clone(), chases,
             look: None, on_air: false, panic: false, linked_to: None,
             cur: buf(&universes), from: buf(&universes), target: buf(&universes), fade_start: 0.0, fade_ms: 0.0, fade_up: 0.0, fade_down: 0.0, delay_up: 0.0, delay_down: 0.0, fading: false,
+            fs: BTreeMap::new(), fu: BTreeMap::new(), fd: BTreeMap::new(), fdu: BTreeMap::new(), fdd: BTreeMap::new(), ft: BTreeMap::new(), fade_end: 0.0,
+            taken_at: Default::default(), lists: IndexMap::new(), tags: vec![String::new()], frozen: Default::default(),
             trims: cfg.trims.as_ref().map(|t| t.keys().map(|k| (k.clone(), 0.0)).collect()).unwrap_or_default(),
             cct: cfg.cct.as_ref().map(|c| c.default),
             sensor: cfg.sensor.as_ref().map(|sc| Sensor { floor: sc.floor.unwrap_or(0.0), ceiling: sc.ceiling.unwrap_or(100.0), ..Default::default() }),
@@ -349,6 +374,10 @@ impl Engine {
 
     // ---------- helpers ----------
     pub fn now(&self) -> f64 { (self.now)() }
+    /// Cue lists from cuelists.json ({space: {list: {...}}}), read once at start.
+    pub fn load_lists(&mut self, v: &Value) {
+        if let Ok(cl) = serde_json::from_value(v.clone()) { self.cue_lists = cl; self.update_looks_tag(); }
+    }
     pub fn space(&self, id: &str) -> Result<&Space, String> { self.spaces.get(id).ok_or_else(|| format!("Unknown space: {}", id)) }
     fn space_mut(&mut self, id: &str) -> &mut Space { self.spaces.get_mut(id).expect("space") }
     pub fn look_def(&self, space: &str, name: &str) -> Option<&LookDef> {
@@ -367,6 +396,7 @@ impl Engine {
         // FNV-1a over the looks as JSON: only ever compared for equality.
         let mut s = serde_json::to_string(&self.looks).unwrap_or_default();
         if !self.rig_state.is_empty() { s += &serde_json::to_string(&self.rig_state).unwrap_or_default(); }
+        if !self.cue_lists.is_empty() { s += &serde_json::to_string(&self.cue_lists).unwrap_or_default(); }
         let mut h: u32 = 0x811c9dc5;
         for b in s.bytes() { h ^= b as u32; h = h.wrapping_mul(0x01000193); }
         self.looks_tag = format!("{:08x}:{}", h, s.len());
@@ -410,6 +440,8 @@ impl Engine {
             }
         }
         if let Some(refs) = &def.palettes { if s.rig.apply_refs(refs, &s.group_fx, out) { any = true; } }
+        // a cue list's state: (u*512 + i, DMX level), already rendered
+        if let Some(raw) = &def.raw { for (k, v) in raw.iter() { if let Some(b) = out.get_mut(&((k / 512) as u16)) { b[(k % 512) as usize] = *v; } } }
         if mods && cct && any {
             if let (Some(cc), Some(k)) = (&s.cfg.cct, s.cct) {
                 if let Some(grp) = s.groups.get(&cc.group) {
@@ -530,10 +562,20 @@ impl Engine {
     fn compute_looks(&self, s: &Space) -> Frames {
         if let Some(p) = &s.preview { return self.render(s, Some(p), true); }
         if s.cfg.ltp { return self.render_stack(s); }
-        if let Some(sen) = &s.sensor { if sen.auto { if let Some(l) = sen.level { return self.render_level(s, l); } } }
+        let mut lists = self.active_lists(s);
+        lists.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
+        let over = |mut out: Frames| { if !lists.is_empty() { let d: Vec<&LookDef> = lists.iter().map(|x| x.def.as_ref()).collect(); self.merge_looks(s, &d, &mut out); } out };
+        if let Some(sen) = &s.sensor { if sen.auto { if let Some(l) = sen.level { return over(self.render_level(s, l)); } } }
         let def = s.look.as_deref().and_then(|l| self.live_def(s, l));
         if let (Some(sen), Some(d)) = (&s.sensor, def) {
-            if let Some(level) = d.level { if sen.trim != 0.0 { return self.render_level(s, clamp(level + sen.trim, 0.0, 100.0)); } }
+            if let Some(level) = d.level { if sen.trim != 0.0 { return over(self.render_level(s, clamp(level + sen.trim, 0.0, 100.0))); } }
+        }
+        if !lists.is_empty() {
+            let mut out = self.render(s, None, true);
+            let mut d: Vec<&LookDef> = def.into_iter().collect();
+            d.extend(lists.iter().map(|x| x.def.as_ref()));
+            self.merge_looks(s, &d, &mut out);
+            return out;
         }
         self.render(s, def, true)
     }
@@ -541,7 +583,8 @@ impl Engine {
     /// Playback priority comes first, as on Eos: a higher-priority look keeps the addresses it names until a base look clears the stack.
     fn render_stack(&self, s: &Space) -> Frames {
         let mut out = self.render(s, None, true);
-        let defs: Vec<&LookDef> = s.stack.iter().filter_map(|n| self.live_def(s, n)).collect();
+        let items = self.level_two(s);
+        let defs: Vec<&LookDef> = items.iter().map(|x| x.def.as_ref()).collect();
         self.merge_looks(s, &defs, &mut out);
         out
     }
@@ -578,6 +621,10 @@ impl Engine {
         if def.base == Some(true) || name == "off" { s.stack.clear(); }
         s.stack.retain(|n| n != name);
         s.stack.push(name.into());
+        self.seq += 1;
+        let seq = self.seq;
+        let s = self.space_mut(id);
+        s.taken_at.insert(name.into(), seq);
         if s.stack.len() > 8 { s.stack.remove(0); }
     }
     fn stack_label(&self, s: &Space) -> Value {
@@ -588,35 +635,71 @@ impl Engine {
         let f = match fade_sec { Some(x) => Fade::uniform(x.max(0.0)), None => Fade::uniform(self.ctl.default_fade_sec.unwrap_or(3.0)) };
         self.retarget_fade(id, f);
     }
-    /// Each address picks UP or DOWN by its own direction from where it is now, so a fade taken over mid-way
-    /// uses the right time.
-    fn retarget_fade(&mut self, id: &str, f: Fade) {
+    fn retarget_fade(&mut self, id: &str, f: Fade) { self.retarget_opts(id, f, 0, None, None, Touch::None); }
+    /// Fades are per address: only the addresses whose target changes (or that a TAKE or GO names, in touch) start
+    /// a new fade, from where they are now. The rest finish the fade they were in. Each address picks UP or DOWN by
+    /// its own direction. tag: the cue list that started the fade; discrete: per-address times; start: when it began.
+    fn retarget_opts(&mut self, id: &str, f: Fade, tag: u16, discrete: Option<&std::collections::HashMap<u32, Fade>>, start: Option<f64>, touch: Touch) {
         let tgt = self.compute_target(id);
         let now = self.now();
+        let t0 = start.unwrap_or(now);
+        let ms = |x: &Fade| (x.up * 1000.0, x.down * 1000.0, x.delay_up * 1000.0, x.delay_down * 1000.0);
+        let base = ms(&f);
         let s = self.space_mut(id);
+        Self::ensure_fade_bufs(s);
+        let mut end = if s.fading { s.fade_end } else { 0.0 };
         for u in s.universes.clone() {
-            let cur = s.cur[&u].clone();
-            s.from.insert(u, cur);
-            s.target.insert(u, tgt.get(&u).cloned().unwrap_or_else(|| vec![0.0; 512]));
+            let tm = match &touch { Touch::Marks(m) => m.get(&u), _ => None };
+            let all = matches!(touch, Touch::All);
+            for i in 0..512 {
+                let nt = tgt.get(&u).map(|a| a[i]).unwrap_or(0.0);
+                let to = s.target[&u][i];
+                if nt == to && !all && !tm.map(|m| m[i] != -1.0).unwrap_or(false) { continue; }
+                let x = discrete.and_then(|d| d.get(&(u as u32 * 512 + i as u32))).map(ms).unwrap_or(base);
+                let cur = s.cur[&u][i];
+                s.from.get_mut(&u).unwrap()[i] = cur;
+                s.target.get_mut(&u).unwrap()[i] = nt;
+                s.fs.get_mut(&u).unwrap()[i] = t0;
+                s.fu.get_mut(&u).unwrap()[i] = x.0; s.fd.get_mut(&u).unwrap()[i] = x.1;
+                s.fdu.get_mut(&u).unwrap()[i] = x.2; s.fdd.get_mut(&u).unwrap()[i] = x.3;
+                s.ft.get_mut(&u).unwrap()[i] = tag;
+                let e = t0 + if nt >= cur { x.2 + x.0 } else { x.3 + x.1 };
+                if e > end { end = e; }
+            }
         }
-        s.fade_start = now;
-        s.fade_up = f.up * 1000.0; s.fade_down = f.down * 1000.0; s.delay_up = f.delay_up * 1000.0; s.delay_down = f.delay_down * 1000.0;
-        s.fade_ms = (s.delay_up + s.fade_up).max(s.delay_down + s.fade_down).max(0.0);
+        s.fade_start = t0;
+        s.fade_up = base.0; s.fade_down = base.1; s.delay_up = base.2; s.delay_down = base.3;
+        s.fade_ms = (base.2 + base.0).max(base.3 + base.1).max(0.0);
+        s.fade_end = end.max(t0);
         s.fading = true;
-        if s.fade_ms == 0.0 { Self::step(s, now); }
+        Self::step(s, now);
         self.changed = true;
+    }
+    fn ensure_fade_bufs(s: &mut Space) {
+        for u in s.universes.clone() {
+            for m in [&mut s.fs, &mut s.fu, &mut s.fd, &mut s.fdu, &mut s.fdd] { m.entry(u).or_insert_with(|| vec![0.0; 512]); }
+            s.ft.entry(u).or_insert_with(|| vec![0; 512]);
+            for m in [&mut s.cur, &mut s.from, &mut s.target] { m.entry(u).or_insert_with(|| vec![0.0; 512]); }
+        }
     }
     fn step(s: &mut Space, now: f64) -> bool {
         if !s.fading { return false; }
-        let el = now - s.fade_start;
-        let part = |d: f64, ms: f64| if ms <= 0.0 { if el >= d { 1.0 } else { 0.0 } } else { clamp((el - d) / ms, 0.0, 1.0) };
-        let (tu, td) = (part(s.delay_up, s.fade_up), part(s.delay_down, s.fade_down));
-        for u in &s.universes {
-            let (a, b) = (&s.from[u], &s.target[u]);
-            let c = s.cur.get_mut(u).unwrap();
-            for i in 0..512 { let t = if b[i] >= a[i] { tu } else { td }; c[i] = (a[i] as f64 + (b[i] as f64 - a[i] as f64) * t) as f32; }
+        Self::ensure_fade_bufs(s);
+        let frozen = !s.frozen.is_empty();
+        for u in s.universes.clone() {
+            let (a, b) = (&s.from[&u], &s.target[&u]);
+            let (fs, fu, fd, fdu, fdd, ft) = (&s.fs[&u], &s.fu[&u], &s.fd[&u], &s.fdu[&u], &s.fdd[&u], &s.ft[&u]);
+            let c = s.cur.get_mut(&u).unwrap();
+            for i in 0..512 {
+                if c[i] == b[i] { continue; }
+                if frozen && ft[i] != 0 && s.frozen.contains(&ft[i]) { continue; }
+                let up = b[i] >= a[i];
+                let (d, len, el) = (if up { fdu[i] } else { fdd[i] }, if up { fu[i] } else { fd[i] }, now - fs[i]);
+                let t = if len <= 0.0 { if el >= d { 1.0 } else { 0.0 } } else { clamp((el - d) / len, 0.0, 1.0) };
+                c[i] = if t >= 1.0 { b[i] } else { (a[i] as f64 + (b[i] as f64 - a[i] as f64) * t) as f32 };
+            }
         }
-        if el >= s.fade_ms { s.fading = false; }
+        if now >= s.fade_end && !frozen { s.fading = false; }
         true
     }
 
@@ -643,6 +726,7 @@ impl Engine {
             for n in def.then.clone().unwrap_or_default() { s.held.shift_remove(&n); }
             stopped
         };
+        if !self.spaces[id].cfg.ltp || def.base == Some(true) || look == "off" { self.release_on_base(id); }
         if self.spaces[id].cfg.ltp {
             self.push_stack(id, look);
             for n in def.then.clone().unwrap_or_default() { self.push_stack(id, &n); }
@@ -650,7 +734,13 @@ impl Engine {
         self.touch_space(id);
         let pf = Fade::parse(fade.as_ref().filter(|v| !v.is_null()).or(def.fade.as_ref()), self.ctl.default_fade_sec.unwrap_or(3.0));
         let fade_sec = if pf.is_uniform() { json!(num(pf.up)) } else { json!({"up": num(pf.up), "down": num(pf.down), "delayUp": num(pf.delay_up), "delayDown": num(pf.delay_down)}) };
-        self.retarget_fade(id, pf);
+        let touch = {
+            let s = &self.spaces[id];
+            let mut defs: Vec<&LookDef> = vec![&def];
+            if s.cfg.ltp { for n in def.then.clone().unwrap_or_default() { if let Some(d) = self.look_def(id, &n) { defs.push(d); } } }
+            Touch::Marks(self.marks(s, &defs))
+        };
+        self.retarget_opts(id, pf, 0, None, None, touch);
         if let Some(ch) = stopped {
             self.log("chase-stop", json!({"space": id, "chase": ch, "reason": format!("look {} fired", look), "source": o.source, "by": o.by}));
         }
@@ -680,7 +770,7 @@ impl Engine {
             if let Some(c) = s.chase.take() { stopped.push(format!("{}:{}", id, c.name)); s.look = c.prev_look; }
             s.panic = true;
             self.touch_space(id);
-            self.retarget(id, Some(0.0));
+            self.retarget_opts(id, Fade::uniform(0.0), 0, None, None, Touch::All);
         }
         let mut e = json!({"space": target, "by": o.by, "source": o.source});
         if !stopped.is_empty() { e["chasesStopped"] = json!(stopped); }
@@ -694,7 +784,7 @@ impl Engine {
             if !self.spaces[id].panic { continue; }
             self.space_mut(id).panic = false;
             self.touch_space(id);
-            self.retarget(id, Some(f));
+            self.retarget_opts(id, Fade::uniform(f.max(0.0)), 0, None, None, Touch::All);
         }
         self.log("release", json!({"space": target, "by": o.by, "source": o.source}));
         Ok(json!({"ok": true}))
@@ -850,10 +940,7 @@ impl Engine {
         if moved {
             if let Some(ch) = self.space_mut(id).chase.as_mut() { ch.step = step; ch.step_at = at; }
             // the step's fade starts at its place on the timeline, not at whichever tick noticed it
-            self.retarget(id, Some(def.steps[step].fade_secs().unwrap_or(0.0)));
-            let s = self.space_mut(id);
-            s.fade_start = now.min(at);
-            Self::step(s, now);
+            self.retarget_opts(id, Fade::uniform(def.steps[step].fade_secs().unwrap_or(0.0).max(0.0)), 0, None, Some(now.min(at)), Touch::None);
         }
     }
 
@@ -923,6 +1010,7 @@ impl Engine {
             work_lights: def.work_lights.or(prev.as_ref().and_then(|p| p.work_lights)),
             palettes: def.palettes.clone().filter(|p| p.as_object().map(|o| !o.is_empty()).unwrap_or(false)),
             priority: def.priority.or(prev.as_ref().and_then(|p| p.priority)).filter(|p| *p != LOOK_PRIORITY_DEFAULT),
+            raw: None,
             intensity: def.intensity.clone().or(prev.as_ref().and_then(|p| p.intensity.clone())).filter(|i| i != "ltp"),
         };
         if let Some(p) = def.priority { if !(1..=10).contains(&p) { return Err("Look priority is a whole number from 1 to 10 (5 is normal)".into()); } }
@@ -935,7 +1023,8 @@ impl Engine {
         self.looks_dirty = true;
         self.log("save", json!({"space": id, "look": name, "version": v, "by": by, "note": note}));
         let s = &self.spaces[id];
-        let live = s.look.as_deref() == Some(name) || s.stack.iter().any(|n| n == name) || s.chase.as_ref().and_then(|c| c.prev_look.as_deref()) == Some(name);
+        let live = s.look.as_deref() == Some(name) || s.stack.iter().any(|n| n == name) || s.chase.as_ref().and_then(|c| c.prev_look.as_deref()) == Some(name)
+            || s.lists.iter().any(|(lid, rt)| rt.q.is_some() && self.list_def(id, lid).map(|l| l.cues.iter().any(|c| c.look.as_deref() == Some(name))).unwrap_or(false));
         if live && s.on_air {
             // On-air edit lock: the new version is saved, but output keeps the version that was fired until it is fired again.
             let sname = s.cfg.name.clone();
@@ -1090,6 +1179,7 @@ impl Engine {
         let ids: Vec<String> = self.spaces.keys().cloned().collect();
         for id in &ids {
             self.advance_chase(id, now);
+            if !self.passive { self.advance_lists(id, now); }
             if !self.passive && self.advance_sub_fades(id, now) { changed = true; }
             if self.passive { if Self::step(self.space_mut(id), now) { changed = true; } continue; }
             // sensor smoothing (exponential, ~smoothingSec time constant)
@@ -1153,13 +1243,14 @@ impl Engine {
         };
         let mut spaces = Map::new();
         for s in self.spaces.values() {
-            let remain = if s.fading { (s.fade_start + s.fade_ms - now).max(0.0) } else { 0.0 };
+            let remain = if s.fading { (s.fade_end - now).max(0.0) } else { 0.0 };
             spaces.insert(s.id.clone(), json!({
                 "look": s.look, "onAir": s.on_air, "panic": s.panic, "linkedTo": s.linked_to,
                 "trims": s.trims.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "cct": s.cct.map(num), "sensor": s.sensor.as_ref().map(|x| serde_json::to_value(x).unwrap()),
                 "idleMs": num(now - s.last_activity), "shutoffWarned": s.shutoff_warned,
                 "preview": s.preview.as_ref().map(|p| serde_json::to_value(p).unwrap()), "stack": s.stack, "held": s.held,
+                "takenAt": s.taken_at, "lists": self.export_lists(s, now),
                 "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "subLevel": s.sub_level.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
@@ -1170,9 +1261,9 @@ impl Engine {
                 })),
             }));
         }
-        let mut out = json!({"looksTag": self.looks_tag, "spaces": spaces, "rundown": {
+        let mut out = json!({"looksTag": self.looks_tag, "seq": self.seq, "spaces": spaces, "rundown": {
             "rows": self.rundown_rows.as_ref().map(|r| r.iter().map(|(s, l)| json!({"space": s, "look": l})).collect::<Vec<_>>()), "next": self.rundown_next}});
-        if with_looks { out["looks"] = serde_json::to_value(&self.looks).unwrap(); out["rig"] = Value::Object(self.rig_state.clone()); }
+        if with_looks { out["looks"] = serde_json::to_value(&self.looks).unwrap(); out["rig"] = Value::Object(self.rig_state.clone()); out["cueLists"] = serde_json::to_value(&self.cue_lists).unwrap(); }
         out
     }
 
@@ -1182,9 +1273,13 @@ impl Engine {
             // the leader's rig edits come with its looks
             if *r != self.rig_state { self.load_rig(&Value::Object(r.clone())); self.rig_dirty = true; self.rig_notes.push(Value::Null); }
         }
+        if let Some(l) = snap.get("cueLists") {
+            if let Ok(cl) = serde_json::from_value(l.clone()) { self.cue_lists = cl; self.lists_dirty = true; self.update_looks_tag(); }
+        }
         if let Some(l) = snap.get("looks") {
             if let Ok(looks) = serde_json::from_value::<Looks>(l.clone()) { self.looks = looks; self.update_looks_tag(); }
         }
+        if let Some(n) = snap.get("seq").and_then(|v| v.as_u64()) { self.seq = self.seq.max(n); }
         if let Some(r) = snap.get("rundown").filter(|v| v.is_object()) {
             self.rundown_rows = r.get("rows").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| (
                 x.get("space").and_then(|v| v.as_str()).unwrap_or("").to_string(), x.get("look").and_then(|v| v.as_str()).unwrap_or("").to_string())).collect());
@@ -1242,8 +1337,14 @@ impl Engine {
             fill(&mut s.target, x.get("target"), &us);
             for u in &us { let c = s.cur[u].clone(); s.from.insert(*u, c); }
             let remain = if resume_fades { x.get("fadeRemainingMs").and_then(|v| v.as_f64()).unwrap_or(0.0) } else { 0.0 };
-            s.fade_start = now; s.fade_ms = remain; s.fade_up = remain; s.fade_down = remain; s.delay_up = 0.0; s.delay_down = 0.0; s.fading = remain > 0.0;
+            Self::ensure_fade_bufs(s);
+            for u in &us {
+                s.fs.insert(*u, vec![now; 512]); s.fu.insert(*u, vec![remain; 512]); s.fd.insert(*u, vec![remain; 512]);
+                s.fdu.insert(*u, vec![0.0; 512]); s.fdd.insert(*u, vec![0.0; 512]); s.ft.insert(*u, vec![0; 512]);
+            }
+            s.fade_start = now; s.fade_ms = remain; s.fade_up = remain; s.fade_down = remain; s.delay_up = 0.0; s.delay_down = 0.0; s.fade_end = now + remain; s.fading = remain > 0.0;
             if !s.fading { for u in &us { let t = s.target[u].clone(); s.cur.insert(*u, t); } }
+            self.import_lists(id, x, now);
         }
         self.changed = true;
     }
@@ -1375,6 +1476,7 @@ impl Engine {
                 "groupLabels": s.cfg.groups.iter().filter_map(|(g, d)| d.label.clone().map(|l| (g.clone(), json!(l)))).collect::<Map<_, _>>(),
                 "stack": if s.cfg.ltp { json!(s.stack) } else { Value::Null }, "sections": s.cfg.sections,
                 "subs": self.sub_state(&s.id),
+                "lists": self.lists_state(&s.id),
                 "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "fading": s.fading, "fadeProgress": num(if s.fading && s.fade_ms > 0.0 { round1(((now - s.fade_start) / s.fade_ms).min(1.0)) } else { 1.0 }),
@@ -1689,6 +1791,9 @@ impl Engine {
                 "onair" => json!({"kind": "onair", "space": spv, "text": format!("{}: {}", where_, if crate::util::truthy(&e["on"]) { "on air" } else { "off air" })}),
                 "panic" => json!({"kind": "panic", "space": spv, "text": format!("{}: work light on", where_)}),
                 "release" => json!({"kind": "release", "space": spv, "text": format!("{}: work light off", where_)}),
+                "cue" => json!({"kind": "cue", "space": spv, "list": e["list"], "q": e["q"], "text": format!("{}: LIST {} cue {}{}", where_, crate::rigedit::js_str(e.get("list")), crate::rigedit::js_str(e.get("q")), e.get("label").and_then(|v| v.as_str()).map(|l| format!(" {l}")).unwrap_or_default())}),
+                "cuelist" if ["hold", "resume", "release", "released", "delay started", "cut to end"].contains(&e["what"].as_str().unwrap_or("")) =>
+                    json!({"kind": "cuelist", "space": spv, "list": e["list"], "text": format!("{}: LIST {} {}", where_, crate::rigedit::js_str(e.get("list")), e["what"].as_str().unwrap_or(""))}),
                 "rundown" => json!({"kind": "rundown", "text": "Rundown changed"}),
                 "refused" => json!({"kind": "refused", "space": spv, "text": format!("{}refused ({})", if where_.is_empty() { String::new() } else { format!("{}: ", where_) }, crate::rigedit::js_str(e.get("reason")))}),
                 "unmapped" => json!({"kind": "unmapped", "text": "Not mapped to anything"}),
@@ -1761,6 +1866,29 @@ impl Engine {
         self.rig_notes.push(Value::Null);
         self.changed = true;
         Ok(json!({"ok": true, "space": id, "tsl": self.tsl_config(id), "message": msg}))
+    }
+
+    /// The trigger map in force: a Setup edit (rig _triggers) replaces the station file's whole map.
+    pub fn trigger_map(&self, station: &Value) -> Value {
+        self.rig_state.get("_triggers").cloned().unwrap_or_else(|| station.clone())
+    }
+
+    pub fn set_triggers(&mut self, map: Option<&Value>, by: &str) -> R {
+        let msg = match map {
+            None => { self.rig_state.remove("_triggers"); "Triggers back to the station file".to_string() }
+            Some(m) => {
+                let t = norm_triggers(m)?;
+                let n: usize = t.values().map(|v| v.as_object().map(|o| o.len()).unwrap_or(0)).sum();
+                self.rig_state.insert("_triggers".into(), Value::Object(t));
+                format!("Triggers edited ({} mapped)", n)
+            }
+        };
+        self.update_looks_tag();
+        self.rig_dirty = true;
+        self.log("setup", json!({"by": by, "message": msg}));
+        self.rig_notes.push(Value::Null);
+        self.changed = true;
+        Ok(json!({"ok": true, "triggers": self.rig_state.get("_triggers").cloned().unwrap_or(Value::Null), "message": msg}))
     }
 }
 
@@ -1945,11 +2073,12 @@ impl Engine {
     /// Which playback priority owns each address now: the highest priority of the looks (or FX step) naming it.
     fn owners(&self, s: &Space) -> BTreeMap<u16, Vec<i64>> {
         let mut own: BTreeMap<u16, Vec<i64>> = s.universes.iter().map(|u| (*u, vec![0i64; 512])).collect();
+        let items = if s.preview.is_some() { vec![] } else { self.level_two(s) };
         let mut defs: Vec<&LookDef> = vec![];
         if let Some(p) = &s.preview { defs.push(p); }
-        else if s.cfg.ltp { defs.extend(s.stack.iter().filter_map(|n| self.live_def(s, n))); }
-        else if !s.sensor.as_ref().map(|x| x.auto && x.level.is_some()).unwrap_or(false) {
-            if let Some(d) = s.look.as_deref().and_then(|l| self.live_def(s, l)) { defs.push(d); }
+        else {
+            let sensor_auto = !s.cfg.ltp && s.sensor.as_ref().map(|x| x.auto && x.level.is_some()).unwrap_or(false);
+            defs.extend(items.iter().filter(|x| !(sensor_auto && x.kind == "look")).map(|x| x.def.as_ref()));
         }
         if let Some(c) = &s.chase { if let Some(step) = s.chases.get(&c.name).and_then(|d| d.steps.get(c.step)) { defs.push(step); } }
         for d in defs {
@@ -2057,16 +2186,16 @@ impl Engine {
             self.apply_def(s, d, &mut m, true, true);
             m[&u].get(i).map(|v| *v != -1.0).unwrap_or(false)
         };
-        let defs: Vec<(String, Option<&LookDef>)> = if let Some(p) = &s.preview { vec![("preview".into(), Some(p))] }
-            else if s.cfg.ltp { s.stack.iter().map(|n| (n.clone(), self.live_def(s, n))).collect() }
-            else if let Some(l) = &s.look { vec![(l.clone(), self.live_def(s, l))] } else { vec![] };
+        let items: Vec<cuelists::Item> = if let Some(p) = &s.preview { vec![cuelists::Item { kind: "look", name: "preview".into(), q: None, def: std::borrow::Cow::Borrowed(p), order: 0.0 }] }
+            else { self.level_two(s) };
         let mut looks = Value::Null;
         let mut best = -1i64;
-        for (n, d) in defs {
-            let Some(d) = d else { continue };
+        for it in items {
+            let d = it.def.as_ref();
             if names(d) && d.playback_priority() >= best {
                 best = d.playback_priority();
-                let name = self.look_def(id, &n).and_then(|x| x.label.clone()).unwrap_or(n);
+                if it.kind == "list" { looks = self.list_source(s, &it.name, it.q.as_deref().unwrap_or(""), key, u as u32 * 512 + i as u32); continue; }
+                let name = self.look_def(id, &it.name).and_then(|x| x.label.clone()).unwrap_or(it.name.clone());
                 looks = json!({"layer": if s.preview.is_some() { "preview" } else { "look" }, "name": name});
             }
         }
@@ -2096,4 +2225,28 @@ impl Engine {
         Ok(if looks.is_null() { json!({"key": key, "value": value, "layer": "none", "name": "nothing", "under": null}) }
            else { json!({"key": key, "value": value, "layer": looks["layer"], "name": looks["name"], "under": null}) })
     }
+}
+
+/// Trigger map from the Setup editor: only the four kinds, keys checked, each action a plain object. Same rules as Node.
+pub fn norm_triggers(map: &Value) -> Result<Map<String, Value>, String> {
+    let m = map.as_object().ok_or("Triggers are an object")?;
+    let digits = |k: &str, max: usize| !k.is_empty() && k.len() <= max && k.chars().all(|c| c.is_ascii_digit());
+    let mut out = Map::new();
+    for (kind, name) in [("rosstalk", "RossTalk string"), ("gpi", "GPI number"), ("cc", "CC bank/page/button"), ("closures", "Closure number")] {
+        let Some(v) = m.get(kind).filter(|v| !v.is_null()) else { continue };
+        let km = v.as_object().ok_or(format!("{} is an object", kind))?;
+        let mut o = Map::new();
+        for (k, a) in km {
+            let ok = match kind {
+                "rosstalk" => !k.trim().is_empty() && k.chars().count() <= 120 && !k.contains(['\r', '\n']),
+                "cc" => { let p: Vec<&str> = k.split('/').collect(); p.len() == 3 && p.iter().all(|x| digits(x, 9)) }
+                _ => digits(k, 4),
+            };
+            if !ok { return Err(format!("Bad {}: {}", name, k)); }
+            if !a.is_object() { return Err(format!("{} {} needs an action", name, k)); }
+            o.insert(k.clone(), a.clone());
+        }
+        if !o.is_empty() { out.insert(kind.into(), Value::Object(o)); }
+    }
+    Ok(out)
 }

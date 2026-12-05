@@ -12,6 +12,8 @@ export function runAction(engine, action, source, by) {
     if (k === 'cue') return engine.rundownCue({ row: action.row, by: opts.by });
     return { ok: false, message: 'Rundown action is go, next, back or cue' };
   }
+  // Cue lists: {"list": "2", "space"?: "main", "verb"?: "go"|"back"|"hold"|"release", "cue"?: "14", "time"?: 2}. A cue means GOTO.
+  if (action.list != null) return engine.listCommand(action.space || null, String(action.list), action.cue != null ? 'goto' : action.verb || 'go', { ...opts, q: action.cue ?? null, time: action.time ?? null });
   if (action.panic) return engine.panic(action.panic, opts);
   if (action.release) return engine.release(action.release, opts);
   if ('onair' in action) return engine.setOnAir(action.space, action.onair, opts);
@@ -33,6 +35,13 @@ export function handleRossTalk(engine, triggers, line, by = 'rosstalk') {
   if ((m = text.match(/^RUNDOWN\s+GO(?:\s+(\d+))?$/i))) return engine.rundownGo({ source: 'rundown', by, row: m[1] == null ? undefined : +m[1] });
   if ((m = text.match(/^RUNDOWN\s+(NEXT|BACK)$/i))) return engine.rundownCue({ step: m[1].toUpperCase() === 'NEXT' ? 1 : -1, by });
   if ((m = text.match(/^RUNDOWN\s+CUE\s+(\d+)$/i))) return engine.rundownCue({ row: +m[1], by });
+  // Cue lists: GO LIST [space] 2, BACK LIST [space] 2, HOLD LIST [space] 2, RELEASE LIST [space] 2 [TIME t], GOTO [space] 2/14 [TIME t]
+  if ((m = text.match(/^(GO|BACK|HOLD|RELEASE)\s+LIST\s+(\S+)(?:\s+(\S+))?(?:\s+TIME\s+(\d+(?:\.\d+)?))?$/i))) {
+    const [space, list] = m[3] != null ? [m[2], m[3]] : [null, m[2]];
+    return engine.listCommand(space, list, m[1], { source: 'rosstalk', by, time: m[4] != null ? +m[4] : null });
+  }
+  if ((m = text.match(/^GOTO\s+(?:(\S+)\s+)?(?:CUE\s+)?([\w.-]+)\/(\d+(?:\.\d+)?)(?:\s+TIME\s+(\d+(?:\.\d+)?))?$/i)))
+    return engine.listCommand(m[1] || null, m[2], 'goto', { source: 'rosstalk', by, q: m[3], time: m[4] != null ? +m[4] : null });
   if ((m = text.match(/^LOOK\s+(\S+)\s+(\S+)$/))) return engine.fire(m[1], m[2], { source: 'rosstalk', by });
   if ((m = text.match(/^CHASE\s+(\S+)\s+(\S+)$/))) return engine.fireChase(m[1], m[2], { source: 'rosstalk', by });
   if ((m = text.match(/^STOPCHASE\s+(\S+)$/))) return engine.stopChase(m[1], { source: 'rosstalk', by });
