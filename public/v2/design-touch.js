@@ -56,7 +56,12 @@
               const on = Sp.look && Sp.look !== 'off';
               return h('button', { class: 'spstat', onclick: () => lx.go('spaces') },
                 h('div', { class: 'n' }, Sp.name.toUpperCase(), Sp.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : on ? h('span', { class: 'tag live' }, 'LIVE') : h('span', { class: 'tag' }, 'OFF')),
-                h('div', { class: 'look' }, on ? (Sp.lookLabel || lx.label(Sp, Sp.look)).toUpperCase() : 'OFF'));
+                h('div', { class: 'look' }, on ? (Sp.lookLabel || lx.label(Sp, Sp.look)).toUpperCase() : 'OFF',
+                  Sp.sensor?.auto ? h('span', { class: 'mut', title: 'Daylight sensor is setting the level' }, ` · AUTO ${Math.round(Sp.sensor.level ?? 0)}%`) : null,
+                  Sp.remainingSec != null ? h('span', { class: 'mut', title: 'Turns off when idle this long' }, ` · OFF IN ${Math.ceil(Sp.remainingSec / 60)}m`) : null,
+                  Sp.chase ? h('span', { class: 'mut' }, ' · FX') : null,
+                  Object.keys(Sp.manual || {}).length ? h('span', { class: 'mut' }, ' · M') : null,
+                  Object.keys(Sp.park || {}).length ? h('span', { class: 'mut' }, ' · P') : null));
             }),
             h('div', { class: 'note' }, 'Open B STUDIOS to change a look.')),
           h('button', { class: 'bo', onclick: () => lx.blackout(S.id) }, 'STUDIO BLACKOUT'))));
