@@ -409,3 +409,22 @@ table.t.pbt tr.sub td{color:var(--dim);font-size:10px;letter-spacing:.1em;paddin
 .t.trig tr.onopen td{border-top:0;padding-top:0}
 .tpanel details.builtin{margin-top:10px}.tpanel details.builtin summary{cursor:pointer;font:11px var(--mono);color:var(--mut,#999)}
 .tpanel details.builtin .kv code{font:11px var(--mono)}
+/* PATCH: keep the right column inside the screen; searchable mode picker */
+.setup>*{min-width:0}
+.form input,.form select{max-width:100%;min-width:0;box-sizing:border-box}
+.form label>input:not([type=checkbox]),.form label>select,.form label>.pp{width:100%}
+dialog .pp-pop{position:static;width:auto;box-shadow:none;margin-top:4px}
+.pp{position:relative}
+.pp-in{width:100%;box-sizing:border-box}
+.pp-pop{position:absolute;z-index:50;top:calc(100% + 4px);right:0;width:min(560px,calc(100vw - 24px));background:var(--bg2,#161a20);border:1px solid var(--line,#2a2f37);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.55);padding:8px;display:grid;gap:6px}
+.pp-pop[hidden]{display:none}
+.pp-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.pp-list{max-height:min(420px,55vh);overflow:auto;display:flex;flex-direction:column}
+.pp-hd{font:10px var(--mono);color:var(--dim);letter-spacing:.08em;padding:8px 6px 3px}
+.pp-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto 36px auto;gap:8px;align-items:center;padding:5px 6px;border-radius:5px;cursor:pointer;font:12px var(--mono);color:var(--tx)}
+.pp-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-row .ch,.pp-row .n{color:var(--dim);font-size:11px;text-align:right}
+.pp-row.hi{background:rgba(90,150,255,.16)}
+.pp-row.sel .nm{color:var(--acc,#6aa8ff)}
+.pp-row .star{background:none;border:0;padding:0;min-width:0;font-size:15px;color:var(--dim);cursor:pointer}
+.pp-row .star.on{color:#f5b942}

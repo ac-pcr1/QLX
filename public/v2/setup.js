@@ -63,12 +63,66 @@
   };
 
   // ---------- PATCH ----------
-  function profileOptions(sel) {
-    const types = Object.entries(su.rig.fixtureTypes || {}), lib = Object.entries(su.rig.profiles || {}).filter(([id, t]) => t.library && !su.rig.fixtureTypes[id]);
-    const opt = ([id, t]) => h('option', { value: id, selected: id === sel }, `${t.model || id}${t.footprint ? ` · ${t.footprint} ch` : ''}${t.unconfirmed ? ' · UNCONFIRMED' : ''}`);
-    return [h('option', { value: '' }, '— pick a mode —'),
-      h('optgroup', { label: 'In this rig' }, types.sort((a, b) => String(a[1].model).localeCompare(b[1].model)).map(opt)),
-      lib.length ? h('optgroup', { label: 'Library (check on a fixture first)' }, lib.map(opt)) : null];
+  // Searchable mode picker: type to filter (Enter takes the top match), FAVORITES / IN SHOW / LIBRARY, sort by
+  // name, how many are patched, or channel count. Favorites are kept in this browser.
+  const favKey = 'lx2.favProfiles';
+  const favs = () => { try { return new Set(JSON.parse(localStorage.getItem(favKey) || '[]')); } catch { return new Set(); } };
+  const setFavs = f => { try { localStorage.setItem(favKey, JSON.stringify([...f])); } catch {} };
+  const pk = su.pick ||= { tab: 'all', sort: 'name' };
+  function profilePicker(sel, onPick) {
+    const types = su.rig.fixtureTypes || {};
+    const used = {}; for (const f of su.rig.fixtures || []) used[f[1]] = (used[f[1]] || 0) + 1;
+    const all = [...Object.entries(types).map(([id, t]) => ({ id, t, show: true })),
+      ...Object.entries(su.rig.profiles || {}).filter(([id, t]) => t.library && !types[id]).map(([id, t]) => ({ id, t, show: false }))];
+    const name = x => String(x.t.model || x.id);
+    const label = id => { const t = prof(id); return t ? `${t.model || id}${t.footprint ? ` · ${t.footprint} ch` : ''}` : ''; };
+    let q = '', hi = 0, shown = [];
+    const inp = h('input', { class: 'pp-in', value: label(sel), placeholder: 'Search modes: name, maker, 4 ch…', spellcheck: false, autocomplete: 'off' });
+    const list = h('div', { class: 'pp-list' });
+    const bar = h('div', { class: 'pp-bar' });
+    const pop = h('div', { class: 'pp-pop', hidden: true }, bar, list);
+    const wrap = h('div', { class: 'pp' }, inp, pop);
+    Object.defineProperty(wrap, 'value', { get: () => sel || '' });
+    const choose = id => { sel = id; inp.value = label(id); close(); onPick?.(id); };
+    const close = () => { pop.hidden = true; document.removeEventListener('pointerdown', outside, true); };
+    const outside = e => { if (!wrap.contains(e.target)) { close(); inp.value = label(sel); } };
+    const open = () => { if (!pop.hidden) return; pop.hidden = false; q = ''; inp.select(); draw(); document.addEventListener('pointerdown', outside, true); };
+    function draw() {
+      const F = favs();
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const match = x => { const s = `${name(x)} ${x.id} ${x.t.footprint || ''} ch ${x.t.note || ''}`.toLowerCase(); return words.every(w => s.includes(w)); };
+      const inTab = x => pk.tab === 'fav' ? F.has(x.id) : pk.tab === 'show' ? x.show : pk.tab === 'lib' ? !x.show : true;
+      const cmp = { name: (a, b) => name(a).localeCompare(name(b)), used: (a, b) => (used[b.id] || 0) - (used[a.id] || 0) || name(a).localeCompare(name(b)), ch: (a, b) => (a.t.footprint || 0) - (b.t.footprint || 0) || name(a).localeCompare(name(b)) }[pk.sort];
+      // favorites first, then in show, then library, each sorted
+      const rank = x => F.has(x.id) ? 0 : x.show ? 1 : 2;
+      shown = all.filter(x => inTab(x) && match(x)).sort((a, b) => rank(a) - rank(b) || cmp(a, b));
+      hi = Math.min(hi, Math.max(0, shown.length - 1));
+      const n = t => all.filter(t).length;
+      const tab = (k, t, c) => h('button', { class: pk.tab === k ? 'sel' : '', onclick: () => { pk.tab = k; hi = 0; draw(); inp.focus(); } }, `${t} ${c}`);
+      const srt = (k, t) => h('button', { class: pk.sort === k ? 'sel' : '', onclick: () => { pk.sort = k; draw(); inp.focus(); } }, t);
+      bar.replaceChildren(h('div', { class: 'seg' }, tab('all', 'ALL', all.length), tab('fav', '★', n(x => F.has(x.id))), tab('show', 'IN SHOW', n(x => x.show)), tab('lib', 'LIBRARY', n(x => !x.show))),
+        h('div', { class: 'seg' }, h('span', { class: 'mut' }, 'SORT'), srt('name', 'NAME'), srt('used', 'USED'), srt('ch', 'CH')));
+      let last = -1;
+      list.replaceChildren(...(shown.length ? shown.flatMap((x, i) => {
+        const r = rank(x), hd = r !== last ? h('div', { class: 'pp-hd' }, ['FAVORITES', 'IN THIS SHOW', 'LIBRARY · CHECK ON A FIXTURE FIRST'][r]) : null; last = r;
+        const row = h('div', { class: 'pp-row' + (i === hi ? ' hi' : '') + (x.id === sel ? ' sel' : ''), onmousedown: e => e.preventDefault(), onclick: () => choose(x.id), onmouseenter: () => { hi = i; for (const el of list.querySelectorAll('.pp-row')) el.classList.toggle('hi', el === row); } },
+          h('button', { class: 'star' + (F.has(x.id) ? ' on' : ''), title: F.has(x.id) ? 'Take out of favorites' : 'Add to favorites', onclick: e => { e.stopPropagation(); const f = favs(); f.has(x.id) ? f.delete(x.id) : f.add(x.id); setFavs(f); draw(); } }, F.has(x.id) ? '★' : '☆'),
+          h('span', { class: 'nm' }, name(x)), h('span', { class: 'ch' }, `${x.t.footprint || '?'} ch`),
+          used[x.id] ? h('span', { class: 'n', title: 'Patched in this space' }, `×${used[x.id]}`) : h('span', { class: 'n' }),
+          x.t.unconfirmed ? h('span', { class: 'tag unc' }, 'UNCONFIRMED') : null);
+        return [hd, row].filter(Boolean);
+      }) : [h('div', { class: 'note' }, q ? `No mode matches "${q}"` : 'Nothing here yet. ☆ a mode to add it to favorites.')]));
+      list.querySelector('.pp-row.hi')?.scrollIntoView({ block: 'nearest' });
+    }
+    inp.onfocus = open; inp.onclick = open;
+    inp.oninput = () => { q = inp.value; hi = 0; if (pop.hidden) { pop.hidden = false; document.addEventListener('pointerdown', outside, true); } draw(); };
+    inp.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (pop.hidden) open(); hi = Math.max(0, Math.min(shown.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (shown[hi]) choose(shown[hi].id); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); inp.value = label(sel); inp.blur(); }
+      else if (e.key === 'Tab') { close(); inp.value = label(sel); }
+    };
+    return wrap;
   }
   function profileNote(id) {
     const t = prof(id); if (!t) return h('div', { class: 'note' }, 'The mode sets how many addresses the fixture takes and what each one does.');
@@ -86,8 +140,8 @@
   }
   function fixtureDialog(f) {
     const F = { label: f[4] || '', type: f[1], universe: f[2], address: f[3] };
-    const lb = h('input', { value: F.label }), tp = h('select', {}, profileOptions(F.type)), un = h('input', { type: 'number', min: 1, value: F.universe, style: { width: '80px' } }), ad = h('input', { type: 'number', min: 1, max: 512, value: F.address, style: { width: '80px' } });
-    const note = h('div', {}, profileNote(F.type)); tp.onchange = () => note.replaceChildren(profileNote(tp.value));
+    const note = h('div', {}, profileNote(F.type));
+    const lb = h('input', { value: F.label }), tp = profilePicker(F.type, id => note.replaceChildren(profileNote(id))), un = h('input', { type: 'number', min: 1, value: F.universe, style: { width: '80px' } }), ad = h('input', { type: 'number', min: 1, max: 512, value: F.address, style: { width: '80px' } });
     const d = h('dialog', {}, h('div', { class: 'm form', style: { minWidth: '380px' } },
       h('div', { class: 'hd' }, `CHANNEL ${f[0]}`),
       h('label', {}, 'LABEL', lb), h('label', {}, 'MODE (PROFILE)', tp), note,
@@ -253,7 +307,7 @@
     const gapRow = h('div', { class: 'gaps' }, h('span', { class: 'mut' }, 'FREE:'), gl.length ? gl.map(([a, b]) => h('button', { class: prof(P.type) && b - a + 1 < need ? 'na' : '', title: `${b - a + 1} free addresses`, onclick: () => { if (P.mode === 'pick') { P.addrs = []; P.next = 0; const k = Math.max(1, Number(P.count) || 1); for (let i = 0; i < k && a + (i + 1) * pl.n - 1 <= b; i++) P.addrs[i] = a + i * pl.n; } else P.from = a; redo(); } }, `${a}${b > a ? `-${b}` : ''}`, h('small', {}, ` ${b - a + 1}`))) : h('span', { class: 'mut' }, 'NONE'));
 
     // ---- the add form ----
-    const tp = h('select', { onchange: e => { P.type = e.target.value; redo(); } }, profileOptions(P.type));
+    const tp = profilePicker(P.type, id => { P.type = id; redo(); });
     const cnt = h('input', { type: 'number', min: 1, max: 100, value: P.count, style: { width: '100%' }, onchange: e => { P.count = Math.max(1, Math.min(100, Number(e.target.value) || 1)); redo(); } });
     const ch = h('input', { type: 'number', min: 1, value: P.channel, style: { width: '100%' }, onchange: e => { P.channel = Number(e.target.value) || ''; redo(); } });
     const lb = h('input', { value: P.label, placeholder: 'e.g. Key Cam L', oninput: e => (P.label = e.target.value) });

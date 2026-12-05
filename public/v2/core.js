@@ -275,7 +275,7 @@
     for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('sel', b.dataset.p === lx.page);
     const pg = pages[lx.page] || pages.studio;
     const root = $('#page');
-    if (force || root.dataset.p !== pg.id) { root.dataset.p = pg.id; root.replaceChildren(); pg.mount?.(root); }
+    if (force || root.dataset.p !== pg.id) { root.dataset.p = pg.id; delete root.dataset.k; root.replaceChildren(); pg.mount?.(root); }
     pg.fn(root, lx);
     renderStat();
   }
@@ -1563,7 +1563,7 @@
   }
 
   function drawT() {
-    if (!C || !cfg?.triggers) return;
+    if (!C || !cfg?.triggers || !C.draft || !C.tp.isConnected) return;
     const kind = C.kind, rows = C.draft[kind];
     const from = cfg.triggersFrom || 'station';
     const tabs = h('div', { class: 'seg ttabs' }, KINDS.map(([k, t]) => h('button', { class: k === kind ? 'sel' : '', onclick: () => { C.kind = k; drawT(); } }, `${t} ${C.draft[k].length}`)));
