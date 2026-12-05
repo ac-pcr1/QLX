@@ -87,6 +87,17 @@ fn find_root(args: &HashMap<String, String>) -> PathBuf {
     tries.into_iter().find(|p| looks_right(p)).unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// One HTTP socket on [::] that also takes IPv4 (v4-mapped), so localhost works as ::1 and 127.0.0.1.
+fn listen_dual_stack(port: u16) -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+    let s = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    s.set_only_v6(false)?;
+    s.set_reuse_address(true)?;
+    s.bind(&SockAddr::from(std::net::SocketAddrV6::new(std::net::Ipv6Addr::UNSPECIFIED, port, 0, 0)))?;
+    s.listen(128)?;
+    Ok(s.into())
+}
+
 fn lock(m: &Mutex<Core>) -> MutexGuard<'_, Core> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 fn s60(v: Option<&Value>, d: &str) -> String {
     let s = match v { Some(Value::String(s)) if !s.is_empty() => s.clone(), Some(v) if truthy(v) => v.to_string(), _ => d.to_string() };
@@ -148,7 +159,9 @@ pub fn run(argv: Vec<String>) -> i32 {
     let seed_pin = arg("programmer-pin").filter(|p| p != "true");
     if let Some(p) = &seed_pin { if !crate::access::pin_shape(p) { eprintln!("--programmer-pin must be 4 to 12 characters with no spaces"); return 2; } }
     let sim = flag("sim");
-    let bind_host = arg("host").unwrap_or_else(|| "0.0.0.0".into());
+    // No --host: listen on [::] dual-stack (IPv6 + IPv4), falling back to 0.0.0.0 where IPv6 is off.
+    // Launch probes http://localhost:8080/, which resolves to [::1]; an IPv4-only socket never passes it.
+    let bind_host = arg("host");
 
     // ---------- engine ----------
     let looks_state: Option<Value> = fs::read_to_string(&looks_file).ok().and_then(|s| serde_json::from_str(&s).ok());
@@ -211,9 +224,13 @@ pub fn run(argv: Vec<String>) -> i32 {
     // ---------- threads ----------
     if peer_url.is_some() { let s = server.clone(); std::thread::spawn(move || s.poll_loop()); }
     { let s = server.clone(); std::thread::spawn(move || s.persist_loop()); }
-    let listener = match TcpListener::bind((bind_host.as_str(), http_port)) {
+    let listener = match &bind_host {
+        Some(h) => TcpListener::bind((h.as_str(), http_port)).map_err(|e| (h.clone(), e)),
+        None => listen_dual_stack(http_port).or_else(|_| TcpListener::bind(("0.0.0.0", http_port))).map_err(|e| ("0.0.0.0".to_string(), e)),
+    };
+    let listener = match listener {
         Ok(l) => l,
-        Err(e) => { eprintln!("Cannot listen on {}:{}: {}", bind_host, http_port, e); return 2; }
+        Err((h, e)) => { eprintln!("Cannot listen on {}:{}: {}", h, http_port, e); return 2; }
     };
     { let s = server.clone(); std::thread::spawn(move || {
         for st in listener.incoming().flatten() { let s = s.clone(); std::thread::spawn(move || s.connection(st)); }
