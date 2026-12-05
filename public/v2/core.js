@@ -281,17 +281,33 @@
   lx.runCmd = async (raw) => {
     const t = raw.trim().replace(/\s+/g, ' '); if (!t) return '';
     const S = lx.studio, sp = S?.id, U = t.toUpperCase();
-    const addrs = str => str.split(/\s*\+\s*|\s+AND\s+/i).map(a => a.trim()).filter(Boolean);
+    // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
+    const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
+    const chAddr = n => {
+      const f = (patch?.fixtures || []).find(x => x[0] === n); if (!f) throw new Error(`NO CH ${n}`);
+      const p = (patch.fixtureTypes?.[f[1]]?.params || []).find(x => /^(intensity|dimmer)$/i.test(x[0]));
+      if (!p) throw new Error(`CH ${n} HAS NO INTENSITY · use its group, or ${f[2]}/${f[3]}`);
+      return `${f[2]}/${f[3] + p[1] - 1}`;
+    };
+    const addrs = str => str.replace(/^CH\s+/i, '').split(/\s*\+\s*|\s+AND\s+/i).map(a => a.trim()).filter(Boolean).flatMap(a => {
+      if (/^\d+\/\d+$/.test(a)) return [a];
+      const r = a.match(/^(\d+)(?:\s+(?:THRU|T)\s+(\d+))?$/i); if (!r) throw new Error(`BAD ADDRESS ${a}`);
+      const lo = +r[1], hi = +(r[2] || r[1]), out = [];
+      for (let n = lo; n <= hi; n++) if (!r[2] || (patch?.fixtures || []).some(x => x[0] === n)) out.push(chAddr(n));
+      return out;
+    });
     const lvl = v => /^(FULL|FL)$/i.test(v) ? 100 : /^OUT$/i.test(v) ? 0 : Number(v);
     let m;
     const say = r => r?.ok === false ? `REFUSED · ${r.message || ''}` : r?.error ? `ERROR · ${r.error}` : (r?.message || 'OK');
-    if ((m = U.match(/^SOURCE\s+(\d+\/\d+)$/))) {
-      const r = await backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(m[1])}`);
-      return r?.error ? `ERROR · ${r.error}` : `${m[1]} = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${r.under}` : ''}`;
+    try {
+    if ((m = U.match(/^SOURCE\s+(.+)$/))) {
+      const a = addrs(m[1])[0];
+      const r = await backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(a)}`);
+      return r?.error ? `ERROR · ${r.error}` : `${m[1]} (${a}) = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${r.under}` : ''}`;
     }
-    if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+.*)?$/))) {
-      const r = await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]) });
-      return say(r) + (/TIME/.test(U) ? ' · TIME not built yet, level set now' : '');
+    if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+([\d.]+)(?:\s*\/\s*([\d.]+))?)?$/))) {
+      const time = m[3] ? (m[4] ? `${m[3]}/${m[4]}` : m[3]) : null;
+      return say(await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]), time }));
     }
     if ((m = U.match(/^(?:TAKE|FIRE|GO)\s+(.+)$/))) {
       const name = (S.looks || []).find(l => l.name.toUpperCase() === m[1] || (l.label || '').toUpperCase() === m[1])?.name;
@@ -302,8 +318,9 @@
     if (/^UNPARK ALL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/park`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+PARK\s+AT\s+(\S+)$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2])])) }));
     if (/^CLEAR MANUAL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
-    if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^\d+\/\d+/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
-    if (/^(HELP|\?)$/.test(U)) return 'TAKE look · SUB id AT n · 1/41 AT 80 · 1/41 PARK AT 100 · 1/41 UNPARK · SOURCE 1/41 · CLEAR MANUAL';
+    if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
+    if (/^(HELP|\?)$/.test(U)) return 'TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
+    } catch (e) { return String(e.message || e); }
     return `NOT UNDERSTOOD · F1 for help`;
   };
   lx.cmdBar = () => {
@@ -313,7 +330,7 @@
       const v = inp.value.trim() || cmdHist[0] || ''; if (!v) return;
       res.textContent = '…'; res.className = 'res';
       const out = await lx.runCmd(v);
-      res.textContent = out; res.className = 'res' + (/^(REFUSED|ERROR|NOT|NO )/.test(out) ? ' bad' : '');
+      res.textContent = out; res.className = 'res' + (/^(REFUSED|ERROR|NOT|NO |BAD|CH \d+ HAS)/.test(out) ? ' bad' : '');
       if (v !== cmdHist[0]) { cmdHist.unshift(v); cmdHist.length = Math.min(cmdHist.length, 100); store.set('lx2.cmdhist', JSON.stringify(cmdHist)); }
       last.textContent = v; inp.value = ''; cmdIdx = -1;
     };

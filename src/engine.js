@@ -993,16 +993,35 @@ export class Engine {
     this.onChange('space', spaceId);
     return { ok: true, id, message: `Submaster ${d.label || id} deleted` };
   }
-  setSubLevel(spaceId, id, level, { by = 'panel' } = {}) {
+  // time: seconds, "10", "10/3" (up/down) or { up, down }. A hand fader move passes no time and is instant.
+  setSubLevel(spaceId, id, level, { by = 'panel', time = null } = {}) {
     const S = this.space(spaceId);
     if (!this._subs(spaceId)[id]) throw new Error(`Unknown submaster: ${id}`);
     const n = round1(clamp(Number(level), 0, 100));
     if (!Number.isFinite(n)) throw new Error('Submaster level is 0 to 100');
-    S.subLevel[id] = n;
+    S.subFade ||= {};
+    const from = S.subLevel[id] ?? (this._subs(spaceId)[id].inhibit ? 100 : 0);
+    const t = time == null ? null : parseFade(time, 0);
+    const secs = t == null ? 0 : n >= from ? t.up : t.down;
+    delete S.subFade[id];
+    if (secs > 0 && n !== from) S.subFade[id] = { from, to: n, t0: this.now(), ms: secs * 1000 };
+    else S.subLevel[id] = n;
     this._touch(S);
     this._retarget(S, 0);
     this.onChange('space', spaceId);
-    return { ok: true, id, level: n, by };
+    return { ok: true, id, level: n, time: secs || 0, by, message: secs ? `Sub ${id} to ${n} in ${secs}s` : `Sub ${id} at ${n}` };
+  }
+  _advanceSubFades(S, now) {
+    if (!S.subFade) return false;
+    let moved = false;
+    for (const [id, f] of Object.entries(S.subFade)) {
+      const p = Math.min(1, (now - f.t0) / f.ms);
+      S.subLevel[id] = round1(f.from + (f.to - f.from) * p);
+      if (p >= 1) delete S.subFade[id];
+      moved = true;
+    }
+    if (moved) this._retarget(S, 0);
+    return moved;
   }
   // channels sets or replaces those addresses, release drops keys, clear drops every manual address.
   setManual(spaceId, { channels, release, clear } = {}, { by = 'Programmer', override = false } = {}) {
@@ -1151,6 +1170,7 @@ export class Engine {
     const warnMs = (this.ctl.shutoffWarnMin ?? 5) * 60000;
     for (const S of this.spaces.values()) {
       this._advanceChase(S, now);
+      if (!this.passive && this._advanceSubFades(S, now)) changed = true;
       if (this.passive) { if (this._step(S, now)) changed = true; continue; }
       // sensor smoothing (exponential, ~smoothingSec time constant)
       if (S.sensor && S.sensor.lux != null) {
