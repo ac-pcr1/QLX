@@ -29,8 +29,9 @@ ENV LX_ROOT=/app \
     LX_STATION=kgo \
     LX_ARGS=""
 
-# HTTP + panels, RossTalk TCP, contact closures UDP, sACN UDP (multicast out; in when listening for other consoles)
-EXPOSE 8080 7788 7789/udp 5568/udp
+# HTTP + panels only. Launch builds its compose from EXPOSE and takes the HTTP port from it, so list 8080 alone.
+# RossTalk TCP 7788, contact closures UDP 7789 and sACN UDP 5568 need --network host (see docker-compose.yml).
+EXPOSE 8080
 
 USER qlx
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
