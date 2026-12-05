@@ -442,3 +442,19 @@ dialog .pp-pop{position:static;width:auto;box-shadow:none;margin-top:4px}
   .setup.patch.pgridv>.addf{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px}
   .setup.patch.pgridv>.addf>.hd,.setup.patch.pgridv>.addf>button,.setup.patch.pgridv>.addf>.note{grid-column:1/-1}
 }
+/* B Studios rows on the STUDIO side panel: status + look chips */
+.spstat{display:block;padding:8px 0;border-bottom:1px solid var(--line,#23272e)}
+.spstat:last-of-type{border-bottom:0}
+.spstat button.n{display:flex;width:100%;gap:6px;align-items:center;background:transparent;border:0;padding:0;font:600 12px var(--mono);color:var(--tx);cursor:pointer;text-align:left;min-height:0}
+.spstat button.n .go{color:var(--dim);font-size:11px}
+.spstat button.n:hover .go{color:var(--tx)}
+.spstat .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.spstat .chips button{padding:5px 8px;min-height:30px;min-width:0;font:600 10px var(--mono);letter-spacing:.04em}
+.spstat .chips button.cur{border-color:var(--ok,#2ecc71);color:var(--ok,#2ecc71)}
+.spstat.air .chips button.cur{border-color:var(--bad,#ff3b30);color:#fff;background:rgba(255,59,48,.25)}
+.spstat .chips button.off{color:var(--dim)}.spstat .chips button.off.cur{border-color:var(--line,#333);color:var(--dim)}
+/* B STUDIOS page: a big way back */
+.bshd{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.bshd .hd{flex:1;margin:0}
+.bshd .back{min-height:48px;padding:0 22px;font:700 14px var(--mono);letter-spacing:.06em}
+.sp.flash{outline:2px solid var(--acc,#6aa8ff);outline-offset:2px;transition:outline-color .6s}

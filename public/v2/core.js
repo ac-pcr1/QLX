@@ -510,15 +510,35 @@
     return v ? c + (now - t < 600 ? ' mv' : '') : 'd-def';
   };
 
+  // B Studios on the STUDIO screen's side panel: status plus a chip per basic look and OFF, so the operator can
+  // bring one up without leaving the studio. The name opens that space on B STUDIOS for anything more.
+  lx.bStudioRows = (list) => list.map(Sp => {
+    const on = Sp.look && Sp.look !== 'off';
+    const open = () => { lx.focusSpace = Sp.id; lx.go('spaces'); };
+    return h('div', { class: 'spstat' + (Sp.onAir ? ' air' : '') },
+      h('button', { class: 'n', title: `Open ${Sp.name} on B STUDIOS`, onclick: open }, Sp.name.toUpperCase(), h('span', { class: 'go' }, '▸'),
+        Sp.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : on ? h('span', { class: 'tag live' }, 'LIVE') : h('span', { class: 'tag' }, 'OFF')),
+      h('div', { class: 'look' }, on ? (Sp.lookLabel || lx.label(Sp, Sp.look)).toUpperCase() : 'OFF',
+        Sp.sensor?.auto ? h('span', { class: 'mut', title: 'Daylight sensor is setting the level' }, ` · AUTO ${Math.round(Sp.sensor.level ?? 0)}%`) : null,
+        Sp.shutoff?.remainingSec != null && on ? h('span', { class: 'mut', title: 'Turns off when idle this long' }, ` · OFF IN ${Math.ceil(Sp.shutoff.remainingSec / 60)}m`) : null,
+        Sp.chase ? h('span', { class: 'mut' }, ' · FX') : null,
+        Object.keys(Sp.manual || {}).length ? h('span', { class: 'mut' }, ' · M') : null,
+        Object.keys(Sp.park || {}).length ? h('span', { class: 'mut' }, ' · P') : null),
+      h('div', { class: 'chips' },
+        (Sp.looks || []).filter(l => l.name !== 'off').map(l => h('button', { class: Sp.look === l.name ? 'cur' : '', onclick: () => lx.fire(Sp.id, l.name) }, l.label.toUpperCase())),
+        h('button', { class: 'off' + (on ? '' : ' cur'), onclick: () => on && lx.fire(Sp.id, 'off') }, 'OFF')));
+  });
+
   // ---------- SPACES: every non-studio space on one page ----------
   lx.addPage('spaces', 'SPACES', (root) => {
     const list = lx.state.spaces.filter(s => s.id !== lx.studio.id);
     root.replaceChildren(h('div', { class: 'pad' },
-      h('div', { class: 'hd' }, 'B STUDIOS', h('span', { class: 'r' }, 'AUTO-RESET WHEN IDLE')),
+      h('div', { class: 'bshd' }, h('button', { class: 'back', title: 'Back to the studio (Esc)', onclick: () => lx.go('studio') }, '◂ STUDIO'),
+        h('div', { class: 'hd' }, 'B STUDIOS', h('span', { class: 'r' }, 'AUTO-RESET WHEN IDLE'))),
       h('div', { class: 'spaces' }, list.map(S => {
         const off = !S.look || S.look === 'off';
         const so = S.shutoff;
-        return h('div', { class: 'sp' + (S.onAir ? ' air' : '') + (S.onAir ? ' locked' : '') },
+        return h('div', { class: 'sp' + (S.onAir ? ' air' : '') + (S.onAir ? ' locked' : ''), 'data-space': S.id },
           h('div', { class: 'n' }, S.name, S.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : off ? h('span', { class: 'tag' }, 'OFF') : h('span', { class: 'tag live' }, 'LIVE')),
           h('div', { class: 'dim m', style: { fontSize: '11px' } }, off ? '—' : (S.lookLabel || lx.label(S, S.look)), S.fading ? ' · FADE' : '', S.panic ? ' · PANIC' : ''),
           h('div', { class: 'lk' }, S.looks.filter(l => l.name !== 'off').map(l =>
@@ -532,7 +552,10 @@
               !so ? 'NO AUTO-RESET' : off ? `RESET ${so.afterMin}m IDLE` : so.remainingSec != null ? `RESET IN ${Math.ceil(so.remainingSec / 60)}m` : `RESET ${so.afterMin}m IDLE`)));
       }))));
     spaceLevels();
+    if (lx.focusSpace) { const el = root.querySelector(`[data-space="${lx.focusSpace}"]`); lx.focusSpace = null; if (el) { el.scrollIntoView({ block: 'nearest' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); } }
   }, { onLevels: () => spaceLevels() });
+  // Esc on B STUDIOS goes back to the studio
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && lx.page === 'spaces' && !document.querySelector('dialog[open]') && !e.target.matches?.('input,select,textarea')) lx.go('studio'); });
   // Group levels on each B Studio card, in the same Eos colours as the sACN view.
   const gLabels = {};
   function spaceLevels() {
