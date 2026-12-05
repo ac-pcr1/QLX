@@ -191,6 +191,8 @@ pub struct Space {
     pub sub_level: IndexMap<String, f64>,
     /// running sub fades: id -> (from, to, start ms, duration ms)
     pub sub_fade: IndexMap<String, (f64, f64, f64, f64)>,
+    /// output ramp state: (last output time, address -> last shaped 0..1)
+    pub ramp: std::sync::Mutex<(std::collections::HashMap<u16, f64>, std::collections::HashMap<(u16, usize), f64>)>,
     /// fixtures, profiles and palettes (station file, or rig.json once edited on the Node build's Setup screens)
     pub rig: crate::rig::Rig,
     /// each group's fixtures (indexes into rig.fixtures), for palette references
@@ -327,7 +329,7 @@ impl Engine {
             trims: cfg.trims.as_ref().map(|t| t.keys().map(|k| (k.clone(), 0.0)).collect()).unwrap_or_default(),
             cct: cfg.cct.as_ref().map(|c| c.default),
             sensor: cfg.sensor.as_ref().map(|sc| Sensor { floor: sc.floor.unwrap_or(0.0), ceiling: sc.ceiling.unwrap_or(100.0), ..Default::default() }),
-            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(), manual: IndexMap::new(), park: IndexMap::new(), sub_level: IndexMap::new(), sub_fade: IndexMap::new(),
+            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(), manual: IndexMap::new(), park: IndexMap::new(), sub_level: IndexMap::new(), sub_fade: IndexMap::new(), ramp: Default::default(),
             rig, group_fx,
             cfg,
         };
@@ -1197,7 +1199,8 @@ impl Engine {
         for s in self.spaces.values() {
             for u in &s.universes {
                 let o = out.entry(*u).or_insert(OutUniverse { data: [0; 512], priority: 0 });
-                let c = &s.cur[u];
+                let shaped = self.shaped(s, *u);
+                let c = shaped.as_ref().unwrap_or(&s.cur[u]);
                 for i in 0..512 { let v = js_round(c[i] as f64).clamp(0.0, 255.0) as u8; if v > o.data[i] { o.data[i] = v; } }
                 if s.panic { panic_on.insert(*u); }
             }
@@ -1927,5 +1930,57 @@ impl Engine {
             }
         }
         for ((u, i), f) in scale { if let Some(o) = out.get_mut(&u) { if i < 512 { o[i] = (o[i] as f64 * f) as f32; } } }
+    }
+}
+
+// ---------- output shaping, the last step before DMX (after the whole priority stack), as src/engine.js ----------
+impl Engine {
+    /// Per intensity address: the fixture type's output {curve, min, max, rampUp, rampDown}, then the space's outputs override.
+    fn out_profiles(&self, s: &Space) -> BTreeMap<(u16, usize), Map<String, Value>> {
+        let mut map: BTreeMap<(u16, usize), Map<String, Value>> = BTreeMap::new();
+        let rig = self.rig_of(&s.id);
+        if let Some(fx) = rig["fixtures"].as_array() {
+            for f in fx {
+                let t = rig["fixtureTypes"].get(crate::rigedit::js_str(f.get(1)));
+                let Some(out) = t.and_then(|t| t.get("output")).and_then(|v| v.as_object()) else { continue };
+                let u = f.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as u16;
+                for a in crate::rigedit::intensity_addrs(f, t) { if a >= 1 { map.insert((u, (a - 1) as usize), out.clone()); } }
+            }
+        }
+        for (k, o) in s.cfg.outputs.iter().flatten() {
+            let Some((u, c)) = k.split_once('/').and_then(|(u, c)| Some((u.parse::<u16>().ok()?, c.parse::<usize>().ok()?))) else { continue };
+            if c < 1 { continue; }
+            let e = map.entry((u, c - 1)).or_default();
+            if let Some(o) = o.as_object() { for (kk, vv) in o { e.insert(kk.clone(), vv.clone()); } }
+        }
+        map
+    }
+    fn shaped(&self, s: &Space, u: u16) -> Option<Vec<f32>> {
+        let map = self.out_profiles(s);
+        if map.is_empty() { return None; }
+        let now = self.now();
+        let mut out = s.cur[&u].clone();
+        let mut st = s.ramp.lock().unwrap();
+        let last = *st.0.entry(u).or_insert(now);
+        let dt = (now - last) / 1000.0;
+        let f = |p: &Map<String, Value>, k: &str| p.get(k).and_then(|v| v.as_f64());
+        for ((pu, i), p) in &map {
+            if *pu != u || *i > 511 { continue; }
+            let mut x = clamp(out[*i] as f64 / 255.0, 0.0, 1.0);
+            x = crate::config::shape_curve(p.get("curve"), x);
+            let (lo, hi) = (clamp(f(p, "min").unwrap_or(0.0), 0.0, 100.0) / 100.0, clamp(f(p, "max").unwrap_or(100.0), 0.0, 100.0) / 100.0);
+            x = lo + (hi - lo) * x;
+            let (ru, rd) = (f(p, "rampUp").unwrap_or(0.0), f(p, "rampDown").unwrap_or(0.0));
+            if ru > 0.0 || rd > 0.0 {
+                let r = st.1.get(&(u, *i)).copied().unwrap_or(x);
+                let d = x - r;
+                let lim = if d > 0.0 { if ru > 0.0 { dt / ru } else { 1.0 } } else if rd > 0.0 { dt / rd } else { 1.0 };
+                x = if d.abs() <= lim { x } else { r + d.signum() * lim };
+                st.1.insert((u, *i), x);
+            }
+            out[*i] = (x * 255.0) as f32;
+        }
+        st.0.insert(u, now);
+        Some(out)
     }
 }

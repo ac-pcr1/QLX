@@ -113,3 +113,26 @@ fn look_timing_up_down_and_delay_per_address() {
     t.adv(1000.0); assert_eq!(pct(&t, 5), 0);
     assert_eq!(t.e.fire("main", "am", &o(), Some(2.0)).unwrap()["fade"], json!(2));
 }
+
+fn shaped(outputs: Value) -> T {
+    let mut cfg = layers();
+    cfg["spaces"][0]["outputs"] = outputs;
+    T::with(cfg)
+}
+
+#[test]
+fn output_shaping_curve_range_and_ramp() {
+    use studio_lx::config::shape_curve;
+    assert_eq!(shape_curve(Some(&json!("square")), 0.5), 0.25);
+    assert_eq!(shape_curve(Some(&json!([[0, 0], [50, 20], [100, 100]])), 0.5), 0.2);
+    let mut t = shaped(json!({"1/1": {"curve": "square"}, "1/2": {"min": 10, "max": 80}}));
+    t.e.fire("main", "night", &o(), None).unwrap(); t.adv(10.0);
+    assert_eq!(t.ch(1, 1), (0.36f64 * 255.0).round() as u8);
+    assert_eq!(t.ch(1, 2), ((0.1 + 0.7 * 0.6) * 255.0f64).round() as u8);
+    t.e.fire("main", "off", &o(), None).unwrap(); t.adv(10.0);
+    assert_eq!(t.ch(1, 2), (0.1f64 * 255.0).round() as u8);
+    let mut t = shaped(json!({"1/1": {"rampUp": 4}}));
+    t.e.fire("main", "off", &o(), None).unwrap(); t.adv(10.0); t.e.outputs();
+    t.e.fire("main", "am", &o(), Some(0.0)).unwrap(); t.adv(1000.0);
+    assert_eq!(t.ch(1, 1), (0.25f64 * 255.0).round() as u8);
+}

@@ -56,6 +56,9 @@ pub struct Redundancy {
 pub struct SpaceCfg {
     pub id: String,
     pub name: String,
+    /// output shaping overrides per address: {"u/ch": {curve, min, max, rampUp, rampDown}}
+    #[serde(default)]
+    pub outputs: Option<IndexMap<String, Value>>,
     #[serde(default)]
     pub kind: Option<String>,
     pub priority: Option<u8>,
@@ -212,4 +215,20 @@ impl Fade {
         }
     }
     pub fn is_uniform(&self) -> bool { self.up == self.down && self.delay_up == 0.0 && self.delay_down == 0.0 }
+}
+
+/// Dimmer curves, 0..1 in and out (Node's shapeCurve): square, invsquare, s, or [[in, out], ...] points 0..100.
+pub fn shape_curve(curve: Option<&Value>, x: f64) -> f64 {
+    match curve {
+        Some(Value::String(s)) if s == "square" => x * x,
+        Some(Value::String(s)) if s == "invsquare" => x.sqrt(),
+        Some(Value::String(s)) if s == "s" => x * x * (3.0 - 2.0 * x),
+        Some(Value::Array(a)) if a.len() > 1 => {
+            let pts: Vec<(f64, f64)> = a.iter().map(|p| (p.get(0).and_then(|v| v.as_f64()).unwrap_or(0.0) / 100.0, p.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) / 100.0)).collect();
+            if x <= pts[0].0 { return pts[0].1; }
+            for k in 1..pts.len() { if x <= pts[k].0 { let ((a0, b0), (a1, b1)) = (pts[k - 1], pts[k]); let w = a1 - a0; return b0 + (b1 - b0) * (x - a0) / if w == 0.0 { 1.0 } else { w }; } }
+            pts[pts.len() - 1].1
+        }
+        _ => x,
+    }
 }

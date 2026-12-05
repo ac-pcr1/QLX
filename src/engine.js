@@ -1390,8 +1390,8 @@ export class Engine {
     const map = this._outProfiles(S);
     if (!map.size) return S.cur[u];
     const now = this.now(), out = Float32Array.from(S.cur[u]);
-    S._ramp ||= {}; S._rampAt ||= now;
-    const dt = (now - S._rampAt) / 1000;
+    S._ramp ||= {}; S._rampAt ||= {}; S._rampAt[u] ||= now; // per universe, so a space with two universes ramps on both
+    const dt = (now - S._rampAt[u]) / 1000;
     for (const [k, p] of map) {
       const [pu, i] = k.split('/').map(Number);
       if (pu !== Number(u)) continue;
@@ -1406,7 +1406,7 @@ export class Engine {
       }
       out[i] = x * 255;
     }
-    S._rampAt = now;
+    S._rampAt[u] = now;
     return out;
   }
 
