@@ -34,7 +34,7 @@ input[type=range]{padding:0;accent-color:var(--sel)}
 #stat .ok::before{background:var(--live)} #stat .bad::before{background:var(--air)} #stat .idle::before{background:var(--mut)}
 #stat .bad{color:#ff8a80}
 #demo{font:600 10px var(--mono);color:var(--next);border:1px solid var(--next);padding:2px 6px;border-radius:3px}
-#page{height:calc(100% - 48px);overflow:auto}
+#page{height:calc(100% - 48px - 56px);overflow:auto}
 .pad{padding:14px}
 /* shared pieces */
 .hd{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase;margin:0 0 8px;display:flex;gap:10px;align-items:baseline}
@@ -273,3 +273,17 @@ dialog .m ul{margin:8px 0 0 18px;padding:0;font:12px var(--mono);max-height:240p
 
 #nav a.navlink{font:inherit;color:var(--mut,#8b93a1);text-decoration:none;padding:6px 10px;border:1px solid transparent;border-radius:6px;font-size:12px;letter-spacing:.06em}
 #nav a.navlink:hover{color:inherit;border-color:var(--line,#262b33)}
+
+#top .appmark{font:700 13px var(--mono);letter-spacing:.08em;border:1px solid #2d8cff;padding:3px 8px;border-radius:4px}
+#top .showchip{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--ln);border-radius:6px;background:#101418;font:12px var(--mono)}
+#top .showchip .logo{height:20px}
+#top .showchip .v{color:var(--dim)} #top .showchip .d{font-weight:700;color:#f0b429} #top .showchip .d.bad{color:#ff6b61}
+#top .showchip .v:empty,#top .showchip .d:empty{display:none}
+#stat .chipm{color:#ff8a80;font-weight:700} #stat .chipp{color:#f0b429;font-weight:700}
+#cmd{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#07090b;border-top:1px solid var(--ln);font:12px var(--mono);z-index:50}
+#cmd .lbl{font-size:10px;letter-spacing:.1em;color:var(--dim)}
+#cmd .last{color:#4a5866;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+#cmd input{flex:1;height:40px;padding:0 12px;background:var(--bg);border:1px solid #2d8cff;border-radius:6px;color:var(--tx);font:700 15px var(--mono);text-transform:uppercase}
+#cmd .res{color:#c9d2db;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px} #cmd .res.bad{color:#ff8a80}
+#cmd button{height:44px;padding:0 12px;font:700 11px var(--mono)}
+#cmd .f1{font-size:10px;color:var(--dim)}

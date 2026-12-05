@@ -215,8 +215,10 @@
     const nav = lx.mode === 'setup' && (lx.prog.ok || lx.page === 'unlock') ? SETUP_NAV : lx.mode === 'edit' && lx.editOk ? EDIT_NAV : OPERATE_NAV;
     document.body.replaceChildren(
       h('div', { id: 'top' },
-        h('span', { class: 'brand', title }, prod.logo ? h('img', { class: 'logo', src: prod.logo, alt: title }) : title),
-        h('span', { class: 'stn' }, lx.state?.station?.name || ''),
+        h('span', { class: 'appmark', title: 'Standby LX' }, 'SB·LX'),
+        h('button', { class: 'showchip', id: 'showchip', title: `${title} · show file. Version numbers arrive with HISTORY (phase 3).` },
+          prod.logo ? h('img', { class: 'logo', src: prod.logo, alt: title }) : h('b', {}, (lx.state?.show?.name || title).toUpperCase()),
+          h('span', { class: 'v' }), h('span', { class: 'd' })),
         h('div', { class: 'seg modes' }, [['operate', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
           h('button', { class: lx.mode === id ? 'sel' : '', title: id === 'edit' ? 'Cues, groups, palettes, submasters and playback' : id === 'setup' ? 'Patch and configuration, PIN required' : 'Run the show', onclick: () => lx.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => go(id) }, l)),
@@ -226,7 +228,8 @@
         lx.mode === 'edit' && lx.editOk ? h('span', { id: 'prog', title: 'Edit mode: recording is open on this tab' }, 'EDIT') : null,
         lx.mode === 'setup' && lx.prog.ok ? h('span', { id: 'prog', title: 'Setup is unlocked with the programmer PIN' }, 'SETUP') : null,
         backend.demo ? h('span', { id: 'demo' }, 'DEMO') : null),
-      h('div', { id: 'page' }));
+      h('div', { id: 'page' }),
+      lx.cmdBar());
     built = true;
   }
   // Check a saved programmer session once on load (a /setup tab that was already unlocked).
@@ -237,7 +240,18 @@
     const el = $('#stat'); if (!el) return;
     const p = lx.state?.peer || lx.health?.peer || {};
     const out = lx.health?.sacnOut;
+    const sh = lx.state?.show || {}, chip = $('#showchip');
+    if (chip) {
+      chip.querySelector('.v').textContent = sh.version != null ? `v${sh.version}` : '';
+      const peerV = p.peer?.showVersion, mism = peerV != null && sh.version != null && peerV !== sh.version;
+      const d = chip.querySelector('.d'); d.className = 'd' + (mism ? ' bad' : '');
+      d.textContent = mism ? `PEER v${peerV}` : sh.unsaved ? `+ ${sh.unsaved}` : '';
+    }
+    const cnt = k => (lx.state?.spaces || []).reduce((n, S) => n + Object.keys(S[k] || {}).length, 0);
+    const man = cnt('manual'), park = cnt('park');
     el.replaceChildren(
+      man ? h('span', { class: 'chipm', title: 'Manual values over the looks. M = manual.' }, `M MANUAL ${man}`) : null,
+      park ? h('span', { class: 'chipp', title: 'Parked addresses. They survive TAKE and CLEAR MANUAL. P = parked.' }, `P PARK ${park}`) : null,
       h('span', { class: lx.connected ? 'ok' : 'bad' }, lx.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: p.standalone ? 'idle' : (p.peer?.alive ? 'ok' : 'bad') }, p.standalone ? 'SINGLE' : `${(p.role || '').toUpperCase()} ${p.node || ''}${p.peer?.alive ? ' · PEER OK' : ' · NO PEER'}`),
       h('span', { class: out?.disabled ? 'idle' : 'ok' }, out?.disabled ? 'sACN OFF' : 'sACN OUT'),
@@ -259,6 +273,63 @@
     renderStat();
   }
   lx.render = schedule;
+
+  // ---------- COMMAND BAR: one fixed line at the bottom of every page ----------
+  // Addresses are universe/address (1/41). Nothing typed reaches the stage before ENTER.
+  const cmdHist = JSON.parse(store.get('lx2.cmdhist') || '[]');
+  let cmdIdx = -1;
+  lx.runCmd = async (raw) => {
+    const t = raw.trim().replace(/\s+/g, ' '); if (!t) return '';
+    const S = lx.studio, sp = S?.id, U = t.toUpperCase();
+    const addrs = str => str.split(/\s*\+\s*|\s+AND\s+/i).map(a => a.trim()).filter(Boolean);
+    const lvl = v => /^(FULL|FL)$/i.test(v) ? 100 : /^OUT$/i.test(v) ? 0 : Number(v);
+    let m;
+    const say = r => r?.ok === false ? `REFUSED · ${r.message || ''}` : r?.error ? `ERROR · ${r.error}` : (r?.message || 'OK');
+    if ((m = U.match(/^SOURCE\s+(\d+\/\d+)$/))) {
+      const r = await backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(m[1])}`);
+      return r?.error ? `ERROR · ${r.error}` : `${m[1]} = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${r.under}` : ''}`;
+    }
+    if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+.*)?$/))) {
+      const r = await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]) });
+      return say(r) + (/TIME/.test(U) ? ' · TIME not built yet, level set now' : '');
+    }
+    if ((m = U.match(/^(?:TAKE|FIRE|GO)\s+(.+)$/))) {
+      const name = (S.looks || []).find(l => l.name.toUpperCase() === m[1] || (l.label || '').toUpperCase() === m[1])?.name;
+      if (!name) return `NO LOOK ${m[1]}`;
+      return say(await lx.fire(sp, name));
+    }
+    if ((m = U.match(/^(.+?)\s+UNPARK$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { release: addrs(m[1]) }));
+    if (/^UNPARK ALL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/park`, { clear: true }));
+    if ((m = U.match(/^(.+?)\s+PARK\s+AT\s+(\S+)$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2])])) }));
+    if (/^CLEAR MANUAL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
+    if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^\d+\/\d+/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
+    if (/^(HELP|\?)$/.test(U)) return 'TAKE look · SUB id AT n · 1/41 AT 80 · 1/41 PARK AT 100 · 1/41 UNPARK · SOURCE 1/41 · CLEAR MANUAL';
+    return `NOT UNDERSTOOD · F1 for help`;
+  };
+  lx.cmdBar = () => {
+    const inp = h('input', { id: 'cmdin', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Command line' });
+    const last = h('span', { class: 'last' }, cmdHist[0] || ''), res = h('span', { class: 'res' });
+    const enter = async () => {
+      const v = inp.value.trim() || cmdHist[0] || ''; if (!v) return;
+      res.textContent = '…'; res.className = 'res';
+      const out = await lx.runCmd(v);
+      res.textContent = out; res.className = 'res' + (/^(REFUSED|ERROR|NOT|NO )/.test(out) ? ' bad' : '');
+      if (v !== cmdHist[0]) { cmdHist.unshift(v); cmdHist.length = Math.min(cmdHist.length, 100); store.set('lx2.cmdhist', JSON.stringify(cmdHist)); }
+      last.textContent = v; inp.value = ''; cmdIdx = -1;
+    };
+    inp.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); enter(); }
+      else if (e.key === 'Escape') { if (inp.value) inp.value = ''; else res.textContent = ''; }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (cmdIdx < cmdHist.length - 1) inp.value = cmdHist[++cmdIdx] || ''; }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = Math.max(-1, cmdIdx - 1); inp.value = cmdIdx < 0 ? '' : cmdHist[cmdIdx]; }
+      else if (e.key === 'F1') { e.preventDefault(); inp.value = 'HELP'; enter(); }
+    };
+    return h('div', { id: 'cmd' }, h('span', { class: 'lbl' }, 'COMMAND'), last, inp, res,
+      h('button', { onclick: () => { inp.value = ''; res.textContent = ''; inp.focus(); } }, 'CLEAR'),
+      h('button', { onclick: () => { if (!/^SOURCE/i.test(inp.value)) inp.value = 'SOURCE ' + inp.value; inp.focus(); } }, 'SOURCE'),
+      h('button', { class: 'on', onclick: enter }, 'ENTER'),
+      h('span', { class: 'f1' }, 'F1'));
+  };
 
   // ---------- helpers ----------
   lx.parseKey = k => { const [u, a] = k.split('/').map(Number); return { u, a }; };
