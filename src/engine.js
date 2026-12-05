@@ -1046,6 +1046,31 @@ export class Engine {
       if (out[u] && i >= 0 && i < 512) out[u][i] *= factor;
     }
   }
+  // SOURCE: which layer of the priority stack gives an address its value right now, top layer first.
+  // key is "u/ch". Returns {key, value (percent), layer, name, under}: under is the looks layer beneath, for context.
+  sourceOf(spaceId, key) {
+    const S = this.space(spaceId);
+    const [u, c] = String(key).split('/').map(Number), i = c - 1;
+    const value = round1((S.target[u]?.[i] ?? 0) / 2.55);
+    const names = d => { if (!d) return false; const m = {}; for (const x of S.universes) m[x] = new Float32Array(512).fill(-1); m[u] ||= new Float32Array(512).fill(-1); this._applyDef(S, d, m); return m[u][i] !== -1; };
+    let looks = null;
+    const defs = S.preview ? [['preview', S.preview]] : S.cfg.ltp ? S.stack.map(n => [n, this._liveDef(S, n)]) : S.look ? [[S.look, this._liveDef(S, S.look)]] : [];
+    let best = -1;
+    for (const [n, d] of defs) if (d && names(d) && lookPriority(d) >= best) { best = lookPriority(d); looks = { layer: S.preview ? 'preview' : 'look', name: this.lookDef(S.id, n)?.label || n }; }
+    const at = (layer, name) => ({ key, value, layer, name, under: looks });
+    if (S.panic) return at('work light', 'WORK LIGHT');
+    const grp = this._workLightsHeld(S);
+    if (grp && grp.u === u && grp.ch.includes(c)) return at('work-light hold', grp.label || 'work lights');
+    if (S.park?.[key] != null) return at('park', `PARK ${S.park[key]}%`);
+    if (S.manual?.[key] != null) return at('manual', `MANUAL ${S.manual[key]}%`);
+    for (const [id, d] of Object.entries(this._subs(S.id))) {
+      const level = S.subLevel?.[id] ?? (d.inhibit ? 100 : 0);
+      if ((d.inhibit ? level < 100 : level > 0) && this._subAddrs(S, d).some(([su, si]) => su === u && si === i)) return at('sub', `SUB ${d.label || id} at ${level}%`);
+    }
+    const step = S.chase && this.chaseDef(S.id, S.chase.name)?.steps[S.chase.step];
+    if (step && names(step)) return at('fx', `FX ${S.cfg.chases?.[S.chase.name]?.label || S.chase.name}`);
+    return looks ? { key, value, ...looks, under: null } : { key, value, layer: 'none', name: 'nothing', under: null };
+  }
   _applyManual(S, out) { this._applyValues(out, S.manual); }
   _applyValues(out, values) {
     for (const [key, pct] of Object.entries(values || {})) {

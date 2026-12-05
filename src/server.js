@@ -353,6 +353,8 @@ prog('GET', '/api/config', () => ({ ...hello(), triggers: config.triggers || {},
 route('GET', '/api/looks/:space/:look', (q, p) => engine.lookDef(p.space, p.look) || { error: 'not found' });
 // Groups and fixture profiles of a space, for Edit Levels and the sACN view.
 route('GET', '/api/spaces/:id/patch', (q, p) => spacePatch(p.id));
+route('GET', '/api/spaces/:id/source', (q, p) => engine.sourceOf(p.id, q.get('addr') || ''));
+// SOURCE: which layer owns an address, e.g. /api/spaces/main/source?addr=1/41
 route('GET', '/api/looks/:space/:look/history', (q, p) => engine.history(p.space, p.look) || { error: 'not found' });
 
 // ---------- Setup (programmer only): patch, groups, palettes ----------
