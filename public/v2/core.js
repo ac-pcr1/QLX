@@ -220,7 +220,7 @@
     const nav = lx.mode === 'setup' && (lx.prog.ok || lx.page === 'unlock') ? SETUP_NAV : lx.mode === 'edit' && lx.editOk ? EDIT_NAV : OPERATE_NAV;
     document.body.replaceChildren(
       h('div', { id: 'top' },
-        h('span', { class: 'appmark', title: 'Standby LX' }, 'SB·LX'),
+        h('span', { class: 'appmark', title: 'Q-LX: cue and lighting control' }, 'Q-LX'),
         h('button', { class: 'showchip', id: 'showchip', title: `${title} · show file. Version numbers arrive with HISTORY (phase 3).` },
           prod.logo ? h('img', { class: 'logo', src: prod.logo, alt: title }) : h('b', {}, (lx.state?.show?.name || title).toUpperCase()),
           h('span', { class: 'v' }), h('span', { class: 'd' })),
