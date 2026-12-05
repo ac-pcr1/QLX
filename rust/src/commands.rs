@@ -89,6 +89,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
             engine.capture_look(space, st(cmd, "look"), &frames, cmd.get("label").and_then(|v| v.as_str()), &o.by, None)
         }
         "deleteLook" => engine.delete_look(space, st(cmd, "look"), &o.by),
+        "manual" | "park" => engine.set_held_values(st(cmd, "op") == "park", space, cmd.get("channels"), cmd.get("release"), cmd.get("clear").and_then(|v| v.as_bool()).unwrap_or(false), &o, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
         "preview" => {
             let def = match cmd.get("def").filter(|v| v.is_object()) {
                 Some(v) => Some(serde_json::from_value::<LookDef>(v.clone()).map_err(|e| format!("Bad look: {}", e))?),

@@ -698,7 +698,7 @@ impl Server {
                 ("GET", ["setup", "whoami"]) => false,
                 ("POST", ["setup", "unlock" | "lock" | "pin"]) => false,
                 (_, ["setup", ..]) => true,
-                ("POST", ["spaces", _, "preview"]) => true,
+                ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
                 ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
                 _ => false,
             };
@@ -929,6 +929,7 @@ impl Server {
                 return sub(cmd(vec![("op", json!("capture")), ("space", json!(id)), ("look", json!(lk)), ("label", b["label"].clone()), ("by", by("panel")), ("frames", Value::Object(frames))]));
             }
             ("POST", ["spaces", id, "looks", lk, "delete"]) => return sub(cmd(vec![("op", json!("deleteLook")), ("space", json!(id)), ("look", json!(lk)), ("by", by("panel"))])),
+            ("POST", ["spaces", id, op @ ("manual" | "park")]) => return sub(cmd(vec![("op", json!(op)), ("space", json!(id)), ("channels", b["channels"].clone()), ("release", b["release"].clone()), ("clear", json!(b["clear"].as_bool().unwrap_or(false))), ("override", ov()), ("source", json!("panel")), ("by", json!("Programmer"))])),
             ("POST", ["spaces", id, "preview"]) => return sub(cmd(vec![("op", json!("preview")), ("space", json!(id)), ("def", b["def"].clone()), ("override", ov()), ("source", json!("panel")), ("by", by("panel"))])),
             ("POST", ["spaces", id, "looks", lk, "rollback"]) => return sub(cmd(vec![("op", json!("rollback")), ("space", json!(id)), ("look", json!(lk)), ("version", b["version"].clone()), ("by", by("panel"))])),
             ("POST", ["spaces", id, "chase"]) => return sub(cmd(vec![("op", json!("chase")), ("space", json!(id)), ("chase", b["chase"].clone()), ("loop", b["loop"].clone()), ("override", ov()), ("source", panel_src()), ("by", by("panel"))])),

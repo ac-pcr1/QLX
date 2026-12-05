@@ -12,6 +12,34 @@ pub const SOURCES_ALLOWED_ON_AIR: [&str; 7] = ["rosstalk", "gpi", "cc", "closure
 pub type Frames = BTreeMap<u16, Vec<f32>>;
 pub type Clock = Box<dyn Fn() -> f64 + Send>;
 
+/// DMX addresses with levels, as Node's parseAddressList: {"1/41": 85} or "1/1, 1/1-24, 2/5@40" (bare = 100%).
+pub fn parse_address_list(spec: &Value) -> Result<IndexMap<String, f64>, String> {
+    let mut out = IndexMap::new();
+    let r1 = |v: f64| (v * 10.0).round() / 10.0;
+    if let Some(m) = spec.as_object() {
+        for (k, v) in m {
+            let p: Vec<&str> = k.split('/').collect();
+            let (u, c) = match (p.first().and_then(|x| x.parse::<u32>().ok()), p.get(1).and_then(|x| x.parse::<u32>().ok())) { (Some(u), Some(c)) if p.len() == 2 => (u, c), _ => return Err(format!("Bad address {k}")) };
+            if u < 1 || c < 1 || c > 512 { return Err(format!("Bad address {k}")); }
+            let pct = v.as_f64().or_else(|| v.as_str().and_then(|x| x.trim().parse().ok())).unwrap_or(f64::NAN);
+            if !(0.0..=100.0).contains(&pct) { return Err(format!("Level for {k} is 0 to 100")); }
+            out.insert(format!("{u}/{c}"), r1(pct));
+        }
+    } else {
+        let text = spec.as_str().map(String::from).unwrap_or_default();
+        for part in text.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()) {
+            let bad = || format!("Bad address {part}. Use 1/1, 1/1-24 or 2/5@40");
+            let (addr, pct) = match part.split_once('@') { Some((a, l)) => (a, l.parse::<f64>().map_err(|_| bad())?), None => (part, 100.0) };
+            let (u, rest) = addr.split_once('/').ok_or_else(bad)?;
+            let u: u32 = u.parse().map_err(|_| bad())?;
+            let (a, b) = match rest.split_once('-') { Some((a, b)) => (a.parse::<u32>().map_err(|_| bad())?, b.parse::<u32>().map_err(|_| bad())?), None => { let a = rest.parse::<u32>().map_err(|_| bad())?; (a, a) } };
+            if u < 1 || a < 1 || b > 512 || b < a || !(0.0..=100.0).contains(&pct) { return Err(format!("Bad address {part}")); }
+            for c in a..=b { out.insert(format!("{u}/{c}"), r1(pct)); }
+        }
+    }
+    if out.is_empty() { return Err("Name at least one address".into()); }
+    Ok(out)
+}
 pub fn parse_channels(spec: &Value) -> Result<Vec<u16>, String> {
     match spec {
         Value::Array(a) => {
@@ -125,6 +153,10 @@ pub struct Space {
     pub stack: Vec<String>,
     /// on-air edit lock: look name -> version still on output until the look is fired again
     pub held: IndexMap<String, u32>,
+    /// MANUAL (stack level 5): "u/ch" -> percent, over looks, FX and subs
+    pub manual: IndexMap<String, f64>,
+    /// PARK (stack level 6): "u/ch" -> percent, over manual; survives TAKE and CLEAR MANUAL
+    pub park: IndexMap<String, f64>,
     /// fixtures, profiles and palettes (station file, or rig.json once edited on the Node build's Setup screens)
     pub rig: crate::rig::Rig,
     /// each group's fixtures (indexes into rig.fixtures), for palette references
@@ -261,7 +293,7 @@ impl Engine {
             trims: cfg.trims.as_ref().map(|t| t.keys().map(|k| (k.clone(), 0.0)).collect()).unwrap_or_default(),
             cct: cfg.cct.as_ref().map(|c| c.default),
             sensor: cfg.sensor.as_ref().map(|sc| Sensor { floor: sc.floor.unwrap_or(0.0), ceiling: sc.ceiling.unwrap_or(100.0), ..Default::default() }),
-            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(),
+            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(), manual: IndexMap::new(), park: IndexMap::new(),
             rig, group_fx,
             cfg,
         };
@@ -397,9 +429,19 @@ impl Engine {
         }
         out
     }
+    /// Priority stack, bottom to top: looks, FX, manual, park, work-light hold, then the work light (panic).
+    /// Panic is the last word: nothing below it (a manual or parked 0) may dim it.
     fn compute_target(&self, id: &str) -> Frames {
         let mut out = self.compute_target_raw(id);
-        if let Some(g) = self.work_lights_held(&self.spaces[id]) {
+        let s = &self.spaces[id];
+        if s.panic { return out; }
+        for vals in [&s.manual, &s.park] {
+            for (k, pct) in vals {
+                let Some((u, c)) = k.split_once('/').and_then(|(u, c)| Some((u.parse::<u16>().ok()?, c.parse::<usize>().ok()?))) else { continue };
+                if let Some(a) = out.get_mut(&u) { if c >= 1 && c <= 512 { a[c - 1] = (clamp(*pct, 0.0, 100.0) * 2.55) as f32; } }
+            }
+        }
+        if let Some(g) = self.work_lights_held(s) {
             for c in &g.ch { if let Some(u) = out.get_mut(&g.u) { u[*c as usize - 1] = 0.0; } }
         }
         out
@@ -608,6 +650,33 @@ impl Engine {
         }
         self.log("release", json!({"space": target, "by": o.by, "source": o.source}));
         Ok(json!({"ok": true}))
+    }
+    /// MANUAL and PARK: channels sets or replaces addresses, release drops keys, clear drops all. Locked on air.
+    pub fn set_held_values(&mut self, park: bool, id: &str, channels: Option<&Value>, release: Option<&Value>, clear: bool, o: &Opts, ovr: bool) -> R {
+        self.space(id)?;
+        if self.spaces[id].on_air && !ovr {
+            let what = if park { "Park is" } else { "Manual values are" };
+            return Ok(json!({"ok": false, "refused": "on-air lockout", "message": format!("{} ON AIR. {} locked until it is off air.", self.spaces[id].cfg.name, what)}));
+        }
+        let set = match channels.filter(|v| !(v.is_null() || v.as_str().map(|x| x.trim().is_empty()).unwrap_or(false) || v.as_object().map(|m| m.is_empty()).unwrap_or(false))) {
+            Some(v) => Some(parse_address_list(v)?), None => None,
+        };
+        let rel: Vec<String> = match release { Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(), Some(Value::String(x)) => vec![x.clone()], _ => vec![] };
+        let has_set = set.is_some();
+        {
+            let s = self.space_mut(id);
+            let m = if park { &mut s.park } else { &mut s.manual };
+            if clear { m.clear(); }
+            for k in &rel { m.shift_remove(k); }
+            if let Some(v) = set { for (k, p) in v { m.insert(k, p); } }
+        }
+        self.retarget(id, Some(0.0));
+        let msg = if park { if clear { "Unparked all" } else if !rel.is_empty() && !has_set { "Unparked" } else { "Parked" } } else if clear { "Manual cleared" } else { "Manual values set" };
+        let logm = if park { if clear { "Unpark all" } else if !rel.is_empty() && !has_set { "Unpark" } else { "Park" } } else if clear { "Manual cleared" } else { "Manual values" };
+        self.log("setup", json!({"space": id, "by": o.by, "message": logm}));
+        let vals = if park { &self.spaces[id].park } else { &self.spaces[id].manual };
+        let vals: Map<String, Value> = vals.iter().map(|(k, v)| (k.clone(), num(*v))).collect();
+        Ok(json!({"ok": true, (if park { "park" } else { "manual" }): vals, "message": msg}))
     }
     pub fn set_on_air(&mut self, id: &str, on: bool, o: &Opts) -> R {
         self.space(id)?;
@@ -983,6 +1052,8 @@ impl Engine {
                 "cct": s.cct.map(num), "sensor": s.sensor.as_ref().map(|x| serde_json::to_value(x).unwrap()),
                 "idleMs": num(now - s.last_activity), "shutoffWarned": s.shutoff_warned,
                 "preview": s.preview.as_ref().map(|p| serde_json::to_value(p).unwrap()), "stack": s.stack, "held": s.held,
+                "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
+                "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "fadeRemainingMs": num(remain), "cur": sparse(&s.cur), "target": sparse(&s.target),
                 "chase": s.chase.as_ref().map(|c| json!({
                     "name": c.name, "step": c.step, "stepElapsedMs": num(now - c.step_at), "runElapsedMs": num(now - c.started_at),
@@ -1040,6 +1111,9 @@ impl Engine {
             s.shutoff_warned = x.get("shutoffWarned").and_then(|v| v.as_bool()).unwrap_or(false);
             s.chase = chase;
             s.preview = x.get("preview").filter(|v| v.is_object()).and_then(|v| serde_json::from_value::<LookDef>(v.clone()).ok());
+            let vals = |k: &str| -> IndexMap<String, f64> { x.get(k).and_then(|v| v.as_object()).map(|m| m.iter().filter_map(|(a, v)| v.as_f64().map(|p| (a.clone(), p))).collect()).unwrap_or_default() };
+            s.manual = vals("manual");
+            s.park = vals("park");
             s.held = x.get("held").and_then(|v| v.as_object()).map(|m| m.iter().filter_map(|(k, v)| v.as_u64().map(|n| (k.clone(), n as u32))).collect()).unwrap_or_default();
             let stack: Vec<String> = x.get("stack").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(String::from)).collect()).unwrap_or_default();
             s.stack = stack.into_iter().filter(|n| self.looks.get(id).map(|l| l.contains_key(n)).unwrap_or(false)).collect();
@@ -1188,6 +1262,8 @@ impl Engine {
                 "held": s.held.iter().map(|(l, v)| json!({"look": l, "onOutput": v, "saved": self.looks.get(&s.id).and_then(|x| x.get(l)).map(|r| r.current)})).collect::<Vec<_>>(),
                 "groupLabels": s.cfg.groups.iter().filter_map(|(g, d)| d.label.clone().map(|l| (g.clone(), json!(l)))).collect::<Map<_, _>>(),
                 "stack": if s.cfg.ltp { json!(s.stack) } else { Value::Null }, "sections": s.cfg.sections,
+                "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
+                "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "fading": s.fading, "fadeProgress": num(if s.fading && s.fade_ms > 0.0 { round1(((now - s.fade_start) / s.fade_ms).min(1.0)) } else { 1.0 }),
                 "trims": s.cfg.trims.as_ref().map(|t| t.iter().map(|(g, label)| (g.clone(), json!({"label": label, "value": num(s.trims[g])}))).collect::<Map<_, _>>()),
                 "cct": s.cfg.cct.as_ref().map(|c| json!({"kelvin": s.cct.map(num), "min": num(c.min), "max": num(c.max)})),
@@ -1407,7 +1483,8 @@ impl Engine {
         Ok(json!({"space": id, "name": s.cfg.name, "edited": mine.is_some(), "editedAt": mine.and_then(|r| r.get("at")).cloned().unwrap_or(Value::Null),
             "editedBy": mine.and_then(|r| r.get("by")).cloned().unwrap_or(Value::Null),
             "fixtures": rig["fixtures"], "fixtureTypes": rig["fixtureTypes"], "groups": groups, "palettes": rig["palettes"], "paletteKinds": crate::rigedit::palette_kinds(),
-            "profiles": profiles, "looks": lk, "lookPriorityDefault": LOOK_PRIORITY_DEFAULT, "priorities": Value::Object(self.universe_priorities()), "others": others}))
+            "profiles": profiles, "looks": lk, "lookPriorityDefault": LOOK_PRIORITY_DEFAULT, "priorities": Value::Object(self.universe_priorities()), "others": others,
+            "manual": self.spaces[id].manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>()}))
     }
     /// One edit from the Setup screens. Checks (args.check) only answer what would be affected.
     pub fn edit_rig(&mut self, id: &str, action: &str, args: &Value, by: &str, override_: bool) -> R {
