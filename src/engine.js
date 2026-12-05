@@ -25,6 +25,21 @@ export function parseChannels(spec) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // A fade time: 3, "5/3" (up/down), "5/3 0/1" (with delay up/down), or {up, down, delayUp, delayDown}. Seconds.
+// Dimmer curves, 0..1 in and out.
+export function shapeCurve(curve, x) {
+  switch (curve) {
+    case 'square': return x * x;
+    case 'invsquare': return Math.sqrt(x);
+    case 's': return x * x * (3 - 2 * x);
+    default: if (Array.isArray(curve) && curve.length > 1) { // [[in, out], ...] 0..100, sorted by in
+      const pts = curve.map(([a, b]) => [a / 100, b / 100]);
+      if (x <= pts[0][0]) return pts[0][1];
+      for (let k = 1; k < pts.length; k++) if (x <= pts[k][0]) { const [a0, b0] = pts[k - 1], [a1, b1] = pts[k]; return b0 + (b1 - b0) * (x - a0) / ((a1 - a0) || 1); }
+      return pts[pts.length - 1][1];
+    }
+    return x;
+  }
+}
 export function parseFade(f, dflt = 3) {
   if (f && typeof f === 'object') { const up = Number(f.up ?? f.down ?? dflt) || 0; return { up, down: Number(f.down ?? up) || 0, delayUp: Number(f.delayUp) || 0, delayDown: Number(f.delayDown) || 0 }; }
   if (typeof f === 'string' && /\//.test(f)) {
@@ -1323,7 +1338,7 @@ export class Engine {
     for (const S of this.spaces.values()) {
       for (const u of S.universes) {
         const o = out[u] ||= { data: new Uint8Array(512), priority: 0 };
-        const c = S.cur[u];
+        const c = this._shaped(S, u);
         for (let i = 0; i < 512; i++) { const v = Math.round(c[i]); if (v > o.data[i]) o.data[i] = v; }
         if (S.panic) (pri[u] ||= {}).panic = true;
       }
@@ -1332,6 +1347,46 @@ export class Engine {
       const p = this.universePriority(u), panic = pri[u]?.panic;
       out[u].priority = follower ? (panic ? p.backupPanic : p.backup) : (panic ? p.panic : p.priority);
     }
+    return out;
+  }
+
+  // Output shaping, the last step before DMX (after the whole priority stack): per intensity address a dimmer
+  // curve, a range (min = preheat, max = cap) and a ramp limit (seconds for 0 to full, up and down). Set on the
+  // fixture type as output: {curve, min, max, rampUp, rampDown}; a space's outputs: {"u/ch": {...}} overrides one
+  // address. Addresses with no profile pass straight through.
+  _outProfiles(S) {
+    const c = S._outP;
+    if (c && c.fixtures === S.cfg.fixtures && c.types === S.cfg.fixtureTypes && c.over === S.cfg.outputs) return c.map;
+    const map = new Map(), types = S.cfg.fixtureTypes || {};
+    for (const f of S.cfg.fixtures || []) {
+      const t = types[f[1]];
+      if (t?.output) for (const a of intensityAddrs(f, t)) map.set(`${f[2]}/${a - 1}`, t.output);
+    }
+    for (const [k, o] of Object.entries(S.cfg.outputs || {})) { const [u, ch] = k.split('/').map(Number); map.set(`${u}/${ch - 1}`, { ...(map.get(`${u}/${ch - 1}`) || {}), ...o }); }
+    S._outP = { fixtures: S.cfg.fixtures, types: S.cfg.fixtureTypes, over: S.cfg.outputs, map };
+    return map;
+  }
+  _shaped(S, u) {
+    const map = this._outProfiles(S);
+    if (!map.size) return S.cur[u];
+    const now = this.now(), out = Float32Array.from(S.cur[u]);
+    S._ramp ||= {}; S._rampAt ||= now;
+    const dt = (now - S._rampAt) / 1000;
+    for (const [k, p] of map) {
+      const [pu, i] = k.split('/').map(Number);
+      if (pu !== Number(u)) continue;
+      let x = clamp(out[i] / 255, 0, 1);
+      x = shapeCurve(p.curve, x);
+      const lo = clamp(Number(p.min ?? 0), 0, 100) / 100, hi = clamp(Number(p.max ?? 100), 0, 100) / 100;
+      x = lo + (hi - lo) * x;
+      if (p.rampUp || p.rampDown) {
+        const r = S._ramp[k] ?? x, d = x - r, lim = d > 0 ? (p.rampUp ? dt / p.rampUp : 1) : (p.rampDown ? dt / p.rampDown : 1);
+        x = Math.abs(d) <= lim ? x : r + Math.sign(d) * lim;
+        S._ramp[k] = x;
+      }
+      out[i] = x * 255;
+    }
+    S._rampAt = now;
     return out;
   }
 
