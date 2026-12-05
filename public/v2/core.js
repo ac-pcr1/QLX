@@ -280,8 +280,8 @@
   let cmdIdx = -1;
   // Eos keypad shorthand: 130A5 = CH 130 AT 5, 101T110A80 = CH 101 THRU 110 AT 80, @ = AT, F/FL = FULL, Q = CUE, S = SUB.
   const eosShort = raw => {
-    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', CHAN: 'CH', CHANNEL: 'CH', S: 'SUB' };
-    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB)$/;
+    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', G: 'GROUP', GR: 'GROUP', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', CHAN: 'CH', CHANNEL: 'CH', S: 'SUB' };
+    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB|GROUP)$/;
     const words = raw.trim().replace(/@/g, ' @ ').split(/\s+/).filter(Boolean), out = [];
     words.forEach((w, i) => {
       const U = w.toUpperCase(), prev = (out[out.length - 1] || '').toUpperCase();
@@ -333,9 +333,20 @@
     if ((m = U.match(/^(.+?)\s+UNPARK$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { release: addrs(m[1]) }));
     if (/^UNPARK ALL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/park`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+PARK\s+AT\s+(\S+)$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2])])) }));
+    // GROUP 10 AT 50, G10A50, GROUP 3 THRU 5 + 9 FULL: numbered as on the EDIT page; each group's channels go to MANUAL
+    if ((m = U.match(/^GROUP\s+(\d+(?:\s*(?:THRU|\+)\s*\d+)*)\s+(?:AT\s+(\S+)|(FULL|OUT))$/))) {
+      const was = ed.patch; let list; ed.patch = patch; try { list = entries(Object.keys(patch?.groups || {})); } finally { ed.patch = was; }
+      const nums = new Set(); let prev = null, thru = false;
+      for (const t of m[1].replace(/\+/g, ' ').split(/\s+/).filter(Boolean)) { if (t === 'THRU') { thru = true; continue; } const n = +t; if (thru && prev != null) for (let k = Math.min(prev, n); k <= Math.max(prev, n); k++) nums.add(k); else nums.add(n); prev = n; thru = false; }
+      const hit = list.filter(e => nums.has(e.num)); if (!hit.length) return `NO GROUP ${m[1]}`;
+      const ad = [...new Set(hit.flatMap(e => e.ids.flatMap(g => { const d = patch.groups[g]; return (Array.isArray(d.ch) ? d.ch : []).map(a => `${d.u}/${a}`); })))];
+      const v = lvl(m[2] || m[3]);
+      const r = say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(ad.map(a => [a, v])) }));
+      return r === 'OK' ? `${hit.map(e => `G${e.num} ${e.label}`).join(' + ')} AT ${v} · ${ad.length} CH` : r;
+    }
     if (/^CLEAR MANUAL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
-    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, T = THRU, @ = AT, F = FULL, S3A70 = SUB 3 AT 70 · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
+    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T = THRU, @ = AT, F = FULL, S3A70 = SUB 3 AT 70 · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
     } catch (e) { return String(e.message || e); }
     return `NOT UNDERSTOOD · F1 for help`;
   };
