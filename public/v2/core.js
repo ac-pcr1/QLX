@@ -278,8 +278,24 @@
   // Addresses are universe/address (1/41). Nothing typed reaches the stage before ENTER.
   const cmdHist = JSON.parse(store.get('lx2.cmdhist') || '[]');
   let cmdIdx = -1;
+  // Eos keypad shorthand: 130A5 = CH 130 AT 5, 101T110A80 = CH 101 THRU 110 AT 80, @ = AT, F/FL = FULL, Q = CUE, S = SUB.
+  const eosShort = raw => {
+    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', Q: 'CUE', S: 'SUB' };
+    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB)$/;
+    const words = raw.trim().replace(/@/g, ' @ ').split(/\s+/).filter(Boolean), out = [];
+    words.forEach((w, i) => {
+      const U = w.toUpperCase(), prev = (out[out.length - 1] || '').toUpperCase();
+      if (/^(SUB|TAKE|FIRE|GO|FIND|MACRO)$/.test(prev) && !/^\d/.test(U)) { out.push(w); return; }   // a name, leave it
+      if (MAP[U]) { out.push(MAP[U]); return; }
+      const parts = U.match(/\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?|[A-Z]+|[+\-]/g) || [];
+      const glued = parts.length > 1 && /\d/.test(U) && parts.every(p => /^[\d+\-]/.test(p) || MAP[p] || KEEP.test(p)) && parts.join('') === U;
+      if (glued) out.push(...parts.map(p => MAP[p] || p)); else out.push(w);
+    });
+    return out.join(' ');
+  };
+  lx.eosShort = eosShort;
   lx.runCmd = async (raw) => {
-    const t = raw.trim().replace(/\s+/g, ' '); if (!t) return '';
+    const t = eosShort(raw); if (!t) return '';
     const S = lx.studio, sp = S?.id, U = t.toUpperCase();
     // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
     const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
@@ -319,10 +335,14 @@
     if ((m = U.match(/^(.+?)\s+PARK\s+AT\s+(\S+)$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2])])) }));
     if (/^CLEAR MANUAL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
     if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
-    if (/^(HELP|\?)$/.test(U)) return 'TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
+    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, T = THRU, @ = AT, F = FULL, S3A70 = SUB 3 AT 70 · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL';
     } catch (e) { return String(e.message || e); }
     return `NOT UNDERSTOOD · F1 for help`;
   };
+  { const run = lx.runCmd; lx.runCmd = async raw =>   // answer with how shorthand was read: 130A5 -> 130 AT 5 · OK
+      { const r = await run(raw), t = eosShort(raw);
+      const said = t.toUpperCase() !== raw.trim().replace(/\s+/g, ' ').toUpperCase() ? t.toUpperCase() + ' · ' : '';
+      return r && said && !String(r).startsWith(said) ? said + r : r; }; }
   lx.cmdBar = () => {
     const inp = h('input', { id: 'cmdin', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Command line' });
     const last = h('span', { class: 'last' }, cmdHist[0] || ''), res = h('span', { class: 'res' });
