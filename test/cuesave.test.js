@@ -18,11 +18,18 @@ test('channel numbers map to intensity addresses; unknown channels are reported,
   const r = e.saveCueLooks('main', [{ look: 'q201-4_5', label: 'Q 201/4.5 Night', levels: { 101: 45, 102: 80, 103: 60, 999: 50 } }], { by: 'KGO 3D' });
   assert.equal(r.ok, true);
   assert.deepEqual(r.missing, [999]);
-  assert.deepEqual(r.noIntensity, [103], 'an RGB-only fixture has no intensity to set');
+  assert.deepEqual(r.noIntensity, []);
+  assert.deepEqual(r.virtualIntensity, [103], 'an RGB-only fixture runs on virtual intensity');
   assert.match(r.message, /CH 999/);
   const def = e.lookDef('main', 'q201-4_5');
-  assert.deepEqual(def.channels, { '1/1': 45, '1/23': 80 });
+  assert.deepEqual(def.channels, { '1/1': 45, '1/23': 80, '1/40': 60, '1/41': 60, '1/42': 60 }, 'no colour sent: white at the level');
   assert.equal(def.label, 'Q 201/4.5 Night');
+});
+
+test('virtual intensity scales the cue colour; a fixture with intensity keeps its colour as sent', () => {
+  const { e } = make();
+  e.saveCueLooks('main', [{ look: 'q1', levels: { 102: 80, 103: 50 }, colors: { 102: { red: 100, green: 20, blue: 0 }, 103: { red: 100, green: 50, blue: 0 } } }]);
+  assert.deepEqual(e.lookDef('main', 'q1').channels, { '1/23': 80, '1/20': 100, '1/21': 20, '1/22': 0, '1/40': 50, '1/41': 25, '1/42': 0 });
 });
 
 test('a saved cue is a look that fires; saving again makes a new version; delete removes it', () => {

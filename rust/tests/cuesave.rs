@@ -19,10 +19,19 @@ fn channel_numbers_map_to_intensity_addresses_and_unknown_are_reported() {
     let mut t = T::with(station());
     let r = t.e.save_cue_looks("main", &json!([{"look": "q201-4_5", "label": "Q 201/4.5 Night", "levels": {"101": 45, "102": 80, "103": 60, "999": 50}}]), "KGO 3D", "").unwrap();
     assert_eq!(r["missing"], json!([999]));
-    assert_eq!(r["noIntensity"], json!([103]));
+    assert_eq!(r["noIntensity"], json!([]));
+    assert_eq!(r["virtualIntensity"], json!([103]));
     assert!(r["message"].as_str().unwrap().contains("CH 999"));
     let def = serde_json::to_value(t.e.look_def("main", "q201-4_5").unwrap()).unwrap();
-    assert_eq!(def["channels"], json!({"1/1": 45.0, "1/23": 80.0}));
+    assert_eq!(def["channels"], json!({"1/1": 45.0, "1/23": 80.0, "1/40": 60.0, "1/41": 60.0, "1/42": 60.0}));
+}
+
+#[test]
+fn virtual_intensity_scales_the_cue_colour_and_intensity_fixtures_keep_theirs() {
+    let mut t = T::with(station());
+    t.e.save_cue_looks("main", &json!([{"look": "q1", "levels": {"102": 80, "103": 50}, "colors": {"102": {"red": 100, "green": 20, "blue": 0}, "103": {"red": 100, "green": 50, "blue": 0}}}]), "api", "").unwrap();
+    let def = serde_json::to_value(t.e.look_def("main", "q1").unwrap()).unwrap();
+    assert_eq!(def["channels"], json!({"1/23": 80.0, "1/20": 100.0, "1/21": 20.0, "1/22": 0.0, "1/40": 50.0, "1/41": 25.0, "1/42": 0.0}));
 }
 
 #[test]

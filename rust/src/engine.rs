@@ -989,14 +989,23 @@ impl Engine {
         let rig = self.rig_of(id);
         let fx = rig["fixtures"].as_array().cloned().unwrap_or_default();
         let types = rig["fixtureTypes"].clone();
-        // None: not in the patch. Some(""): in the patch with no intensity parameter (Eos profiles call it "Intens").
-        let addr_of = |ch: f64| -> Option<String> {
+        // None: not in the patch. Some((outs, virtual)): addresses and levels; empty when nothing carries light.
+        // Eos profiles call intensity "Intens". No intensity parameter = virtual intensity: colour emitters scaled by the level.
+        let is_int = |p: &Value| p[0].as_str().map(|n| ["intens", "intensity", "dimmer"].iter().any(|k| n.eq_ignore_ascii_case(k))).unwrap_or(false);
+        let out_of = |ch: f64, lv: f64, col: &Value| -> Option<(Vec<(String, f64)>, bool)> {
             let f = fx.iter().find(|f| f[0].as_f64() == Some(ch))?;
             let t = f[1].as_str().map(|s| s.to_string()).unwrap_or_else(|| f[1].to_string());
-            let p = types[&t]["params"].as_array().and_then(|ps| ps.iter().find(|p| p[0].as_str().map(|n| ["intens", "intensity", "dimmer"].iter().any(|k| n.eq_ignore_ascii_case(k))).unwrap_or(false)).cloned());
-            Some(match p { Some(p) => format!("{}/{}", f[2].as_u64().unwrap_or(0), f[3].as_u64().unwrap_or(0) + p[1].as_u64().unwrap_or(1) - 1), None => String::new() })
+            let ps = types[&t]["params"].as_array().cloned().unwrap_or_default();
+            let at = |p: &Value| format!("{}/{}", f[2].as_u64().unwrap_or(0), f[3].as_u64().unwrap_or(0) + p[1].as_u64().unwrap_or(1) - 1);
+            let cv = |p: &Value| -> Option<f64> { let k = p[0].as_str().unwrap_or("").to_lowercase().replace([' ', '-'], "_"); col.get(&k).and_then(|v| v.as_f64()).map(|v| v.clamp(0.0, 100.0)) };
+            let em: Vec<&Value> = ps.iter().filter(|p| crate::rig::is_emitter(p[0].as_str().unwrap_or(""))).collect();
+            let ip = if types[&t]["virtualIntensity"].as_bool().unwrap_or(false) { None } else { ps.iter().find(|p| is_int(p)) };
+            Some(match ip {
+                Some(ip) => { let mut v = vec![(at(ip), lv)]; v.extend(em.iter().filter_map(|p| cv(p).map(|c| (at(p), c)))); (v, false) }
+                None => (em.iter().map(|p| (at(p), (cv(p).unwrap_or(100.0) * lv / 100.0 * 100.0).round() / 100.0)).collect(), true),
+            })
         };
-        let (mut saved, mut deleted, mut missing, mut no_int) = (vec![], vec![], std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+        let (mut saved, mut deleted, mut missing, mut no_int, mut virt) = (vec![], vec![], std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         let note = if note.is_empty() { "From the KGO 3D cue editor" } else { note };
         for c in &list {
             let name = c["look"].as_str().unwrap_or("").to_string();
@@ -1008,7 +1017,11 @@ impl Engine {
             if let Some(lv) = c["levels"].as_object() {
                 for (ch, v) in lv {
                     let n: f64 = ch.parse().unwrap_or(-1.0);
-                    match addr_of(n) { Some(a) if !a.is_empty() => { channels.insert(a, v.as_f64().unwrap_or(0.0).clamp(0.0, 100.0)); } Some(_) => { no_int.insert(n as i64); } None => { missing.insert(n as i64); } }
+                    match out_of(n, v.as_f64().unwrap_or(0.0).clamp(0.0, 100.0), &c["colors"][ch.as_str()]) {
+                        None => { missing.insert(n as i64); }
+                        Some((o, _)) if o.is_empty() => { no_int.insert(n as i64); }
+                        Some((o, vi)) => { if vi { virt.insert(n as i64); } for (a, x) in o { channels.insert(a, x); } }
+                    }
                 }
             }
             let label: String = c["label"].as_str().unwrap_or(&name).chars().take(60).collect();
@@ -1021,8 +1034,10 @@ impl Engine {
         let mut msg = format!("{} cue{} saved as looks", saved.len(), if saved.len() == 1 { "" } else { "s" });
         if !deleted.is_empty() { msg += &format!(", {} deleted", deleted.len()); }
         if !miss.is_empty() { msg += &format!(" · not in the patch, left out: CH {}", miss.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")); }
-        if !noi.is_empty() { msg += &format!(" · no intensity parameter, left out: CH {}", noi.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")); }
-        Ok(json!({"ok": true, "saved": saved, "deleted": deleted, "missing": miss, "noIntensity": noi, "message": msg}))
+        let vi: Vec<i64> = virt.into_iter().collect();
+        if !vi.is_empty() { msg += &format!(" · {} CH by virtual intensity (colour scaled)", vi.len()); }
+        if !noi.is_empty() { msg += &format!(" · nothing that carries light, left out: CH {}", noi.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")); }
+        Ok(json!({"ok": true, "saved": saved, "deleted": deleted, "missing": miss, "noIntensity": noi, "virtualIntensity": vi, "message": msg}))
     }
     pub fn delete_look(&mut self, id: &str, name: &str, by: &str) -> R {
         let s = self.space(id)?;

@@ -3,7 +3,7 @@
 // Pure JavaScript with no Node imports, so the same file runs in the browser demo.
 
 import { checkStation, resolvePanel, productOf } from './station.js';
-import { editRig, groupFixtures, applyPalettes, keyFixtures, fixtureUsage, expand, PALETTE_KINDS, intensityAddrs, footprintAddrs } from './rig.js';
+import { editRig, groupFixtures, applyPalettes, keyFixtures, fixtureUsage, expand, PALETTE_KINDS, intensityAddrs, footprintAddrs, isEmitter } from './rig.js';
 
 export const SOURCES_ALLOWED_ON_AIR = new Set(['rosstalk', 'gpi', 'cc', 'closure', 'rundown', 'shutoff', 'system']);
 
@@ -907,26 +907,40 @@ export class Engine {
   }
   // Cue edits from the KGO 3D cue editor: each cue's levels by channel number, saved as one look per cue.
   // Channels map to addresses through this space's patch (the intensity parameter); channels it lacks are reported, not guessed.
+  // colors: { ch: { red: 0-100, green, blue, ... } } from the cue. A fixture with no intensity parameter (virtual
+  // intensity, as Eos calls it) gets its colour emitters scaled by the level, as the console does; white when no colour came.
+  // A fixture with an intensity parameter gets its level there and its colour emitters as sent.
   saveCueLooks(spaceId, cues, { by = 'api', note = '' } = {}) {
     const S = this.space(spaceId), types = S.cfg.fixtureTypes || {}, fx = S.cfg.fixtures || [];
-    const addrOf = ch => {
+    const r2 = v => Math.round(v * 100) / 100;
+    const outOf = (ch, lv, col) => {   // null: not in the patch · []: nothing that carries light
       const f = fx.find(x => Number(x[0]) === Number(ch)); if (!f) return null;
-      const p = (types[f[1]]?.params || []).find(x => /^(intens|intensity|dimmer)$/i.test(x[0]));
-      return p ? `${f[2]}/${f[3] + p[1] - 1}` : '';
+      const t = types[f[1]] || {}, ps = t.params || [], at = p => `${f[2]}/${f[3] + p[1] - 1}`;
+      const cv = p => { const v = col?.[String(p[0]).toLowerCase().replace(/[\s-]/g, '_')]; return v == null || !Number.isFinite(Number(v)) ? null : clamp(Number(v), 0, 100); };
+      const ip = !t.virtualIntensity && ps.find(x => /^(intens|intensity|dimmer)$/i.test(x[0])), em = ps.filter(x => isEmitter(x[0]));
+      if (ip) return [[at(ip), lv], ...em.filter(p => cv(p) != null).map(p => [at(p), cv(p)])];
+      return em.map(p => [at(p), r2((cv(p) ?? 100) * lv / 100)]);
     };
     if (!Array.isArray(cues) || !cues.length) throw new Error('No cues to save');
-    const saved = [], deleted = [], missing = new Set(), noIntens = new Set();
+    const saved = [], deleted = [], missing = new Set(), noIntens = new Set(), virt = new Set();
     for (const c of cues) {
       const name = String(c?.look || '');
       if (c.delete) { if (this.looks[spaceId]?.[name]?.current) { this.deleteLook(spaceId, name, { by }); deleted.push(name); } continue; }
       const channels = {};
-      for (const [ch, lv] of Object.entries(c.levels || {})) { const a = addrOf(ch); if (!a) { (a === '' ? noIntens : missing).add(Number(ch)); continue; } channels[a] = clamp(Number(lv) || 0, 0, 100); }
+      for (const [ch, lv] of Object.entries(c.levels || {})) {
+        const out = outOf(ch, clamp(Number(lv) || 0, 0, 100), c.colors?.[ch]);
+        if (!out) { missing.add(Number(ch)); continue; }
+        if (!out.length) { noIntens.add(Number(ch)); continue; }
+        const f = fx.find(x => Number(x[0]) === Number(ch)), t = types[f[1]] || {};
+        if (t.virtualIntensity || !(t.params || []).some(x => /^(intens|intensity|dimmer)$/i.test(x[0]))) virt.add(Number(ch));
+        for (const [a, v] of out) channels[a] = v;
+      }
       const r = this.saveLook(spaceId, name, { label: String(c.label || name).slice(0, 60), channels, groups: {} }, { by, note: note || 'From the KGO 3D cue editor' });
       saved.push({ look: name, version: r.version });
     }
     const miss = [...missing].sort((a, b) => a - b), noi = [...noIntens].sort((a, b) => a - b);
-    return { ok: true, saved, deleted, missing: miss, noIntensity: noi,
-      message: `${saved.length} cue${saved.length === 1 ? '' : 's'} saved as looks${deleted.length ? `, ${deleted.length} deleted` : ''}${miss.length ? ` · not in the patch, left out: CH ${miss.join(', ')}` : ''}${noi.length ? ` · no intensity parameter, left out: CH ${noi.join(', ')}` : ''}` };
+    return { ok: true, saved, deleted, missing: miss, noIntensity: noi, virtualIntensity: [...virt].sort((a, b) => a - b),
+      message: `${saved.length} cue${saved.length === 1 ? '' : 's'} saved as looks${deleted.length ? `, ${deleted.length} deleted` : ''}${miss.length ? ` · not in the patch, left out: CH ${miss.join(', ')}` : ''}${virt.size ? ` · ${virt.size} CH by virtual intensity (colour scaled)` : ''}${noi.length ? ` · nothing that carries light, left out: CH ${noi.join(', ')}` : ''}` };
   }
   // A look's playback priority (1-10, 5 normal) and intensity merge (ltp or htp), from Setup. Saved as a new
   // version of the look, so it rolls back with the look and follows the on-air edit lock like any other save.
