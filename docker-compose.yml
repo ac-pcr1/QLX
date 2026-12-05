@@ -1,0 +1,28 @@
+# Q-LX in Docker.
+#   docker compose up -d --build          the station in LX_STATION (default kgo)
+#   LX_STATION=kfsn docker compose up -d  another station
+#
+# Networking: sACN goes out as multicast (239.255.x.x, UDP 5568) and has to reach the lighting network, so on a
+# Linux host the container uses the host's network. Docker Desktop (Windows, Mac) cannot pass multicast to the LAN:
+# use it to try the UI with LX_ARGS=--sim, and swap network_mode for the ports block below.
+services:
+  qlx:
+    build: .
+    image: qlx:latest
+    container_name: qlx-${LX_STATION:-kgo}
+    restart: unless-stopped
+    network_mode: host
+    # ports:                     # Docker Desktop / no host networking (no sACN to the LAN)
+    #   - "8080:8080"
+    #   - "7788:7788"
+    #   - "7789:7789/udp"
+    environment:
+      LX_STATION: ${LX_STATION:-kgo}
+      LX_PORT: ${LX_PORT:-8080}
+      LX_ARGS: ${LX_ARGS:-}
+      # LX_TOKEN: set to require a token on the API (see README)
+    volumes:
+      - qlx-data:/data
+
+volumes:
+  qlx-data:

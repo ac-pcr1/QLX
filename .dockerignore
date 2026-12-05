@@ -1,0 +1,16 @@
+.git
+node_modules
+rust
+dist
+data
+docs
+test
+tools
+stations/*/data
+stations/*/eos.report.md
+config/eos/*.report.md
+*.asc
+*.esf
+*.esf3d
+Dockerfile
+docker-compose.yml
