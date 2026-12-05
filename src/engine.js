@@ -398,16 +398,16 @@ export class Engine {
       this._ownDef(S, def);
       return this._render(S, def, { mods: false });
     }
+    const out = this._computeLooks(S);
+    // FX is a layer (level 3) over the looks: a step replaces only the groups it names, and whatever the looks
+    // underneath do (including a look fired while the FX runs) carries on beneath it.
     if (S.chase) {
-      // A chase step sits on top of the look that was up before: groups the step names are replaced,
-      // everything else (talent light, for instance) stays as the look had it.
-      const prev = S.chase.prevLook && S.chase.prevLook !== 'auto' ? this._liveDef(S, S.chase.prevLook) : null;
-      const out = S.cfg.ltp ? this._renderStack(S) : this._render(S, prev);
-      if (!S.cfg.ltp) this._ownDef(S, prev);
       const step = this.chaseDef(S.id, S.chase.name)?.steps[S.chase.step];
       if (step) { this._applyDef(S, step, out, { cct: false }); this._stamp(S, step, this.cueOwn.get(S.id)); }
-      return out;
     }
+    return out;
+  }
+  _computeLooks(S) {
     if (S.preview) { this._ownDef(S, S.preview); return this._render(S, S.preview); }
     if (S.cfg.ltp) return this._renderStack(S);
     if (S.sensor && S.sensor.auto && S.sensor.level != null) { this._ownDef(S, null); return this._renderLevel(S, S.sensor.level); }
@@ -536,8 +536,6 @@ export class Engine {
       this.log('refused', { space: spaceId, look, source, by, reason: 'on-air lockout' });
       return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Locked.` };
     }
-    const stoppedChase = S.chase ? S.chase.name : null;
-    S.chase = null;
     S.preview = null;
     S.look = look;
     // An explicit fire sends the saved version, ending any on-air hold on this look and the looks it brings.
@@ -546,7 +544,6 @@ export class Engine {
     if (S.sensor) S.sensor.auto = false;
     this._touch(S);
     this._retarget(S, fade ?? def.fade);
-    if (stoppedChase) this.log('chase-stop', { space: spaceId, chase: stoppedChase, reason: `look ${look} fired`, source, by });
     this.log('fire', { space: spaceId, look, source, by, version: this.looks[spaceId][look].current, ...(override ? { override: true } : {}), ...(S.panic ? { note: 'work light still on: look will show on release' } : {}) });
     if (S.linkedTo && !_linked) {
       const L = this.spaces.get(S.linkedTo);
@@ -776,10 +773,9 @@ export class Engine {
       this.log('refused', { space: spaceId, chase: S.chase.name, action: 'stop', source, by, reason: 'on-air lockout' });
       return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Locked.` };
     }
-    const { name, prevLook } = S.chase;
+    const { name } = S.chase, prevLook = S.look;
     const def = this.chaseDef(spaceId, name);
     S.chase = null;
-    S.look = prevLook;
     this._touch(S);
     this._retarget(S, def?.returnFadeSec ?? 2);
     this.log('chase-stop', { space: spaceId, chase: name, reason, returnTo: prevLook, source, by });
