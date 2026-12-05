@@ -57,6 +57,8 @@ layers, exactly as a partial look does today (`_mergeLooks`).
 | `GO` while held | Resume from where it froze. |
 | `GO` during a delay | Starts the delayed part now. `GO` again during the fade: cut to the end. |
 | `RELEASE LIST 2 [TIME t]` | The list stops asserting anything; all its addresses fade to lower layers. Current cue reset. |
+| `CUE 202/` | Puts the command line *in* list 202 (Eos). From then on `CUE 4.5` means 202/4.5 until another `CUE n/`. The list you are in shows next to COMMAND. |
+| `CUE 201/4.5 143` | Selects cue 201/4.5, then CH 143 (the rest of the line runs after the cue part). Shorthand `Q201/4.5 143` reads the same. |
 | RossTalk / Companion | `GO LIST 2`, `GOTO 2/14`, `HOLD LIST 2`, `RELEASE LIST 2`. |
 
 ## 5. Flow and tracking flags on a cue
