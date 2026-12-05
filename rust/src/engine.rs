@@ -1,7 +1,7 @@
 //! Core engine: looks, fades, on-air lockout, work light (panic), timed shutoff, rooftop sensor,
 //! green screen trims, color temperature, versioned looks with rollback, chases (the main studio's hits),
 //! and whole-state snapshots for the peer copy. A line-for-line port of src/engine.js.
-use crate::config::{ChaseDef, Config, Controller, GroupCfg, LookDef, SpaceCfg, LOOK_PRIORITY_DEFAULT};
+use crate::config::{ChaseDef, Config, Controller, Fade, GroupCfg, LookDef, SpaceCfg, LOOK_PRIORITY_DEFAULT};
 pub const SUB_PRIORITY_DEFAULT: i64 = 8;
 use crate::util::{clamp, iso, js_round, num, round1, truthy};
 use indexmap::IndexMap;
@@ -165,6 +165,11 @@ pub struct Space {
     pub target: Frames,
     pub fade_start: f64,
     pub fade_ms: f64,
+    /// per-direction times (ms): each address fades on UP or DOWN by its own direction
+    pub fade_up: f64,
+    pub fade_down: f64,
+    pub delay_up: f64,
+    pub delay_down: f64,
     pub fading: bool,
     pub trims: IndexMap<String, f64>,
     pub cct: Option<f64>,
@@ -318,7 +323,7 @@ impl Engine {
         let s = Space {
             id: cfg.id.clone(), groups, universes: universes.clone(), chases,
             look: None, on_air: false, panic: false, linked_to: None,
-            cur: buf(&universes), from: buf(&universes), target: buf(&universes), fade_start: 0.0, fade_ms: 0.0, fading: false,
+            cur: buf(&universes), from: buf(&universes), target: buf(&universes), fade_start: 0.0, fade_ms: 0.0, fade_up: 0.0, fade_down: 0.0, delay_up: 0.0, delay_down: 0.0, fading: false,
             trims: cfg.trims.as_ref().map(|t| t.keys().map(|k| (k.clone(), 0.0)).collect()).unwrap_or_default(),
             cct: cfg.cct.as_ref().map(|c| c.default),
             sensor: cfg.sensor.as_ref().map(|sc| Sensor { floor: sc.floor.unwrap_or(0.0), ceiling: sc.ceiling.unwrap_or(100.0), ..Default::default() }),
@@ -579,9 +584,14 @@ impl Engine {
         if l.is_empty() { Value::Null } else { json!(l.join(" + ")) }
     }
     fn retarget(&mut self, id: &str, fade_sec: Option<f64>) {
+        let f = match fade_sec { Some(x) => Fade::uniform(x.max(0.0)), None => Fade::uniform(self.ctl.default_fade_sec.unwrap_or(3.0)) };
+        self.retarget_fade(id, f);
+    }
+    /// Each address picks UP or DOWN by its own direction from where it is now, so a fade taken over mid-way
+    /// uses the right time.
+    fn retarget_fade(&mut self, id: &str, f: Fade) {
         let tgt = self.compute_target(id);
         let now = self.now();
-        let dflt = self.ctl.default_fade_sec.unwrap_or(3.0);
         let s = self.space_mut(id);
         for u in s.universes.clone() {
             let cur = s.cur[&u].clone();
@@ -589,26 +599,31 @@ impl Engine {
             s.target.insert(u, tgt.get(&u).cloned().unwrap_or_else(|| vec![0.0; 512]));
         }
         s.fade_start = now;
-        s.fade_ms = (fade_sec.unwrap_or(dflt) * 1000.0).max(0.0);
+        s.fade_up = f.up * 1000.0; s.fade_down = f.down * 1000.0; s.delay_up = f.delay_up * 1000.0; s.delay_down = f.delay_down * 1000.0;
+        s.fade_ms = (s.delay_up + s.fade_up).max(s.delay_down + s.fade_down).max(0.0);
         s.fading = true;
         if s.fade_ms == 0.0 { Self::step(s, now); }
         self.changed = true;
     }
     fn step(s: &mut Space, now: f64) -> bool {
         if !s.fading { return false; }
-        let t = if s.fade_ms == 0.0 { 1.0 } else { clamp((now - s.fade_start) / s.fade_ms, 0.0, 1.0) };
+        let el = now - s.fade_start;
+        let part = |d: f64, ms: f64| if ms <= 0.0 { if el >= d { 1.0 } else { 0.0 } } else { clamp((el - d) / ms, 0.0, 1.0) };
+        let (tu, td) = (part(s.delay_up, s.fade_up), part(s.delay_down, s.fade_down));
         for u in &s.universes {
             let (a, b) = (&s.from[u], &s.target[u]);
             let c = s.cur.get_mut(u).unwrap();
-            for i in 0..512 { c[i] = (a[i] as f64 + (b[i] as f64 - a[i] as f64) * t) as f32; }
+            for i in 0..512 { let t = if b[i] >= a[i] { tu } else { td }; c[i] = (a[i] as f64 + (b[i] as f64 - a[i] as f64) * t) as f32; }
         }
-        if t >= 1.0 { s.fading = false; }
+        if el >= s.fade_ms { s.fading = false; }
         true
     }
 
     // ---------- actions ----------
-    pub fn fire(&mut self, id: &str, look: &str, o: &Opts, fade: Option<f64>) -> R { self.fire_inner(id, look, o, fade, false) }
-    fn fire_inner(&mut self, id: &str, look: &str, o: &Opts, fade: Option<f64>, linked: bool) -> R {
+    pub fn fire(&mut self, id: &str, look: &str, o: &Opts, fade: Option<f64>) -> R { self.fire_inner(id, look, o, fade.map(|x| json!(x)), false) }
+    /// fade: seconds, "5/3", "5/3 0/1" or {up, down, delayUp, delayDown}; None = the look's own fade.
+    pub fn fire_fade(&mut self, id: &str, look: &str, o: &Opts, fade: Option<Value>) -> R { self.fire_inner(id, look, o, fade, false) }
+    fn fire_inner(&mut self, id: &str, look: &str, o: &Opts, fade: Option<Value>, linked: bool) -> R {
         let name = self.space(id)?.cfg.name.clone();
         let def = self.look_def(id, look).cloned().ok_or_else(|| format!("Unknown look \"{}\" for {}", look, name))?;
         if self.spaces[id].on_air && !Self::allowed_on_air(&o.source) && !o.override_ {
@@ -631,8 +646,9 @@ impl Engine {
             for n in def.then.clone().unwrap_or_default() { self.push_stack(id, &n); }
         }
         self.touch_space(id);
-        let fade_sec = fade.or(def.fade).unwrap_or(self.ctl.default_fade_sec.unwrap_or(3.0));
-        self.retarget(id, Some(fade_sec));
+        let pf = Fade::parse(fade.as_ref().filter(|v| !v.is_null()).or(def.fade.as_ref()), self.ctl.default_fade_sec.unwrap_or(3.0));
+        let fade_sec = if pf.is_uniform() { json!(num(pf.up)) } else { json!({"up": num(pf.up), "down": num(pf.down), "delayUp": num(pf.delay_up), "delayDown": num(pf.delay_down)}) };
+        self.retarget_fade(id, pf);
         if let Some(ch) = stopped {
             self.log("chase-stop", json!({"space": id, "chase": ch, "reason": format!("look {} fired", look), "source": o.source, "by": o.by}));
         }
@@ -643,7 +659,7 @@ impl Engine {
         self.log("fire", entry);
         if !linked {
             if let Some(l) = self.spaces[id].linked_to.clone() {
-                if self.spaces.contains_key(&l) && self.look_def(&l, look).is_some() { self.fire_inner(&l, look, o, fade, true)?; }
+                if self.spaces.contains_key(&l) && self.look_def(&l, look).is_some() { self.fire_inner(&l, look, o, fade.clone(), true)?; }
             }
         }
         let mut res = json!({"ok": true, "space": id, "look": look, "version": version, "fade": fade_sec, "onAir": self.spaces[id].on_air});
@@ -764,7 +780,7 @@ impl Engine {
     }
 
     // ---------- chases (the "hits" bank) ----------
-    fn step_ms(step: &LookDef) -> f64 { ((step.fade.unwrap_or(0.0) + step.hold.unwrap_or(0.5)) * 1000.0).max(50.0) }
+    fn step_ms(step: &LookDef) -> f64 { ((step.fade_secs().unwrap_or(0.0) + step.hold.unwrap_or(0.5)) * 1000.0).max(50.0) }
 
     pub fn fire_chase(&mut self, id: &str, name: &str, o: &Opts, looped: Option<bool>) -> R {
         let sname = self.space(id)?.cfg.name.clone();
@@ -791,7 +807,7 @@ impl Engine {
             prev
         };
         self.touch_space(id);
-        self.retarget(id, Some(def.steps[0].fade.unwrap_or(0.0)));
+        self.retarget(id, Some(def.steps[0].fade_secs().unwrap_or(0.0)));
         let mut e = json!({"space": id, "chase": name, "loop": do_loop, "runSec": if do_loop { Value::Null } else { num(run) }, "returnTo": prev, "source": o.source, "by": o.by});
         if o.override_ { e["override"] = json!(true); }
         self.log("chase", e);
@@ -831,7 +847,7 @@ impl Engine {
         if moved {
             if let Some(ch) = self.space_mut(id).chase.as_mut() { ch.step = step; ch.step_at = at; }
             // the step's fade starts at its place on the timeline, not at whichever tick noticed it
-            self.retarget(id, Some(def.steps[step].fade.unwrap_or(0.0)));
+            self.retarget(id, Some(def.steps[step].fade_secs().unwrap_or(0.0)));
             let s = self.space_mut(id);
             s.fade_start = now.min(at);
             Self::step(s, now);
@@ -893,7 +909,7 @@ impl Engine {
         let now = self.now();
         let clean = LookDef {
             label: Some(def.label.clone().or(prev.as_ref().and_then(|p| p.label.clone())).unwrap_or_else(|| name.into())),
-            fade: Some(def.fade.or(prev.as_ref().and_then(|p| p.fade)).unwrap_or(3.0)),
+            fade: Some(def.fade.clone().filter(|v| !v.is_null()).or(prev.as_ref().and_then(|p| p.fade.clone())).unwrap_or(json!(3))),
             level: def.level.or(prev.as_ref().and_then(|p| p.level)),
             groups: def.groups.clone(),
             channels: def.channels.clone(),
@@ -1165,7 +1181,7 @@ impl Engine {
             fill(&mut s.target, x.get("target"), &us);
             for u in &us { let c = s.cur[u].clone(); s.from.insert(*u, c); }
             let remain = if resume_fades { x.get("fadeRemainingMs").and_then(|v| v.as_f64()).unwrap_or(0.0) } else { 0.0 };
-            s.fade_start = now; s.fade_ms = remain; s.fading = remain > 0.0;
+            s.fade_start = now; s.fade_ms = remain; s.fade_up = remain; s.fade_down = remain; s.delay_up = 0.0; s.delay_down = 0.0; s.fading = remain > 0.0;
             if !s.fading { for u in &us { let t = s.target[u].clone(); s.cur.insert(*u, t); } }
         }
         self.changed = true;

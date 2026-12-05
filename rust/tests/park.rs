@@ -97,3 +97,19 @@ fn inhibitive_sub_scales_down_and_panic_still_wins() {
     t.e.panic("main", &o()).unwrap(); t.adv(1000.0);
     assert_eq!([17usize, 33, 330].map(|c| t.ch(1, c)), [255, 255, 255]);
 }
+
+#[test]
+fn look_timing_up_down_and_delay_per_address() {
+    use studio_lx::config::Fade;
+    assert_eq!(Fade::parse(Some(&json!("5/3 0/1")), 3.0), Fade { up: 5.0, down: 3.0, delay_up: 0.0, delay_down: 1.0 });
+    assert_eq!(Fade::parse(Some(&json!({"up": 2})), 3.0), Fade::uniform(2.0));
+    let mut t = T::with(layers());
+    t.e.fire("main", "night", &o(), None).unwrap(); t.adv(10.0);
+    t.e.fire("main", "atg", &o(), Some(0.0)).unwrap(); t.adv(10.0);
+    let r = t.e.fire_fade("main", "night", &o(), Some(json!("4/2 0/1"))).unwrap();
+    assert_eq!(r["fade"], json!({"up": 4, "down": 2, "delayUp": 0, "delayDown": 1}));
+    t.adv(1000.0); assert_eq!(pct(&t, 5), 100, "down waits for its delay");
+    t.adv(1000.0); assert_eq!(pct(&t, 5), 50);
+    t.adv(1000.0); assert_eq!(pct(&t, 5), 0);
+    assert_eq!(t.e.fire("main", "am", &o(), Some(2.0)).unwrap()["fade"], json!(2));
+}

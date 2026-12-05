@@ -53,7 +53,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
     let o = Opts::by(source, by).with_override(cmd.get("override").map(truthy).unwrap_or(false));
     let space = st(cmd, "space");
     match st(cmd, "op") {
-        "fire" => engine.fire(space, st(cmd, "look"), &o, opt_num(cmd, "fade")),
+        "fire" => engine.fire_fade(space, st(cmd, "look"), &o, cmd.get("fade").filter(|v| !v.is_null()).cloned()),
         "onair" => engine.set_on_air(space, cmd.get("on").map(truthy).unwrap_or(false), &o),
         "panic" => engine.panic(if space.is_empty() { "all" } else { space }, &o),
         "release" => engine.release(if space.is_empty() { "all" } else { space }, &o),
