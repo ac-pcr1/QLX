@@ -43,6 +43,10 @@ function runCommand(engine, triggers, cmd, ctx) {
     case 'keepOn': return engine.touch(cmd.space, o);
     case 'link': return engine.setLink(cmd.space, cmd.to || null, o);
     case 'lookPlayback': return engine.setLookPlayback(cmd.space, cmd.look, { priority: cmd.priority, intensity: cmd.intensity }, { by: o.by });
+    case 'subSave': return engine.saveSub(cmd.space, { id: cmd.id, label: cmd.label, channels: cmd.channels, fixtures: cmd.fixtures, groups: cmd.groups, priority: cmd.priority, intensity: cmd.intensity, inhibit: cmd.inhibit }, { ...o, by: o.by });
+    case 'subDelete': return engine.deleteSub(cmd.space, cmd.id, o);
+    case 'subLevel': return engine.setSubLevel(cmd.space, cmd.id, cmd.level, o);
+    case 'manual': return engine.setManual(cmd.space, { channels: cmd.channels, release: cmd.release, clear: !!cmd.clear }, o);
     case 'saveLook': return engine.saveLook(cmd.space, cmd.look, cmd.def, { by: o.by, note: cmd.note || '' });
     case 'saveCurrent': return engine.saveCurrentAsLook(cmd.space, cmd.look, { by: o.by, label: cmd.label, note: cmd.note || 'Saved from current output' });
     case 'capture': {

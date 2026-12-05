@@ -86,7 +86,7 @@
           h('div', { class: 'big' }, h('div', { class: 'hd' }, 'B STUDIOS'),
             h('div', { class: 'bl' }, lx.state.spaces.filter(s => s.id !== S.id).map(Sp => {
               const on = Sp.look && Sp.look !== 'off';
-              return h('div', { class: (on ? 'on' : '') + (Sp.onAir ? ' air' : '') }, Sp.name.toUpperCase(), h('b', {}, on ? lx.label(Sp, Sp.look).toUpperCase() : 'OFF'));
+              return h('button', { class: (on ? 'on' : '') + (Sp.onAir ? ' air' : ''), style: { textAlign: 'left' }, onclick: () => lx.go('spaces') }, Sp.name.toUpperCase(), h('b', {}, on ? lx.label(Sp, Sp.look).toUpperCase() : 'OFF'));
             })))),
         h('div', { class: 'pages' }, P.map((p, i) => h('button', { class: i === page ? 'sel' : '', onclick: () => { page = i; lx.render(); } }, p.name)),
           h('span', { class: 'mut m', style: { fontSize: '11px', marginLeft: '8px' } }, 'STREAM DECK STUDIO · 1RU · 2 × 16 KEYS · DIAL EACH END')),

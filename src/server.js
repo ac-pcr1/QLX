@@ -386,7 +386,7 @@ route('POST', '/api/setup/pin', async (q, p, b, req) => {
   if (r && r.ok === false) return r;
   return { ok: true, message: had ? 'PIN changed' : 'PIN set', ...(had ? {} : { programmer: true, session: newSession(), timeoutMin: progTimeoutMs / 60000 }) };
 });
-prog('GET', '/api/setup/:id/rig', (q, p) => engine.rigState(p.id));
+route('GET', '/api/setup/:id/rig', (q, p) => engine.rigState(p.id));
 // sACN priority per universe (programmer only): {"priority": 11-190}, or null for the station file's.
 // TSL UMD destination per space (programmer only): {"tsl": {protocol, host, port, version, index, screen, label}}, or null.
 prog('GET', '/api/setup/tsl', () => ({ ok: true, spaces: engine.tslConfigs(), status: tslOut?.status || {}, sending: engine.outputRole === 'leader' }));
@@ -394,8 +394,18 @@ prog('POST', '/api/setup/tsl/:space', (q, p, b) => submit({ op: 'tsl', space: p.
 prog('GET', '/api/setup/universes', () => ({ ok: true, priorities: engine.universePriorities() }));
 prog('POST', '/api/setup/universe/:u/priority', (q, p, b) => submit({ op: 'universePriority', universe: Number(p.u), priority: b.priority ?? null, source: 'panel', by: 'Programmer' }));
 // What an edit would affect, without making it: the confirm dialogs ask this first.
-prog('POST', '/api/setup/:id/check/:action', (q, p, b) => engine.editRig(p.id, p.action, { ...(b.args || {}), check: true }));
+route('POST', '/api/setup/:id/check/:action', (q, p, b) => engine.editRig(p.id, p.action, { ...(b.args || {}), check: true }));
 prog('POST', '/api/setup/:id/reset', (q, p, b) => submit({ op: 'rig', space: p.id, action: 'reset', args: {}, override: !!b.override, source: 'panel', by: 'Programmer' }));
+for (const action of ['createGroup', 'editGroup', 'deleteGroup', 'assign', 'unassign', 'deletePalette']) {
+  route('POST', `/api/setup/:id/${action}`, (q, p, b) => {
+    const { override, by: _b, ...a } = b.args || b;
+    return submit({ op: 'rig', space: p.id, action, args: a, override: !!b.override, source: 'panel', by: String(b.by || 'edit').slice(0, 60) });
+  });
+}
+route('POST', '/api/setup/:id/savePalette', (q, p, b) => {
+  const { override, by: _b, ...a } = b.args || b;
+  return submit({ op: 'rig', space: p.id, action: 'savePalette', args: a, override: !!b.override, source: 'panel', by: String(b.by || 'edit').slice(0, 60) });
+});
 prog('POST', '/api/setup/:id/:action', (q, p, b) => {
   if (!['addFixture', 'editFixture', 'deleteFixture', 'createGroup', 'editGroup', 'deleteGroup', 'assign', 'unassign', 'savePalette', 'deletePalette'].includes(p.action)) throw new Error(`Unknown setup action ${p.action}`);
   const { override, by: _b, ...a } = b.args || b;
@@ -418,19 +428,23 @@ route('POST', '/api/spaces/:id/sensor', (q, p, b) => submit({ op: 'sensor', spac
 route('POST', '/api/spaces/:id/sensor-mode', (q, p, b) => submit({ op: 'sensorMode', space: p.id, mode: { auto: b.auto, hold: b.hold, trim: b.trim, floor: b.floor, ceiling: b.ceiling }, source: 'panel', override: !!b.override, by: by(b) }));
 route('POST', '/api/spaces/:id/keep-on', (q, p, b) => submit({ op: 'keepOn', space: p.id, by: by(b) }));
 route('POST', '/api/spaces/:id/link', (q, p, b) => submit({ op: 'link', space: p.id, to: b.to || null, by: by(b) }));
-prog('POST', '/api/spaces/:id/looks/:look/save', (q, p, b) => submit(b.def
+route('POST', '/api/spaces/:id/looks/:look/save', (q, p, b) => submit(b.def
   ? { op: 'saveLook', space: p.id, look: p.look, def: b.def, note: b.note || '', by: by(b) }
   : { op: 'saveCurrent', space: p.id, look: p.look, label: b.label, note: b.note, by: by(b) }));
 // Playback priority and intensity merge for one look (programmer only): {"priority": 1-10, "intensity": "ltp"|"htp"}.
-prog('POST', '/api/spaces/:id/looks/:look/playback', (q, p, b) => submit({ op: 'lookPlayback', space: p.id, look: p.look, priority: b.priority, intensity: b.intensity, override: !!b.override, by: 'Programmer' }));
+route('POST', '/api/spaces/:id/looks/:look/playback', (q, p, b) => submit({ op: 'lookPlayback', space: p.id, look: p.look, priority: b.priority, intensity: b.intensity, override: !!b.override, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/subs', (q, p, b) => submit({ op: 'subSave', space: p.id, id: b.id, label: b.label, channels: b.channels, fixtures: b.fixtures, groups: b.groups, priority: b.priority, intensity: b.intensity, inhibit: b.inhibit, override: !!b.override, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/subs/:sub/delete', (q, p, b) => submit({ op: 'subDelete', space: p.id, id: p.sub, override: !!b.override, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/subs/:sub/level', (q, p, b) => submit({ op: 'subLevel', space: p.id, id: p.sub, level: b.level, by: by(b) }));
+prog('POST', '/api/spaces/:id/manual', (q, p, b) => submit({ op: 'manual', space: p.id, channels: b.channels, release: b.release, clear: !!b.clear, override: !!b.override, by: 'Programmer' }));
 prog('POST', '/api/spaces/:id/looks/:look/capture', (q, p, b) => {
   if (!receiver) throw new Error('sACN input is off');
   const frames = receiver.snapshot(engine.space(p.id).universes);
   return submit({ op: 'capture', space: p.id, look: p.look, label: b.label, by: by(b), frames: Object.fromEntries(Object.entries(frames).map(([u, f]) => [u, encodeB64(f)])) });
 });
-prog('POST', '/api/spaces/:id/looks/:look/delete', (q, p, b) => submit({ op: 'deleteLook', space: p.id, look: p.look, by: by(b) }));
-prog('POST', '/api/spaces/:id/preview', (q, p, b) => submit({ op: 'preview', space: p.id, def: b.def || null, override: !!b.override, source: 'panel', by: by(b) }));
-prog('POST', '/api/spaces/:id/looks/:look/rollback', (q, p, b) => submit({ op: 'rollback', space: p.id, look: p.look, version: b.version, by: by(b) }));
+route('POST', '/api/spaces/:id/looks/:look/delete', (q, p, b) => submit({ op: 'deleteLook', space: p.id, look: p.look, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/preview', (q, p, b) => submit({ op: 'preview', space: p.id, def: b.def || null, override: !!b.override, source: 'panel', by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/looks/:look/rollback', (q, p, b) => submit({ op: 'rollback', space: p.id, look: p.look, version: b.version, by: by(b, 'edit') }));
 route('POST', '/api/spaces/:id/chase', (q, p, b) => submit({ op: 'chase', space: p.id, chase: b.chase, loop: b.loop, override: !!b.override, source: panelSrc(b), by: by(b) }));
 route('POST', '/api/spaces/:id/chase/stop', (q, p, b) => submit({ op: 'stopChase', space: p.id, override: !!b.override, source: panelSrc(b), by: by(b) }));
 route('POST', '/api/closure/:n', (q, p, b) => submit({ op: 'closure', n: +p.n, state: b.state === 'open' ? 'open' : 'close', source: 'closure', by: by(b, 'closure-http') }));

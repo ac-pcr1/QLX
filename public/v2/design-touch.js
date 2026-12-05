@@ -51,10 +51,14 @@
                 x.label.toUpperCase(), h('small', {}, on ? (x.loop ? 'RUNNING · TAP TO STOP' : `${S.chase.remainingSec ?? ''}s · TAP TO STOP`) : x.loop ? 'LOOP' : `${x.runSec}s`));
             }))) : null),
         h('div', { class: 'side' },
-          h('div', { class: 'bs' }, h('div', { class: 'hd' }, 'B STUDIOS', h('span', { class: 'r' }, 'ON REQUEST')),
-            lx.state.spaces.filter(s => s.id !== S.id).map(Sp => h('div', { class: 'sp1' },
-              h('div', { class: 'n' }, Sp.name.toUpperCase(), Sp.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : Sp.look && Sp.look !== 'off' ? h('span', { class: 'tag live' }, 'LIVE') : h('span', { class: 'tag' }, 'OFF')),
-              h('div', { class: 'bk' }, Sp.looks.map(l => h('button', { class: Sp.look === l.name ? 'cur' : '', onclick: () => lx.fire(Sp.id, l.name) }, l.label.toUpperCase())))))),
+          h('div', { class: 'bs' }, h('div', { class: 'hd' }, 'B STUDIOS', h('span', { class: 'r' }, 'STATUS')),
+            lx.state.spaces.filter(s => s.id !== S.id).map(Sp => {
+              const on = Sp.look && Sp.look !== 'off';
+              return h('button', { class: 'spstat', onclick: () => lx.go('spaces') },
+                h('div', { class: 'n' }, Sp.name.toUpperCase(), Sp.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : on ? h('span', { class: 'tag live' }, 'LIVE') : h('span', { class: 'tag' }, 'OFF')),
+                h('div', { class: 'look' }, on ? (Sp.lookLabel || lx.label(Sp, Sp.look)).toUpperCase() : 'OFF'));
+            }),
+            h('div', { class: 'note' }, 'Open B STUDIOS to change a look.')),
           h('button', { class: 'bo', onclick: () => lx.blackout(S.id) }, 'STUDIO BLACKOUT'))));
   };
 })();
