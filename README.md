@@ -534,6 +534,20 @@ API (all need an unlocked session except whoami, unlock, lock and setting the fi
 editGroup, deleteGroup, assign, unassign, savePalette and deletePalette, `POST /api/setup/<space>/check/<action>` (what
 it would touch, nothing changed) and `POST /api/setup/<space>/reset`.
 
+## Docker
+
+The default `Dockerfile` builds the Rust controller (a static binary, an 18 MB image); `Dockerfile.node` builds the Node version (`docker build -f Dockerfile.node -t qlx:node .`). Saved looks, rig edits, state and the log go in the `/data` volume (`/data/<station>`).
+
+```
+docker compose up -d --build                 # station kgo, host networking
+LX_STATION=kfsn docker compose up -d         # another station
+docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop)
+```
+
+- **sACN is multicast.** On a Linux host the compose file uses `network_mode: host`, so sACN, RossTalk (TCP 7788) and closures (UDP 7789) reach the studio network directly. Docker Desktop on Windows or Mac cannot pass multicast to the LAN: use it for `--sim` and the UI only.
+- **Options:** `LX_STATION` picks the station, `LX_PORT` the HTTP port, and `LX_ARGS` passes any other server option (`--sim`, `--node=B --peer=http://A:8080`, `--programmer-pin=...` for a first start).
+- **Two copies:** run one container on each controller with `LX_ARGS="--node=A --peer=http://<B>:8080"` and the reverse.
+
 ## Files
 
 - `stations/<id>/`: one folder per station (profile, branding, Eos map, saved data); `stations/default` names the
