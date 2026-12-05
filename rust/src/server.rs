@@ -866,6 +866,7 @@ impl Server {
                 ok(h)
             }
             ("GET", ["looks", sp, lk]) => { let c = lock(&self.core); ok(c.e.look_def(sp, lk).map(|d| serde_json::to_value(d).unwrap()).unwrap_or(json!({"error": "not found"}))) }
+            ("GET", ["spaces", id, "source"]) => { let a = req.q("addr").unwrap_or_default(); return Some(lock(&self.core).e.source_of(id, &a).map(Reply::Json)) }
             ("GET", ["spaces", id, "patch"]) => {
                 let c = lock(&self.core);
                 match self.space_patch(&c, id) { Some(p) => ok(p), None => return Some(Err(format!("Unknown space: {}", id))) }

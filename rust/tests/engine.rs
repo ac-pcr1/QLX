@@ -274,8 +274,10 @@ fn hits_obey_lockout_and_work_light() {
     t.e.release("main", &o("api")).unwrap();
     t.e.fire_chase("main", "series", &o("rosstalk"), None).unwrap();
     t.e.fire("main", "night", &o("rosstalk"), None).unwrap();
-    assert!(t.e.space("main").unwrap().chase.is_none());
-    assert!(t.logged("chase-stop").iter().any(|x| x["reason"].as_str().unwrap().contains("look night")));
+    // FX is a layer: a look fired under it does not stop it, and stopping it leaves the look fired meanwhile
+    assert_eq!(t.e.space("main").unwrap().chase.as_ref().map(|c| c.name.clone()), Some("series".to_string()));
+    assert_eq!(t.e.space("main").unwrap().look.as_deref(), Some("night"));
+    assert_eq!(t.e.stop_chase("main", &o("rosstalk"), "stopped").unwrap()["returnTo"], "night");
 }
 
 #[test]

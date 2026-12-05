@@ -136,3 +136,28 @@ fn output_shaping_curve_range_and_ramp() {
     t.e.fire("main", "am", &o(), Some(0.0)).unwrap(); t.adv(1000.0);
     assert_eq!(t.ch(1, 1), (0.25f64 * 255.0).round() as u8);
 }
+
+#[test]
+fn source_names_the_top_layer_then_falls_back() {
+    let mut t = T::with(layers());
+    let src = |t: &T, a: &str| t.e.source_of("main", a).unwrap();
+    t.e.fire("main", "night", &o(), None).unwrap(); t.adv(10.0);
+    let r = src(&t, "1/1");
+    assert_eq!((r["layer"].clone(), r["name"].clone(), r["value"].clone()), (json!("look"), json!("Night"), json!(60)));
+    t.e.fire("main", "atg", &o(), None).unwrap(); t.adv(10.0);
+    assert_eq!(src(&t, "1/5")["name"], json!("ATG"));
+    assert_eq!(src(&t, "1/1")["name"], json!("Night"));
+    let s = t.e.save_sub("main", &json!({"label": "Desk dim", "channels": "1/1@100", "intensity": "inhibit"}), "api", false).unwrap();
+    let sid = s["id"].as_str().unwrap().to_string();
+    t.e.set_sub_level("main", &sid, &json!(70), None, "api").unwrap(); t.adv(10.0);
+    assert_eq!(src(&t, "1/1")["layer"], json!("sub"));
+    assert_eq!(src(&t, "1/1")["under"]["name"], json!("Night"));
+    set(&mut t, false, Some(json!("1/1@20")), None, false); t.adv(10.0);
+    assert_eq!(src(&t, "1/1")["layer"], json!("manual"));
+    set(&mut t, true, Some(json!("1/1@100")), None, false); t.adv(10.0);
+    assert_eq!((src(&t, "1/1")["layer"].clone(), src(&t, "1/1")["value"].clone()), (json!("park"), json!(100)));
+    set(&mut t, true, None, None, true); set(&mut t, false, None, None, true);
+    t.e.set_sub_level("main", &sid, &json!(100), None, "api").unwrap(); t.adv(10.0);
+    assert_eq!(src(&t, "1/1")["layer"], json!("look"));
+    assert_eq!(src(&t, "1/12")["layer"], json!("none"));
+}

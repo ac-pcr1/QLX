@@ -519,16 +519,15 @@ impl Engine {
             let w = self.look_def(id, "work").cloned().unwrap_or_default();
             return self.render(s, Some(&w), false);
         }
+        let mut out = self.compute_looks(s);
+        // FX is a layer (level 3) over the looks: a step replaces only what it names, and whatever the looks
+        // underneath do (including a look fired while the FX runs) carries on beneath it.
         if let Some(c) = &s.chase {
-            // A chase step sits on top of the look that was up before: groups the step names are replaced,
-            // everything else (talent light, for instance) stays as the look had it.
-            let mut out = if s.cfg.ltp { self.render_stack(s) } else {
-                let base = c.prev_look.as_deref().filter(|l| *l != "auto").and_then(|l| self.live_def(s, l));
-                self.render(s, base, true)
-            };
             if let Some(step) = s.chases.get(&c.name).and_then(|d| d.steps.get(c.step)) { self.apply_def(s, step, &mut out, true, false); }
-            return out;
         }
+        out
+    }
+    fn compute_looks(&self, s: &Space) -> Frames {
         if let Some(p) = &s.preview { return self.render(s, Some(p), true); }
         if s.cfg.ltp { return self.render_stack(s); }
         if let Some(sen) = &s.sensor { if sen.auto { if let Some(l) = sen.level { return self.render_level(s, l); } } }
@@ -634,7 +633,8 @@ impl Engine {
         }
         let stopped = {
             let s = self.space_mut(id);
-            let stopped = s.chase.take().map(|c| c.name);
+            // FX is a layer over the looks: firing a look under a running FX leaves the FX running.
+            let stopped: Option<String> = None;
             s.preview = None;
             s.look = Some(look.into());
             if let Some(sen) = s.sensor.as_mut() { sen.auto = false; }
@@ -824,11 +824,12 @@ impl Engine {
             return Ok(json!({"ok": false, "refused": "on-air lockout", "message": format!("{} ON AIR. Locked.", sname)}));
         }
         let rf = self.chase_def(id, &c.name).and_then(|d| d.return_fade_sec).unwrap_or(2.0);
-        { let s = self.space_mut(id); s.chase = None; s.look = c.prev_look.clone(); }
+        // the looks underneath are already there (including one fired while the FX ran): the layer just goes
+        let back = { let s = self.space_mut(id); s.chase = None; s.look.clone() };
         self.touch_space(id);
         self.retarget(id, Some(rf));
-        self.log("chase-stop", json!({"space": id, "chase": c.name, "reason": reason, "returnTo": c.prev_look, "source": o.source, "by": o.by}));
-        Ok(json!({"ok": true, "running": false, "returnTo": c.prev_look}))
+        self.log("chase-stop", json!({"space": id, "chase": c.name, "reason": reason, "returnTo": back, "source": o.source, "by": o.by}));
+        Ok(json!({"ok": true, "running": false, "returnTo": back}))
     }
 
     /// Advance a running chase. The timeline is fixed by the start time, so two copies stay in step.
@@ -1982,5 +1983,59 @@ impl Engine {
         }
         st.0.insert(u, now);
         Some(out)
+    }
+}
+
+// ---------- SOURCE: which layer of the priority stack gives an address its value now, top layer first ----------
+impl Engine {
+    pub fn source_of(&self, id: &str, key: &str) -> R {
+        let s = self.space(id)?;
+        let (u, c) = key.split_once('/').and_then(|(u, c)| Some((u.parse::<u16>().ok()?, c.parse::<usize>().ok()?))).ok_or_else(|| format!("Bad address {key}"))?;
+        let i = c.wrapping_sub(1);
+        let value = num(round1(s.target.get(&u).and_then(|a| a.get(i)).copied().unwrap_or(0.0) as f64 / 2.55));
+        let names = |d: &LookDef| -> bool {
+            let mut m: Frames = s.universes.iter().map(|x| (*x, vec![-1f32; 512])).collect();
+            m.entry(u).or_insert_with(|| vec![-1f32; 512]);
+            self.apply_def(s, d, &mut m, true, true);
+            m[&u].get(i).map(|v| *v != -1.0).unwrap_or(false)
+        };
+        let defs: Vec<(String, Option<&LookDef>)> = if let Some(p) = &s.preview { vec![("preview".into(), Some(p))] }
+            else if s.cfg.ltp { s.stack.iter().map(|n| (n.clone(), self.live_def(s, n))).collect() }
+            else if let Some(l) = &s.look { vec![(l.clone(), self.live_def(s, l))] } else { vec![] };
+        let mut looks = Value::Null;
+        let mut best = -1i64;
+        for (n, d) in defs {
+            let Some(d) = d else { continue };
+            if names(d) && d.playback_priority() >= best {
+                best = d.playback_priority();
+                let name = self.look_def(id, &n).and_then(|x| x.label.clone()).unwrap_or(n);
+                looks = json!({"layer": if s.preview.is_some() { "preview" } else { "look" }, "name": name});
+            }
+        }
+        let at = |layer: &str, name: String| Ok(json!({"key": key, "value": value, "layer": layer, "name": name, "under": looks}));
+        if s.panic { return at("work light", "WORK LIGHT".into()); }
+        if let Some(g) = self.work_lights_held(s) {
+            if g.u == u && g.ch.contains(&(c as u16)) {
+                let wg = s.cfg.work_lights.as_ref().map(|w| w.group.clone()).unwrap_or_default();
+                let label = s.cfg.groups.get(&wg).and_then(|x| x.label.clone()).unwrap_or_else(|| "work lights".into());
+                return at("work-light hold", label);
+            }
+        }
+        if let Some(v) = s.park.get(key) { return at("park", format!("PARK {}%", num(*v))); }
+        if let Some(v) = s.manual.get(key) { return at("manual", format!("MANUAL {}%", num(*v))); }
+        for (sid, d) in self.subs_of(id) {
+            let level = s.sub_level.get(&sid).copied().unwrap_or(Self::sub_default(&d));
+            let inh = d.get("inhibit").and_then(|v| v.as_bool()).unwrap_or(false);
+            if (if inh { level < 100.0 } else { level > 0.0 }) && self.sub_addrs(s, &d).iter().any(|(su, si, _)| *su == u && *si == i) {
+                return at("sub", format!("SUB {} at {}%", d.get("label").and_then(|v| v.as_str()).unwrap_or(&sid), num(level)));
+            }
+        }
+        if let Some(ch) = &s.chase {
+            if let Some(step) = s.chases.get(&ch.name).and_then(|d| d.steps.get(ch.step)) {
+                if names(step) { return at("fx", format!("FX {}", s.chases.get(&ch.name).and_then(|d| d.label.clone()).unwrap_or_else(|| ch.name.clone()))); }
+            }
+        }
+        Ok(if looks.is_null() { json!({"key": key, "value": value, "layer": "none", "name": "nothing", "under": null}) }
+           else { json!({"key": key, "value": value, "layer": looks["layer"], "name": looks["name"], "under": null}) })
     }
 }
