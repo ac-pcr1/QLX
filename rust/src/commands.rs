@@ -89,6 +89,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
             engine.capture_look(space, st(cmd, "look"), &frames, cmd.get("label").and_then(|v| v.as_str()), &o.by, None)
         }
         "deleteLook" => engine.delete_look(space, st(cmd, "look"), &o.by),
+        "cueSave" => engine.save_cue_looks(space, cmd.get("cues").unwrap_or(&Value::Null), &o.by, st(cmd, "note")),
         "subSave" => engine.save_sub(space, cmd, &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
         "subDelete" => engine.delete_sub(space, st(cmd, "id"), &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
         "subLevel" => engine.set_sub_level(space, st(cmd, "id"), cmd.get("level").unwrap_or(&Value::Null), cmd.get("time"), &o.by),

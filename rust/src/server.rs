@@ -701,6 +701,7 @@ impl Server {
                 ("POST", ["setup", _, "createGroup" | "editGroup" | "deleteGroup" | "assign" | "unassign" | "savePalette" | "deletePalette"]) => false,
                 (_, ["setup", ..]) => true,
                 ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
+                ("POST", ["spaces", _, "cues", "save"]) => true,
                 ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
                 _ => false,
             };
@@ -916,6 +917,8 @@ impl Server {
                 let to = if truthy(&b["to"]) { b["to"].clone() } else { Value::Null };
                 return sub(json!({"op": "link", "space": id, "to": to, "by": by("panel")}));
             }
+            // Cue edits from the KGO 3D cue editor (programmer only): {cues: [{look, label, levels: {ch: pct}} | {look, delete: true}], note, by}
+            ("POST", ["spaces", id, "cues", "save"]) => return sub(json!({"op": "cueSave", "space": id, "cues": b["cues"], "note": if truthy(&b["note"]) { b["note"].clone() } else { json!("") }, "by": by("KGO 3D")})),
             ("POST", ["spaces", id, "looks", lk, "save"]) => return sub(if truthy(&b["def"]) {
                 json!({"op": "saveLook", "space": id, "look": lk, "def": b["def"], "note": if truthy(&b["note"]) { b["note"].clone() } else { json!("") }, "by": by("panel")})
             } else {

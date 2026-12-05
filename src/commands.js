@@ -49,6 +49,7 @@ function runCommand(engine, triggers, cmd, ctx) {
     case 'manual': return engine.setManual(cmd.space, { channels: cmd.channels, release: cmd.release, clear: !!cmd.clear }, o);
     case 'park': return engine.setPark(cmd.space, { channels: cmd.channels, release: cmd.release, clear: !!cmd.clear }, o);
     case 'saveLook': return engine.saveLook(cmd.space, cmd.look, cmd.def, { by: o.by, note: cmd.note || '' });
+    case 'cueSave': return engine.saveCueLooks(cmd.space, cmd.cues, { by: o.by, note: cmd.note || '' });
     case 'saveCurrent': return engine.saveCurrentAsLook(cmd.space, cmd.look, { by: o.by, label: cmd.label, note: cmd.note || 'Saved from current output' });
     case 'capture': {
       // frames travel with the command (base64), so whichever copy leads saves what this copy saw
