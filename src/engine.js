@@ -182,6 +182,7 @@ export class Engine {
       preview: null, // a look being edited, shown live in place of the look
       subLevel: {},  // submaster id -> fader 0-100. The recorded channels live in rig._subs.
       manual: {},    // "u/ch" -> percent. Applied after cues and submasters, so a manual value wins.
+      park: {},      // "u/ch" -> percent. Above manual, below the work-light hold; survives TAKE and CLEAR MANUAL.
       held: {},      // on-air edit lock: look name -> version still on output until the look is fired again
       stack: [],     // "ltp" spaces: looks in the order fired; each holds only the addresses it names
     };
@@ -353,15 +354,16 @@ export class Engine {
     return !(cctGrp && cctGrp.u == u && cctGrp.ch.includes(i + 1));
   }
 
-  // Priority stack, bottom to top: looks, FX, subs, manual, work-light hold, then the work light (panic) on top.
-  // Panic is the last word: nothing below it (an inhibitive sub pulled down, a manual 0) may dim it.
+  // Priority stack, bottom to top: looks, FX, subs, manual, park, work-light hold, then the work light (panic).
+  // Panic is the last word: nothing below it (an inhibitive sub pulled down, a manual or parked 0) may dim it.
   _computeTarget(S) {
     const out = this._computeTargetRaw(S);
     if (S.panic) return out;
     this._applySubs(S, out, this.cueOwn.get(S.id));
+    this._applyManual(S, out);
+    this._applyValues(out, S.park);
     const grp = this._workLightsHeld(S);
     if (grp) for (const c of grp.ch) if (out[grp.u]) out[grp.u][c - 1] = 0;
-    this._applyManual(S, out);
     return out;
   }
   // Work lights default to off in every look (they normally come up only once the broadcast day is over).
@@ -987,6 +989,20 @@ export class Engine {
     this.onChange('space', spaceId);
     return { ok: true, manual: { ...S.manual }, message: clear ? 'Manual cleared' : 'Manual values set' };
   }
+  // PARK: forced values per address, above manual. Same shape as setManual: channels sets, release (UNPARK) drops
+  // keys, clear drops every parked address. TAKE and CLEAR MANUAL leave it alone.
+  setPark(spaceId, { channels, release, clear } = {}, { by = 'Programmer', override = false } = {}) {
+    const S = this.space(spaceId);
+    if (S.onAir && !override) return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Park is locked until it is off air.` };
+    S.park ||= {};
+    if (clear) S.park = {};
+    for (const k of [].concat(release || [])) delete S.park[k];
+    if (channels != null && String(channels).trim() !== '' && !(typeof channels === 'object' && !Object.keys(channels).length)) Object.assign(S.park, parseAddressList(channels));
+    this._retarget(S, 0);
+    this.log('setup', { space: spaceId, by, message: clear ? 'Unpark all' : release && !channels ? 'Unpark' : 'Park' });
+    this.onChange('space', spaceId);
+    return { ok: true, park: { ...S.park }, message: clear ? 'Unparked all' : release && !channels ? 'Unparked' : 'Parked' };
+  }
   _subAddrs(S, d) {
     const rows = [];
     if (d.fixtures) {
@@ -1034,8 +1050,9 @@ export class Engine {
       if (out[u] && i >= 0 && i < 512) out[u][i] *= factor;
     }
   }
-  _applyManual(S, out) {
-    for (const [key, pct] of Object.entries(S.manual || {})) {
+  _applyManual(S, out) { this._applyValues(out, S.manual); }
+  _applyValues(out, values) {
+    for (const [key, pct] of Object.entries(values || {})) {
       const [u, c] = key.split('/').map(Number);
       if (out[u]) out[u][c - 1] = clamp(Number(pct), 0, 100) * 2.55;
     }
@@ -1125,7 +1142,7 @@ export class Engine {
       spaces[S.id] = {
         look: S.look, onAir: S.onAir, panic: S.panic, linkedTo: S.linkedTo, trims: { ...S.trims }, cct: S.cct,
         preview: S.preview, stack: [...S.stack], held: { ...S.held },
-        subLevel: { ...(S.subLevel || {}) }, manual: { ...(S.manual || {}) },
+        subLevel: { ...(S.subLevel || {}) }, manual: { ...(S.manual || {}) }, park: { ...(S.park || {}) },
         sensor: S.sensor ? { ...S.sensor } : null, idleMs: now - S.lastActivity, shutoffWarned: S.shutoffWarned,
         fadeRemainingMs: remain, cur: sparse(S.cur), target: sparse(S.target),
         chase: S.chase ? { name: S.chase.name, step: S.chase.step, stepElapsedMs: now - S.chase.stepAt, runElapsedMs: now - S.chase.startedAt,
@@ -1156,6 +1173,7 @@ export class Engine {
       S.preview = x.preview || null;
       S.subLevel = { ...(x.subLevel || {}) };
       S.manual = { ...(x.manual || {}) };
+      S.park = { ...(x.park || {}) };
       S.held = { ...(x.held || {}) };
       S.stack = (x.stack || []).filter(n => this.looks[id]?.[n]);
       for (const g of Object.keys(S.trims)) if (x.trims && g in x.trims) S.trims[g] = x.trims[g];
@@ -1372,7 +1390,7 @@ export class Engine {
           chase: S.chase ? { name: S.chase.name, label: S.cfg.chases?.[S.chase.name]?.label || S.chase.name, step: S.chase.step + 1, steps: S.cfg.chases?.[S.chase.name]?.steps.length || 0,
             loop: S.chase.loop, remainingSec: S.chase.endsAt == null ? null : Math.max(0, Math.round((S.chase.endsAt - now) / 1000)), returnTo: S.chase.prevLook } : null,
           looks: Object.entries(this.looks[S.id]).map(([name, rec]) => { const d = this.lookDef(S.id, name); return { name, label: d.label || name, layer: d.layer || null, priority: lookPriority(d), intensity: lookMerge(d), version: rec.current, versions: rec.versions.length, recorded: !(S.cfg.looks && name in S.cfg.looks) }; }),
-          subs: this.subState(S.id), manual: { ...S.manual },
+          subs: this.subState(S.id), manual: { ...S.manual }, park: { ...(S.park || {}) },
         };
       }),
     };

@@ -47,6 +47,7 @@ function runCommand(engine, triggers, cmd, ctx) {
     case 'subDelete': return engine.deleteSub(cmd.space, cmd.id, o);
     case 'subLevel': return engine.setSubLevel(cmd.space, cmd.id, cmd.level, o);
     case 'manual': return engine.setManual(cmd.space, { channels: cmd.channels, release: cmd.release, clear: !!cmd.clear }, o);
+    case 'park': return engine.setPark(cmd.space, { channels: cmd.channels, release: cmd.release, clear: !!cmd.clear }, o);
     case 'saveLook': return engine.saveLook(cmd.space, cmd.look, cmd.def, { by: o.by, note: cmd.note || '' });
     case 'saveCurrent': return engine.saveCurrentAsLook(cmd.space, cmd.look, { by: o.by, label: cmd.label, note: cmd.note || 'Saved from current output' });
     case 'capture': {

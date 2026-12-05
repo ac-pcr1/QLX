@@ -437,6 +437,7 @@ route('POST', '/api/spaces/:id/subs', (q, p, b) => submit({ op: 'subSave', space
 route('POST', '/api/spaces/:id/subs/:sub/delete', (q, p, b) => submit({ op: 'subDelete', space: p.id, id: p.sub, override: !!b.override, by: by(b, 'edit') }));
 route('POST', '/api/spaces/:id/subs/:sub/level', (q, p, b) => submit({ op: 'subLevel', space: p.id, id: p.sub, level: b.level, by: by(b) }));
 prog('POST', '/api/spaces/:id/manual', (q, p, b) => submit({ op: 'manual', space: p.id, channels: b.channels, release: b.release, clear: !!b.clear, override: !!b.override, by: 'Programmer' }));
+prog('POST', '/api/spaces/:id/park', (q, p, b) => submit({ op: 'park', space: p.id, channels: b.channels, release: b.release, clear: !!b.clear, override: !!b.override, by: 'Programmer' }));
 prog('POST', '/api/spaces/:id/looks/:look/capture', (q, p, b) => {
   if (!receiver) throw new Error('sACN input is off');
   const frames = receiver.snapshot(engine.space(p.id).universes);

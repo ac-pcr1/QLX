@@ -55,3 +55,13 @@ test('the work light wins over an inhibitive sub pulled down and a manual value 
   e.panic('main'); adv(1000);
   assert.deepEqual(wl(), [255, 255, 255], 'panic is applied last');
 });
+
+test('the work light wins over a parked 0, and the work-light hold wins over a parked value', () => {
+  const { e, adv, wl } = make();
+  e.fire('main', 'night'); adv(20000);
+  e.setPark('main', { channels: '1/17@60,1/33@60' }); adv(10);
+  assert.deepEqual(wl().slice(0, 2), [0, 0], 'held off: the hold sits above park');
+  e.setPark('main', { channels: '1/17@0' });
+  e.panic('main'); adv(1000);
+  assert.deepEqual(wl(), [255, 255, 255]);
+});
