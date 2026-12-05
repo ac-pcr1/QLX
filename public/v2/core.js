@@ -154,6 +154,11 @@
     if (bad.length) return { error: `NO CHANNEL ${[...new Set(bad)].join(' ')}` };
     return { groups: [...new Set(groups.flatMap(g => g.ids))], except: [...new Set(except)], plus: [...new Set(plus)] };
   };
+  lx.chLine = (nums, word = 'CH') => {
+    const a = [...new Set([...nums].map(Number))].sort((x, y) => x - y), out = [];
+    for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i + 1 ? `${a[i]} THRU ${a[j]}` : j > i ? `${a[i]} + ${a[j]}` : `${a[i]}`); i = j; }
+    return out.length ? `${word} ${out.join(' + ')}` : '';
+  };
   // Click a row to select it. Shift selects through from the anchor. Ctrl (or Cmd) adds or removes one row.
   lx.rangeClick = (order, selected, anchor, id, ev) => {
     const next = new Set(selected);
@@ -296,6 +301,7 @@
   lx.eosShort = eosShort;
   lx.runCmd = async (raw) => {
     const t = eosShort(raw); if (!t) return '';
+    { const r = lx.editCmd?.(t.toUpperCase().replace(/\s+/g, ' ')); if (r != null) return r; }
     const S = lx.studio, sp = S?.id, U = t.toUpperCase();
     // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
     const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
@@ -387,6 +393,8 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = Math.max(-1, cmdIdx - 1); inp.value = cmdIdx < 0 ? '' : cmdHist[cmdIdx]; }
       else if (e.key === 'F1') { e.preventDefault(); inp.value = 'HELP'; enter(); }
     };
+    lx.cmdPut = t => { inp.value = t ? t + ' ' : ''; };
+    lx.cmdRun = t => { inp.value = t; return enter(); };
     return h('div', { id: 'cmd' }, h('span', { class: 'lbl' }, 'COMMAND'), last, inp, res,
       h('button', { onclick: () => { inp.value = ''; res.textContent = ''; inp.focus(); } }, 'CLEAR'),
       h('button', { onclick: () => { if (!/^SOURCE/i.test(inp.value)) inp.value = 'SOURCE ' + inp.value; inp.focus(); } }, 'SOURCE'),
@@ -536,6 +544,66 @@
     const set = new Set(d.ch || []);
     return (ed.patch.fixtures || []).filter(f => Number(f[2]) === Number(d.u) && intensityAddrsOf(f).some(a => set.has(a)));
   }
+  const EMIT = /^(red|green|blue|white|amber|lime|cyan|indigo|uv|mint|cool_?white|warm_?white|ww|cw)$/i;
+  function lightAddrs(f) {
+    const ps = ed.patch?.fixtureTypes?.[f[1]]?.params || [];
+    const ints = ps.filter(p => p[3] === 1 || /^(intens|intensity|dimmer)$/i.test(p[0]));
+    const use = ints.length ? ints : ps.filter(p => EMIT.test(p[0]));
+    return { virt: !ints.length && use.length > 0, addrs: (use.length ? use : [[null, 1]]).map(p => `${f[2]}/${f[3] + p[1] - 1}`) };
+  }
+  function chanLevel(f, def = ed.def) {
+    if (!def) return 0;
+    const vals = lightAddrs(f).addrs.map(a => def.channels?.[a]).filter(v => v != null).map(Number);
+    if (vals.length) return Math.round(Math.max(...vals));
+    for (const [g, pct] of Object.entries(def.groups || {})) if (fixturesOfGroup(g).some(x => x[0] === f[0])) return Math.round(Number(pct));
+    return 0;
+  }
+  // Set a channel's level in the editor. Virtual intensity (no intensity parameter): the colour mix keeps its ratio.
+  function setChan(f, v) {
+    v = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const { virt, addrs } = lightAddrs(f);
+    if (virt) {
+      const cur = addrs.map(a => Number(ed.def.channels[a] ?? 0)), mx = Math.max(...cur);
+      addrs.forEach((a, i) => { ed.def.channels[a] = mx > 0 ? Math.round(cur[i] / mx * v * 100) / 100 : v; });
+    } else for (const a of addrs) ed.def.channels[a] = v;
+  }
+  function dropChan(f) { for (const a of lightAddrs(f).addrs) delete ed.def.channels[a]; }
+  lx.editCmd = U => {
+    if (lx.page !== 'edit' || !ed.def || !ed.patch) return null;
+    const fx = ed.patch.fixtures || [], byCh = n => fx.find(f => Number(f[0]) === n);
+    const SPEC = String.raw`(\d+(?:\s*(?:THRU|-|\+)\s*\d+)*)`, LV = String.raw`(FULL|OUT|[+\-]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+    const nums = (txt, exists) => { const out = []; let prev = null, thru = false;
+      for (const w of txt.replace(/-/g, ' THRU ').replace(/\+/g, ' ').split(/\s+/).filter(Boolean)) {
+        if (w === 'THRU') { thru = true; continue; } const n = +w;
+        if (thru && prev != null) { for (let k = Math.min(prev, n); k <= Math.max(prev, n); k++) if (exists(k)) out.push(k); } else out.push(n);
+        prev = n; thru = false; }
+      return [...new Set(out)]; };
+    const val = (w, now) => w === 'FULL' ? 100 : w === 'OUT' ? 0 : /^[+\-]/.test(w) ? Math.max(0, Math.min(100, now + Number(w.replace(/\s+/g, '')))) : Math.max(0, Math.min(100, Number(w)));
+    const mode = ed.preview ? 'PREVIEW' : 'BLIND', done = () => { ed.dirty = true; pushPreview(); schedule(); markModified(); };
+    const chSel = list => { ed.csel = new Set(list); ed.canchor = list[0]; if (lx.editLayout !== 'chans') { lx.editLayout = 'chans'; } };
+    let m;
+    if ((m = U.match(new RegExp(`^GROUP\\s+${SPEC}(?:\\s+(?:AT\\s+${LV}|(FULL|OUT)))?$`)))) {
+      const cat = selCatalog(), want = nums(m[1], k => cat.some(e => e.num === k)), hit = cat.filter(e => want.includes(e.num));
+      if (!hit.length) return `NO GROUP ${m[1]}`;
+      ed.gsel = new Set(hit.map(e => e.key)); ed.group = hit[0].ids[0];
+      const w = m[2] || m[3];
+      if (!w) { schedule(); return `${hit.map(e => `G${e.num} ${e.label}`).join(' + ')} SELECTED`; }
+      for (const e of hit) eSet(e, val(w, eLevel(e)));
+      done(); return `${hit.length} GROUP${hit.length > 1 ? 'S' : ''} AT ${w} · IN THE EDITOR (${mode}) · RECORD TO KEEP`;
+    }
+    if ((m = U.match(new RegExp(`^(?:CH\\s+)?${SPEC}(?:\\s+(?:AT\\s+${LV}|(FULL|OUT)|(AT|DELETE|RELEASE)))?$`)))) {
+      const list = nums(m[1], k => !!byCh(k)), bad = list.filter(n => !byCh(n));
+      if (bad.length) return `NO CH ${bad.join(', ')} IN THIS SPACE'S PATCH`;
+      if (!list.length) return `NO CH ${m[1]}`;
+      chSel(list);
+      const line = lx.chLine(list), w = m[2] || m[3];
+      if (m[4]) { list.forEach(n => dropChan(byCh(n))); done(); return `${line} OUT OF THE CUE · ${list.length} CH · ${mode}`; }
+      if (!w) { schedule(); return `${list.length} CH SELECTED · TYPE AT 50, AT +10, FULL`; }
+      for (const n of list) { const f = byCh(n); setChan(f, val(w, chanLevel(f))); }
+      done(); return `${list.length} CH AT ${w} · IN THE EDITOR (${mode}) · RECORD TO KEEP`;
+    }
+    return null;
+  };
   function fixtureLevel(f) {
     const vals = intensityAddrsOf(f).map(a => ed.def.channels?.[`${f[2]}/${a}`]).filter(v => v != null);
     if (vals.length) return Math.max(...vals.map(Number));
@@ -787,7 +855,7 @@
   // ---------- Edit Levels group layouts: FADERS (default), ROWS, GRID ----------
   // Groups are shown by area: TALENT, SET, FIXTURE TYPES, HOUSE, OTHER. A group's "area" in the station file wins;
   // otherwise it is guessed from its name. Eos groups split across universes ("... (universe 2)") show as one control.
-  const LAYOUTS = [['faders', 'FADERS'], ['rows', 'ROWS'], ['grid', 'GRID']];
+  const LAYOUTS = [['chans', 'CHANNELS'], ['faders', 'FADERS'], ['rows', 'ROWS'], ['grid', 'GRID']];
   lx.editLayout = document.body?.dataset.edit || store.get('lx2.editLayout') || 'faders';
   if (!LAYOUTS.some(([id]) => id === lx.editLayout)) lx.editLayout = 'faders';
   const AREAS = [['house', /practical|work|house/i], ['talent', /(^|_|\s)ad(_|\s|$)|chair|talent|key|fill|back(?!ing)|boost|traffic|lamp/i],
@@ -837,6 +905,7 @@
     else { ed.gsel.add(e.key); ed.group = e.ids[0]; }
     if (!ed.gsel.size) ed.group = null;
     else if (!ed.group) ed.group = [...ed.gsel].map(k => (ed.glist || []).find(x => x.key === k)?.ids[0]).find(Boolean) || e.ids[0];
+    lx.cmdPut?.(lx.chLine(selCatalog().filter(x => ed.gsel.has(x.key)).map(x => x.num), 'GROUP'));
     schedule();
   };
   const clamp100 = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
@@ -1048,7 +1117,41 @@
     lx.toast(`${hit.size} GROUP${hit.size > 1 ? 'S' : ''} @ ${w.toUpperCase()}`);
     schedule(); return true;
   }
+  // CHANNELS: one tile per channel (fixture) by number. Level in Eos colours against the stored cue and the one before.
+  // Click selects and puts CH n on the command line; Ctrl adds or removes one; Shift selects through. The bar moves the selection.
+  function chanView() {
+    const fx = [...(ed.patch?.fixtures || [])].sort((a, b) => a[0] - b[0]);
+    ed.csel ||= new Set(); ed.cshow ||= 'all';
+    const lv = f => chanLevel(f), base = f => chanLevel(f, ed.base), prev = f => chanLevel(f, ed.prev);
+    const shown = fx.filter(f => ed.cshow === 'all' || (ed.cshow === 'active' ? lv(f) > 0 || base(f) > 0 : ed.csel.has(f[0])));
+    const order = shown.map(f => f[0]), sel = fx.filter(f => ed.csel.has(f[0]));
+    const line = lx.chLine(sel.map(f => f[0]));
+    const lvs = sel.map(lv), lo = lvs.length ? Math.min(...lvs) : 0, hi = lvs.length ? Math.max(...lvs) : 0, mixed = lo !== hi;
+    const click = (ch, ev) => { const r = lx.rangeClick(order, ed.csel, ed.canchor, ch, ev); ed.canchor = r.anchor; ed.csel = r.selected; lx.cmdPut?.(lx.chLine([...ed.csel])); schedule(); };
+    const out = h('output', { class: 'mut' }, mixed ? '±0' : '');
+    const slider = h('input', { type: 'range', min: mixed ? -100 : 0, max: 100, value: mixed ? 0 : lo, disabled: !sel.length, 'aria-label': mixed ? 'Move all by' : 'Level', ...held,
+      oninput: ev => { if (mixed) { const d = +ev.target.value; out.textContent = (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d); } else num.value = ev.target.value; },
+      onchange: ev => { const v = +ev.target.value; if (mixed) { if (v) lx.cmdRun?.(`${line} AT ${v > 0 ? '+' : '-'}${Math.abs(v)}`); } else lx.cmdRun?.(`${line} AT ${v}`); } });
+    const num = h('input', { type: 'number', min: 0, max: 100, value: mixed || !sel.length ? '' : lo, placeholder: 'AT', disabled: !sel.length, onchange: ev => { if (ev.target.value !== '') lx.cmdRun?.(`${line} AT ${Math.max(0, Math.min(100, +ev.target.value))}`); } });
+    return h('div', { class: 'ech' },
+      h('div', { class: 'echbar' },
+        h('div', { class: 'seg' }, [['all', 'ALL'], ['active', 'ACTIVE'], ['sel', `SELECTED${sel.length ? ' ' + sel.length : ''}`]].map(([k, t]) => h('button', { class: ed.cshow === k ? 'sel' : '', onclick: () => { ed.cshow = k; schedule(); } }, t))),
+        h('span', { class: 'echsel', title: line }, sel.length ? `${line} · ${mixed ? `${lo}–${hi}% · slider moves all by the same amount` : `${lo}%`}` : 'Click a channel, or type CH 101 THRU 105 below'),
+        slider, mixed ? out : null, num,
+        h('button', { disabled: !sel.length, onclick: () => lx.cmdRun?.(`${line} AT FULL`) }, 'FULL'),
+        h('button', { disabled: !sel.length, onclick: () => lx.cmdRun?.(`${line} AT 0`) }, '0'),
+        h('button', { disabled: !sel.length, title: 'Take these channels out of the cue', onclick: () => lx.cmdRun?.(`${line} AT`) }, 'OUT OF CUE'),
+        h('button', { disabled: !sel.length, onclick: () => { ed.csel = new Set(); lx.cmdPut?.(''); schedule(); } }, 'CLEAR')),
+      h('div', { class: 'echgrid' }, shown.length ? shown.map(f => {
+        const v = lv(f), c = lx.eosClass(v, base(f), prev(f)), ch = f[0];
+        return h('button', { class: `ct ${c}${ed.csel.has(ch) ? ' sel' : ''}`, title: `${ch} ${f[4] || ''}\n${ed.patch.fixtureTypes?.[f[1]]?.model || f[1]} · ${f[2]}/${f[3]}`,
+          onmousedown: ev => { if (ev.shiftKey) ev.preventDefault(); }, onclick: ev => click(ch, ev),
+          onwheel: ev => { if (!ed.csel.has(ch)) return; ev.preventDefault(); const d = (ev.deltaY < 0 ? 1 : -1) * (ev.shiftKey ? 5 : 1); lx.cmdRun?.(`${line} AT ${d > 0 ? '+' : '-'}${Math.abs(d)}`); } },
+          h('b', {}, String(ch)), h('span', { class: 'lv' }, v ? String(v) : '·'), h('small', {}, f[4] || ''));
+      }) : h('div', { class: 'dim' }, ed.cshow === 'active' ? 'NOTHING UP IN THIS CUE · TRY ALL' : 'NO CHANNELS')));
+  }
   function groupArea(groups) {
+    if (lx.editLayout === 'chans') return chanView();
     if (!groups.length) return h('div', { class: 'dim' }, 'NO GROUPS');
     const list = entries(groups);
     return h('div', { class: 'gctl' }, (layouts[lx.editLayout] || layouts.faders)(list));
