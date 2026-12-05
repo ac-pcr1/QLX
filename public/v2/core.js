@@ -107,7 +107,9 @@
     else if (r && r.queued) lx.toast(r.message, true);
     return r;
   };
-  lx.fire = (space, look, extra = {}) => lx.act(`/api/spaces/${space}/fire`, { look, ...extra });
+  // Buttons echo the command they stand for on the command line, so every action reads the same way.
+  const echoed = (line, p) => p.then(r => { lx.cmdShow?.(line, r?.ok === false ? `REFUSED · ${r.message || ''}` : (r?.message || 'OK').toUpperCase()); return r; });
+  lx.fire = (space, look, extra = {}) => echoed(`TAKE ${look}`, lx.act(`/api/spaces/${space}/fire`, { look, ...extra }));
   lx.onAir = (space, on) => lx.act(`/api/spaces/${space}/onair`, { on });
   lx.hit = (space, chase) => lx.act(`/api/spaces/${space}/chase`, { chase });
   lx.stopHit = space => lx.act(`/api/spaces/${space}/chase/stop`);
@@ -239,7 +241,7 @@
   }
   // Check a saved programmer session once on load (a /setup tab that was already unlocked).
   if (lx.prog.key && !backend.demo) backend.call('GET', '/api/setup/whoami').then(r => { lx.prog.ok = !!r?.programmer; if (!lx.prog.ok) { session.set('lx2.prog', null); lx.prog.key = null; if (lx.mode === 'setup') lx.mode = 'operate'; } built = false; schedule(); });
-  function go(id) { if (lx.page === 'edit' && id !== 'edit') pages.edit.leave?.(); lx.page = id; store.set('lx2.page', id); const r = $('#page'); if (r) { delete r.dataset.u; delete r.dataset.p; delete r.dataset.v; } render(true); }
+  function go(id) { if (lx.page === 'edit' && id !== 'edit') pages.edit.leave?.(); lx.page = id; lx.cmdSpace = null; store.set('lx2.page', id); const r = $('#page'); if (r) { delete r.dataset.u; delete r.dataset.p; delete r.dataset.v; } render(true); }
   lx.go = go;
   function renderStat() {
     const el = $('#stat'); if (!el) return;
@@ -302,7 +304,8 @@
   lx.runCmd = async (raw) => {
     const t = eosShort(raw); if (!t) return '';
     { const r = lx.editCmd?.(t.toUpperCase().replace(/\s+/g, ' ')); if (r != null) return r; }
-    const S = lx.studio, sp = S?.id, U = t.toUpperCase();
+    // the space the page is showing (SUBS, GROUPS, CUES pick one); RUN pages use the panel's studio
+    const S = (lx.cmdSpace && lx.space(lx.cmdSpace)) || lx.studio, sp = S?.id, U = t.toUpperCase();
     // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
     const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
     const chAddr = n => {
@@ -329,7 +332,10 @@
     }
     if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+([\d.]+)(?:\s*\/\s*([\d.]+))?)?$/))) {
       const time = m[3] ? (m[4] ? `${m[3]}/${m[4]}` : m[3]) : null;
-      return say(await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]), time }));
+      // SUB 3 is the third sub as SUBS numbers them; a name is the sub's id
+      const subs = S.subs || [], byId = subs.find(x => x.id === m[1].toLowerCase()), byNum = /^\d+$/.test(m[1]) ? subs[+m[1] - 1] : null;
+      const id = (byId || byNum)?.id; if (!id) return `NO SUB ${m[1]}`;
+      return say(await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(id)}/level`, { level: lvl(m[2]), time }));
     }
     // Cue lists (tracking spec §4). CUE 202/ puts the command line in list 202; GO, BACK, HOLD then mean that list.
     {
@@ -424,7 +430,8 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = Math.max(-1, cmdIdx - 1); inp.value = cmdIdx < 0 ? '' : cmdHist[cmdIdx]; }
       else if (e.key === 'F1') { e.preventDefault(); inp.value = 'HELP'; enter(); }
     };
-    lx.cmdPut = t => { inp.value = t ? t + ' ' : ''; };
+    lx.cmdPut = t => { inp.value = t ? t + ' ' : ''; cmdIdx = -1; };
+    lx.cmdShow = (t, out = '') => { last.textContent = t; res.textContent = out; res.className = 'res'; };
     lx.cmdRun = t => { inp.value = t; return enter(); };
     return h('div', { id: 'cmd' }, h('span', { class: 'lbl' }, 'COMMAND'), last, inp, res,
       h('button', { onclick: () => { inp.value = ''; res.textContent = ''; inp.focus(); } }, 'CLEAR'),
@@ -432,6 +439,20 @@
       h('button', { class: 'on', onclick: enter }, 'ENTER'),
       h('span', { class: 'f1' }, 'F1'));
   };
+
+  // Every page: typing anywhere goes to the command line, as on the Eos and in the 3D cue editor. A page that
+  // takes keys itself (the EDIT grid keypad) handles them first and stops them; fields keep their own keys.
+  window.addEventListener('keydown', ev => {
+    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+    if (ev.target?.closest?.('input,select,textarea,[contenteditable],dialog') || document.querySelector('dialog[open]')) return;
+    const inp = $('#cmdin'); if (!inp) return;
+    if (ev.key === 'Enter' && inp.value.trim()) { ev.preventDefault(); inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
+    if (ev.key === 'Backspace' && inp.value) { ev.preventDefault(); inp.focus(); inp.value = inp.value.slice(0, -1); return; }
+    // a printable key: focus the line at its end and let the key land there
+    if (ev.key.length === 1 && /[0-9a-z/@+\-.!*# ]/i.test(ev.key) && !(ev.key === ' ' && !inp.value)) {
+      inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n);
+    }
+  });
 
   // ---------- helpers ----------
   lx.parseKey = k => { const [u, a] = k.split('/').map(Number); return { u, a }; };
@@ -919,6 +940,8 @@
     list.forEach((e, i) => (e.num = i + 1));
     return list;
   }
+  // GROUP n means the same group on every page: the numbering EDIT shows. Takes {groups, fixtures, fixtureTypes}.
+  lx.groupCatalog = P => { const was = ed.patch; ed.patch = { groups: P?.groups || {}, fixtures: P?.fixtures || [], fixtureTypes: P?.fixtureTypes || P?.profiles || {} }; try { return entries(Object.keys(ed.patch.groups)); } finally { ed.patch = was; } };
   const byArea = list => AREA_ORDER.map(a => [a, list.filter(e => e.area === a)]).filter(([, l]) => l.length);
   const eLevel = (e, def = ed.def) => Math.round(e.ids.reduce((s, g) => s + groupLevel(g, def), 0) / e.ids.length);
   // ETC Eos data colours: red manual (changed, not recorded), blue up from the previous cue, green down,

@@ -21,6 +21,7 @@
   function ensure() {
     if (!su.space) su.space = (spaces().find(s => s.id === lx.studio?.id) || spaces()[0])?.id;
     if (su.space && !su.rig && !su.loading && !su.err) load();
+    lx.cmdSpace = su.space;
   }
   // Run a Setup edit through lx.act (on-air lockout asks first), then reload the rig.
   async function edit(action, args) {
@@ -217,7 +218,7 @@
       if (p) { cls.push('ghost', p.x.ok ? 'fit' : 'bad'); if (p.j === 0) { cls.push('gfirst'); txt = String(p.x.ch); } title += ` · NEW CH ${p.x.ch}${p.x.ok ? '' : ': ' + p.x.why}`; }
       if (!txt) txt = a % 8 === 1 || a === 512 ? String(a) : '';
       cells.push(h('div', { class: cls.join(' '), title, style, 'data-a': a, onclick: () => {
-        if (o?.f) { su.psel = o.f[0]; su.ver++; lx.render(); return; }
+        if (o?.f) { su.psel = o.f[0]; lx.cmdPut?.(`CH ${o.f[0]}`); su.ver++; lx.render(); return; }
         if (o?.other) return lx.toast(`${o.other.space.toUpperCase()} USES ${su.pu}/${a}`, true);
         if (!prof(P.type)) return lx.toast('PICK A MODE FIRST, THEN THE GRID SHOWS WHERE IT FITS', true);
         if (P.mode === 'pick') { const k = Math.max(1, Number(P.count) || 1); let i = P.addrs.findIndex((x, j) => j < k && !x); if (i < 0) i = (P.next || 0) % k; P.addrs[i] = a; P.next = i + 1; }
@@ -350,6 +351,7 @@
           su.anchors[anchorKey] = r.anchor;
           input.value = formatChans(r.selected);
           input.dispatchEvent(new Event('input', { bubbles: true }));
+          lx.cmdPut?.(lx.chLine(r.selected));
           paint();
         },
       }, h('td', {}, String(f[0])), h('td', {}, f[4] || ''), h('td', {}, prof(f[1])?.model || f[1]), h('td', {}, `${f[2]}/${f[3]}`),
@@ -368,11 +370,12 @@
     if (!fresh(root, 'groups')) return;
     const G = su.gform, gs = Object.entries(su.rig.groups);
     if (su.group && su.group !== NEW && !su.rig.groups[su.group]) su.group = null;
-    const pickG = id => { su.group = id; su.gform = {}; su.ver++; lx.render(); };
-    // LIST: numbered as the command line numbers them (GROUP 3 AT 50)
-    const order = [...gs].sort((a, b) => (a[1].label || a[0]).localeCompare(b[1].label || b[0]));
+    // LIST: numbered as the command line and EDIT number them (GROUP 3 AT 50); universe copies share a number
+    const cat = lx.groupCatalog(su.rig), numOf = id => cat.find(e => e.ids.includes(id))?.num;
+    const order = cat.flatMap(e => e.ids.filter(id => su.rig.groups[id]).map(id => [id, su.rig.groups[id]]));
+    const pickG = id => { su.group = id; su.gform = {}; if (id && id !== NEW) lx.cmdPut?.(`GROUP ${numOf(id)}`); su.ver++; lx.render(); };
     if (!su.group && order.length) su.group = order[0][0];
-    const shown = order.map(([n, d], i) => [n, d, i + 1]);
+    const shown = order.map(([n, d]) => [n, d, numOf(n)]);
     // filter in place, so the field keeps focus while typing
     const filt = () => { const q = (su.gfind || '').trim().toLowerCase(); for (const b of rowsBox.children) if (b.dataset.q) b.hidden = !!q && !b.dataset.q.includes(q); };
     const find = h('input', { placeholder: 'Find a group', value: su.gfind || '', oninput: e => { su.gfind = e.target.value; filt(); } });
@@ -407,7 +410,7 @@
       const rn = h('input', { value: g.label || su.group });
       const add = h('input', { placeholder: '101-110, 205', value: G.pick || '', oninput: e => (G.pick = e.target.value) });
       const members = new Set(g.fixtures || []);
-      const num = order.findIndex(([n]) => n === su.group) + 1;
+      const num = numOf(su.group);
       main = h('div', { class: 'panel form bmain' },
         h('div', { class: 'hd' }, `GROUP ${num} · ${(g.label || su.group).toUpperCase()}`, h('span', { class: 'r' }, `${su.group} · ${g.u ? `UNIVERSE ${g.u}` : 'EMPTY'}`)),
         g.locked ? h('div', { class: 'note', style: { color: 'var(--warn)' } }, g.locked) : null,
@@ -587,14 +590,14 @@
     const inStack = new Set(sp?.stack || []);
     const lookRow = l => {
       const odd = l.priority !== 5 || l.intensity === 'htp';
-      return h('tr', { class: inStack.has(l.name) ? 'live' : '' },
+      return h('tr', { class: 'click' + (inStack.has(l.name) ? ' live' : ''), title: 'Puts TAKE on the command line', onclick: e => { if (!e.target.closest('select,button')) lx.cmdPut?.(`TAKE ${l.name}`); } },
         h('td', {}, inStack.has(l.name) ? h('b', {}, '▶ ', l.label) : l.label),
         h('td', { class: 'dim' }, (l.layer || '').toUpperCase()), h('td', {}, role(l.base, l.priority)),
         h('td', {}, prSel(l.priority, n => setPb(l, { priority: n }))),
         h('td', {}, h('div', { class: 'seg' }, [['ltp', 'LTP'], ['htp', 'HTP']].map(([k, t]) => h('button', { class: l.intensity === k ? 'sel' : '', onclick: () => l.intensity !== k && setPb(l, { intensity: k }) }, t)))),
         h('td', { class: 'act' }, odd ? h('button', { onclick: () => setPb(l, { priority: 5, intensity: 'ltp' }) }, 'NORMAL') : null));
     };
-    const listRow = L => h('tr', { class: L.q != null ? 'live' : '' },
+    const listRow = L => h('tr', { class: 'click' + (L.q != null ? ' live' : ''), onclick: e => { if (!e.target.closest('select,button')) lx.cmdPut?.(`GO LIST ${L.id}`); } },
       h('td', {}, L.q != null ? h('b', {}, '▶ ', `LIST ${L.id}`) : `LIST ${L.id}`, L.label ? h('span', { class: 'dim' }, ` ${L.label}`) : null),
       h('td', { class: 'dim' }, (L.mode || '').toUpperCase().replace('-', ' ')), h('td', {}, role(false, L.priority)),
       h('td', {}, prSel(L.priority, n => setList(L, n))), h('td', { class: 'dim' }, 'LTP'),
@@ -681,7 +684,7 @@
       return { ...emptySub(), id: s.id, label: s.label, groups: [...(s.groups || [])], extra: [...has].filter(c => !inn.has(c)), omit: s.fixtures ? [...inn].filter(c => !has.has(c)) : [],
         priority: s.priority, intensity: s.intensity, inhibit: !!s.inhibit, legacy: !s.fixtures && s.channels ? s.channels : null };
     };
-    const pickS = id => { su.sub = id; su.subForm = id === NEW ? emptySub() : id ? formOf(subs.find(s => s.id === id)) : null; su.ver++; lx.render(); };
+    const pickS = id => { const i = subs.findIndex(s => s.id === id); if (i >= 0) lx.cmdPut?.(`SUB ${i + 1}`); su.sub = id; su.subForm = id === NEW ? emptySub() : id ? formOf(subs.find(s => s.id === id)) : null; su.ver++; lx.render(); };
     if (!su.sub && subs.length) { su.sub = subs[0].id; su.subForm = formOf(subs[0]); }
     if (!su.sub && !subs.length) { su.sub = NEW; su.subForm = emptySub(); }
     const form = su.subForm ||= su.sub === NEW ? emptySub() : formOf(subs.find(s => s.id === su.sub));
@@ -706,9 +709,18 @@
       const r = await lx.act(`/api/spaces/${su.space}/subs`, body);
       if (r && r.ok !== false && !r.refused) { lx.toast(`${(body.label || 'SUB').toUpperCase()} SAVED`); su.sub = r.id || body.id || null; su.subForm = null; await load(); }
     };
-    const setLevel = async (s, level) => { const r = await lx.act(`/api/spaces/${su.space}/subs/${s.id}/level`, { level }); if (r && r.ok === false) lx.toast((r.message || 'REFUSED').toUpperCase(), true); };
-    const applyChanSet = next => { const inn = groupFix(form.groups); form.omit = [...inn].filter(c => !next.has(c)); form.extra = [...next].filter(c => !inn.has(c)); su.ver++; lx.render(); };
-    const toggleGroup = (id, ev, order) => { const r = lx.rangeClick(order || [id], new Set(form.groups), form.ga, id, ev); form.ga = r.anchor; form.groups = [...r.selected]; su.ver++; lx.render(); };
+    const setLevel = (s, level) => lx.cmdRun?.(`SUB ${subs.findIndex(x => x.id === s.id) + 1} AT ${level}`);
+    const applyChanSet = next => { const inn = groupFix(form.groups); form.omit = [...inn].filter(c => !next.has(c)); form.extra = [...next].filter(c => !inn.has(c)); lx.cmdPut?.(lx.chLine(next)); su.ver++; lx.render(); };
+    // group picks are by catalog entry (a group and its universe copies are one GROUP n)
+    const catalog = lx.groupCatalog(su.rig);
+    const onKeys = () => new Set(catalog.filter(e => e.ids.length && e.ids.every(id => form.groups.includes(id))).map(e => e.key));
+    const toggleGroup = (key, ev, order) => {
+      const r = lx.rangeClick(order || [key], onKeys(), form.ga, key, ev); form.ga = r.anchor;
+      const picked = catalog.filter(e => r.selected.has(e.key));
+      form.groups = picked.flatMap(e => e.ids);
+      lx.cmdPut?.(lx.chLine(picked.map(e => e.num), 'GROUP'));
+      su.ver++; lx.render();
+    };
     const toggleChan = (ch, ev, order) => { const r = lx.rangeClick(order || [ch], new Set(inSub), form.ca, ch, ev); form.ca = r.anchor; applyChanSet(r.selected); };
     const pickBox = (items, on, placeholder, key, asTable) => {
       const paint = (q) => {
@@ -744,8 +756,8 @@
       h('button', { class: 'add' + (su.sub === NEW ? ' sel' : ''), onclick: () => pickS(NEW) }, '+ NEW SUB'));
 
     // EDITOR
-    const catalog = [...groups].sort((a, b) => (a[1].label || a[0]).localeCompare(b[1].label || b[0])).map(([g, d], i) => ({ num: i + 1, ids: [g], label: d.label || g }));
-    const groupItems = catalog.map(g => ({ id: g.ids[0], on: form.groups.includes(g.ids[0]), text: `${g.num}  ${g.label}`, title: g.label, q: `${g.num} ${g.label} ${g.ids[0]}`.toLowerCase() }));
+    const onK = onKeys();
+    const groupItems = catalog.map(g => ({ id: g.key, on: onK.has(g.key), text: `${g.num}  ${g.label}`, title: g.label, q: `${g.num} ${g.label} ${g.ids.join(' ')}`.toLowerCase() }));
     const selText = lx.formatSelection(catalog, { groupIds: form.groups, except: form.omit, plus: form.extra, action: form.inhibit ? 'RECORD INHIBIT SUB' : 'RECORD SUB' }) || 'NONE';
     const selInput = h('input', { class: 'cl', placeholder: 'GROUP 23 EXCEPT 8 12', title: 'Group number or name, then EXCEPT and the channels to leave out. + adds a channel. CLEAR empties the line.' });
     const applySel = () => {

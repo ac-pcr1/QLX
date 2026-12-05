@@ -114,7 +114,7 @@
     ], 'RECORD');
     if (!a || !a.q) return;
     const r = await edit('/record', { cue: a.q, label: a.label || undefined, time: a.time || undefined }, 'RECORD');
-    if (ok(r)) cs.sel = String(r.q ?? a.q);
+    if (ok(r)) { cs.sel = String(r.q ?? a.q); lx.cmdShow?.(`RECORD CUE ${cs.list}/${cs.sel}`, `RECORDED ${cs.list}/${cs.sel}${r.created ? ' (NEW)' : ''} · ${r.moves} MOVE${r.moves === 1 ? '' : 'S'}`); }
   }
   async function cueFromLook() {
     const looks = (spaceState()?.looks || []).filter(l => l.name !== 'off');
@@ -145,8 +145,9 @@
     const mode = L.mode === 'track' ? await lx.choose(`UPDATE CUE ${c.q} FROM MANUAL VALUES. TRACK carries the new values on to later cues; CUE ONLY keeps the next cue as it was.`,
       [['', 'CANCEL'], ['cue-only', 'CUE ONLY'], ['track', 'TRACK', 'on']]) : 'cue-only';
     if (!mode) return;
-    const r = await edit('/update', { cue: c.q, mode }, `UPDATE CUE ${c.q}`);
-    if (ok(r)) lx.toast(r.message ? r.message.toUpperCase() : `CUE ${c.q} UPDATED`);
+    if (!(await liveGuard(`UPDATE CUE ${c.q}`))) return;
+    await lx.cmdRun?.(`UPDATE ${cs.list}/${c.q} ${mode === 'track' ? 'TRACK' : 'CUE ONLY'}`);
+    await loadSheet();
   }
   async function deleteCue(c) {
     const mode = await lx.choose(`DELETE CUE ${c.q}${c.label ? ' ' + c.label.toUpperCase() : ''}? CUE ONLY keeps later cues looking as they did; TRACK lets them change.`,
@@ -155,15 +156,17 @@
     const r = await edit(`/cues/${enc(c.q)}/delete`, { mode }, `DELETE CUE ${c.q}`);
     if (ok(r)) { cs.sel = null; lx.toast(`CUE ${c.q} DELETED`); }
   }
-  const play = async (verb, body = {}) => {
-    const r = await lx.act(`${base()}/${verb}`, body);
-    if (r && r.ok === false) return;
-    if (r && r.end) lx.toast('LAST CUE · NOTHING AFTER IT');
+  // Playback buttons type their command: GO LIST 2, BACK LIST 2, HOLD LIST 2, RELEASE LIST 2, GOTO CUE 2/4.
+  const play = (verb, body = {}) => {
+    const L = cs.list;
+    const line = verb === 'goto' ? `GOTO CUE ${L}/${body.cue}` : `${verb.toUpperCase()} LIST ${L}`;
+    return lx.cmdRun ? lx.cmdRun(line) : lx.act(`${base()}/${verb}`, body);
   };
 
   // ---------- page ----------
   lx.addPage('cues', 'CUES', (root) => {
     ensure();
+    lx.cmdSpace = cs.space;
     const S = spaceState();
     const L = lists().find(l => l.id === cs.list) || null;
     // re-render on data changes only, so typing in the cue form survives the live state ticking
@@ -176,7 +179,7 @@
       h('button', { class: s.id === cs.space ? 'sel' : '', onclick: () => { cs.space = s.id; cs.list = null; cs.sheet = null; cs.sel = null; cs.ver++; lx.render(); } }, s.name.toUpperCase())));
 
     // LISTS
-    const listRows = lists().map(l => h('button', { class: 'clist' + (l.id === cs.list ? ' sel' : ''), onclick: () => pick(l.id) },
+    const listRows = lists().map(l => h('button', { class: 'clist' + (l.id === cs.list ? ' sel' : ''), onclick: () => { pick(l.id); lx.cmdRun?.(`CUE ${l.id}/`); } },
       h('span', { class: 'r1' }, h('b', {}, `LIST ${l.id}${l.label ? ' · ' + l.label.toUpperCase() : ''}`), modeTag(l.mode)),
       h('span', { class: 'r2' }, `${l.cues} cue${l.cues === 1 ? '' : 's'}${l.q != null ? ` · ${l.held ? 'HELD' : 'LIVE'} AT ${l.q}` : ''}${l.priority !== 5 ? ` · P${l.priority}` : ''}`)));
     const aside = h('div', { class: 'panel clists' }, h('div', { class: 'hd' }, 'LISTS', h('span', { class: 'r' }, String(lists().length))),
@@ -211,7 +214,7 @@
       const link = [c.link != null ? `LINK ${c.link}` : '', c.loop != null ? `×${c.loop === 'inf' ? '∞' : c.loop}` : ''].filter(Boolean).join(' ');
       const flags = [c.block ? 'B' : '', c.allfade ? 'AF' : ''].filter(Boolean).join(' ');
       const look = c.look ? (c.only ? `(part) ${lookLabel(c.look)}` : lookLabel(c.look)) : (c.moves ? `${Object.keys(c.moves).length} ch` : '');
-      return h('tr', { class: `click ${st}${cs.sel === c.q ? ' sel' : ''}`, onclick: () => { cs.sel = c.q; cs.form = null; cs.ver++; lx.render(); } },
+      return h('tr', { class: `click ${st}${cs.sel === c.q ? ' sel' : ''}`, onclick: () => { cs.sel = c.q; cs.form = null; lx.cmdPut?.(`GOTO CUE ${cs.list}/${c.q}`); cs.ver++; lx.render(); } },
         h('td', { class: 'q' }, h('b', {}, `${st === 'live' ? (L.held ? '❚❚' : '▶') : st === 'next' ? '›' : ''} ${c.q}`)),
         h('td', {}, c.label || ''), h('td', { class: 'dim' }, look), h('td', {}, tm(c.time)), h('td', { class: 'dim' }, dl(c.time)),
         h('td', { class: flow ? 'warn' : 'dim' }, flow), h('td', { class: 'dim' }, link), h('td', { class: 'dim' }, flags));
