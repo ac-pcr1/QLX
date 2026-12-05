@@ -70,3 +70,30 @@ fn panic_beats_a_parked_or_manual_zero_and_the_hold_beats_park() {
     t.e.panic("main", &o()).unwrap(); t.adv(1000.0);
     assert_eq!(wl(&t), [255, 255, 255]);
 }
+
+#[test]
+fn sub_fades_on_up_and_down_times_and_a_hand_move_is_instant() {
+    let mut t = T::with(layers());
+    let s = t.e.save_sub("main", &json!({"label": "Desk", "channels": "1/1@100"}), "api", false).unwrap();
+    let id = s["id"].as_str().unwrap().to_string();
+    let lvl = |t: &T| t.e.sub_state("main").as_array().unwrap().iter().find(|x| x["id"] == json!(id)).unwrap()["level"].as_f64().unwrap();
+    t.e.set_sub_level("main", &id, &json!(70), Some(&json!("10/2")), "api").unwrap();
+    t.adv(5000.0); assert_eq!(lvl(&t), 35.0);
+    t.adv(5000.0); assert_eq!(lvl(&t), 70.0);
+    assert_eq!(pct(&t, 1), 70);
+    t.e.set_sub_level("main", &id, &json!(0), Some(&json!("10/2")), "api").unwrap();
+    t.adv(1000.0); assert_eq!(lvl(&t), 35.0);
+    t.e.set_sub_level("main", &id, &json!(50), None, "api").unwrap();
+    assert_eq!(lvl(&t), 50.0);
+}
+
+#[test]
+fn inhibitive_sub_scales_down_and_panic_still_wins() {
+    let p = format!("{}/../stations/kgo/station.json", env!("CARGO_MANIFEST_DIR"));
+    let mut t = T::with(serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap());
+    t.e.fire("main", "night", &o(), None).unwrap(); t.adv(20000.0);
+    let s = t.e.save_sub("main", &json!({"label": "All down", "channels": "1/17,1/33,1/330@100", "intensity": "inhibit"}), "api", false).unwrap();
+    t.e.set_sub_level("main", s["id"].as_str().unwrap(), &json!(0), None, "api").unwrap();
+    t.e.panic("main", &o()).unwrap(); t.adv(1000.0);
+    assert_eq!([17usize, 33, 330].map(|c| t.ch(1, c)), [255, 255, 255]);
+}

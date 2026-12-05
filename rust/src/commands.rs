@@ -89,6 +89,9 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
             engine.capture_look(space, st(cmd, "look"), &frames, cmd.get("label").and_then(|v| v.as_str()), &o.by, None)
         }
         "deleteLook" => engine.delete_look(space, st(cmd, "look"), &o.by),
+        "subSave" => engine.save_sub(space, cmd, &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
+        "subDelete" => engine.delete_sub(space, st(cmd, "id"), &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
+        "subLevel" => engine.set_sub_level(space, st(cmd, "id"), cmd.get("level").unwrap_or(&Value::Null), cmd.get("time"), &o.by),
         "manual" | "park" => engine.set_held_values(st(cmd, "op") == "park", space, cmd.get("channels"), cmd.get("release"), cmd.get("clear").and_then(|v| v.as_bool()).unwrap_or(false), &o, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
         "preview" => {
             let def = match cmd.get("def").filter(|v| v.is_object()) {

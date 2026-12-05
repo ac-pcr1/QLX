@@ -2,7 +2,8 @@
 //! green screen trims, color temperature, versioned looks with rollback, chases (the main studio's hits),
 //! and whole-state snapshots for the peer copy. A line-for-line port of src/engine.js.
 use crate::config::{ChaseDef, Config, Controller, GroupCfg, LookDef, SpaceCfg, LOOK_PRIORITY_DEFAULT};
-use crate::util::{clamp, iso, js_round, num, round1};
+pub const SUB_PRIORITY_DEFAULT: i64 = 8;
+use crate::util::{clamp, iso, js_round, num, round1, truthy};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -38,6 +39,30 @@ pub fn parse_address_list(spec: &Value) -> Result<IndexMap<String, f64>, String>
         }
     }
     if out.is_empty() { return Err("Name at least one address".into()); }
+    Ok(out)
+}
+/// Fixture channels, as Node's parseFixtureChannels: "101-110, 205@40" or {"101": 100}. A bare channel is 100%.
+pub fn parse_fixture_channels(spec: &Value) -> Result<IndexMap<String, f64>, String> {
+    let mut out = IndexMap::new();
+    let mut put = |c: i64, pct: f64| -> Result<(), String> {
+        if c < 1 || c > 99999 { return Err(format!("Bad channel {c}")); }
+        if !(0.0..=100.0).contains(&pct) { return Err(format!("Level for channel {c} is 0 to 100")); }
+        out.insert(c.to_string(), (pct * 10.0).round() / 10.0); Ok(())
+    };
+    if let Some(m) = spec.as_object() {
+        for (k, v) in m { put(k.parse().map_err(|_| format!("Bad channel {k}"))?, v.as_f64().or_else(|| v.as_str().and_then(|x| x.parse().ok())).unwrap_or(f64::NAN))?; }
+    } else {
+        let text = match spec { Value::String(x) => x.clone(), Value::Number(n) => n.to_string(), _ => String::new() };
+        for part in text.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()) {
+            let bad = || format!("Bad channel {part}. Use 101, 101-110 or 205@40");
+            let (rng, pct) = match part.split_once('@') { Some((a, l)) => (a, l.parse::<f64>().map_err(|_| bad())?), None => (part, 100.0) };
+            let (a, b) = match rng.split_once('-') { Some((a, b)) => (a.parse::<i64>().map_err(|_| bad())?, b.parse::<i64>().map_err(|_| bad())?), None => { let a = rng.parse::<i64>().map_err(|_| bad())?; (a, a) } };
+            if b < a || b - a > 5000 { return Err(format!("Bad channel {part}")); }
+            for c in a..=b { put(c, pct)?; }
+        }
+    }
+    drop(put);
+    if out.is_empty() { return Err("Name at least one channel".into()); }
     Ok(out)
 }
 pub fn parse_channels(spec: &Value) -> Result<Vec<u16>, String> {
@@ -157,6 +182,10 @@ pub struct Space {
     pub manual: IndexMap<String, f64>,
     /// PARK (stack level 6): "u/ch" -> percent, over manual; survives TAKE and CLEAR MANUAL
     pub park: IndexMap<String, f64>,
+    /// submaster faders (stack level 4): id -> 0-100. The recorded contents live in rig_state._subs.
+    pub sub_level: IndexMap<String, f64>,
+    /// running sub fades: id -> (from, to, start ms, duration ms)
+    pub sub_fade: IndexMap<String, (f64, f64, f64, f64)>,
     /// fixtures, profiles and palettes (station file, or rig.json once edited on the Node build's Setup screens)
     pub rig: crate::rig::Rig,
     /// each group's fixtures (indexes into rig.fixtures), for palette references
@@ -293,7 +322,7 @@ impl Engine {
             trims: cfg.trims.as_ref().map(|t| t.keys().map(|k| (k.clone(), 0.0)).collect()).unwrap_or_default(),
             cct: cfg.cct.as_ref().map(|c| c.default),
             sensor: cfg.sensor.as_ref().map(|sc| Sensor { floor: sc.floor.unwrap_or(0.0), ceiling: sc.ceiling.unwrap_or(100.0), ..Default::default() }),
-            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(), manual: IndexMap::new(), park: IndexMap::new(),
+            last_activity: now, shutoff_warned: false, chase: None, preview: None, stack: vec![], held: IndexMap::new(), manual: IndexMap::new(), park: IndexMap::new(), sub_level: IndexMap::new(), sub_fade: IndexMap::new(),
             rig, group_fx,
             cfg,
         };
@@ -435,6 +464,7 @@ impl Engine {
         let mut out = self.compute_target_raw(id);
         let s = &self.spaces[id];
         if s.panic { return out; }
+        self.apply_subs(s, &mut out);
         for vals in [&s.manual, &s.park] {
             for (k, pct) in vals {
                 let Some((u, c)) = k.split_once('/').and_then(|(u, c)| Some((u.parse::<u16>().ok()?, c.parse::<usize>().ok()?))) else { continue };
@@ -983,6 +1013,7 @@ impl Engine {
         let ids: Vec<String> = self.spaces.keys().cloned().collect();
         for id in &ids {
             self.advance_chase(id, now);
+            if !self.passive && self.advance_sub_fades(id, now) { changed = true; }
             if self.passive { if Self::step(self.space_mut(id), now) { changed = true; } continue; }
             // sensor smoothing (exponential, ~smoothingSec time constant)
             let (has_lux, tc, fade) = {
@@ -1054,6 +1085,7 @@ impl Engine {
                 "preview": s.preview.as_ref().map(|p| serde_json::to_value(p).unwrap()), "stack": s.stack, "held": s.held,
                 "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
+                "subLevel": s.sub_level.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "fadeRemainingMs": num(remain), "cur": sparse(&s.cur), "target": sparse(&s.target),
                 "chase": s.chase.as_ref().map(|c| json!({
                     "name": c.name, "step": c.step, "stepElapsedMs": num(now - c.step_at), "runElapsedMs": num(now - c.started_at),
@@ -1114,6 +1146,8 @@ impl Engine {
             let vals = |k: &str| -> IndexMap<String, f64> { x.get(k).and_then(|v| v.as_object()).map(|m| m.iter().filter_map(|(a, v)| v.as_f64().map(|p| (a.clone(), p))).collect()).unwrap_or_default() };
             s.manual = vals("manual");
             s.park = vals("park");
+            s.sub_level = vals("subLevel");
+            s.sub_fade.clear();
             s.held = x.get("held").and_then(|v| v.as_object()).map(|m| m.iter().filter_map(|(k, v)| v.as_u64().map(|n| (k.clone(), n as u32))).collect()).unwrap_or_default();
             let stack: Vec<String> = x.get("stack").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(String::from)).collect()).unwrap_or_default();
             s.stack = stack.into_iter().filter(|n| self.looks.get(id).map(|l| l.contains_key(n)).unwrap_or(false)).collect();
@@ -1262,6 +1296,7 @@ impl Engine {
                 "held": s.held.iter().map(|(l, v)| json!({"look": l, "onOutput": v, "saved": self.looks.get(&s.id).and_then(|x| x.get(l)).map(|r| r.current)})).collect::<Vec<_>>(),
                 "groupLabels": s.cfg.groups.iter().filter_map(|(g, d)| d.label.clone().map(|l| (g.clone(), json!(l)))).collect::<Map<_, _>>(),
                 "stack": if s.cfg.ltp { json!(s.stack) } else { Value::Null }, "sections": s.cfg.sections,
+                "subs": self.sub_state(&s.id),
                 "manual": s.manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "park": s.park.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>(),
                 "fading": s.fading, "fadeProgress": num(if s.fading && s.fade_ms > 0.0 { round1(((now - s.fade_start) / s.fade_ms).min(1.0)) } else { 1.0 }),
@@ -1484,6 +1519,7 @@ impl Engine {
             "editedBy": mine.and_then(|r| r.get("by")).cloned().unwrap_or(Value::Null),
             "fixtures": rig["fixtures"], "fixtureTypes": rig["fixtureTypes"], "groups": groups, "palettes": rig["palettes"], "paletteKinds": crate::rigedit::palette_kinds(),
             "profiles": profiles, "looks": lk, "lookPriorityDefault": LOOK_PRIORITY_DEFAULT, "priorities": Value::Object(self.universe_priorities()), "others": others,
+            "subPriorityDefault": SUB_PRIORITY_DEFAULT, "subs": self.sub_state(id),
             "manual": self.spaces[id].manual.iter().map(|(k, v)| (k.clone(), num(*v))).collect::<Map<_, _>>()}))
     }
     /// One edit from the Setup screens. Checks (args.check) only answer what would be affected.
@@ -1647,5 +1683,233 @@ impl Engine {
         self.rig_notes.push(Value::Null);
         self.changed = true;
         Ok(json!({"ok": true, "space": id, "tsl": self.tsl_config(id), "message": msg}))
+    }
+}
+
+// ---------- submasters (stack level 4), as src/engine.js ----------
+impl Engine {
+    fn subs_of(&self, id: &str) -> Map<String, Value> {
+        self.rig_state.get("_subs").and_then(|v| v.get(id)).and_then(|v| v.as_object()).cloned().unwrap_or_default()
+    }
+    fn sub_default(d: &Value) -> f64 { if d.get("inhibit").and_then(|v| v.as_bool()).unwrap_or(false) { 100.0 } else { 0.0 } }
+    fn sub_affecting(s: &Space, id: &str, d: &Value) -> bool {
+        let inh = d.get("inhibit").and_then(|v| v.as_bool()).unwrap_or(false);
+        let l = s.sub_level.get(id).copied();
+        if inh { l.unwrap_or(100.0) < 100.0 } else { l.unwrap_or(0.0) > 0.0 }
+    }
+    pub fn sub_state(&self, id: &str) -> Value {
+        let Some(s) = self.spaces.get(id) else { return json!([]) };
+        let mut v: Vec<Value> = self.subs_of(id).iter().map(|(k, d)| json!({
+            "id": k, "label": d.get("label").and_then(|x| x.as_str()).unwrap_or(k),
+            "priority": d.get("priority").and_then(|x| x.as_i64()).unwrap_or(SUB_PRIORITY_DEFAULT),
+            "intensity": if d.get("intensity").and_then(|x| x.as_str()) == Some("ltp") { "ltp" } else { "htp" },
+            "channels": d.get("channels").cloned().unwrap_or(Value::Null), "fixtures": d.get("fixtures").cloned().unwrap_or(Value::Null),
+            "groups": d.get("groups").cloned().unwrap_or(json!([])), "inhibit": d.get("inhibit").and_then(|x| x.as_bool()).unwrap_or(false),
+            "level": num(s.sub_level.get(k).copied().unwrap_or(0.0)),
+        })).collect();
+        v.sort_by(|a, b| a["label"].as_str().unwrap_or("").to_lowercase().cmp(&b["label"].as_str().unwrap_or("").to_lowercase()));
+        json!(v)
+    }
+    fn sub_id(&self, id: &str, spec: &Value) -> String {
+        let src = spec.get("id").filter(|v| truthy(v)).or_else(|| spec.get("label").filter(|v| truthy(v)));
+        let raw0 = src.map(|v| crate::rigedit::js_str(Some(v))).unwrap_or_default().trim().to_lowercase();
+        let mut raw = String::new();
+        let mut dash = false;
+        for ch in raw0.chars() { if ch.is_ascii_lowercase() || ch.is_ascii_digit() { raw.push(ch); dash = false; } else if !dash { raw.push('-'); dash = true; } }
+        let raw = raw.trim_matches('-').to_string();
+        let subs = self.subs_of(id);
+        if !raw.is_empty() { return raw; }
+        if spec.get("id").map(truthy).unwrap_or(false) { return raw; }
+        let mut n = subs.len() + 1;
+        while subs.contains_key(&format!("sub{n}")) { n += 1; }
+        format!("sub{n}")
+    }
+    pub fn save_sub(&mut self, id: &str, spec: &Value, by: &str, ovr: bool) -> R {
+        self.space(id)?;
+        let sid = self.sub_id(id, spec);
+        let had = self.subs_of(id).get(&sid).cloned();
+        let present = |v: Option<&Value>| v.filter(|x| !x.is_null()).cloned();
+        let raw = present(spec.get("fixtures")).or_else(|| present(spec.get("channels")))
+            .or_else(|| had.as_ref().and_then(|h| present(h.get("fixtures")))).or_else(|| had.as_ref().and_then(|h| present(h.get("channels")))).unwrap_or(Value::Null);
+        let dmx = match &raw { Value::String(t) => t.contains('/'), Value::Object(m) => m.keys().any(|k| k.contains('/')), _ => false };
+        let (ckey, content) = if dmx { ("channels", parse_address_list(&raw)?) } else { ("fixtures", parse_fixture_channels(&raw)?) };
+        let s = &self.spaces[id];
+        let groups: Vec<String> = match spec.get("groups").filter(|v| !v.is_null()) {
+            Some(g) => { let mut out: Vec<String> = vec![]; let list = match g { Value::Array(a) => a.clone(), o => vec![o.clone()] };
+                for x in list { let n = crate::rigedit::js_str(Some(&x)); if s.groups.contains_key(&n) && !out.contains(&n) { out.push(n); } } out }
+            None => had.as_ref().and_then(|h| h.get("groups")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+        };
+        let priority = match spec.get("priority").filter(|v| !v.is_null()) {
+            None => had.as_ref().and_then(|h| h.get("priority")).and_then(|v| v.as_i64()).unwrap_or(SUB_PRIORITY_DEFAULT),
+            Some(v) => { let f = v.as_f64().or_else(|| v.as_str().and_then(|x| x.parse().ok())).unwrap_or(f64::NAN);
+                if f.fract() != 0.0 || !(1.0..=10.0).contains(&f) { return Err("Submaster priority is a whole number from 1 to 10 (8 wins over a normal cue)".into()); } f as i64 }
+        };
+        let had_int = had.as_ref().and_then(|h| h.get("intensity")).and_then(|v| v.as_str()).map(String::from);
+        let mut intensity = spec.get("intensity").filter(|v| !v.is_null()).map(|v| crate::rigedit::js_str(Some(v)).to_lowercase()).unwrap_or_else(|| had_int.clone().unwrap_or_else(|| "htp".into()));
+        let had_inh = had.as_ref().and_then(|h| h.get("inhibit")).and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut inhibit = spec.get("inhibit").filter(|v| !v.is_null()).map(truthy).unwrap_or(had_inh);
+        if intensity == "inhibit" { inhibit = true; intensity = if had_int.as_deref() == Some("ltp") { "ltp".into() } else { "htp".into() }; }
+        if intensity != "ltp" && intensity != "htp" { return Err("Submaster intensity is ltp or htp".into()); }
+        let affecting = { let l = s.sub_level.get(&sid).copied(); if inhibit { l.unwrap_or(100.0) < 100.0 } else { l.unwrap_or(0.0) > 0.0 } };
+        if s.on_air && !ovr && had.is_some() && affecting {
+            return Ok(json!({"ok": false, "refused": "on-air lockout", "message": format!("{} ON AIR. This submaster is affecting output. Override?", s.cfg.name)}));
+        }
+        let label: String = spec.get("label").filter(|v| truthy(v)).map(|v| crate::rigedit::js_str(Some(v)))
+            .or_else(|| had.as_ref().and_then(|h| h.get("label")).and_then(|v| v.as_str()).map(String::from)).unwrap_or_else(|| sid.clone()).chars().take(40).collect();
+        let mut rec = json!({"label": label, "priority": priority, "intensity": intensity});
+        if inhibit { rec["inhibit"] = json!(true); }
+        rec[ckey] = Value::Object(content.iter().map(|(k, v)| (k.clone(), num(*v))).collect());
+        if !groups.is_empty() { rec["groups"] = json!(groups); }
+        {
+            let all = self.rig_state.entry("_subs").or_insert_with(|| json!({}));
+            if !all.get(id).map(|v| v.is_object()).unwrap_or(false) { all[id] = json!({}); }
+            all[id][&sid] = rec;
+        }
+        {
+            let sp = self.space_mut(id);
+            match sp.sub_level.get(&sid).copied() {
+                None => { sp.sub_level.insert(sid.clone(), if inhibit { 100.0 } else { 0.0 }); }
+                Some(l) => if inhibit && !had_inh && l == 0.0 { sp.sub_level.insert(sid.clone(), 100.0); },
+            }
+        }
+        self.rig_dirty = true; self.changed = true;
+        self.retarget(id, Some(0.0));
+        let tag = if inhibit { "INHIBIT".to_string() } else { format!("P{} {}", priority, intensity.to_uppercase()) };
+        self.log("setup", json!({"space": id, "by": by, "message": format!("Submaster {label} · {tag}")}));
+        let level = num(self.spaces[id].sub_level[&sid]);
+        Ok(json!({"ok": true, "id": sid, "label": label, "priority": priority, "intensity": intensity, "level": level, "message": format!("Submaster {label}")}))
+    }
+    pub fn delete_sub(&mut self, id: &str, sid: &str, by: &str, ovr: bool) -> R {
+        self.space(id)?;
+        let Some(d) = self.subs_of(id).get(sid).cloned() else { return Ok(json!({"ok": false, "message": format!("No submaster {sid}")})) };
+        let s = &self.spaces[id];
+        if s.on_air && !ovr && Self::sub_affecting(s, sid, &d) {
+            return Ok(json!({"ok": false, "refused": "on-air lockout", "message": format!("{} ON AIR. This submaster is affecting output. Override?", s.cfg.name)}));
+        }
+        if let Some(all) = self.rig_state.get_mut("_subs").and_then(|v| v.as_object_mut()) {
+            if let Some(m) = all.get_mut(id).and_then(|v| v.as_object_mut()) { m.remove(sid); if m.is_empty() { all.remove(id); } }
+            if all.is_empty() { self.rig_state.remove("_subs"); }
+        }
+        { let sp = self.space_mut(id); sp.sub_level.shift_remove(sid); sp.sub_fade.shift_remove(sid); }
+        self.rig_dirty = true; self.changed = true;
+        self.retarget(id, Some(0.0));
+        let label = d.get("label").and_then(|v| v.as_str()).unwrap_or(sid).to_string();
+        self.log("setup", json!({"space": id, "by": by, "message": format!("Submaster {label} deleted")}));
+        Ok(json!({"ok": true, "id": sid, "message": format!("Submaster {label} deleted")}))
+    }
+    /// time: seconds, "10", "10/3" (up/down). A hand fader move passes no time and is instant.
+    pub fn set_sub_level(&mut self, id: &str, sid: &str, level: &Value, time: Option<&Value>, by: &str) -> R {
+        self.space(id)?;
+        let Some(d) = self.subs_of(id).get(sid).cloned() else { return Err(format!("Unknown submaster: {sid}")) };
+        let l = level.as_f64().or_else(|| level.as_str().and_then(|x| x.trim().parse().ok())).unwrap_or(f64::NAN);
+        if !l.is_finite() { return Err("Submaster level is 0 to 100".into()); }
+        let n = round1(clamp(l, 0.0, 100.0));
+        let from = self.spaces[id].sub_level.get(sid).copied().unwrap_or(Self::sub_default(&d));
+        let secs = match time.filter(|v| !v.is_null()) {
+            None => 0.0,
+            Some(t) => {
+                let txt = match t { Value::String(x) => x.clone(), v => crate::rigedit::js_str(Some(v)) };
+                let first = txt.trim().split_whitespace().next().unwrap_or("").to_string();
+                let (u, dn) = match first.split_once('/') { Some((a, b)) => { let a: f64 = a.parse().unwrap_or(0.0); (a, b.parse().unwrap_or(a)) }, None => { let a: f64 = first.parse().unwrap_or(0.0); (a, a) } };
+                (if n >= from { u } else { dn }).max(0.0)
+            }
+        };
+        let now = self.now();
+        {
+            let sp = self.space_mut(id);
+            sp.sub_fade.shift_remove(sid);
+            if secs > 0.0 && n != from { sp.sub_fade.insert(sid.to_string(), (from, n, now, secs * 1000.0)); }
+            else { sp.sub_level.insert(sid.to_string(), n); }
+        }
+        self.touch_space(id);
+        self.retarget(id, Some(0.0));
+        let msg = if secs > 0.0 { format!("Sub {sid} to {} in {}s", num(n), num(secs)) } else { format!("Sub {sid} at {}", num(n)) };
+        Ok(json!({"ok": true, "id": sid, "level": num(n), "time": num(secs), "by": by, "message": msg}))
+    }
+    fn advance_sub_fades(&mut self, id: &str, now: f64) -> bool {
+        if self.spaces[id].sub_fade.is_empty() { return false; }
+        {
+            let sp = self.space_mut(id);
+            let fades: Vec<(String, (f64, f64, f64, f64))> = sp.sub_fade.iter().map(|(k, v)| (k.clone(), *v)).collect();
+            for (k, (from, to, t0, ms)) in fades {
+                let p = ((now - t0) / ms).min(1.0);
+                sp.sub_level.insert(k.clone(), round1(from + (to - from) * p));
+                if p >= 1.0 { sp.sub_fade.shift_remove(&k); }
+            }
+        }
+        self.retarget(id, Some(0.0));
+        true
+    }
+    /// Each sub's addresses as (universe, index 0-511, full %), from its fixtures (intensity addresses) or DMX channels.
+    fn sub_addrs(&self, s: &Space, d: &Value) -> Vec<(u16, usize, f64)> {
+        let mut rows = vec![];
+        if let Some(fx) = d.get("fixtures").and_then(|v| v.as_object()) {
+            let rig = self.rig_of(&s.id);
+            let fixtures = rig["fixtures"].as_array().cloned().unwrap_or_default();
+            for (ch, full) in fx {
+                let Ok(chn) = ch.parse::<f64>() else { continue };
+                let Some(f) = fixtures.iter().find(|x| x.get(0).and_then(|v| v.as_f64()) == Some(chn)) else { continue };
+                let tname = crate::rigedit::js_str(f.get(1));
+                let t = rig["fixtureTypes"].get(&tname);
+                let addrs = if t.is_some() { crate::rigedit::intensity_addrs(f, t) } else { vec![f.get(3).and_then(|v| v.as_f64()).unwrap_or(0.0) as i64] };
+                let u = f.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as u16;
+                for a in addrs { if a >= 1 { rows.push((u, (a - 1) as usize, clamp(full.as_f64().unwrap_or(0.0), 0.0, 100.0))); } }
+            }
+        }
+        if let Some(ch) = d.get("channels").and_then(|v| v.as_object()) {
+            for (k, full) in ch {
+                let Some((u, c)) = k.split_once('/').and_then(|(u, c)| Some((u.parse::<u16>().ok()?, c.parse::<usize>().ok()?))) else { continue };
+                if c >= 1 { rows.push((u, c - 1, clamp(full.as_f64().unwrap_or(0.0), 0.0, 100.0))); }
+            }
+        }
+        rows
+    }
+    /// Which playback priority owns each address now: the highest priority of the looks (or FX step) naming it.
+    fn owners(&self, s: &Space) -> BTreeMap<u16, Vec<i64>> {
+        let mut own: BTreeMap<u16, Vec<i64>> = s.universes.iter().map(|u| (*u, vec![0i64; 512])).collect();
+        let mut defs: Vec<&LookDef> = vec![];
+        if let Some(p) = &s.preview { defs.push(p); }
+        else if s.cfg.ltp { defs.extend(s.stack.iter().filter_map(|n| self.live_def(s, n))); }
+        else if !s.sensor.as_ref().map(|x| x.auto && x.level.is_some()).unwrap_or(false) {
+            if let Some(d) = s.look.as_deref().and_then(|l| self.live_def(s, l)) { defs.push(d); }
+        }
+        if let Some(c) = &s.chase { if let Some(step) = s.chases.get(&c.name).and_then(|d| d.steps.get(c.step)) { defs.push(step); } }
+        for d in defs {
+            let p = d.playback_priority();
+            let mut mark: Frames = s.universes.iter().map(|u| (*u, vec![-1f32; 512])).collect();
+            self.apply_def(s, d, &mut mark, true, true);
+            for (u, m) in &mark { let w = own.entry(*u).or_insert_with(|| vec![0; 512]); for i in 0..512 { if m[i] != -1.0 && p >= w[i] { w[i] = p; } } }
+        }
+        own
+    }
+    fn apply_subs(&self, s: &Space, out: &mut Frames) {
+        let subs = self.subs_of(&s.id);
+        if subs.is_empty() { return; }
+        let mut list: Vec<(&String, &Value)> = subs.iter().collect();
+        let pri = |d: &Value| d.get("priority").and_then(|v| v.as_i64()).unwrap_or(SUB_PRIORITY_DEFAULT);
+        list.sort_by(|a, b| pri(a.1).cmp(&pri(b.1)).then(a.0.cmp(b.0)));
+        let mut own = self.owners(s);
+        let mut scale: BTreeMap<(u16, usize), f64> = BTreeMap::new();
+        for (sid, d) in list {
+            let level = s.sub_level.get(sid).copied().unwrap_or(Self::sub_default(d)) / 100.0;
+            if d.get("inhibit").and_then(|v| v.as_bool()).unwrap_or(false) {
+                if level >= 1.0 { continue; }
+                for (u, i, full) in self.sub_addrs(s, d) {
+                    let f = 1.0 - (full / 100.0) * (1.0 - level);
+                    let e = scale.entry((u, i)).or_insert(1.0); if f < *e { *e = f; }
+                }
+                continue;
+            }
+            if level <= 0.0 { continue; }
+            let p = pri(d);
+            let htp = d.get("intensity").and_then(|v| v.as_str()) != Some("ltp");
+            for (u, i, full) in self.sub_addrs(s, d) {
+                let x = (full * 2.55 * level) as f32;
+                let (Some(o), Some(w)) = (out.get_mut(&u), own.get_mut(&u)) else { continue };
+                if i > 511 { continue; }
+                if p > w[i] { o[i] = x; w[i] = p; } else if p == w[i] { o[i] = if htp { o[i].max(x) } else { x }; }
+            }
+        }
+        for ((u, i), f) in scale { if let Some(o) = out.get_mut(&u) { if i < 512 { o[i] = (o[i] as f64 * f) as f32; } } }
     }
 }

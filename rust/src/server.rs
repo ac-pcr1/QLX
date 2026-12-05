@@ -697,6 +697,8 @@ impl Server {
                 ("GET", ["config"]) => true,
                 ("GET", ["setup", "whoami"]) => false,
                 ("POST", ["setup", "unlock" | "lock" | "pin"]) => false,
+                // group and palette edits are EDIT-mode work (session confirm), as in Node: no PIN
+                ("POST", ["setup", _, "createGroup" | "editGroup" | "deleteGroup" | "assign" | "unassign" | "savePalette" | "deletePalette"]) => false,
                 (_, ["setup", ..]) => true,
                 ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
                 ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
@@ -889,7 +891,9 @@ impl Server {
                 if !["addFixture", "editFixture", "deleteFixture", "createGroup", "editGroup", "deleteGroup", "assign", "unassign", "savePalette", "deletePalette"].contains(action) { return Some(Err(format!("Unknown setup action {}", action))); }
                 let mut a = b.get("args").filter(|v| v.is_object()).cloned().unwrap_or_else(|| b.clone());
                 if let Some(o) = a.as_object_mut() { o.remove("override"); o.remove("by"); }
-                return sub(json!({"op": "rig", "space": id, "action": action, "args": a, "override": truthy(&b["override"]), "source": "panel", "by": "Programmer"}));
+                let edit = ["createGroup", "editGroup", "deleteGroup", "assign", "unassign", "savePalette", "deletePalette"].contains(action);
+                let who = if edit { by("edit") } else { json!("Programmer") };
+                return sub(json!({"op": "rig", "space": id, "action": action, "args": a, "override": truthy(&b["override"]), "source": "panel", "by": who}));
             }
 
             ("POST", ["spaces", id, "fire"]) => return sub(cmd(vec![("op", json!("fire")), ("space", json!(id)), ("look", b["look"].clone()), ("fade", b["fade"].clone()), ("override", ov()), ("source", panel_src()), ("by", by("panel"))])),
@@ -929,6 +933,9 @@ impl Server {
                 return sub(cmd(vec![("op", json!("capture")), ("space", json!(id)), ("look", json!(lk)), ("label", b["label"].clone()), ("by", by("panel")), ("frames", Value::Object(frames))]));
             }
             ("POST", ["spaces", id, "looks", lk, "delete"]) => return sub(cmd(vec![("op", json!("deleteLook")), ("space", json!(id)), ("look", json!(lk)), ("by", by("panel"))])),
+            ("POST", ["spaces", id, "subs"]) => return sub(cmd(vec![("op", json!("subSave")), ("space", json!(id)), ("id", b["id"].clone()), ("label", b["label"].clone()), ("channels", b["channels"].clone()), ("fixtures", b["fixtures"].clone()), ("groups", b["groups"].clone()), ("priority", b["priority"].clone()), ("intensity", b["intensity"].clone()), ("inhibit", b["inhibit"].clone()), ("override", ov()), ("source", json!("panel")), ("by", by("edit"))])),
+            ("POST", ["spaces", id, "subs", sid, "delete"]) => return sub(cmd(vec![("op", json!("subDelete")), ("space", json!(id)), ("id", json!(sid)), ("override", ov()), ("source", json!("panel")), ("by", by("edit"))])),
+            ("POST", ["spaces", id, "subs", sid, "level"]) => return sub(cmd(vec![("op", json!("subLevel")), ("space", json!(id)), ("id", json!(sid)), ("level", b["level"].clone()), ("time", b["time"].clone()), ("source", json!("panel")), ("by", by("panel"))])),
             ("POST", ["spaces", id, op @ ("manual" | "park")]) => return sub(cmd(vec![("op", json!(op)), ("space", json!(id)), ("channels", b["channels"].clone()), ("release", b["release"].clone()), ("clear", json!(b["clear"].as_bool().unwrap_or(false))), ("override", ov()), ("source", json!("panel")), ("by", json!("Programmer"))])),
             ("POST", ["spaces", id, "preview"]) => return sub(cmd(vec![("op", json!("preview")), ("space", json!(id)), ("def", b["def"].clone()), ("override", ov()), ("source", json!("panel")), ("by", by("panel"))])),
             ("POST", ["spaces", id, "looks", lk, "rollback"]) => return sub(cmd(vec![("op", json!("rollback")), ("space", json!(id)), ("look", json!(lk)), ("version", b["version"].clone()), ("by", by("panel"))])),
