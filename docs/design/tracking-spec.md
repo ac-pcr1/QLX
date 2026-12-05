@@ -41,7 +41,7 @@ layers, exactly as a partial look does today (`_mergeLooks`).
 - Merge order inside level 2: by priority, then by the time the list or look last took (GO, GOTO, TAKE). This is the
   rule `_mergeLooks` uses today; a list is merged as one more partial def whose contents are its current state.
 - A **base look** TAKE clears the look stack only. Lists keep running unless the list is set
-  `release on base: yes` (setting per list, default **no**). Proposed; see open question 1.
+  `release on base: yes` (setting per list, default **no**). Decided, see §12.
 - PARK, MANUAL, SUBS, FX and the work light behave over a list exactly as over a look.
 - On air: automation GO never asks. A manual GO on a list that is outputting while ON AIR follows the
   "manual GO on air" setting (user profile, then show): ask (default) / allow / block.
@@ -51,7 +51,7 @@ layers, exactly as a partial look does today (`_mergeLooks`).
 | Command | Effect |
 |---|---|
 | `GO` (list selected) or `GO LIST 2` | Go to the next cue (by number) or the cue a LINK names. |
-| `BACK` | Go to the previous cue, on BACK time (setting, default 1 s), not the cue's time. |
+| `BACK` | Go to the previous cue, on BACK time (configurable, default 1 s), not the cue's time. |
 | `GOTO CUE 2/14 [TIME t]` | Jump to cue 14 in list 2. Target state per §2. Default time: the cue's own times. |
 | `HOLD LIST 2` | Freeze every running fade of the list at its current values. FOLLOW/HANG timers pause. |
 | `GO` while held | Resume from where it froze. |
@@ -190,12 +190,9 @@ never in the show file.
 11. Work light, PARK and MANUAL over a running list.
 12. Manual GO on air: ask / allow / block; automation GO never asks.
 
-## 12. Open questions for AC
+## 12. Decisions (AC, 2026-12-05)
 
-1. Should a base look TAKE release cue lists by default (`release on base: yes`), or leave them running (proposed
-   default **no**)?
-2. BACK: fixed BACK time (proposed 1 s) or the previous cue's own times?
-3. Do we need **multipart cues** (Eos parts) in Phase 2, or are discrete times enough? Proposed: discrete times
-   only; parts later if asked.
-4. Should RUN show list playbacks on the main screen (a small GO/BACK strip per running list), or only on the CUES
-   page and over automation?
+1. A base look TAKE does **not** release cue lists by default; each list has a `release on base` setting (default no).
+2. BACK uses a fixed BACK time, configurable, default 1 s (not the previous cue's own times).
+3. No multipart cues in Phase 2: discrete times only. Parts later if asked.
+4. No GO/BACK strip on RUN. Lists are played from the CUES page and by automation (RossTalk, Companion, rundown).
