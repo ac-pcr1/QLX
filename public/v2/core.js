@@ -280,7 +280,7 @@
   let cmdIdx = -1;
   // Eos keypad shorthand: 130A5 = CH 130 AT 5, 101T110A80 = CH 101 THRU 110 AT 80, @ = AT, F/FL = FULL, Q = CUE, S = SUB.
   const eosShort = raw => {
-    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', Q: 'CUE', S: 'SUB' };
+    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', S: 'SUB' };
     const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB)$/;
     const words = raw.trim().replace(/@/g, ' @ ').split(/\s+/).filter(Boolean), out = [];
     words.forEach((w, i) => {
