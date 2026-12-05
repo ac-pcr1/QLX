@@ -52,6 +52,7 @@ pub struct Server {
     level_seq: AtomicU64,
     looks_file: PathBuf,
     rig_file: PathBuf,
+    lists_file: PathBuf,
     state_file: PathBuf,
     /// Programmer sessions (x-lx-programmer) from unlocking Setup with the shared PIN: token -> expiry.
     sessions: Mutex<HashMap<String, f64>>,
@@ -143,6 +144,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     if let Err(e) = fs::create_dir_all(&data_dir) { eprintln!("Cannot make data folder {}: {}", data_dir.display(), e); return 2; }
     let looks_file = data_dir.join("looks.json");
     let rig_file = data_dir.join("rig.json"); // patch, group and palette edits from the Setup screens
+    let lists_file = data_dir.join("cuelists.json"); // cue lists: cues, moves, times and flags per space
     let log_path = data_dir.join("events.log");
     let state_file = data_dir.join("state.json");
     let http_port: u16 = arg("port").and_then(|p| p.parse().ok()).or(ctl.http_port).unwrap_or(8080);
@@ -178,6 +180,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     let own_label = own.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| own.to_string_lossy().to_string());
     for (k, v) in crate::rigedit::load_library(&own, &own_label) { engine.library.insert(k, v); }
     if let Some(r) = fs::read_to_string(&rig_file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) { engine.load_rig(&r); }
+    if let Some(l) = fs::read_to_string(&lists_file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) { engine.load_lists(&l); }
     if flag("clear-programmer-pin") && engine.programmer_access().is_some() { let _ = engine.set_programmer_pin(None, "startup"); }
     else if let Some(p) = &seed_pin { if engine.programmer_access().is_none() { let _ = engine.set_programmer_pin(Some(&crate::access::pin_record(p)), "startup"); } }
     let settings = Settings::from(&ctl.redundancy);
@@ -203,7 +206,7 @@ pub fn run(argv: Vec<String>) -> i32 {
         core: Mutex::new(Core { e: engine, p: peer, recent: VecDeque::new(), health, state_dirty: true, log }),
         hub: Hub::new(), root: root.clone(), raw: raw.clone(), logo_file: logo_file.clone(), station_id: station_id.clone(), node: node.clone(),
         peer_url: peer_url.clone(), token, sender: Mutex::new(sender), receiver, universes: universes.clone(),
-        hit_space: default_hit_space(&raw), settings, started: now_ms(), level_seq: AtomicU64::new(0), looks_file, rig_file, state_file, sessions: Mutex::new(HashMap::new()), prog_timeout_ms, bad_pins: Mutex::new(HashMap::new()), dials: Mutex::new(HashMap::new()),
+        hit_space: default_hit_space(&raw), settings, started: now_ms(), level_seq: AtomicU64::new(0), looks_file, rig_file, lists_file, state_file, sessions: Mutex::new(HashMap::new()), prog_timeout_ms, bad_pins: Mutex::new(HashMap::new()), dials: Mutex::new(HashMap::new()),
         tsl: Mutex::new(if flag("no-tsl") { None } else { Some(crate::tsl::TslOut::new()) }), tsl_on: !flag("no-tsl"),
     });
 
@@ -569,6 +572,13 @@ impl Server {
                 c.e.changed = false;
                 c.p.role_changed = false;
                 let looks = if c.e.looks_dirty { c.e.looks_dirty = false; serde_json::to_string_pretty(&c.e.looks).ok() } else { None };
+                if c.e.lists_dirty {
+                    c.e.lists_dirty = false;
+                    if let Ok(r) = serde_json::to_string_pretty(&c.e.cue_lists) {
+                        let tmp = self.lists_file.with_extension("json.tmp");
+                        if fs::write(&tmp, r).is_ok() { let _ = fs::rename(&tmp, &self.lists_file); }
+                    }
+                }
                 if c.e.rig_dirty {
                     c.e.rig_dirty = false;
                     if let Ok(r) = serde_json::to_string_pretty(&c.e.rig_state) {
@@ -719,6 +729,8 @@ impl Server {
                 (_, ["setup", ..]) => true,
                 ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
                 ("POST", ["spaces", _, "cues", "save"]) => true,
+                ("POST", ["spaces", _, "lists", _, "save" | "delete" | "options" | "record" | "update"]) => true,
+                ("POST", ["spaces", _, "lists", _, "cues", ..]) => true,
                 ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
                 _ => false,
             };
@@ -962,6 +974,32 @@ impl Server {
             ("POST", ["spaces", id, "looks", lk, "rollback"]) => return sub(cmd(vec![("op", json!("rollback")), ("space", json!(id)), ("look", json!(lk)), ("version", b["version"].clone()), ("by", by("panel"))])),
             ("POST", ["spaces", id, "chase"]) => return sub(cmd(vec![("op", json!("chase")), ("space", json!(id)), ("chase", b["chase"].clone()), ("loop", b["loop"].clone()), ("override", ov()), ("source", panel_src()), ("by", by("panel"))])),
             ("POST", ["spaces", id, "chase", "stop"]) => return sub(cmd(vec![("op", json!("stopChase")), ("space", json!(id)), ("override", ov()), ("source", panel_src()), ("by", by("panel"))])),
+            // Cue lists (docs/design/tracking-spec.md): playback from panels, edits for the programmer.
+            ("GET", ["spaces", id, "lists"]) => { let c = lock(&self.core); ok(c.e.lists_state(id)) }
+            ("GET", ["spaces", id, "lists", l]) => { let c = lock(&self.core); c.e.cue_sheet(id, l).map(Reply::Json) }
+            ("POST", ["spaces", id, "lists", l, verb @ ("go" | "back" | "goto" | "hold" | "release")]) => {
+                let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
+                return sub(json!({"op": "list", "space": id, "list": l, "verb": verb, "q": q, "time": b["time"], "override": ov(), "source": panel_src(), "by": by("panel")}));
+            }
+            ("POST", ["spaces", id, "lists", l, "save"]) => return sub(json!({"op": "listSave", "space": id, "list": l, "data": if b["list"].is_object() { b["list"].clone() } else { b.clone() }, "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "delete"]) => return sub(json!({"op": "listDelete", "space": id, "list": l, "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "options"]) => return sub(json!({"op": "listOptions", "space": id, "list": l, "options": b, "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "record"]) => {
+                let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
+                return sub(json!({"op": "cueRecord", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "label": b["label"], "time": b["time"], "by": "Programmer"}));
+            }
+            ("POST", ["spaces", id, "lists", l, "update"]) => {
+                let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
+                return sub(json!({"op": "cueUpdate", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "by": "Programmer"}));
+            }
+            ("POST", ["spaces", id, "lists", l, "cues", q, "delete"]) => return sub(json!({"op": "cueDelete", "space": id, "list": l, "q": q, "mode": b["mode"], "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "cues", q]) => return sub(json!({"op": "cueEdit", "space": id, "list": l, "q": q, "patch": if b["patch"].is_object() { b["patch"].clone() } else { b.clone() }, "by": "Programmer"})),
+            // Companion: /api/list?list=2&verb=go|back|hold|release (&space=main), or &cue=14 for GOTO (&time=2)
+            ("GET", ["list"]) => {
+                let verb = if req.q("cue").filter(|s| !s.is_empty()).is_some() { json!("goto") } else { req.q("verb").filter(|s| !s.is_empty()).map(|s| json!(s)).unwrap_or(json!("go")) };
+                let time = req.q("time").and_then(|t| t.parse::<f64>().ok()).map(num).unwrap_or(Value::Null);
+                return sub(json!({"op": "list", "space": qs("space"), "list": qs("list"), "verb": verb, "q": qs("cue"), "time": time, "override": q1("override"), "source": "companion", "by": qby()}));
+            }
             ("POST", ["closure", n]) => {
                 let n: f64 = n.parse().unwrap_or(f64::NAN);
                 return sub(json!({"op": "closure", "n": num(n), "state": if b["state"] == "open" { "open" } else { "close" }, "source": "closure", "by": by("closure-http")}));

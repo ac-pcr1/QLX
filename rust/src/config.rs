@@ -26,6 +26,9 @@ pub struct Controller {
     pub sacn: SacnCfg,
     pub default_fade_sec: Option<f64>,
     pub shutoff_warn_min: Option<f64>,
+    /// cue lists: a manual GO while ON AIR is "ask" (default), "allow" or "block"; BACK time in seconds (1)
+    pub manual_go_on_air: Option<String>,
+    pub back_time_sec: Option<f64>,
     #[serde(default)]
     pub redundancy: Redundancy,
 }
@@ -139,6 +142,9 @@ pub struct LookDef {
     /// Intensity merge: "htp" takes the higher intensity at equal priority; latest takes precedence ("ltp") when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intensity: Option<String>,
+    /// A cue list's state, already rendered: (u*512 + i, DMX level). Never saved.
+    #[serde(skip)]
+    pub raw: Option<Vec<(u32, f32)>>,
 }
 
 pub const LOOK_PRIORITY_DEFAULT: i64 = 5;
