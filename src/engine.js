@@ -3,7 +3,7 @@
 // Pure JavaScript with no Node imports, so the same file runs in the browser demo.
 
 import { checkStation, resolvePanel, productOf } from './station.js';
-import { editRig, groupFixtures, applyPalettes, keyFixtures, fixtureUsage, expand, PALETTE_KINDS, intensityAddrs, footprintAddrs } from './rig.js';
+import { editRig, groupFixtures, applyPalettes, keyFixtures, fixtureUsage, expand, PALETTE_KINDS, intensityAddrs, footprintAddrs, isEmitter } from './rig.js';
 
 export const SOURCES_ALLOWED_ON_AIR = new Set(['rosstalk', 'gpi', 'cc', 'closure', 'rundown', 'shutoff', 'system']);
 
@@ -24,11 +24,85 @@ export function parseChannels(spec) {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// A fade time: 3, "5/3" (up/down), "5/3 0/1" (with delay up/down), or {up, down, delayUp, delayDown}. Seconds.
+// Dimmer curves, 0..1 in and out.
+export function shapeCurve(curve, x) {
+  switch (curve) {
+    case 'square': return x * x;
+    case 'invsquare': return Math.sqrt(x);
+    case 's': return x * x * (3 - 2 * x);
+    default: if (Array.isArray(curve) && curve.length > 1) { // [[in, out], ...] 0..100, sorted by in
+      const pts = curve.map(([a, b]) => [a / 100, b / 100]);
+      if (x <= pts[0][0]) return pts[0][1];
+      for (let k = 1; k < pts.length; k++) if (x <= pts[k][0]) { const [a0, b0] = pts[k - 1], [a1, b1] = pts[k]; return b0 + (b1 - b0) * (x - a0) / ((a1 - a0) || 1); }
+      return pts[pts.length - 1][1];
+    }
+    return x;
+  }
+}
+export function parseFade(f, dflt = 3) {
+  if (f && typeof f === 'object') { const up = Number(f.up ?? f.down ?? dflt) || 0; return { up, down: Number(f.down ?? up) || 0, delayUp: Number(f.delayUp) || 0, delayDown: Number(f.delayDown) || 0 }; }
+  if (typeof f === 'string' && /\//.test(f)) {
+    const [t, d] = f.trim().split(/\s+/), [up, down] = t.split('/').map(Number), [du, dd] = (d || '0/0').split('/').map(Number);
+    return { up: up || 0, down: Number.isFinite(down) ? down : up || 0, delayUp: du || 0, delayDown: Number.isFinite(dd) ? dd : du || 0 };
+  }
+  const n = Math.max(0, Number(f ?? dflt) || 0);
+  return { up: n, down: n, delayUp: 0, delayDown: 0 };
+}
 const round1 = v => Math.round(v * 10) / 10;
 // Playback priority per look, 1 to 10 as on Eos; 5 unless set. Intensity merges latest-takes-precedence
-// unless the look says htp. Submasters, when they come, are meant to default to htp.
+// unless the look says htp. A submaster defaults to priority 8 and HTP, so it wins over a normal cue.
+// Manual values are applied last and win over cues and submasters.
 export const LOOK_PRIORITY_DEFAULT = 5;
+export const SUB_PRIORITY_DEFAULT = 8;
 export const lookPriority = d => (Number.isInteger(d?.priority) ? d.priority : LOOK_PRIORITY_DEFAULT);
+// "1/1-24, 2/5@40" or {"1/1": 100} -> { "u/ch": percent at full }. A bare address is 100%.
+export function parseAddressList(spec) {
+  if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
+    const out = {};
+    for (const [k, v] of Object.entries(spec)) {
+      const [u, c] = String(k).split('/').map(Number);
+      if (!Number.isInteger(u) || u < 1 || !Number.isInteger(c) || c < 1 || c > 512) throw new Error(`Bad address ${k}`);
+      const pct = Number(v);
+      if (!(pct >= 0 && pct <= 100)) throw new Error(`Level for ${k} is 0 to 100`);
+      out[`${u}/${c}`] = Math.round(pct * 10) / 10;
+    }
+    if (!Object.keys(out).length) throw new Error('Name at least one address');
+    return out;
+  }
+  const out = {};
+  for (const part of String(spec ?? '').split(',').map(s => s.trim()).filter(Boolean)) {
+    const m = part.match(/^(\d+)\/(\d+)(?:-(\d+))?(?:@(\d+(?:\.\d+)?))?$/);
+    if (!m) throw new Error(`Bad address ${part}. Use 1/1, 1/1-24 or 2/5@40`);
+    const u = +m[1], a = +m[2], b = m[3] ? +m[3] : a, pct = m[4] != null ? +m[4] : 100;
+    if (u < 1 || a < 1 || b > 512 || b < a || pct < 0 || pct > 100) throw new Error(`Bad address ${part}`);
+    for (let c = a; c <= b; c++) out[`${u}/${c}`] = Math.round(pct * 10) / 10;
+  }
+  if (!Object.keys(out).length) throw new Error('Name at least one address');
+  return out;
+}
+// Fixture channels, as on the console: "101-110, 205@40" or {"101": 100}. A bare channel is 100% at full.
+export function parseFixtureChannels(spec) {
+  const out = {};
+  const put = (c, pct) => {
+    if (!Number.isInteger(c) || c < 1 || c > 99999) throw new Error(`Bad channel ${c}`);
+    if (!(pct >= 0 && pct <= 100)) throw new Error(`Level for channel ${c} is 0 to 100`);
+    out[String(c)] = Math.round(pct * 10) / 10;
+  };
+  if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
+    for (const [k, v] of Object.entries(spec)) put(Number(k), Number(v));
+  } else {
+    for (const part of String(spec ?? '').split(',').map(s => s.trim()).filter(Boolean)) {
+      const m = part.match(/^(\d+)(?:-(\d+))?(?:@(\d+(?:\.\d+)?))?$/);
+      if (!m) throw new Error(`Bad channel ${part}. Use 101, 101-110 or 205@40`);
+      const a = +m[1], b = m[2] ? +m[2] : a, pct = m[3] != null ? +m[3] : 100;
+      if (b < a || b - a > 5000) throw new Error(`Bad channel ${part}`);
+      for (let c = a; c <= b; c++) put(c, pct);
+    }
+  }
+  if (!Object.keys(out).length) throw new Error('Name at least one channel');
+  return out;
+}
 // A TSL UMD destination, tidied: UDP by default, TSL 3.1 unless "5".
 export function normTsl(c = {}) {
   const protocol = ['udp', 'tcp', 'off'].includes(String(c.protocol).toLowerCase()) ? String(c.protocol).toLowerCase() : 'udp';
@@ -81,6 +155,7 @@ export class Engine {
     this.spaces = new Map();
     this.looks = {};          // looks[space][name] = {versions:[{v, at, by, note, def}], current}
     this.health = {};
+    this.cueOwn = new Map(); // space id -> { universe: Uint8Array(512) } priority that last owned each address
     this.rundown = { rows: null, next: 0 }; // shared rundown: null rows = the Studio's dayparts
     const saved = opts.looksState || {};
     for (const cfg of config.spaces) this._addSpace(cfg, saved[cfg.id] || {});
@@ -130,6 +205,9 @@ export class Engine {
       lastActivity: this.now(), shutoffWarned: false,
       chase: null, // {name, step, stepAt, startedAt, endsAt, loop, prevLook, source, by}
       preview: null, // a look being edited, shown live in place of the look
+      subLevel: {},  // submaster id -> fader 0-100. The recorded channels live in rig._subs.
+      manual: {},    // "u/ch" -> percent. Applied after cues and submasters, so a manual value wins.
+      park: {},      // "u/ch" -> percent. Above manual, below the work-light hold; survives TAKE and CLEAR MANUAL.
       held: {},      // on-air edit lock: look name -> version still on output until the look is fired again
       stack: [],     // "ltp" spaces: looks in the order fired; each holds only the addresses it names
     };
@@ -244,13 +322,23 @@ export class Engine {
 
   // A look's palette references: {group or "fx:101-110": {ip, cp, pr, ...: palette number}}. Palettes are
   // looked up when the look plays, so changing a palette changes every look that uses it (as on Eos).
+  _fixtureInPalette(S, key, pal, f) {
+    if (!pal?.groups?.length) return true;
+    if (pal.groups.includes(key)) return true;
+    if (pal.byFixture?.[f[0]]) return true;
+    return pal.groups.some(g => (S.groups[g]?.fixtures || []).some(x => x[0] === f[0]));
+  }
   _applyPaletteRefs(S, refs, out) {
     const pals = S.cfg.palettes || {}, types = S.cfg.fixtureTypes || {}, rig = this._rigOf(S);
     let any = false;
     for (const [key, ref] of Object.entries(refs || {})) {
-      const list = ['pr', 'ip', 'cp', 'fp', 'bp'].filter(k => ref?.[k] != null).map(k => pals[k]?.[String(ref[k])]).filter(Boolean);
-      if (!list.length) continue;
-      for (const f of keyFixtures(rig, key, S.groups)) { applyPalettes(out, f, types[f[1]], list); any = true; }
+      const named = ['pr', 'ip', 'cp', 'fp', 'bp'].filter(k => ref?.[k] != null).map(k => pals[k]?.[String(ref[k])]).filter(Boolean);
+      if (!named.length) continue;
+      for (const f of keyFixtures(rig, key, S.groups)) {
+        const list = named.filter(p => this._fixtureInPalette(S, key, p, f));
+        if (!list.length) continue;
+        applyPalettes(out, f, types[f[1]], list); any = true;
+      }
     }
     return any;
   }
@@ -291,8 +379,14 @@ export class Engine {
     return !(cctGrp && cctGrp.u == u && cctGrp.ch.includes(i + 1));
   }
 
+  // Priority stack, bottom to top: looks, FX, subs, manual, park, work-light hold, then the work light (panic).
+  // Panic is the last word: nothing below it (an inhibitive sub pulled down, a manual or parked 0) may dim it.
   _computeTarget(S) {
     const out = this._computeTargetRaw(S);
+    if (S.panic) return out;
+    this._applySubs(S, out, this.cueOwn.get(S.id));
+    this._applyManual(S, out);
+    this._applyValues(out, S.park);
     const grp = this._workLightsHeld(S);
     if (grp) for (const c of grp.ch) if (out[grp.u]) out[grp.u][c - 1] = 0;
     return out;
@@ -324,23 +418,44 @@ export class Engine {
     return Object.fromEntries(Object.entries(out).map(([u, a]) => [u, Uint8Array.from(a, Math.round)]));
   }
   _computeTargetRaw(S) {
-    if (S.panic) return this._render(S, this.lookDef(S.id, 'work') || { groups: {} }, { mods: false });
+    if (S.panic) {
+      const def = this.lookDef(S.id, 'work') || { groups: {} };
+      this._ownDef(S, def);
+      return this._render(S, def, { mods: false });
+    }
+    const out = this._computeLooks(S);
+    // FX is a layer (level 3) over the looks: a step replaces only the groups it names, and whatever the looks
+    // underneath do (including a look fired while the FX runs) carries on beneath it.
     if (S.chase) {
-      // A chase step sits on top of the look that was up before: groups the step names are replaced,
-      // everything else (talent light, for instance) stays as the look had it.
-      const out = S.cfg.ltp ? this._renderStack(S) : this._render(S, S.chase.prevLook && S.chase.prevLook !== 'auto' ? this._liveDef(S, S.chase.prevLook) : null);
       const step = this.chaseDef(S.id, S.chase.name)?.steps[S.chase.step];
-      if (step) this._applyDef(S, step, out, { cct: false });
-      return out;
+      if (step) { this._applyDef(S, step, out, { cct: false }); this._stamp(S, step, this.cueOwn.get(S.id)); }
     }
-    if (S.preview) return this._render(S, S.preview);
+    return out;
+  }
+  _computeLooks(S) {
+    if (S.preview) { this._ownDef(S, S.preview); return this._render(S, S.preview); }
     if (S.cfg.ltp) return this._renderStack(S);
-    if (S.sensor && S.sensor.auto && S.sensor.level != null) return this._renderLevel(S, S.sensor.level);
+    if (S.sensor && S.sensor.auto && S.sensor.level != null) { this._ownDef(S, null); return this._renderLevel(S, S.sensor.level); }
     const def = S.look ? this._liveDef(S, S.look) : null;
-    if (S.sensor && def && def.level != null && S.sensor.trim) {
-      return this._renderLevel(S, clamp(def.level + S.sensor.trim, 0, 100));
-    }
+    if (S.sensor && def && def.level != null && S.sensor.trim) { this._ownDef(S, def); return this._renderLevel(S, clamp(def.level + S.sensor.trim, 0, 100)); }
+    this._ownDef(S, def);
     return this._render(S, def);
+  }
+  _blankOwn(S) {
+    const own = {};
+    for (const u of S.universes) own[u] = new Uint8Array(512);
+    this.cueOwn.set(S.id, own);
+    return own;
+  }
+  // Remember which playback priority asserted each address, so a submaster can win or lose against it.
+  _ownDef(S, def) { const own = this._blankOwn(S); this._stamp(S, def, own); return own; }
+  _stamp(S, def, own) {
+    if (!def || !own) return;
+    const mark = {};
+    for (const u of S.universes) { own[u] ||= new Uint8Array(512); mark[u] = new Float32Array(512).fill(-1); }
+    this._applyDef(S, def, mark);
+    const p = lookPriority(def);
+    for (const u of Object.keys(mark)) for (let i = 0; i < 512; i++) if (mark[u][i] !== -1 && p >= own[u][i]) own[u][i] = p;
   }
 
   // Latest takes precedence, as an Eos fader stack: each look writes only the addresses it names,
@@ -349,20 +464,21 @@ export class Engine {
   // until a base look clears the stack, whatever fires after it at a lower priority.
   _renderStack(S) {
     const out = this._render(S, null);
-    this._mergeLooks(S, S.stack.map(name => this._liveDef(S, name)), out);
+    const own = this._blankOwn(S);
+    this._mergeLooks(S, S.stack.map(name => this._liveDef(S, name)), out, own);
     return out;
   }
   // Merge looks, oldest first, into out. Per address the highest priority wins; at equal priority the
   // later look wins (LTP), except that a look marked intensity: 'htp' takes the higher of its intensity
   // and what is already there. Looks all at the defaults take the plain path, so output is as before.
-  _mergeLooks(S, defs, out) {
+  _mergeLooks(S, defs, out, own) {
     defs = defs.filter(Boolean);
     if (defs.every(d => lookPriority(d) === LOOK_PRIORITY_DEFAULT && lookMerge(d) === 'ltp')) {
-      for (const d of defs) this._applyDef(S, d, out);
+      for (const d of defs) { this._applyDef(S, d, out); this._stamp(S, d, own); }
       return out;
     }
     const owner = {}, ni = this._nonIntensity(S);
-    const own = u => owner[u] ||= new Uint8Array(512);
+    const slot = u => owner[u] ||= new Uint8Array(512);
     for (const d of defs) {
       const p = lookPriority(d), htp = lookMerge(d) === 'htp';
       // Render the look over a copy of what is there (so palettes that scale levels see them), and over -1
@@ -373,12 +489,12 @@ export class Engine {
       this._applyDef(S, d, val);
       this._applyDef(S, d, mark);
       for (const u of Object.keys(mark)) {
-        const m = mark[u], v = val[u], o = out[u], w = own(u);
+        const m = mark[u], v = val[u], o = out[u], w = slot(u);
         for (let i = 0; i < 512; i++) {
           if (m[i] === -1) continue;
           const x = v[i];
-          if (p > w[i]) { o[i] = x; w[i] = p; }
-          else if (p === w[i]) o[i] = htp && !ni.has(`${u}/${i}`) ? Math.max(o[i], x) : x;
+          if (p > w[i]) { o[i] = x; w[i] = p; if (own?.[u]) own[u][i] = p; }
+          else if (p === w[i]) { o[i] = htp && !ni.has(`${u}/${i}`) ? Math.max(o[i], x) : x; if (own?.[u]) own[u][i] = p; }
         }
       }
     }
@@ -412,14 +528,18 @@ export class Engine {
     return S.stack.map(n => this.lookDef(S.id, n)?.label || n).join(' + ') || null;
   }
 
-  _retarget(S, fadeSec) {
+  // fade: seconds, "up/down" ("5/3"), or {up, down, delayUp, delayDown}. Each address picks UP or DOWN by its own
+  // direction from where it is now, so a fade taken over mid-way uses the right time.
+  _retarget(S, fade) {
     const tgt = this._computeTarget(S);
     for (const u of S.universes) {
       S.from[u].set(S.cur[u]);
       S.target[u].set(tgt[u] || new Float32Array(512));
     }
+    const f = parseFade(fade, this.ctl.defaultFadeSec ?? 3);
     S.fadeStart = this.now();
-    S.fadeMs = Math.max(0, (fadeSec ?? this.ctl.defaultFadeSec ?? 3) * 1000);
+    S.fadeUp = f.up * 1000; S.fadeDown = f.down * 1000; S.delayUp = f.delayUp * 1000; S.delayDown = f.delayDown * 1000;
+    S.fadeMs = Math.max(S.delayUp + S.fadeUp, S.delayDown + S.fadeDown);
     S.fading = true;
     if (S.fadeMs === 0) this._step(S, this.now());
     this.onChange('space', S.id);
@@ -427,12 +547,14 @@ export class Engine {
 
   _step(S, now) {
     if (!S.fading) return false;
-    const t = S.fadeMs === 0 ? 1 : clamp((now - S.fadeStart) / S.fadeMs, 0, 1);
+    const el = now - S.fadeStart;
+    const part = (d, ms) => ms <= 0 ? (el >= d ? 1 : 0) : clamp((el - d) / ms, 0, 1);
+    const tUp = part(S.delayUp || 0, S.fadeUp ?? S.fadeMs), tDown = part(S.delayDown || 0, S.fadeDown ?? S.fadeMs);
     for (const u of S.universes) {
       const a = S.from[u], b = S.target[u], c = S.cur[u];
-      for (let i = 0; i < 512; i++) c[i] = a[i] + (b[i] - a[i]) * t;
+      for (let i = 0; i < 512; i++) c[i] = a[i] + (b[i] - a[i]) * (b[i] >= a[i] ? tUp : tDown);
     }
-    if (t >= 1) S.fading = false;
+    if (el >= S.fadeMs) S.fading = false;
     return true;
   }
 
@@ -445,8 +567,6 @@ export class Engine {
       this.log('refused', { space: spaceId, look, source, by, reason: 'on-air lockout' });
       return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Locked.` };
     }
-    const stoppedChase = S.chase ? S.chase.name : null;
-    S.chase = null;
     S.preview = null;
     S.look = look;
     // An explicit fire sends the saved version, ending any on-air hold on this look and the looks it brings.
@@ -455,13 +575,12 @@ export class Engine {
     if (S.sensor) S.sensor.auto = false;
     this._touch(S);
     this._retarget(S, fade ?? def.fade);
-    if (stoppedChase) this.log('chase-stop', { space: spaceId, chase: stoppedChase, reason: `look ${look} fired`, source, by });
     this.log('fire', { space: spaceId, look, source, by, version: this.looks[spaceId][look].current, ...(override ? { override: true } : {}), ...(S.panic ? { note: 'work light still on: look will show on release' } : {}) });
     if (S.linkedTo && !_linked) {
       const L = this.spaces.get(S.linkedTo);
       if (L && this.lookDef(L.id, look)) this.fire(L.id, look, { source, by, fade, override, _linked: true });
     }
-    const fadeSec = Number(fade ?? def.fade ?? this.ctl.defaultFadeSec ?? 3) || 0;
+    const pf = parseFade(fade ?? def.fade, this.ctl.defaultFadeSec ?? 3), fadeSec = pf.up === pf.down && !pf.delayUp && !pf.delayDown ? pf.up : pf;
     return { ok: true, space: spaceId, look, version: this.looks[spaceId][look].current, fade: fadeSec, onAir: S.onAir, ...(override ? { override: true } : {}) };
   }
 
@@ -594,7 +713,8 @@ export class Engine {
       palettes: rig.palettes, paletteKinds: PALETTE_KINDS,
       profiles: { ...Object.fromEntries(Object.entries(this.library).map(([id, t]) => [id, { ...t, library: true }])), ...rig.fixtureTypes },
       looks: Object.entries(looks).map(([n, d]) => ({ name: n, label: d?.label || n, layer: d?.layer || null, base: !!d?.base, priority: lookPriority(d), intensity: lookMerge(d) })),
-      lookPriorityDefault: LOOK_PRIORITY_DEFAULT,
+      lookPriorityDefault: LOOK_PRIORITY_DEFAULT, subPriorityDefault: SUB_PRIORITY_DEFAULT,
+      subs: this.subState(spaceId), manual: { ...S.manual },
       // other spaces' fixtures, so the patch grid shows what is already taken on a shared universe
       priorities: this.universePriorities(),
       others: [...this.spaces.values()].filter(o => o !== S).flatMap(o => (o.cfg.fixtures || []).map(f => ({ space: o.cfg.name, ch: f[0], u: f[2], addr: f[3], n: Math.max(1, Number(o.cfg.fixtureTypes?.[f[1]]?.footprint) || 1), label: f[4] || '' }))),
@@ -684,10 +804,9 @@ export class Engine {
       this.log('refused', { space: spaceId, chase: S.chase.name, action: 'stop', source, by, reason: 'on-air lockout' });
       return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Locked.` };
     }
-    const { name, prevLook } = S.chase;
+    const { name } = S.chase, prevLook = S.look;
     const def = this.chaseDef(spaceId, name);
     S.chase = null;
-    S.look = prevLook;
     this._touch(S);
     this._retarget(S, def?.returnFadeSec ?? 2);
     this.log('chase-stop', { space: spaceId, chase: name, reason, returnTo: prevLook, source, by });
@@ -786,6 +905,43 @@ export class Engine {
     if (live) this._retarget(S, 1);
     return { ok: true, version: v };
   }
+  // Cue edits from the KGO 3D cue editor: each cue's levels by channel number, saved as one look per cue.
+  // Channels map to addresses through this space's patch (the intensity parameter); channels it lacks are reported, not guessed.
+  // colors: { ch: { red: 0-100, green, blue, ... } } from the cue. A fixture with no intensity parameter (virtual
+  // intensity, as Eos calls it) gets its colour emitters scaled by the level, as the console does; white when no colour came.
+  // A fixture with an intensity parameter gets its level there and its colour emitters as sent.
+  saveCueLooks(spaceId, cues, { by = 'api', note = '' } = {}) {
+    const S = this.space(spaceId), types = S.cfg.fixtureTypes || {}, fx = S.cfg.fixtures || [];
+    const r2 = v => Math.round(v * 100) / 100;
+    const outOf = (ch, lv, col) => {   // null: not in the patch · []: nothing that carries light
+      const f = fx.find(x => Number(x[0]) === Number(ch)); if (!f) return null;
+      const t = types[f[1]] || {}, ps = t.params || [], at = p => `${f[2]}/${f[3] + p[1] - 1}`;
+      const cv = p => { const v = col?.[String(p[0]).toLowerCase().replace(/[\s-]/g, '_')]; return v == null || !Number.isFinite(Number(v)) ? null : clamp(Number(v), 0, 100); };
+      const ip = !t.virtualIntensity && ps.find(x => /^(intens|intensity|dimmer)$/i.test(x[0])), em = ps.filter(x => isEmitter(x[0]));
+      if (ip) return [[at(ip), lv], ...em.filter(p => cv(p) != null).map(p => [at(p), cv(p)])];
+      return em.map(p => [at(p), r2((cv(p) ?? 100) * lv / 100)]);
+    };
+    if (!Array.isArray(cues) || !cues.length) throw new Error('No cues to save');
+    const saved = [], deleted = [], missing = new Set(), noIntens = new Set(), virt = new Set();
+    for (const c of cues) {
+      const name = String(c?.look || '');
+      if (c.delete) { if (this.looks[spaceId]?.[name]?.current) { this.deleteLook(spaceId, name, { by }); deleted.push(name); } continue; }
+      const channels = {};
+      for (const [ch, lv] of Object.entries(c.levels || {})) {
+        const out = outOf(ch, clamp(Number(lv) || 0, 0, 100), c.colors?.[ch]);
+        if (!out) { missing.add(Number(ch)); continue; }
+        if (!out.length) { noIntens.add(Number(ch)); continue; }
+        const f = fx.find(x => Number(x[0]) === Number(ch)), t = types[f[1]] || {};
+        if (t.virtualIntensity || !(t.params || []).some(x => /^(intens|intensity|dimmer)$/i.test(x[0]))) virt.add(Number(ch));
+        for (const [a, v] of out) channels[a] = v;
+      }
+      const r = this.saveLook(spaceId, name, { label: String(c.label || name).slice(0, 60), channels, groups: {} }, { by, note: note || 'From the KGO 3D cue editor' });
+      saved.push({ look: name, version: r.version });
+    }
+    const miss = [...missing].sort((a, b) => a - b), noi = [...noIntens].sort((a, b) => a - b);
+    return { ok: true, saved, deleted, missing: miss, noIntensity: noi, virtualIntensity: [...virt].sort((a, b) => a - b),
+      message: `${saved.length} cue${saved.length === 1 ? '' : 's'} saved as looks${deleted.length ? `, ${deleted.length} deleted` : ''}${miss.length ? ` · not in the patch, left out: CH ${miss.join(', ')}` : ''}${virt.size ? ` · ${virt.size} CH by virtual intensity (colour scaled)` : ''}${noi.length ? ` · nothing that carries light, left out: CH ${noi.join(', ')}` : ''}` };
+  }
   // A look's playback priority (1-10, 5 normal) and intensity merge (ltp or htp), from Setup. Saved as a new
   // version of the look, so it rolls back with the look and follows the on-air edit lock like any other save.
   setLookPlayback(spaceId, name, { priority, intensity } = {}, { by = 'Programmer' } = {}) {
@@ -800,6 +956,214 @@ export class Engine {
     const note = `Playback priority ${lookPriority(next)}, intensity ${lookMerge(next).toUpperCase()}`;
     const r = this.saveLook(spaceId, name, next, { by, note });
     return { ...r, priority: lookPriority(next), intensity: lookMerge(next), message: r.message || `${def.label || name}: ${note.toLowerCase().replace(/^p/, 'P')}` };
+  }
+  // ---------- submasters and manual ----------
+  // A submaster is a fader over a recorded set of addresses. Its priority (8 unless set) is compared with the
+  // cue that owns each address: higher wins, and at the same priority an HTP sub takes the brighter intensity.
+  // A fader at 0 contributes nothing, so it does not black out the cue. Manual addresses are written after
+  // every cue, submaster and the work-light hold.
+  _subs(spaceId) { return this.rig._subs?.[spaceId] || {}; }
+  subState(spaceId) {
+    const S = this.space(spaceId);
+    return Object.entries(this._subs(spaceId)).map(([id, d]) => ({
+      id, label: d.label || id, priority: d.priority ?? SUB_PRIORITY_DEFAULT, intensity: d.intensity === 'ltp' ? 'ltp' : 'htp',
+      channels: d.channels || null, fixtures: d.fixtures || null, groups: d.groups || [], inhibit: !!d.inhibit, level: S.subLevel?.[id] ?? 0,
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  _subContent(spec, had) {
+    const raw = spec.fixtures ?? spec.channels ?? had?.fixtures ?? had?.channels;
+    const text = typeof raw === 'string' ? raw : null;
+    const dmx = text ? text.includes('/') : !!raw && Object.keys(raw).some(k => String(k).includes('/'));
+    if (dmx) return { channels: parseAddressList(raw) };
+    return { fixtures: parseFixtureChannels(raw) };
+  }
+  _subId(spaceId, spec) {
+    const raw = String(spec.id || spec.label || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (raw && this._subs(spaceId)[raw]) return raw;
+    if (raw && !spec.id) return raw;
+    if (spec.id) return raw;
+    let n = Object.keys(this._subs(spaceId)).length + 1;
+    while (this._subs(spaceId)[`sub${n}`]) n++;
+    return `sub${n}`;
+  }
+  saveSub(spaceId, spec = {}, { by = 'Programmer', override = false } = {}) {
+    const S = this.space(spaceId);
+    const id = this._subId(spaceId, spec);
+    const had = this._subs(spaceId)[id];
+    const content = this._subContent(spec, had);
+    const groups = spec.groups != null ? [...new Set([].concat(spec.groups).map(String))].filter(n => S.groups[n]) : (had?.groups || []);
+    const priority = spec.priority == null ? (had?.priority ?? SUB_PRIORITY_DEFAULT) : Number(spec.priority);
+    if (!(Number.isInteger(priority) && priority >= 1 && priority <= 10)) throw new Error('Submaster priority is a whole number from 1 to 10 (8 wins over a normal cue)');
+    let intensity = spec.intensity == null ? (had?.intensity || 'htp') : String(spec.intensity).toLowerCase();
+    let inhibit = spec.inhibit == null ? !!had?.inhibit : !!spec.inhibit;
+    if (intensity === 'inhibit') { inhibit = true; intensity = had?.intensity === 'ltp' ? 'ltp' : 'htp'; }
+    if (!['ltp', 'htp'].includes(intensity)) throw new Error('Submaster intensity is ltp or htp');
+    const affecting = inhibit ? (S.subLevel?.[id] ?? 100) < 100 : (S.subLevel?.[id] ?? 0) > 0;
+    if (S.onAir && !override && had && affecting) return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. This submaster is affecting output. Override?` };
+    const label = String(spec.label || had?.label || id).slice(0, 40);
+    this.rig._subs ||= {};
+    this.rig._subs[spaceId] ||= {};
+    this.rig._subs[spaceId][id] = { label, priority, intensity, ...(inhibit ? { inhibit: true } : {}), ...content, ...(groups.length ? { groups } : {}) };
+    if (S.subLevel[id] == null) S.subLevel[id] = inhibit ? 100 : 0;
+    else if (inhibit && !had?.inhibit && S.subLevel[id] === 0) S.subLevel[id] = 100;
+    this.persistRig(this.rig);
+    this._retarget(S, 0);
+    this.log('setup', { space: spaceId, by, message: `Submaster ${label} · ${inhibit ? 'INHIBIT' : `P${priority} ${intensity.toUpperCase()}`}` });
+    this.onRig(spaceId);
+    this.onChange('space', spaceId);
+    return { ok: true, id, label, priority, intensity, level: S.subLevel[id], message: `Submaster ${label}` };
+  }
+  deleteSub(spaceId, id, { by = 'Programmer', override = false } = {}) {
+    const S = this.space(spaceId);
+    const d = this._subs(spaceId)[id];
+    if (!d) return { ok: false, message: `No submaster ${id}` };
+    const affecting = d.inhibit ? (S.subLevel?.[id] ?? 100) < 100 : (S.subLevel?.[id] ?? 0) > 0;
+    if (S.onAir && !override && affecting) return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. This submaster is affecting output. Override?` };
+    delete this.rig._subs[spaceId][id];
+    if (!Object.keys(this.rig._subs[spaceId]).length) delete this.rig._subs[spaceId];
+    if (this.rig._subs && !Object.keys(this.rig._subs).length) delete this.rig._subs;
+    delete S.subLevel[id];
+    this.persistRig(this.rig);
+    this._retarget(S, 0);
+    this.log('setup', { space: spaceId, by, message: `Submaster ${d.label || id} deleted` });
+    this.onRig(spaceId);
+    this.onChange('space', spaceId);
+    return { ok: true, id, message: `Submaster ${d.label || id} deleted` };
+  }
+  // time: seconds, "10", "10/3" (up/down) or { up, down }. A hand fader move passes no time and is instant.
+  setSubLevel(spaceId, id, level, { by = 'panel', time = null } = {}) {
+    const S = this.space(spaceId);
+    if (!this._subs(spaceId)[id]) throw new Error(`Unknown submaster: ${id}`);
+    const n = round1(clamp(Number(level), 0, 100));
+    if (!Number.isFinite(n)) throw new Error('Submaster level is 0 to 100');
+    S.subFade ||= {};
+    const from = S.subLevel[id] ?? (this._subs(spaceId)[id].inhibit ? 100 : 0);
+    const t = time == null ? null : parseFade(time, 0);
+    const secs = t == null ? 0 : n >= from ? t.up : t.down;
+    delete S.subFade[id];
+    if (secs > 0 && n !== from) S.subFade[id] = { from, to: n, t0: this.now(), ms: secs * 1000 };
+    else S.subLevel[id] = n;
+    this._touch(S);
+    this._retarget(S, 0);
+    this.onChange('space', spaceId);
+    return { ok: true, id, level: n, time: secs || 0, by, message: secs ? `Sub ${id} to ${n} in ${secs}s` : `Sub ${id} at ${n}` };
+  }
+  _advanceSubFades(S, now) {
+    if (!S.subFade) return false;
+    let moved = false;
+    for (const [id, f] of Object.entries(S.subFade)) {
+      const p = Math.min(1, (now - f.t0) / f.ms);
+      S.subLevel[id] = round1(f.from + (f.to - f.from) * p);
+      if (p >= 1) delete S.subFade[id];
+      moved = true;
+    }
+    if (moved) this._retarget(S, 0);
+    return moved;
+  }
+  // channels sets or replaces those addresses, release drops keys, clear drops every manual address.
+  setManual(spaceId, { channels, release, clear } = {}, { by = 'Programmer', override = false } = {}) {
+    const S = this.space(spaceId);
+    if (S.onAir && !override) return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Manual values are locked until it is off air.` };
+    if (clear) S.manual = {};
+    for (const k of [].concat(release || [])) delete S.manual[k];
+    if (channels != null && String(channels).trim() !== '' && !(typeof channels === 'object' && !Object.keys(channels).length)) Object.assign(S.manual, parseAddressList(channels));
+    this._retarget(S, 0);
+    this.log('setup', { space: spaceId, by, message: clear ? 'Manual cleared' : 'Manual values' });
+    this.onChange('space', spaceId);
+    return { ok: true, manual: { ...S.manual }, message: clear ? 'Manual cleared' : 'Manual values set' };
+  }
+  // PARK: forced values per address, above manual. Same shape as setManual: channels sets, release (UNPARK) drops
+  // keys, clear drops every parked address. TAKE and CLEAR MANUAL leave it alone.
+  setPark(spaceId, { channels, release, clear } = {}, { by = 'Programmer', override = false } = {}) {
+    const S = this.space(spaceId);
+    if (S.onAir && !override) return { ok: false, refused: 'on-air lockout', message: `${S.cfg.name} ON AIR. Park is locked until it is off air.` };
+    S.park ||= {};
+    if (clear) S.park = {};
+    for (const k of [].concat(release || [])) delete S.park[k];
+    if (channels != null && String(channels).trim() !== '' && !(typeof channels === 'object' && !Object.keys(channels).length)) Object.assign(S.park, parseAddressList(channels));
+    this._retarget(S, 0);
+    this.log('setup', { space: spaceId, by, message: clear ? 'Unpark all' : release && !channels ? 'Unpark' : 'Park' });
+    this.onChange('space', spaceId);
+    return { ok: true, park: { ...S.park }, message: clear ? 'Unparked all' : release && !channels ? 'Unparked' : 'Parked' };
+  }
+  _subAddrs(S, d) {
+    const rows = [];
+    if (d.fixtures) {
+      for (const [ch, full] of Object.entries(d.fixtures)) {
+        const f = (S.cfg.fixtures || []).find(x => x[0] === Number(ch));
+        if (!f) continue;
+        const t = S.cfg.fixtureTypes?.[f[1]];
+        const addrs = t ? intensityAddrs(f, t) : [Number(f[3])];
+        for (const a of addrs) rows.push([Number(f[2]), a - 1, clamp(full, 0, 100)]);
+      }
+    }
+    for (const [key, full] of Object.entries(d.channels || {})) {
+      const [u, c] = key.split('/').map(Number);
+      rows.push([u, c - 1, clamp(full, 0, 100)]);
+    }
+    return rows;
+  }
+  _applySubs(S, out, own) {
+    const list = Object.entries(this._subs(S.id)).sort((a, b) => (a[1].priority ?? SUB_PRIORITY_DEFAULT) - (b[1].priority ?? SUB_PRIORITY_DEFAULT) || a[0].localeCompare(b[0]));
+    const scale = new Map();
+    for (const [id, d] of list) {
+      const level = (S.subLevel?.[id] ?? (d.inhibit ? 100 : 0)) / 100;
+      if (d.inhibit) {
+        if (level >= 1) continue;
+        for (const [u, i, full] of this._subAddrs(S, d)) {
+          const factor = 1 - (full / 100) * (1 - level);
+          const k = `${u}/${i}`;
+          scale.set(k, Math.min(scale.get(k) ?? 1, factor));
+        }
+        continue;
+      }
+      if (level <= 0) continue;
+      const p = d.priority ?? SUB_PRIORITY_DEFAULT;
+      const htp = d.intensity !== 'ltp';
+      const write = (u, i, x) => {
+        if (!out[u] || i < 0 || i > 511) return;
+        const w = own?.[u]?.[i] || 0;
+        if (p > w) { out[u][i] = x; if (own?.[u]) own[u][i] = p; }
+        else if (p === w) out[u][i] = htp ? Math.max(out[u][i], x) : x;
+      };
+      for (const [u, i, full] of this._subAddrs(S, d)) write(u, i, full * 2.55 * level);
+    }
+    for (const [k, factor] of scale) {
+      const [u, i] = k.split('/').map(Number);
+      if (out[u] && i >= 0 && i < 512) out[u][i] *= factor;
+    }
+  }
+  // SOURCE: which layer of the priority stack gives an address its value right now, top layer first.
+  // key is "u/ch". Returns {key, value (percent), layer, name, under}: under is the looks layer beneath, for context.
+  sourceOf(spaceId, key) {
+    const S = this.space(spaceId);
+    const [u, c] = String(key).split('/').map(Number), i = c - 1;
+    const value = round1((S.target[u]?.[i] ?? 0) / 2.55);
+    const names = d => { if (!d) return false; const m = {}; for (const x of S.universes) m[x] = new Float32Array(512).fill(-1); m[u] ||= new Float32Array(512).fill(-1); this._applyDef(S, d, m); return m[u][i] !== -1; };
+    let looks = null;
+    const defs = S.preview ? [['preview', S.preview]] : S.cfg.ltp ? S.stack.map(n => [n, this._liveDef(S, n)]) : S.look ? [[S.look, this._liveDef(S, S.look)]] : [];
+    let best = -1;
+    for (const [n, d] of defs) if (d && names(d) && lookPriority(d) >= best) { best = lookPriority(d); looks = { layer: S.preview ? 'preview' : 'look', name: this.lookDef(S.id, n)?.label || n }; }
+    const at = (layer, name) => ({ key, value, layer, name, under: looks });
+    if (S.panic) return at('work light', 'WORK LIGHT');
+    const grp = this._workLightsHeld(S);
+    if (grp && grp.u === u && grp.ch.includes(c)) return at('work-light hold', grp.label || 'work lights');
+    if (S.park?.[key] != null) return at('park', `PARK ${S.park[key]}%`);
+    if (S.manual?.[key] != null) return at('manual', `MANUAL ${S.manual[key]}%`);
+    for (const [id, d] of Object.entries(this._subs(S.id))) {
+      const level = S.subLevel?.[id] ?? (d.inhibit ? 100 : 0);
+      if ((d.inhibit ? level < 100 : level > 0) && this._subAddrs(S, d).some(([su, si]) => su === u && si === i)) return at('sub', `SUB ${d.label || id} at ${level}%`);
+    }
+    const step = S.chase && this.chaseDef(S.id, S.chase.name)?.steps[S.chase.step];
+    if (step && names(step)) return at('fx', `FX ${S.cfg.chases?.[S.chase.name]?.label || S.chase.name}`);
+    return looks ? { key, value, ...looks, under: null } : { key, value, layer: 'none', name: 'nothing', under: null };
+  }
+  _applyManual(S, out) { this._applyValues(out, S.manual); }
+  _applyValues(out, values) {
+    for (const [key, pct] of Object.entries(values || {})) {
+      const [u, c] = key.split('/').map(Number);
+      if (out[u]) out[u][c - 1] = clamp(Number(pct), 0, 100) * 2.55;
+    }
   }
   // Save what the space is putting out right now as a look (channel levels)
   saveCurrentAsLook(spaceId, name, opts = {}) {
@@ -843,6 +1207,7 @@ export class Engine {
     const warnMs = (this.ctl.shutoffWarnMin ?? 5) * 60000;
     for (const S of this.spaces.values()) {
       this._advanceChase(S, now);
+      if (!this.passive && this._advanceSubFades(S, now)) changed = true;
       if (this.passive) { if (this._step(S, now)) changed = true; continue; }
       // sensor smoothing (exponential, ~smoothingSec time constant)
       if (S.sensor && S.sensor.lux != null) {
@@ -886,6 +1251,7 @@ export class Engine {
       spaces[S.id] = {
         look: S.look, onAir: S.onAir, panic: S.panic, linkedTo: S.linkedTo, trims: { ...S.trims }, cct: S.cct,
         preview: S.preview, stack: [...S.stack], held: { ...S.held },
+        subLevel: { ...(S.subLevel || {}) }, manual: { ...(S.manual || {}) }, park: { ...(S.park || {}) },
         sensor: S.sensor ? { ...S.sensor } : null, idleMs: now - S.lastActivity, shutoffWarned: S.shutoffWarned,
         fadeRemainingMs: remain, cur: sparse(S.cur), target: sparse(S.target),
         chase: S.chase ? { name: S.chase.name, step: S.chase.step, stepElapsedMs: now - S.chase.stepAt, runElapsedMs: now - S.chase.startedAt,
@@ -914,6 +1280,9 @@ export class Engine {
       if (!S) continue;
       S.look = x.look; S.onAir = !!x.onAir; S.panic = !!x.panic; S.linkedTo = x.linkedTo || null;
       S.preview = x.preview || null;
+      S.subLevel = { ...(x.subLevel || {}) };
+      S.manual = { ...(x.manual || {}) };
+      S.park = { ...(x.park || {}) };
       S.held = { ...(x.held || {}) };
       S.stack = (x.stack || []).filter(n => this.looks[id]?.[n]);
       for (const g of Object.keys(S.trims)) if (x.trims && g in x.trims) S.trims[g] = x.trims[g];
@@ -928,7 +1297,7 @@ export class Engine {
       fill(S.cur, x.cur); fill(S.target, x.target);
       for (const u of S.universes) S.from[u].set(S.cur[u]);
       const remain = resumeFades ? x.fadeRemainingMs || 0 : 0;
-      S.fadeStart = now; S.fadeMs = remain; S.fading = remain > 0;
+      S.fadeStart = now; S.fadeMs = S.fadeUp = S.fadeDown = remain; S.delayUp = S.delayDown = 0; S.fading = remain > 0;
       if (!S.fading) for (const u of S.universes) S.cur[u].set(S.target[u]);
     }
     this.onChange('import');
@@ -1026,7 +1395,7 @@ export class Engine {
     for (const S of this.spaces.values()) {
       for (const u of S.universes) {
         const o = out[u] ||= { data: new Uint8Array(512), priority: 0 };
-        const c = S.cur[u];
+        const c = this._shaped(S, u);
         for (let i = 0; i < 512; i++) { const v = Math.round(c[i]); if (v > o.data[i]) o.data[i] = v; }
         if (S.panic) (pri[u] ||= {}).panic = true;
       }
@@ -1035,6 +1404,46 @@ export class Engine {
       const p = this.universePriority(u), panic = pri[u]?.panic;
       out[u].priority = follower ? (panic ? p.backupPanic : p.backup) : (panic ? p.panic : p.priority);
     }
+    return out;
+  }
+
+  // Output shaping, the last step before DMX (after the whole priority stack): per intensity address a dimmer
+  // curve, a range (min = preheat, max = cap) and a ramp limit (seconds for 0 to full, up and down). Set on the
+  // fixture type as output: {curve, min, max, rampUp, rampDown}; a space's outputs: {"u/ch": {...}} overrides one
+  // address. Addresses with no profile pass straight through.
+  _outProfiles(S) {
+    const c = S._outP;
+    if (c && c.fixtures === S.cfg.fixtures && c.types === S.cfg.fixtureTypes && c.over === S.cfg.outputs) return c.map;
+    const map = new Map(), types = S.cfg.fixtureTypes || {};
+    for (const f of S.cfg.fixtures || []) {
+      const t = types[f[1]];
+      if (t?.output) for (const a of intensityAddrs(f, t)) map.set(`${f[2]}/${a - 1}`, t.output);
+    }
+    for (const [k, o] of Object.entries(S.cfg.outputs || {})) { const [u, ch] = k.split('/').map(Number); map.set(`${u}/${ch - 1}`, { ...(map.get(`${u}/${ch - 1}`) || {}), ...o }); }
+    S._outP = { fixtures: S.cfg.fixtures, types: S.cfg.fixtureTypes, over: S.cfg.outputs, map };
+    return map;
+  }
+  _shaped(S, u) {
+    const map = this._outProfiles(S);
+    if (!map.size) return S.cur[u];
+    const now = this.now(), out = Float32Array.from(S.cur[u]);
+    S._ramp ||= {}; S._rampAt ||= {}; S._rampAt[u] ||= now; // per universe, so a space with two universes ramps on both
+    const dt = (now - S._rampAt[u]) / 1000;
+    for (const [k, p] of map) {
+      const [pu, i] = k.split('/').map(Number);
+      if (pu !== Number(u)) continue;
+      let x = clamp(out[i] / 255, 0, 1);
+      x = shapeCurve(p.curve, x);
+      const lo = clamp(Number(p.min ?? 0), 0, 100) / 100, hi = clamp(Number(p.max ?? 100), 0, 100) / 100;
+      x = lo + (hi - lo) * x;
+      if (p.rampUp || p.rampDown) {
+        const r = S._ramp[k] ?? x, d = x - r, lim = d > 0 ? (p.rampUp ? dt / p.rampUp : 1) : (p.rampDown ? dt / p.rampDown : 1);
+        x = Math.abs(d) <= lim ? x : r + Math.sign(d) * lim;
+        S._ramp[k] = x;
+      }
+      out[i] = x * 255;
+    }
+    S._rampAt[u] = now;
     return out;
   }
 
@@ -1130,6 +1539,7 @@ export class Engine {
           chase: S.chase ? { name: S.chase.name, label: S.cfg.chases?.[S.chase.name]?.label || S.chase.name, step: S.chase.step + 1, steps: S.cfg.chases?.[S.chase.name]?.steps.length || 0,
             loop: S.chase.loop, remainingSec: S.chase.endsAt == null ? null : Math.max(0, Math.round((S.chase.endsAt - now) / 1000)), returnTo: S.chase.prevLook } : null,
           looks: Object.entries(this.looks[S.id]).map(([name, rec]) => { const d = this.lookDef(S.id, name); return { name, label: d.label || name, layer: d.layer || null, priority: lookPriority(d), intensity: lookMerge(d), version: rec.current, versions: rec.versions.length, recorded: !(S.cfg.looks && name in S.cfg.looks) }; }),
+          subs: this.subState(S.id), manual: { ...S.manual }, park: { ...(S.park || {}) },
         };
       }),
     };

@@ -238,7 +238,7 @@ test('a looping hit runs until stopped, and a stop fades back to the look undern
   assert.equal(ch(e, 3, 1), Math.round(70 * 2.55));
 });
 
-test('hits obey on-air lockout and the work light; a look fired during a hit ends it', () => {
+test('hits obey on-air lockout and the work light; a look fired during a hit runs under it', () => {
   const { e, log } = make();
   e.fire('main', 'am', { fade: 0 });
   e.setOnAir('main', true);
@@ -253,8 +253,9 @@ test('hits obey on-air lockout and the work light; a look fired during a hit end
   e.release('main');
   e.fireChase('main', 'series', { source: 'rosstalk' });
   e.fire('main', 'night', { source: 'rosstalk' });
-  assert.equal(e.space('main').chase, null);
-  assert.ok(log.some(x => x.type === 'chase-stop' && /look night/.test(x.reason)));
+  assert.equal(e.space('main').chase?.name, 'series', 'FX is a layer: a look fired under it does not stop it');
+  assert.equal(e.space('main').look, 'night');
+  assert.equal(e.stopChase('main', { source: 'rosstalk' }).returnTo, 'night', 'stopping it leaves the look fired meanwhile');
 });
 
 test('a hit survives a state snapshot: the copy that imports it carries on in step', () => {

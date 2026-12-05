@@ -56,6 +56,9 @@ pub struct Redundancy {
 pub struct SpaceCfg {
     pub id: String,
     pub name: String,
+    /// output shaping overrides per address: {"u/ch": {curve, min, max, rampUp, rampDown}}
+    #[serde(default)]
+    pub outputs: Option<IndexMap<String, Value>>,
     #[serde(default)]
     pub kind: Option<String>,
     pub priority: Option<u8>,
@@ -105,8 +108,9 @@ pub struct GroupCfg {
 pub struct LookDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// seconds, "5/3" (up/down), "5/3 0/1" (with delays) or {up, down, delayUp, delayDown}
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fade: Option<f64>,
+    pub fade: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
     #[serde(default)]
@@ -139,6 +143,8 @@ pub struct LookDef {
 
 pub const LOOK_PRIORITY_DEFAULT: i64 = 5;
 impl LookDef {
+    /// The fade as one number of seconds (the UP time): chase steps and anything that has no direction.
+    pub fn fade_secs(&self) -> Option<f64> { self.fade.as_ref().map(|f| Fade::parse(Some(f), 0.0).up) }
     pub fn playback_priority(&self) -> i64 { self.priority.unwrap_or(LOOK_PRIORITY_DEFAULT) }
     pub fn htp(&self) -> bool { self.intensity.as_deref() == Some("htp") }
 }
@@ -182,4 +188,47 @@ pub fn from_value(raw: Value) -> Result<Config, String> {
     let mut c: Config = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
     c.raw = raw;
     Ok(c)
+}
+
+/// A fade: UP and DOWN seconds, and the delay before each (Node's parseFade).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fade { pub up: f64, pub down: f64, pub delay_up: f64, pub delay_down: f64 }
+impl Fade {
+    pub fn uniform(s: f64) -> Fade { Fade { up: s, down: s, delay_up: 0.0, delay_down: 0.0 } }
+    pub fn parse(f: Option<&Value>, dflt: f64) -> Fade {
+        let n = |v: Option<&Value>| v.and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.trim().parse().ok())));
+        match f {
+            Some(Value::Object(o)) => {
+                let up = n(o.get("up")).or(n(o.get("down"))).unwrap_or(dflt);
+                Fade { up, down: n(o.get("down")).unwrap_or(up), delay_up: n(o.get("delayUp")).unwrap_or(0.0), delay_down: n(o.get("delayDown")).unwrap_or(0.0) }
+            }
+            Some(Value::String(s)) if s.contains('/') => {
+                let mut it = s.split_whitespace();
+                let (t, d) = (it.next().unwrap_or(""), it.next().unwrap_or("0/0"));
+                let pair = |x: &str| { let mut p = x.split('/'); (p.next().and_then(|a| a.parse::<f64>().ok()), p.next().and_then(|a| a.parse::<f64>().ok())) };
+                let (up, down) = pair(t); let (du, dd) = pair(d);
+                let up = up.unwrap_or(0.0);
+                Fade { up, down: down.unwrap_or(up), delay_up: du.unwrap_or(0.0), delay_down: dd.or(du).unwrap_or(0.0) }
+            }
+            None | Some(Value::Null) => Fade::uniform(dflt.max(0.0)),
+            Some(v) => Fade::uniform(n(Some(v)).unwrap_or(0.0).max(0.0)),
+        }
+    }
+    pub fn is_uniform(&self) -> bool { self.up == self.down && self.delay_up == 0.0 && self.delay_down == 0.0 }
+}
+
+/// Dimmer curves, 0..1 in and out (Node's shapeCurve): square, invsquare, s, or [[in, out], ...] points 0..100.
+pub fn shape_curve(curve: Option<&Value>, x: f64) -> f64 {
+    match curve {
+        Some(Value::String(s)) if s == "square" => x * x,
+        Some(Value::String(s)) if s == "invsquare" => x.sqrt(),
+        Some(Value::String(s)) if s == "s" => x * x * (3.0 - 2.0 * x),
+        Some(Value::Array(a)) if a.len() > 1 => {
+            let pts: Vec<(f64, f64)> = a.iter().map(|p| (p.get(0).and_then(|v| v.as_f64()).unwrap_or(0.0) / 100.0, p.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) / 100.0)).collect();
+            if x <= pts[0].0 { return pts[0].1; }
+            for k in 1..pts.len() { if x <= pts[k].0 { let ((a0, b0), (a1, b1)) = (pts[k - 1], pts[k]); let w = a1 - a0; return b0 + (b1 - b0) * (x - a0) / if w == 0.0 { 1.0 } else { w }; } }
+            pts[pts.len() - 1].1
+        }
+        _ => x,
+    }
 }

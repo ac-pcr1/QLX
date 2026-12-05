@@ -1,5 +1,6 @@
 // End to end: start the real server, drive it with RossTalk, UDP closures, HTTP and a fake Eos on sACN,
 // and read the WebSocket feed the way KGO 3D does.
+import { fileURLToPath } from 'node:url';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,7 +20,7 @@ let KEY = null; // the programmer session, from unlocking with the PIN
 const post = (p, b = {}, key = KEY) => fetch(base + p, { method: 'POST', headers: key ? { 'x-lx-programmer': key } : {}, body: JSON.stringify(b) }).then(r => r.json());
 const get = (p, key = KEY) => fetch(base + p, { headers: key ? { 'x-lx-programmer': key } : {} }).then(r => r.json());
 const status = (p, method = 'GET', key = null) => fetch(base + p, { method, headers: key ? { 'x-lx-programmer': key } : {}, ...(method === 'POST' ? { body: '{}' } : {}) }).then(r => r.status);
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-'));

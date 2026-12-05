@@ -1,4 +1,5 @@
 // Patch, groups and palettes edited on the Setup screens (src/rig.js through the engine).
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +7,7 @@ import { Engine } from '../src/engine.js';
 import { applyPalettes, parseList, spec } from '../src/rig.js';
 import { loadProfileLibrary } from '../src/profiles.js';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const kgo = () => JSON.parse(fs.readFileSync(`${ROOT}stations/kgo/station.json`, 'utf8'));
 const library = loadProfileLibrary(`${ROOT}config/fixtures`);
 const make = (opts = {}) => new Engine(kgo(), { library, ...opts });

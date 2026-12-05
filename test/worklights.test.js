@@ -43,3 +43,25 @@ test('the WORK LIGHT button brings the work lights up, and they go back off on r
   e.release('main'); adv(20000);
   assert.deepEqual(wl(), [0, 0, 0]);
 });
+
+// Control model, Phase 1 step 1: the work light (panic) is the top of the priority stack.
+// Nothing below it (submasters, manual values) may dim it.
+test('the work light wins over an inhibitive sub pulled down and a manual value at 0', () => {
+  const { e, adv, wl } = make();
+  e.fire('main', 'night'); adv(20000);
+  const s = e.saveSub('main', { label: 'All down', channels: '1/17,1/33,1/330@100', intensity: 'inhibit' });
+  e.setSubLevel('main', s.id, 0);
+  e.setManual('main', { channels: '1/17@0' });
+  e.panic('main'); adv(1000);
+  assert.deepEqual(wl(), [255, 255, 255], 'panic is applied last');
+});
+
+test('the work light wins over a parked 0, and the work-light hold wins over a parked value', () => {
+  const { e, adv, wl } = make();
+  e.fire('main', 'night'); adv(20000);
+  e.setPark('main', { channels: '1/17@60,1/33@60' }); adv(10);
+  assert.deepEqual(wl().slice(0, 2), [0, 0], 'held off: the hold sits above park');
+  e.setPark('main', { channels: '1/17@0' });
+  e.panic('main'); adv(1000);
+  assert.deepEqual(wl(), [255, 255, 255]);
+});

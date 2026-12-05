@@ -10,7 +10,7 @@
 // fixtureTypes:  {typeId: {model, footprint, params: [[name, offset, bytes, category, lsbOffset?], ...]}}
 //                category: 1 intensity, 2 focus, 3 colour, 4 image, 5 shutter/beam/other (Eos numbering)
 // groups:        {name: {u, ch: "1-3,6", label?, eos?}}   the addresses that carry light, on one universe
-// palettes:      {ip|cp|pr|fp|bp: {id: {label, level?, all?, byType?, byFixture?}}}
+// palettes:      {ip|cp|pr|fp|bp: {id: {label, level?, all?, byType?, byFixture?, groups?}}}
 //                ip intensity, cp colour, pr preset (any parameter); fp focus and bp beam are allowed in the data
 //                for rigs with moving lights, but the studios here have none. Values are percent. level is the intensity.
 //                byType {typeId: {param: pct}} and byFixture {channel: {param: pct, _level?: pct}} win over all.
@@ -278,7 +278,9 @@ export function editRig(rig, action, a = {}, opts = {}) {
       const clean = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k && v !== '' && v != null && Number.isFinite(Number(v))).map(([k, v]) => [String(k).slice(0, 40), Math.max(0, Math.min(100, Math.round(Number(v) * 10) / 10))]));
       const all = clean(a.all ?? old?.all); if (Object.keys(all).length) p.all = all;
       for (const k of ['byType', 'byFixture']) { const src = a[k] ?? old?.[k]; if (src) { const o = Object.fromEntries(Object.entries(src).map(([x, v]) => [x, clean(v)]).filter(([, v]) => Object.keys(v).length)); if (Object.keys(o).length) p[k] = o; } }
-      if (kind === 'ip' && p.level == null && !p.byFixture) throw new Error('An intensity palette needs a level');
+      if (a.groups != null) { const g = [...new Set([].concat(a.groups).map(String))].filter(n => groups[n]); if (g.length) p.groups = g; }
+      else if (old?.groups) p.groups = old.groups;
+      if (kind === 'ip' && p.level == null && !p.byFixture && !Object.values(p.byType || {}).some(v => v._level != null)) throw new Error('An intensity palette needs a level');
       if (kind === 'cp' && !p.all && !p.byType && !p.byFixture) throw new Error('A colour palette needs at least one colour value');
       pals[kind][id] = p;
       return { ok: true, kind, id, message: `${PALETTE_KINDS[kind].short} ${id} ${p.label} ${old ? 'updated' : 'recorded'}` };

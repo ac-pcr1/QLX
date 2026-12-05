@@ -98,13 +98,14 @@
             h('button', { onclick: () => cue({ step: 1 }) }, 'SKIP')),
           h('div', { class: 'hd' }, (S.sections?.specials || 'SCENIC'), h('span', { class: 'r' }, 'OVERLAY')),
           h('div', { class: 'ov' }, (S.specials || []).map(n => { const pb = lx.pbTag(S, n); return h('button', { class: lx.isLive(S, n) ? 'live' : '', onclick: () => lx.fire(S.id, n) }, lx.label(S, n).toUpperCase() + (pb ? ` · ${pb}` : '')); })),
-          h('div', { class: 'hd', style: { marginTop: '14px' } }, 'B STUDIOS', h('span', { class: 'r' }, editing ? '+ ADDS TO RUNDOWN' : 'ON REQUEST')),
-          B().map(Sp => h('div', { class: 'bs' },
-            h('div', { class: 'n' }, Sp.name.toUpperCase(), Sp.onAir ? h('span', { class: 'tag air' }, 'AIR') : null,
-              h('span', { class: 'tag' + (Sp.look && Sp.look !== 'off' ? ' live' : '') }, Sp.look && Sp.look !== 'off' ? lx.label(Sp, Sp.look).toUpperCase() : 'OFF')),
-            h('div', { class: 'bk' }, Sp.looks.map(l => [
-              h('button', { class: Sp.look === l.name ? 'cur' : '', onclick: () => lx.fire(Sp.id, l.name) }, l.label.toUpperCase()),
-              editing && l.name !== 'off' ? h('button', { class: 'add', title: 'Add to rundown', onclick: () => set([...rows, { space: Sp.id, look: l.name }]) }, '+') : null]).flat()))),
+          h('div', { class: 'hd', style: { marginTop: '14px' } }, 'B STUDIOS', h('span', { class: 'r' }, 'STATUS')),
+          B().map(Sp => {
+            const on = Sp.look && Sp.look !== 'off';
+            return h('button', { class: 'spstat', onclick: () => lx.go('spaces') },
+              h('div', { class: 'n' }, Sp.name.toUpperCase(), Sp.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : on ? h('span', { class: 'tag live' }, 'LIVE') : h('span', { class: 'tag' }, 'OFF')),
+              h('div', { class: 'look' }, on ? lx.label(Sp, Sp.look).toUpperCase() : 'OFF'));
+          }),
+          h('div', { class: 'note' }, 'Open B STUDIOS to change a look.'),
           h('button', { class: 'danger', style: { width: '100%', marginTop: '12px', height: '48px' }, onclick: () => lx.blackout(S.id) }, 'STUDIO BLACKOUT'))));
   };
   document.addEventListener('keydown', e => {

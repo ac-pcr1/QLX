@@ -53,7 +53,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
     let o = Opts::by(source, by).with_override(cmd.get("override").map(truthy).unwrap_or(false));
     let space = st(cmd, "space");
     match st(cmd, "op") {
-        "fire" => engine.fire(space, st(cmd, "look"), &o, opt_num(cmd, "fade")),
+        "fire" => engine.fire_fade(space, st(cmd, "look"), &o, cmd.get("fade").filter(|v| !v.is_null()).cloned()),
         "onair" => engine.set_on_air(space, cmd.get("on").map(truthy).unwrap_or(false), &o),
         "panic" => engine.panic(if space.is_empty() { "all" } else { space }, &o),
         "release" => engine.release(if space.is_empty() { "all" } else { space }, &o),
@@ -89,6 +89,11 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
             engine.capture_look(space, st(cmd, "look"), &frames, cmd.get("label").and_then(|v| v.as_str()), &o.by, None)
         }
         "deleteLook" => engine.delete_look(space, st(cmd, "look"), &o.by),
+        "cueSave" => engine.save_cue_looks(space, cmd.get("cues").unwrap_or(&Value::Null), &o.by, st(cmd, "note")),
+        "subSave" => engine.save_sub(space, cmd, &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
+        "subDelete" => engine.delete_sub(space, st(cmd, "id"), &o.by, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
+        "subLevel" => engine.set_sub_level(space, st(cmd, "id"), cmd.get("level").unwrap_or(&Value::Null), cmd.get("time"), &o.by),
+        "manual" | "park" => engine.set_held_values(st(cmd, "op") == "park", space, cmd.get("channels"), cmd.get("release"), cmd.get("clear").and_then(|v| v.as_bool()).unwrap_or(false), &o, cmd.get("override").and_then(|v| v.as_bool()).unwrap_or(false)),
         "preview" => {
             let def = match cmd.get("def").filter(|v| v.is_object()) {
                 Some(v) => Some(serde_json::from_value::<LookDef>(v.clone()).map_err(|e| format!("Bad look: {}", e))?),

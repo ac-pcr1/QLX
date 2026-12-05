@@ -211,10 +211,12 @@ looks inside the controller.
 - **Where:** PLAYBACK under Setup lists every look in a space with its priority and HTP/LTP; each change saves a new
   version of the look (so it rolls back with it) and follows the on-air edit lock. A look that isn't at the normal
   settings shows it on its Studio tile (P8, HTP) and in EDIT.
-- **Submasters** aren't built yet; when they are they will default to HTP, as on Eos.
+- **Submasters** (SUBS). A submaster is its own page. Pick groups and individual fixture channels; both lists scroll. An additive sub (priority 8, HTP unless set to LTP) contributes while its fader is above 0. An inhibitive sub comes up at full, which leaves the cue alone, and pulling the fader down limits those channels. At 0 they are held at 0. The fader works on air. Editing a sub that is affecting output follows the on-air lock.
+- **Record targets** (EDIT). The channel editor records to a cue, a submaster, a colour or intensity palette, or a preset. The same channel picker is there, added to whatever groups are selected. With neither selected, record uses the whole editor. PREVIEW off is blind. A palette stores each fixture type in the selection, and a single channel that does not match its type. A channel picked on its own is stored on that fixture.
 
 API (programmer): `GET /api/setup/universes`, `POST /api/setup/universe/<u>/priority {"priority": 11-190 | null}`,
 `POST /api/spaces/<space>/looks/<look>/playback {"priority": 1-10, "intensity": "ltp" | "htp"}`. Both builds.
+Submasters are on the Node controller: `POST /api/spaces/<space>/subs` `{"label", "fixtures", "groups", "priority", "intensity", "inhibit"}` (programmer), `POST /api/spaces/<space>/subs/<id>/level` `{"level": 0-100}`, `POST /api/spaces/<space>/subs/<id>/delete`. Palettes accept `byType`, `byFixture` and `groups` on `savePalette`.
 
 ## Redundancy: two copies
 

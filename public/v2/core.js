@@ -54,10 +54,12 @@
   const lx = {
     $, h, backend, store,
     state: null, levels: {}, health: {}, connected: true, events: [],
-    page: document.body?.dataset.start || (progEntry ? 'unlock' : store.get('lx2.page')) || 'studio', // /setup opens on the unlock page
+    page: document.body?.dataset.start || (store.get('lx2.page') === 'unlock' ? 'studio' : store.get('lx2.page')) || 'studio',
     view: document.body?.dataset.view || store.get('lx2.view') || 'touch',
+    mode: session.get('lx2.mode') || 'operate',
+    editOk: session.get('lx2.edit') === '1',
     designs: {},
-    prog: { entry: progEntry, key: progEntry ? session.get('lx2.prog') : null, ok: !!(backend.demo && progEntry) },
+    prog: { entry: progEntry, key: session.get('lx2.prog'), ok: !!(backend.demo && progEntry) },
     get studio() { return lx.state?.spaces.find(s => s.id === lx.state?.panel?.studio) || lx.state?.spaces[0]; },
     space: id => lx.state?.spaces.find(s => s.id === id),
     label(S, name) { return S?.looks.find(l => l.name === name)?.label || name; },
@@ -110,18 +112,103 @@
   lx.hit = (space, chase) => lx.act(`/api/spaces/${space}/chase`, { chase });
   lx.stopHit = space => lx.act(`/api/spaces/${space}/chase/stop`);
   lx.blackout = async space => { if (await lx.confirm(`${lx.space(space)?.name || space}: BLACKOUT?`, 'BLACKOUT')) lx.fire(space, 'off'); };
+  // Selection text shared by Edit and Subs. "group 23 except 8 12" removes channels 8 and 12 from group 23.
+  // A leading + or a bare channel adds a fixture that is not in the groups. "clear" empties the selection.
+  lx.parseSelection = (text, catalog, validChans) => {
+    const raw = String(text || '').trim();
+    if (!raw || /^(clear|clr)$/i.test(raw)) return { groups: [], except: [], plus: [] };
+    let s = raw.replace(/,/g, ' ').replace(/\b(fixtures?|channels?|chan|and|the)\b/gi, ' ');
+    s = s.replace(/\b(except|minus)\b/gi, ' EXCEPT ').replace(/(^|\s)-(?=\s|$)/g, ' EXCEPT ');
+    s = s.replace(/\s+/g, ' ').trim();
+    const chunks = s.split(/\s+EXCEPT\s+/i);
+    const groups = [], plus = [], except = [];
+    const nums = bit => (String(bit).match(/\d+/g) || []).map(Number);
+    const addGroup = (token) => {
+      const t = String(token).replace(/^(group|grp|g)\s+/i, '').trim();
+      if (!t) return 'WHICH GROUP?';
+      if (/^\d+$/.test(t)) {
+        const hit = catalog.find(g => g.num === Number(t));
+        if (!hit) return `NO GROUP ${t}`;
+        groups.push(hit); return '';
+      }
+      const hits = catalog.filter(g => g.label.toLowerCase().includes(t.toLowerCase()) || g.ids.some(id => String(id).toLowerCase() === t.toLowerCase()));
+      if (hits.length !== 1) return hits.length ? `GROUP "${t.toUpperCase()}" MATCHES ${hits.map(g => g.num).join(', ')}` : `NO GROUP ${t.toUpperCase()}`;
+      groups.push(hits[0]); return '';
+    };
+    for (const part of chunks[0].split(/\s*\+\s*/)) {
+      const p = part.trim();
+      if (!p) continue;
+      const asGroup = /^(group|grp|g)(\s+|\d)/i.test(p) || (/^\d+$/.test(p) && catalog.some(g => g.num === Number(p)));
+      if (asGroup) {
+        const err = addGroup(p.replace(/^g(?=\d)/i, 'g '));
+        if (err) return { error: err };
+      } else if (nums(p).length) plus.push(...nums(p));
+      else { const err = addGroup(p); if (err) return { error: err }; }
+    }
+    for (const c of chunks.slice(1)) {
+      const segs = c.split(/\s*\+\s*/);
+      except.push(...nums(segs[0]));
+      for (const seg of segs.slice(1)) plus.push(...nums(seg));
+    }
+    const bad = [...except, ...plus].filter(n => validChans && !validChans.has(n));
+    if (bad.length) return { error: `NO CHANNEL ${[...new Set(bad)].join(' ')}` };
+    return { groups: [...new Set(groups.flatMap(g => g.ids))], except: [...new Set(except)], plus: [...new Set(plus)] };
+  };
+  lx.chLine = (nums, word = 'CH') => {
+    const a = [...new Set([...nums].map(Number))].sort((x, y) => x - y), out = [];
+    for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i + 1 ? `${a[i]} THRU ${a[j]}` : j > i ? `${a[i]} + ${a[j]}` : `${a[i]}`); i = j; }
+    return out.length ? `${word} ${out.join(' + ')}` : '';
+  };
+  // Click a row to select it. Shift selects through from the anchor. Ctrl (or Cmd) adds or removes one row.
+  lx.rangeClick = (order, selected, anchor, id, ev) => {
+    const next = new Set(selected);
+    const multi = !!(ev && (ev.ctrlKey || ev.metaKey));
+    if (ev?.shiftKey && anchor != null && order.includes(anchor) && order.includes(id)) {
+      const a = order.indexOf(anchor), b = order.indexOf(id);
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (!multi) next.clear();
+      for (let i = lo; i <= hi; i++) next.add(order[i]);
+      return { selected: next, anchor };
+    }
+    if (multi) { next.has(id) ? next.delete(id) : next.add(id); return { selected: next, anchor: id }; }
+    return { selected: new Set([id]), anchor: id };
+  };
+  lx.formatSelection = (catalog, { groupIds = [], except = [], plus = [], action = '' } = {}) => {
+    const want = new Set(groupIds.map(String));
+    const chosen = catalog.filter(e => e.ids.some(id => want.has(String(id))));
+    const ex = [...except].map(Number).filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+    const pl = [...plus].map(Number).filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+    if (!chosen.length && !pl.length && !ex.length) return '';
+    let s = chosen.length ? `GROUP ${chosen.map(e => e.num).join(' + ')}` : '';
+    if (ex.length) s += `${s ? ' ' : ''}EXCEPT ${ex.join(' ')}`;
+    if (pl.length) s += s ? ` + ${pl.join(' + ')}` : `CHAN ${pl.join(' + ')}`;
+    return action ? `${s}    ${action}` : s;
+  };
 
   // ---------- shell ----------
-  const NAV = [['studio', 'STUDIO'], ['spaces', 'B STUDIOS'], ['log', 'LOG']];
-  const PROG_NAV = [['studio', 'STUDIO'], ['spaces', 'B STUDIOS'], ['edit', 'EDIT'], ['patch', 'PATCH'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['playback', 'PLAYBACK'], ['tally', 'TALLY'], ['sacn', 'sACN'], ['setup', 'CONFIG'], ['log', 'LOG']];
-  const PROG_PAGES = new Set(['edit', 'patch', 'groups', 'palettes', 'playback', 'tally', 'sacn', 'setup']);
+  const OPERATE_NAV = [['studio', 'STUDIO'], ['spaces', 'B STUDIOS'], ['log', 'LOG']];
+  const EDIT_NAV = [['studio', 'STUDIO'], ['edit', 'EDIT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['subs', 'SUBS'], ['playback', 'PLAYBACK'], ['log', 'LOG']];
+  const SETUP_NAV = [['patch', 'PATCH'], ['tally', 'TALLY'], ['sacn', 'sACN'], ['setup', 'CONFIG']];
+  const EDIT_PAGES = new Set(['edit', 'subs', 'groups', 'palettes', 'playback']);
+  const SETUP_PAGES = new Set(['patch', 'tally', 'sacn', 'setup', 'unlock']);
   lx.lockProgrammer = (msg, { tellServer = false } = {}) => {
     if (backend.demo) return;
     if (tellServer && lx.prog.key) backend.call('POST', '/api/setup/lock', {}).catch(() => {});
     if (lx.page === 'edit') pages.edit.leave?.();
-    lx.prog.ok = false; lx.prog.key = null; session.set('lx2.prog', null); built = false;
+    lx.prog.ok = false; lx.prog.key = null; session.set('lx2.prog', null);
+    lx.mode = 'operate'; session.set('lx2.mode', 'operate'); built = false;
     if (msg) lx.toast(String(msg).toUpperCase(), true);
-    go(lx.prog.entry ? 'unlock' : 'studio');
+    go('studio');
+  };
+  lx.setMode = async (mode) => {
+    if (mode === lx.mode && (mode !== 'setup' || lx.prog.ok) && (mode !== 'edit' || lx.editOk)) return;
+    if (mode === 'edit' && !lx.editOk) {
+      const ok = await lx.confirm('EDIT MODE records cues, submasters and palettes. The stage does not move until you preview or fire.', 'ENTER EDIT', false);
+      if (!ok) return;
+      lx.editOk = true; session.set('lx2.edit', '1');
+    }
+    lx.mode = mode; session.set('lx2.mode', mode); built = false;
+    go(mode === 'edit' ? 'edit' : mode === 'setup' ? (lx.prog.ok ? 'patch' : 'unlock') : 'studio');
   };
   let built = false;
   function build() {
@@ -130,29 +217,46 @@
     const title = lx.state?.panel?.title || prod.name || lx.state?.controller || 'Studio LX';
     if (prod.colour) document.documentElement.style.setProperty('--brand', prod.colour);
     document.title = `${title} · ${lx.prog.entry ? 'Setup' : 'Studio'}${backend.demo ? ' (demo)' : ''}`;
-    const nav = lx.prog.ok ? PROG_NAV : NAV;
+    const nav = lx.mode === 'setup' && (lx.prog.ok || lx.page === 'unlock') ? SETUP_NAV : lx.mode === 'edit' && lx.editOk ? EDIT_NAV : OPERATE_NAV;
     document.body.replaceChildren(
       h('div', { id: 'top' },
-        h('span', { class: 'brand', title }, prod.logo ? h('img', { class: 'logo', src: prod.logo, alt: title }) : title), // the logo carries the name
-        h('span', { class: 'stn' }, lx.state?.station?.name || ''),
+        h('span', { class: 'appmark', title: 'Q-LX: cue and lighting control' }, 'Q-LX'),
+        h('button', { class: 'showchip', id: 'showchip', title: `${title} · show file. Version numbers arrive with HISTORY (phase 3).` },
+          prod.logo ? h('img', { class: 'logo', src: prod.logo, alt: title }) : h('b', {}, (lx.state?.show?.name || title).toUpperCase()),
+          h('span', { class: 'v' }), h('span', { class: 'd' })),
+        h('div', { class: 'seg modes' }, [['operate', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
+          h('button', { class: lx.mode === id ? 'sel' : '', title: id === 'edit' ? 'Cues, groups, palettes, submasters and playback' : id === 'setup' ? 'Patch and configuration, PIN required' : 'Run the show', onclick: () => lx.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => go(id) }, l)),
           backend.demo ? null : h('a', { class: 'navlink', href: '/status', target: '_blank', title: 'Read-only status: sACN sources and priorities, which copy leads, inputs, tally and what each trigger fired' }, 'STATUS'),
-          lx.prog.ok && !backend.demo ? h('button', { class: 'lock', title: 'Leave programmer mode on this tab', onclick: () => lx.lockProgrammer(null, { tellServer: true }) }, 'LOCK') : null),
+          lx.mode === 'setup' && lx.prog.ok && !backend.demo ? h('button', { class: 'lock', title: 'Leave setup on this tab', onclick: () => lx.lockProgrammer(null, { tellServer: true }) }, 'LOCK') : null),
         h('div', { id: 'stat' }),
-        lx.prog.ok ? h('span', { id: 'prog', title: 'Programmer mode: Setup screens open on this tab' }, 'PROGRAMMER') : null,
+        lx.mode === 'edit' && lx.editOk ? h('span', { id: 'prog', title: 'Edit mode: recording is open on this tab' }, 'EDIT') : null,
+        lx.mode === 'setup' && lx.prog.ok ? h('span', { id: 'prog', title: 'Setup is unlocked with the programmer PIN' }, 'SETUP') : null,
         backend.demo ? h('span', { id: 'demo' }, 'DEMO') : null),
-      h('div', { id: 'page' }));
+      h('div', { id: 'page' }),
+      lx.cmdBar());
     built = true;
   }
   // Check a saved programmer session once on load (a /setup tab that was already unlocked).
-  if (lx.prog.entry && lx.prog.key && !backend.demo) backend.call('GET', '/api/setup/whoami').then(r => { lx.prog.ok = !!r?.programmer; if (!lx.prog.ok) session.set('lx2.prog', null); built = false; schedule(); });
+  if (lx.prog.key && !backend.demo) backend.call('GET', '/api/setup/whoami').then(r => { lx.prog.ok = !!r?.programmer; if (!lx.prog.ok) { session.set('lx2.prog', null); lx.prog.key = null; if (lx.mode === 'setup') lx.mode = 'operate'; } built = false; schedule(); });
   function go(id) { if (lx.page === 'edit' && id !== 'edit') pages.edit.leave?.(); lx.page = id; store.set('lx2.page', id); const r = $('#page'); if (r) { delete r.dataset.u; delete r.dataset.p; delete r.dataset.v; } render(true); }
   lx.go = go;
   function renderStat() {
     const el = $('#stat'); if (!el) return;
     const p = lx.state?.peer || lx.health?.peer || {};
     const out = lx.health?.sacnOut;
+    const sh = lx.state?.show || {}, chip = $('#showchip');
+    if (chip) {
+      chip.querySelector('.v').textContent = sh.version != null ? `v${sh.version}` : '';
+      const peerV = p.peer?.showVersion, mism = peerV != null && sh.version != null && peerV !== sh.version;
+      const d = chip.querySelector('.d'); d.className = 'd' + (mism ? ' bad' : '');
+      d.textContent = mism ? `PEER v${peerV}` : sh.unsaved ? `+ ${sh.unsaved}` : '';
+    }
+    const cnt = k => (lx.state?.spaces || []).reduce((n, S) => n + Object.keys(S[k] || {}).length, 0);
+    const man = cnt('manual'), park = cnt('park');
     el.replaceChildren(
+      man ? h('span', { class: 'chipm', title: 'Manual values over the looks. M = manual.' }, `M MANUAL ${man}`) : null,
+      park ? h('span', { class: 'chipp', title: 'Parked addresses. They survive TAKE and CLEAR MANUAL. P = parked.' }, `P PARK ${park}`) : null,
       h('span', { class: lx.connected ? 'ok' : 'bad' }, lx.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: p.standalone ? 'idle' : (p.peer?.alive ? 'ok' : 'bad') }, p.standalone ? 'SINGLE' : `${(p.role || '').toUpperCase()} ${p.node || ''}${p.peer?.alive ? ' · PEER OK' : ' · NO PEER'}`),
       h('span', { class: out?.disabled ? 'idle' : 'ok' }, out?.disabled ? 'sACN OFF' : 'sACN OUT'),
@@ -162,10 +266,11 @@
   function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
   function render(force) {
     if (!lx.state) return;
+    if (EDIT_PAGES.has(lx.page) && !lx.editOk) { lx.mode = 'operate'; session.set('lx2.mode', 'operate'); lx.page = 'studio'; built = false; }
+    if (SETUP_PAGES.has(lx.page) && lx.page !== 'unlock' && !lx.prog.ok) { lx.mode = 'setup'; session.set('lx2.mode', 'setup'); lx.page = 'unlock'; built = false; }
+    if (lx.page === 'unlock' && lx.prog.ok) { lx.mode = 'setup'; session.set('lx2.mode', 'setup'); lx.page = document.body?.dataset.start || 'patch'; built = false; }
     if (!built) build();
     for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('sel', b.dataset.p === lx.page);
-    if (PROG_PAGES.has(lx.page) && !lx.prog.ok) lx.page = lx.prog.entry ? 'unlock' : 'studio';
-    if (lx.page === 'unlock' && (lx.prog.ok || !lx.prog.entry)) lx.page = lx.prog.ok ? (document.body?.dataset.start || 'patch') : 'studio';
     const pg = pages[lx.page] || pages.studio;
     const root = $('#page');
     if (force || root.dataset.p !== pg.id) { root.dataset.p = pg.id; root.replaceChildren(); pg.mount?.(root); }
@@ -173,6 +278,129 @@
     renderStat();
   }
   lx.render = schedule;
+
+  // ---------- COMMAND BAR: one fixed line at the bottom of every page ----------
+  // Addresses are universe/address (1/41). Nothing typed reaches the stage before ENTER.
+  const cmdHist = JSON.parse(store.get('lx2.cmdhist') || '[]');
+  let cmdIdx = -1;
+  // Eos keypad shorthand: 130A5 = CH 130 AT 5, 101T110A80 = CH 101 THRU 110 AT 80, @ = AT, F/FL = FULL, Q = CUE, S = SUB.
+  const eosShort = raw => {
+    const MAP = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', G: 'GROUP', GR: 'GROUP', O: 'OUT', AF: 'AT FULL', AFL: 'AT FULL', AO: 'AT OUT', Q: 'CUE', CHAN: 'CH', CHANNEL: 'CH', S: 'SUB', DEL: 'DELETE' };
+    const KEEP = /^(AT|THRU|FULL|OUT|CUE|SUB|GROUP|DELETE)$/;
+    const words = raw.trim().replace(/@/g, ' @ ').split(/\s+/).filter(Boolean), out = [];
+    words.forEach((w, i) => {
+      const U = w.toUpperCase(), prev = (out[out.length - 1] || '').toUpperCase();
+      if (/^(SUB|TAKE|FIRE|GO|FIND|MACRO)$/.test(prev) && !/^\d/.test(U)) { out.push(w); return; }   // a name, leave it
+      if (MAP[U]) { out.push(MAP[U]); return; }
+      const parts = U.match(/\d+(?:\.\d+)?(?:\/(?:\d+(?:\.\d+)?)?)?|[A-Z]+|[+\-]/g) || [];
+      const glued = parts.length > 1 && /\d/.test(U) && parts.every(p => /^[\d+\-]/.test(p) || MAP[p] || KEEP.test(p)) && parts.join('') === U;
+      if (glued) out.push(...parts.map(p => MAP[p] || p)); else out.push(w);
+    });
+    return out.join(' ').replace(/\bAT ([+\-]) (?=\d)/g, 'AT $1');   // AT +10, AT -5: relative, as in the 3D cue editor
+  };
+  lx.eosShort = eosShort;
+  lx.runCmd = async (raw) => {
+    const t = eosShort(raw); if (!t) return '';
+    { const r = lx.editCmd?.(t.toUpperCase().replace(/\s+/g, ' ')); if (r != null) return r; }
+    const S = lx.studio, sp = S?.id, U = t.toUpperCase();
+    // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
+    const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
+    const chAddr = n => {
+      const f = (patch?.fixtures || []).find(x => x[0] === n); if (!f) throw new Error(`NO CH ${n}`);
+      const p = (patch.fixtureTypes?.[f[1]]?.params || []).find(x => /^(intens|intensity|dimmer)$/i.test(x[0]));
+      if (!p) throw new Error(`CH ${n} HAS NO INTENSITY · use its group, or ${f[2]}/${f[3]}`);
+      return `${f[2]}/${f[3] + p[1] - 1}`;
+    };
+    const addrs = str => str.replace(/^CH\s+/i, '').split(/\s*\+\s*|\s+AND\s+/i).map(a => a.trim()).filter(Boolean).flatMap(a => {
+      if (/^\d+\/\d+$/.test(a)) return [a];
+      const r = a.match(/^(\d+)(?:(?:\s+(?:THRU|T)\s+|\s*-\s*)(\d+))?$/i); if (!r) throw new Error(`BAD ADDRESS ${a}`);
+      const lo = +r[1], hi = +(r[2] || r[1]), out = [];
+      for (let n = lo; n <= hi; n++) if (!r[2] || (patch?.fixtures || []).some(x => x[0] === n)) out.push(chAddr(n));
+      return out;
+    });
+    const lvl = v => /^(FULL|FL)$/i.test(v) ? 100 : /^OUT$/i.test(v) ? 0 : Number(v);
+    let m;
+    const say = r => r?.ok === false ? `REFUSED · ${r.message || ''}` : r?.error ? `ERROR · ${r.error}` : (r?.message || 'OK');
+    try {
+    if ((m = U.match(/^SOURCE\s+(.+)$/))) {
+      const a = addrs(m[1])[0];
+      const r = await backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(a)}`);
+      return r?.error ? `ERROR · ${r.error}` : `${m[1]} (${a}) = ${r?.value ?? 0}% · ${r?.name || r?.layer || 'nothing'}${r?.under ? ` · under: ${typeof r.under === 'object' ? `${r.under.name || r.under.layer || ''}${r.under.value != null ? ` ${r.under.value}%` : ''}` : r.under}` : ''}`;
+    }
+    if ((m = U.match(/^SUB\s+(\S+)\s+AT\s+(\S+)(?:\s+TIME\s+([\d.]+)(?:\s*\/\s*([\d.]+))?)?$/))) {
+      const time = m[3] ? (m[4] ? `${m[3]}/${m[4]}` : m[3]) : null;
+      return say(await lx.act(`/api/spaces/${sp}/subs/${encodeURIComponent(m[1].toLowerCase())}/level`, { level: lvl(m[2]), time }));
+    }
+    if ((m = U.match(/^(?:TAKE|FIRE|GO)\s+(.+)$/))) {
+      const name = (S.looks || []).find(l => l.name.toUpperCase() === m[1] || (l.label || '').toUpperCase() === m[1])?.name;
+      if (!name) return `NO LOOK ${m[1]}`;
+      return say(await lx.fire(sp, name));
+    }
+    if ((m = U.match(/^(.+?)\s+UNPARK$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { release: addrs(m[1]) }));
+    if (/^UNPARK ALL$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/park`, { clear: true }));
+    if ((m = U.match(/^(.+?)\s+PARK\s+AT\s+(\S+)$/))) return say(await lx.act(`/api/spaces/${sp}/park`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2])])) }));
+    // GROUP 10 AT 50, G10A50, GROUP 3 THRU 5 + 9 FULL: numbered as on the EDIT page; each group's channels go to MANUAL
+    if ((m = U.match(/^GROUP\s+(\d+(?:\s*(?:THRU|\+)\s*\d+)*)\s+(?:AT\s+(\S+)|(FULL|OUT))$/))) {
+      const was = ed.patch; let list; ed.patch = patch; try { list = entries(Object.keys(patch?.groups || {})); } finally { ed.patch = was; }
+      const nums = new Set(); let prev = null, thru = false;
+      for (const t of m[1].replace(/\+/g, ' ').split(/\s+/).filter(Boolean)) { if (t === 'THRU') { thru = true; continue; } const n = +t; if (thru && prev != null) for (let k = Math.min(prev, n); k <= Math.max(prev, n); k++) nums.add(k); else nums.add(n); prev = n; thru = false; }
+      const hit = list.filter(e => nums.has(e.num)); if (!hit.length) return `NO GROUP ${m[1]}`;
+      const ad = [...new Set(hit.flatMap(e => e.ids.flatMap(g => { const d = patch.groups[g]; return (Array.isArray(d.ch) ? d.ch : []).map(a => `${d.u}/${a}`); })))];
+      const v = lvl(m[2] || m[3]);
+      const r = say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(ad.map(a => [a, v])) }));
+      return r === 'OK' ? `${hit.map(e => `G${e.num} ${e.label}`).join(' + ')} AT ${v} · ${ad.length} CH` : r;
+    }
+    // Same command line as the KGO 3D cue editor, read live: there it edits a cue, here it acts on MANUAL.
+    // CUE 201/4.5 takes the look the 3D editor saved for that cue (q201-4_5); CUE 4.5 when only one list has it.
+    if ((m = U.match(/^CUE\s+(?:(\d+)\/)?(\d+(?:\.\d+)?)$/))) {
+      const tail = m[2].replace(/\./g, '_'), hit = (S.looks || []).filter(l => m[1] ? l.name === `q${m[1]}-${tail}` : /^q\d+-/.test(l.name) && l.name.endsWith(`-${tail}`));
+      if (hit.length !== 1) return hit.length ? `CUE ${m[2]} IS IN ${hit.length} LISTS · CUE ${hit[0].name.slice(1).split('-')[0]}/${m[2]}` : `NO CUE ${m[1] ? m[1] + '/' : ''}${m[2]} · save it from the 3D cue editor first`;
+      return say(await lx.fire(sp, hit[0].name));
+    }
+    // CH 101 AT (no level), 101 DELETE, 101 RELEASE: let go of the manual level, the look underneath shows again
+    if ((m = U.match(/^(.+?)\s+(?:AT|DELETE|RELEASE)$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { release: addrs(m[1]) }));
+    // CH 101 THRU 105 AT +10 / AT -5: from what each channel shows now
+    if ((m = U.match(/^(.+?)\s+AT\s+([+\-])\s*(\d+(?:\.\d+)?)$/)) && /^(CH\s+)?\d/.test(m[1])) {
+      const ad = addrs(m[1]), d = (m[2] === '-' ? -1 : 1) * +m[3];
+      const now = await Promise.all(ad.map(a => backend.call('GET', `/api/spaces/${sp}/source?addr=${encodeURIComponent(a)}`).then(r => +(r?.value ?? 0))));
+      return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(ad.map((a, i) => [a, Math.max(0, Math.min(100, Math.round(now[i] + d)))])) }));
+    }
+    if (/^(CLEAR MANUAL|RELEASE)$/.test(U)) return say(await lx.act(`/api/spaces/${sp}/manual`, { clear: true }));
+    if ((m = U.match(/^(.+?)\s+(?:AT\s+(\S+)|(FULL|OUT))$/)) && /^(CH\s+)?\d/.test(m[1])) return say(await lx.act(`/api/spaces/${sp}/manual`, { channels: Object.fromEntries(addrs(m[1]).map(a => [a, lvl(m[2] || m[3])])) }));
+    if (/^(HELP|\?)$/.test(U)) return 'Eos shorthand: 130A5 = CH 130 AT 5, G10A50 = GROUP 10 AT 50, T or - = THRU, @ = AT, F = FULL, O = OUT, S3A70 = SUB 3 AT 70 · CH 101 AT +10 / AT -5 · CH 101 AT (or 101 DEL) releases it · CUE 201/4.5 takes that saved cue · TAKE look · SUB id AT n [TIME up/down] · CH 101 THRU 105 AT 80 · 1/41 AT 80 · CH 41 PARK AT 100 · CH 41 UNPARK · SOURCE CH 41 · CLEAR MANUAL (or RELEASE)';
+    } catch (e) { return String(e.message || e); }
+    return `NOT UNDERSTOOD · F1 for help`;
+  };
+  { const run = lx.runCmd; lx.runCmd = async raw =>   // answer with how shorthand was read: 130A5 -> 130 AT 5 · OK
+      { const r = await run(raw), t = eosShort(raw);
+      const said = t.toUpperCase() !== raw.trim().replace(/\s+/g, ' ').toUpperCase() ? t.toUpperCase() + ' · ' : '';
+      return r && said && !String(r).startsWith(said) ? said + r : r; }; }
+  lx.cmdBar = () => {
+    const inp = h('input', { id: 'cmdin', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Command line' });
+    const last = h('span', { class: 'last' }, cmdHist[0] || ''), res = h('span', { class: 'res' });
+    const enter = async () => {
+      const v = inp.value.trim() || cmdHist[0] || ''; if (!v) return;
+      res.textContent = '…'; res.className = 'res';
+      const out = await lx.runCmd(v);
+      res.textContent = out; res.className = 'res' + (/^(REFUSED|ERROR|NOT|NO |BAD|CH \d+ HAS)/.test(out) ? ' bad' : '');
+      if (v !== cmdHist[0]) { cmdHist.unshift(v); cmdHist.length = Math.min(cmdHist.length, 100); store.set('lx2.cmdhist', JSON.stringify(cmdHist)); }
+      last.textContent = v; inp.value = ''; cmdIdx = -1;
+    };
+    inp.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); enter(); }
+      else if (e.key === 'Escape') { if (inp.value) inp.value = ''; else res.textContent = ''; }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (cmdIdx < cmdHist.length - 1) inp.value = cmdHist[++cmdIdx] || ''; }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = Math.max(-1, cmdIdx - 1); inp.value = cmdIdx < 0 ? '' : cmdHist[cmdIdx]; }
+      else if (e.key === 'F1') { e.preventDefault(); inp.value = 'HELP'; enter(); }
+    };
+    lx.cmdPut = t => { inp.value = t ? t + ' ' : ''; };
+    lx.cmdRun = t => { inp.value = t; return enter(); };
+    return h('div', { id: 'cmd' }, h('span', { class: 'lbl' }, 'COMMAND'), last, inp, res,
+      h('button', { onclick: () => { inp.value = ''; res.textContent = ''; inp.focus(); } }, 'CLEAR'),
+      h('button', { onclick: () => { if (!/^SOURCE/i.test(inp.value)) inp.value = 'SOURCE ' + inp.value; inp.focus(); } }, 'SOURCE'),
+      h('button', { class: 'on', onclick: enter }, 'ENTER'),
+      h('span', { class: 'f1' }, 'F1'));
+  };
 
   // ---------- helpers ----------
   lx.parseKey = k => { const [u, a] = k.split('/').map(Number); return { u, a }; };
@@ -306,6 +534,253 @@
     else for (const k of groupAddrs(g)) ed.def.channels[k] = v;
     ed.dirty = true; pushPreview();
   }
+  function intensityAddrsOf(f) {
+    const t = ed.patch?.fixtureTypes?.[f[1]];
+    const ints = (t?.params || []).filter(p => p[3] === 1);
+    return ints.length ? ints.map(p => f[3] + p[1] - 1) : [f[3]];
+  }
+  function fixturesOfGroup(g) {
+    const d = ed.patch?.groups?.[g]; if (!d) return [];
+    const set = new Set(d.ch || []);
+    return (ed.patch.fixtures || []).filter(f => Number(f[2]) === Number(d.u) && intensityAddrsOf(f).some(a => set.has(a)));
+  }
+  const EMIT = /^(red|green|blue|white|amber|lime|cyan|indigo|uv|mint|cool_?white|warm_?white|ww|cw)$/i;
+  function lightAddrs(f) {
+    const ps = ed.patch?.fixtureTypes?.[f[1]]?.params || [];
+    const ints = ps.filter(p => p[3] === 1 || /^(intens|intensity|dimmer)$/i.test(p[0]));
+    const use = ints.length ? ints : ps.filter(p => EMIT.test(p[0]));
+    return { virt: !ints.length && use.length > 0, addrs: (use.length ? use : [[null, 1]]).map(p => `${f[2]}/${f[3] + p[1] - 1}`) };
+  }
+  function chanLevel(f, def = ed.def) {
+    if (!def) return 0;
+    const vals = lightAddrs(f).addrs.map(a => def.channels?.[a]).filter(v => v != null).map(Number);
+    if (vals.length) return Math.round(Math.max(...vals));
+    for (const [g, pct] of Object.entries(def.groups || {})) if (fixturesOfGroup(g).some(x => x[0] === f[0])) return Math.round(Number(pct));
+    return 0;
+  }
+  // Set a channel's level in the editor. Virtual intensity (no intensity parameter): the colour mix keeps its ratio.
+  function setChan(f, v) {
+    v = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const { virt, addrs } = lightAddrs(f);
+    if (virt) {
+      const cur = addrs.map(a => Number(ed.def.channels[a] ?? 0)), mx = Math.max(...cur);
+      addrs.forEach((a, i) => { ed.def.channels[a] = mx > 0 ? Math.round(cur[i] / mx * v * 100) / 100 : v; });
+    } else for (const a of addrs) ed.def.channels[a] = v;
+  }
+  function dropChan(f) { for (const a of lightAddrs(f).addrs) delete ed.def.channels[a]; }
+  lx.editCmd = U => {
+    if (lx.page !== 'edit' || !ed.def || !ed.patch) return null;
+    const fx = ed.patch.fixtures || [], byCh = n => fx.find(f => Number(f[0]) === n);
+    const SPEC = String.raw`(\d+(?:\s*(?:THRU|-|\+)\s*\d+)*)`, LV = String.raw`(FULL|OUT|[+\-]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+    const nums = (txt, exists) => { const out = []; let prev = null, thru = false;
+      for (const w of txt.replace(/-/g, ' THRU ').replace(/\+/g, ' ').split(/\s+/).filter(Boolean)) {
+        if (w === 'THRU') { thru = true; continue; } const n = +w;
+        if (thru && prev != null) { for (let k = Math.min(prev, n); k <= Math.max(prev, n); k++) if (exists(k)) out.push(k); } else out.push(n);
+        prev = n; thru = false; }
+      return [...new Set(out)]; };
+    const val = (w, now) => w === 'FULL' ? 100 : w === 'OUT' ? 0 : /^[+\-]/.test(w) ? Math.max(0, Math.min(100, now + Number(w.replace(/\s+/g, '')))) : Math.max(0, Math.min(100, Number(w)));
+    const mode = ed.preview ? 'PREVIEW' : 'BLIND', done = () => { ed.dirty = true; pushPreview(); schedule(); markModified(); };
+    const chSel = list => { ed.csel = new Set(list); ed.canchor = list[0]; if (lx.editLayout !== 'chans') { lx.editLayout = 'chans'; } };
+    let m;
+    if ((m = U.match(new RegExp(`^GROUP\\s+${SPEC}(?:\\s+(?:AT\\s+${LV}|(FULL|OUT)))?$`)))) {
+      const cat = selCatalog(), want = nums(m[1], k => cat.some(e => e.num === k)), hit = cat.filter(e => want.includes(e.num));
+      if (!hit.length) return `NO GROUP ${m[1]}`;
+      ed.gsel = new Set(hit.map(e => e.key)); ed.group = hit[0].ids[0];
+      const w = m[2] || m[3];
+      if (!w) { schedule(); return `${hit.map(e => `G${e.num} ${e.label}`).join(' + ')} SELECTED`; }
+      for (const e of hit) eSet(e, val(w, eLevel(e)));
+      done(); return `${hit.length} GROUP${hit.length > 1 ? 'S' : ''} AT ${w} · IN THE EDITOR (${mode}) · RECORD TO KEEP`;
+    }
+    if ((m = U.match(new RegExp(`^(?:CH\\s+)?${SPEC}(?:\\s+(?:AT\\s+${LV}|(FULL|OUT)|(AT|DELETE|RELEASE)))?$`)))) {
+      const list = nums(m[1], k => !!byCh(k)), bad = list.filter(n => !byCh(n));
+      if (bad.length) return `NO CH ${bad.join(', ')} IN THIS SPACE'S PATCH`;
+      if (!list.length) return `NO CH ${m[1]}`;
+      chSel(list);
+      const line = lx.chLine(list), w = m[2] || m[3];
+      if (m[4]) { list.forEach(n => dropChan(byCh(n))); done(); return `${line} OUT OF THE CUE · ${list.length} CH · ${mode}`; }
+      if (!w) { schedule(); return `${list.length} CH SELECTED · TYPE AT 50, AT +10, FULL`; }
+      for (const n of list) { const f = byCh(n); setChan(f, val(w, chanLevel(f))); }
+      done(); return `${list.length} CH AT ${w} · IN THE EDITOR (${mode}) · RECORD TO KEEP`;
+    }
+    return null;
+  };
+  function fixtureLevel(f) {
+    const vals = intensityAddrsOf(f).map(a => ed.def.channels?.[`${f[2]}/${a}`]).filter(v => v != null);
+    if (vals.length) return Math.max(...vals.map(Number));
+    for (const [g, pct] of Object.entries(ed.def.groups || {})) if (fixturesOfGroup(g).some(x => x[0] === f[0])) return Number(pct);
+    return null;
+  }
+  function paramPct(f, p) {
+    const v = ed.def.channels?.[`${f[2]}/${f[3] + p[1] - 1}`];
+    return v == null || v === '' ? null : Number(v);
+  }
+  function recordSelection() {
+    const groups = selectedGroups(Object.keys(ed.patch?.groups || {}));
+    const except = ed.except || new Set();
+    const picked = ed.chans || new Set();
+    const seen = new Set();
+    const inGroup = new Set();
+    const fixtures = [];
+    const add = f => { if (!f || seen.has(f[0]) || except.has(f[0])) return; seen.add(f[0]); fixtures.push(f); };
+    for (const g of groups) for (const f of fixturesOfGroup(g)) { inGroup.add(f[0]); add(f); }
+    for (const f of ed.patch?.fixtures || []) if (picked.has(f[0]) && !inGroup.has(f[0])) add(f);
+    return { groups, fixtures, picked, except, inGroup, limited: groups.length > 0 || picked.size > 0 };
+  }
+  function cueSlice() {
+    const sel = recordSelection();
+    if (!sel.limited) return {};
+    const channels = {}, glevels = {};
+    const whole = new Set();
+    for (const g of sel.groups) {
+      const members = fixturesOfGroup(g);
+      if (members.some(f => sel.except.has(f[0]))) continue;
+      whole.add(g);
+      if (ed.def.groups?.[g] != null) glevels[g] = ed.def.groups[g];
+    }
+    for (const f of sel.fixtures) {
+      if (sel.groups.some(g => whole.has(g) && fixturesOfGroup(g).some(x => x[0] === f[0]))) continue;
+      for (const p of ed.patch.fixtureTypes?.[f[1]]?.params || []) {
+        const k = `${f[2]}/${f[3] + p[1] - 1}`;
+        if (ed.def.channels?.[k] != null) channels[k] = ed.def.channels[k];
+      }
+      const lv = fixtureLevel(f);
+      if (lv != null) for (const a of intensityAddrsOf(f)) { const k = `${f[2]}/${a}`; if (channels[k] == null) channels[k] = lv; }
+    }
+    return { channels, groups: glevels };
+  }
+  function chanPick() {
+    const fx = ed.patch?.fixtures || [];
+    ed.chans ||= new Set();
+    ed.except ||= new Set();
+    const sel = recordSelection();
+    const items = fx.map(f => { const model = ed.patch.fixtureTypes?.[f[1]]?.model || ''; const text = `${f[0]} ${f[4] || model}`.trim(); return { f, text, q: `${f[0]} ${f[4] || ''} ${model}`.toLowerCase() }; });
+    const body = h('tbody', {});
+    const more = h('div', { class: 'note' }, '');
+    const applySet = (next) => {
+      ed.except = new Set([...sel.inGroup].filter(c => !next.has(c)));
+      ed.chans = new Set([...next].filter(c => !sel.inGroup.has(c)));
+      schedule();
+    };
+    const paint = (q) => {
+      const qq = q.trim().toLowerCase();
+      const onNow = new Set(sel.fixtures.map(f => f[0]));
+      const matched = items.filter(it => sel.inGroup.has(it.f[0]) || ed.chans.has(it.f[0]) || ed.except.has(it.f[0]) || (qq && it.q.includes(qq)));
+      const slice = matched.slice(0, 80);
+      const order = slice.map(it => it.f[0]);
+      body.replaceChildren(...(slice.length ? slice.map(it => {
+        const ch = it.f[0], out = ed.except.has(ch);
+        return h('tr', { class: 'click' + (onNow.has(ch) ? ' sel' : '') + (out ? ' out' : ''), title: out ? 'Left out of the group' : it.text,
+          onmousedown: e => { if (e.shiftKey) e.preventDefault(); },
+          onclick: e => { const r = lx.rangeClick(order, onNow, ed.chanAnchor, ch, e); ed.chanAnchor = r.anchor; applySet(r.selected); } },
+          h('td', {}, String(ch)), h('td', {}, it.f[4] || it.text));
+      }) : [h('tr', {}, h('td', { colspan: 2 }, qq ? 'No matches' : 'Type a channel or a name'))]));
+      more.textContent = matched.length > slice.length ? `Showing ${slice.length} of ${matched.length}. Shift selects a range, Ctrl adds or removes one.` : 'Click selects. Shift selects the range. Ctrl adds or removes one.';
+    };
+    const input = h('input', { placeholder: 'Find a channel', value: ed.cq || '' });
+    input.addEventListener('input', e => { ed.cq = e.target.value; paint(e.target.value); });
+    paint(ed.cq || '');
+    return h('div', {},
+      h('div', { class: 'dim', style: { font: '11px var(--mono)', margin: '8px 0 4px' } }, `CHANNELS · ${sel.fixtures.length}`),
+      input, h('div', { class: 'scroll', style: { maxHeight: '220px' } }, h('table', { class: 't pick' }, h('thead', {}, h('tr', {}, h('th', {}, 'CH'), h('th', {}, 'FIXTURE'))), body)), more,
+      h('div', { class: 'note' }, 'Click a channel in a selected group to leave it out (EXCEPT). Click one outside the groups to add it. With nothing selected, record uses the whole editor.'));
+  }
+  // Record the editor, blind or live. Blind is the default (PREVIEW off): the stage does not move.
+  async function recordTarget(target, fields) {
+    const sel = recordSelection();
+    const groups = sel.groups;
+    if (target === 'cue') return;
+    if (target === 'sub') {
+      const label = fields.label || 'Sub';
+      const rig = ed.palRig?.subs ? ed.palRig : await backend.call('GET', `/api/setup/${ed.space}/rig`).catch(() => null);
+      const slug = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const had = (rig?.subs || []).find(s => s.label.toLowerCase() === label.trim().toLowerCase() || s.id === slug);
+      if (had && !(await confirmOverwrite(had.label || label))) return;
+      const pool = sel.limited ? sel.fixtures : (ed.patch?.fixtures || []).filter(f => fixtureLevel(f) > 0);
+      const seen = new Set();
+      const fixtures = {};
+      for (const f of pool) {
+        if (seen.has(f[0])) continue; seen.add(f[0]);
+        const lv = fields.inhibit ? 100 : fixtureLevel(f);
+        if (lv > 0) fixtures[f[0]] = Math.round(lv * 10) / 10;
+      }
+      if (!Object.keys(fixtures).length) return lx.toast(fields.inhibit ? 'PICK GROUPS OR CHANNELS FIRST' : 'SET A LEVEL ON THE CHANNELS FIRST', true);
+      const r = await lx.act(`/api/spaces/${ed.space}/subs`, { id: had?.id, label, fixtures, groups, priority: 8, intensity: 'htp', inhibit: !!fields.inhibit });
+      if (r && r.ok !== false && !r.refused) lx.toast(`SUB ${String(r.label || fields.label || '').toUpperCase()} RECORDED`);
+      return;
+    }
+    const kind = target === 'preset' ? 'pr' : (fields.kind || 'cp');
+    const palLabel = fields.label || (kind === 'cp' ? 'Colour' : kind === 'pr' ? 'Preset' : 'Intensity');
+    const hadPal = Object.entries(ed.pals?.[kind] || {}).find(([, p]) => (p.label || '').toLowerCase() === palLabel.toLowerCase());
+    if (hadPal && !(await confirmOverwrite(`${kind.toUpperCase()} ${hadPal[0]} ${hadPal[1].label || ''}`))) return;
+    const palId = hadPal ? hadPal[0] : '';
+    const universe = sel.limited ? sel.fixtures : (ed.patch?.fixtures || []);
+    const pickedOnly = sel.picked.size > 0 && !groups.length;
+    const want = p => kind === 'ip' ? p[3] === 1 : kind === 'cp' ? p[3] === 3 : p[3] !== 1;
+    const byType = {}, byFixture = {}, all = {};
+    const types = [...new Set(universe.map(f => f[1]))];
+    let any = false;
+    if (pickedOnly) {
+      if (kind === 'ip') {
+        for (const f of universe) { const v = fixtureLevel(f); if (v != null) (byFixture[f[0]] ||= {})._level = v; }
+        if (!Object.keys(byFixture).length) return lx.toast('SET A LEVEL FIRST', true);
+      } else {
+        for (const f of universe) for (const p of ed.patch.fixtureTypes?.[f[1]]?.params || []) if (want(p)) { const v = paramPct(f, p); if (v != null) { (byFixture[f[0]] ||= {})[p[0]] = v; any = true; } }
+        if (!any) return lx.toast(kind === 'cp' ? 'SET COLOUR ON THE FIXTURES FIRST' : 'SET A PARAMETER FIRST', true);
+      }
+    } else if (kind === 'ip') {
+      const levels = universe.map(f => [f, fixtureLevel(f)]).filter(([, v]) => v != null);
+      if (!levels.length) return lx.toast('SET A LEVEL FIRST', true);
+      const same = levels.every(([, v]) => v === levels[0][1]) && levels.length === universe.length;
+      if (same) return lx.act(`/api/setup/${ed.space}/savePalette`, { args: { kind, id: palId, label: palLabel, level: levels[0][1], groups } }).then(r => r && r.ok !== false && !r.refused && lx.toast(`IP ${r.id} RECORDED`));
+      for (const type of types) {
+        const rows = universe.filter(f => f[1] === type).map(f => [f, fixtureLevel(f)]);
+        if (rows.every(([, v]) => v != null && v === rows[0][1])) byType[type] = { _level: rows[0][1] };
+        else for (const [f, v] of rows) if (v != null) (byFixture[f[0]] ||= {})._level = v;
+      }
+    } else {
+      const names = new Set();
+      for (const f of universe) for (const p of ed.patch.fixtureTypes?.[f[1]]?.params || []) if (want(p)) names.add(p[0]);
+      for (const name of names) {
+        const rows = [];
+        for (const f of universe) {
+          const p = (ed.patch.fixtureTypes?.[f[1]]?.params || []).find(x => x[0] === name && want(x));
+          if (!p) continue;
+          rows.push([f, paramPct(f, p)]);
+        }
+        const set = rows.filter(([, v]) => v != null);
+        if (!set.length) continue;
+        any = true;
+        const allSame = set.length === rows.length && set.every(([, v]) => v === set[0][1]);
+        const everyType = types.every(type => {
+          const mine = rows.filter(([f]) => f[1] === type);
+          return mine.length && mine.every(([, v]) => v != null && v === mine[0][1]);
+        });
+        if (allSame && everyType) { all[name] = set[0][1]; continue; }
+        for (const type of types) {
+          const mine = rows.filter(([f]) => f[1] === type);
+          const setVals = mine.filter(([, v]) => v != null);
+          if (!setVals.length) continue;
+          if (setVals.length !== mine.length) { for (const [f, v] of setVals) (byFixture[f[0]] ||= {})[name] = v; continue; }
+          let mode = setVals[0][1], n = 0; const counts = new Map();
+          for (const [, v] of setVals) counts.set(v, (counts.get(v) || 0) + 1);
+          for (const [v, c] of counts) if (c > n) { mode = v; n = c; }
+          if (n >= 2 || setVals.length === 1) (byType[type] ||= {})[name] = mode;
+          for (const [f, v] of setVals) if (v !== ((byType[type] || {})[name])) (byFixture[f[0]] ||= {})[name] = v;
+        }
+      }
+      if (!any && !Object.keys(all).length) return lx.toast(kind === 'cp' ? 'SET COLOUR ON THE FIXTURES FIRST' : 'SET A PARAMETER FIRST', true);
+    }
+    if (!pickedOnly && sel.picked.size) {
+      const inGroup = new Set(groups.flatMap(g => fixturesOfGroup(g).map(f => f[0])));
+      for (const f of sel.fixtures) {
+        if (inGroup.has(f[0])) continue;
+        if (kind === 'ip') { const v = fixtureLevel(f); if (v != null) (byFixture[f[0]] ||= {})._level = v; }
+        else for (const p of ed.patch.fixtureTypes?.[f[1]]?.params || []) if (want(p)) { const v = paramPct(f, p); if (v != null) (byFixture[f[0]] ||= {})[p[0]] = v; }
+      }
+    }
+    const r = await lx.act(`/api/setup/${ed.space}/savePalette`, { args: { kind, id: palId, label: palLabel, all, byType, byFixture, groups: pickedOnly ? [] : groups } });
+    if (r && r.ok !== false && !r.refused) lx.toast(`${kind.toUpperCase()} ${r.id} RECORDED`);
+  }
   let pvT = 0;
   function pushPreview() {
     if (!ed.preview) return;
@@ -380,7 +855,7 @@
   // ---------- Edit Levels group layouts: FADERS (default), ROWS, GRID ----------
   // Groups are shown by area: TALENT, SET, FIXTURE TYPES, HOUSE, OTHER. A group's "area" in the station file wins;
   // otherwise it is guessed from its name. Eos groups split across universes ("... (universe 2)") show as one control.
-  const LAYOUTS = [['faders', 'FADERS'], ['rows', 'ROWS'], ['grid', 'GRID']];
+  const LAYOUTS = [['chans', 'CHANNELS'], ['faders', 'FADERS'], ['rows', 'ROWS'], ['grid', 'GRID']];
   lx.editLayout = document.body?.dataset.edit || store.get('lx2.editLayout') || 'faders';
   if (!LAYOUTS.some(([id]) => id === lx.editLayout)) lx.editLayout = 'faders';
   const AREAS = [['house', /practical|work|house/i], ['talent', /(^|_|\s)ad(_|\s|$)|chair|talent|key|fill|back(?!ing)|boost|traffic|lamp/i],
@@ -423,8 +898,16 @@
   const repaint = (e, ...els) => { const c = eCls(e); for (const el of els) { el.classList.remove(...EOS); el.classList.add(c); } markModified(); };
   const markModified = () => { const t = $('#edmod'); if (t) t.hidden = !ed.dirty; };
   const eSet = (e, v) => { for (const g of e.ids) setGroup(g, v); };
-  const eSel = e => e.ids.includes(ed.group);
-  const pick = e => { ed.group = eSel(e) ? null : e.ids[0]; schedule(); };
+  const eSel = e => ed.gsel?.size ? ed.gsel.has(e.key) : e.ids.includes(ed.group);
+  const pick = e => {
+    ed.gsel ||= new Set();
+    if (ed.gsel.has(e.key)) { ed.gsel.delete(e.key); if (e.ids.includes(ed.group)) ed.group = null; }
+    else { ed.gsel.add(e.key); ed.group = e.ids[0]; }
+    if (!ed.gsel.size) ed.group = null;
+    else if (!ed.group) ed.group = [...ed.gsel].map(k => (ed.glist || []).find(x => x.key === k)?.ids[0]).find(Boolean) || e.ids[0];
+    lx.cmdPut?.(lx.chLine(selCatalog().filter(x => ed.gsel.has(x.key)).map(x => x.num), 'GROUP'));
+    schedule();
+  };
   const clamp100 = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   // While a fader or level bar is held, the page is not redrawn under the finger.
   document.addEventListener('pointerup', () => { if (ed.drag) { ed.drag = false; schedule(); } });
@@ -634,7 +1117,41 @@
     lx.toast(`${hit.size} GROUP${hit.size > 1 ? 'S' : ''} @ ${w.toUpperCase()}`);
     schedule(); return true;
   }
+  // CHANNELS: one tile per channel (fixture) by number. Level in Eos colours against the stored cue and the one before.
+  // Click selects and puts CH n on the command line; Ctrl adds or removes one; Shift selects through. The bar moves the selection.
+  function chanView() {
+    const fx = [...(ed.patch?.fixtures || [])].sort((a, b) => a[0] - b[0]);
+    ed.csel ||= new Set(); ed.cshow ||= 'all';
+    const lv = f => chanLevel(f), base = f => chanLevel(f, ed.base), prev = f => chanLevel(f, ed.prev);
+    const shown = fx.filter(f => ed.cshow === 'all' || (ed.cshow === 'active' ? lv(f) > 0 || base(f) > 0 : ed.csel.has(f[0])));
+    const order = shown.map(f => f[0]), sel = fx.filter(f => ed.csel.has(f[0]));
+    const line = lx.chLine(sel.map(f => f[0]));
+    const lvs = sel.map(lv), lo = lvs.length ? Math.min(...lvs) : 0, hi = lvs.length ? Math.max(...lvs) : 0, mixed = lo !== hi;
+    const click = (ch, ev) => { const r = lx.rangeClick(order, ed.csel, ed.canchor, ch, ev); ed.canchor = r.anchor; ed.csel = r.selected; lx.cmdPut?.(lx.chLine([...ed.csel])); schedule(); };
+    const out = h('output', { class: 'mut' }, mixed ? '±0' : '');
+    const slider = h('input', { type: 'range', min: mixed ? -100 : 0, max: 100, value: mixed ? 0 : lo, disabled: !sel.length, 'aria-label': mixed ? 'Move all by' : 'Level', ...held,
+      oninput: ev => { if (mixed) { const d = +ev.target.value; out.textContent = (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d); } else num.value = ev.target.value; },
+      onchange: ev => { const v = +ev.target.value; if (mixed) { if (v) lx.cmdRun?.(`${line} AT ${v > 0 ? '+' : '-'}${Math.abs(v)}`); } else lx.cmdRun?.(`${line} AT ${v}`); } });
+    const num = h('input', { type: 'number', min: 0, max: 100, value: mixed || !sel.length ? '' : lo, placeholder: 'AT', disabled: !sel.length, onchange: ev => { if (ev.target.value !== '') lx.cmdRun?.(`${line} AT ${Math.max(0, Math.min(100, +ev.target.value))}`); } });
+    return h('div', { class: 'ech' },
+      h('div', { class: 'echbar' },
+        h('div', { class: 'seg' }, [['all', 'ALL'], ['active', 'ACTIVE'], ['sel', `SELECTED${sel.length ? ' ' + sel.length : ''}`]].map(([k, t]) => h('button', { class: ed.cshow === k ? 'sel' : '', onclick: () => { ed.cshow = k; schedule(); } }, t))),
+        h('span', { class: 'echsel', title: line }, sel.length ? `${line} · ${mixed ? `${lo}–${hi}% · slider moves all by the same amount` : `${lo}%`}` : 'Click a channel, or type CH 101 THRU 105 below'),
+        slider, mixed ? out : null, num,
+        h('button', { disabled: !sel.length, onclick: () => lx.cmdRun?.(`${line} AT FULL`) }, 'FULL'),
+        h('button', { disabled: !sel.length, onclick: () => lx.cmdRun?.(`${line} AT 0`) }, '0'),
+        h('button', { disabled: !sel.length, title: 'Take these channels out of the cue', onclick: () => lx.cmdRun?.(`${line} AT`) }, 'OUT OF CUE'),
+        h('button', { disabled: !sel.length, onclick: () => { ed.csel = new Set(); lx.cmdPut?.(''); schedule(); } }, 'CLEAR')),
+      h('div', { class: 'echgrid' }, shown.length ? shown.map(f => {
+        const v = lv(f), c = lx.eosClass(v, base(f), prev(f)), ch = f[0];
+        return h('button', { class: `ct ${c}${ed.csel.has(ch) ? ' sel' : ''}`, title: `${ch} ${f[4] || ''}\n${ed.patch.fixtureTypes?.[f[1]]?.model || f[1]} · ${f[2]}/${f[3]}`,
+          onmousedown: ev => { if (ev.shiftKey) ev.preventDefault(); }, onclick: ev => click(ch, ev),
+          onwheel: ev => { if (!ed.csel.has(ch)) return; ev.preventDefault(); const d = (ev.deltaY < 0 ? 1 : -1) * (ev.shiftKey ? 5 : 1); lx.cmdRun?.(`${line} AT ${d > 0 ? '+' : '-'}${Math.abs(d)}`); } },
+          h('b', {}, String(ch)), h('span', { class: 'lv' }, v ? String(v) : '·'), h('small', {}, f[4] || ''));
+      }) : h('div', { class: 'dim' }, ed.cshow === 'active' ? 'NOTHING UP IN THIS CUE · TRY ALL' : 'NO CHANNELS')));
+  }
   function groupArea(groups) {
+    if (lx.editLayout === 'chans') return chanView();
     if (!groups.length) return h('div', { class: 'dim' }, 'NO GROUPS');
     const list = entries(groups);
     return h('div', { class: 'gctl' }, (layouts[lx.editLayout] || layouts.faders)(list));
@@ -665,13 +1182,51 @@
   ed.palKind = 'cp';
   async function loadPalettes(id) { const r = await backend.call('GET', `/api/setup/${id}/rig`).catch(() => null); if (id === ed.palsFor) { ed.pals = r && r.palettes ? r.palettes : {}; ed.palRig = r && r.fixtures ? r : null; schedule(); } }
   // Does a palette hold values for any of these fixtures? (Eos palettes are often recorded for a few fixtures only.)
-  const palFits = (p, fx) => !fx || p.level != null || Object.keys(p.all || {}).length > 0 || fx.some(f => p.byType?.[f[1]] || p.byFixture?.[f[0]]);
+  const palFits = (p, fx, sel) => {
+    if (p.groups?.length && sel?.length && !sel.some(g => p.groups.includes(g))) return false;
+    return !fx || p.level != null || Object.keys(p.all || {}).length > 0 || fx.some(f => p.byType?.[f[1]] || p.byFixture?.[f[0]]);
+  };
   (lx.onRig ||= []).push(m => { if (!ed.space || (m.space && m.space !== ed.space)) return; ed.palsFor = null; loadPatch(ed.space).then(schedule); });
   function selectedGroups(groups) {
-    if (ed.gsel?.size && ed.glist) return ed.glist.filter(e => ed.gsel.has(e.key)).flatMap(e => e.ids);
+    const list = ed.glist?.length ? ed.glist : entries(groups);
+    if (ed.gsel?.size) return list.filter(e => ed.gsel.has(e.key)).flatMap(e => e.ids);
     if (!ed.group) return [];
-    const e = entries(groups).find(x => x.ids.includes(ed.group));
+    const e = list.find(x => x.ids.includes(ed.group));
     return e ? e.ids : [ed.group];
+  }
+  function selCatalog() { return entries(Object.keys(ed.patch?.groups || {})); }
+  function selAction() {
+    const rec = ed.rec || 'cue';
+    if (rec === 'sub') return ed.subInhibit ? 'RECORD INHIBIT SUB' : 'RECORD SUB';
+    if (rec === 'palette') return 'RECORD PALETTE';
+    if (rec === 'preset') return 'RECORD PRESET';
+    return 'RECORD CUE';
+  }
+  function applySelection(text) {
+    const list = selCatalog();
+    const valid = new Set((ed.patch?.fixtures || []).map(f => f[0]));
+    const r = lx.parseSelection(text, list.map(e => ({ num: e.num, ids: e.ids, label: e.label })), valid);
+    if (r.error) { lx.toast(r.error, true); return false; }
+    ed.gsel = new Set(list.filter(e => e.ids.some(id => r.groups.includes(id))).map(e => e.key));
+    ed.group = r.groups[0] || null;
+    ed.except = new Set(r.except);
+    ed.chans = new Set(r.plus);
+    schedule();
+    return true;
+  }
+  function selectionLine() {
+    const list = selCatalog();
+    const ids = selectedGroups(Object.keys(ed.patch?.groups || {}));
+    const text = lx.formatSelection(list, { groupIds: ids, except: ed.except || [], plus: ed.chans || [], action: selAction() }) || 'NONE';
+    const input = h('input', { class: 'cl', placeholder: 'GROUP 23 EXCEPT 8 12', title: 'Group number or name, then EXCEPT and the channels to leave out. + adds a channel. CLEAR empties the line.', onkeydown: ev => { if (ev.key === 'Enter') { applySelection(input.value); input.value = ''; } } });
+    return h('div', { class: 'cmd selcmd' },
+      h('span', { class: 'mut' }, 'SELECT'),
+      h('span', { class: 'clread', title: text }, text),
+      input,
+      h('button', { onclick: () => { applySelection(input.value); input.value = ''; } }, 'ENTER'));
+  }
+  async function confirmOverwrite(label) {
+    return lx.confirm(`RECORD OVER ${String(label).toUpperCase()}? THE STORED TARGET IS REPLACED.`, 'RECORD OVER');
   }
   function paletteStrip(groups) {
     if (ed.palsFor !== ed.space) { ed.palsFor = ed.space; ed.pals = null; loadPalettes(ed.space); }
@@ -684,6 +1239,10 @@
     const cur = sel.map(g => refs[g]?.[ed.palKind]).filter(x => x != null);
     const apply = id => {
       if (!sel.length) return lx.toast('SELECT A GROUP FIRST', true);
+      if (id != null) {
+        const p = ed.pals[ed.palKind]?.[id];
+        if (p?.groups?.length && !sel.some(g => p.groups.includes(g))) return lx.toast('THAT PALETTE IS FOR OTHER GROUPS', true);
+      }
       ed.def.palettes = { ...(ed.def.palettes || {}) };
       for (const g of sel) {
         const r = { ...(ed.def.palettes[g] || {}) };
@@ -700,7 +1259,7 @@
       h('div', { class: 'hd' }, 'PALETTES', h('span', { class: 'r' }, sel.length ? `→ ${sel.map(g => (ed.patch?.groups?.[g]?.label || g)).join(', ').toUpperCase()}` : 'SELECT A GROUP')),
       h('div', { class: 'row' }, h('div', { class: 'seg' }, kinds.map(([k, s]) => h('button', { class: ed.palKind === k ? 'sel' : '', onclick: () => { ed.palKind = k; schedule(); } }, s))),
         h('button', { disabled: !cur.length, onclick: () => apply(null) }, `CLEAR ${PK.find(x => x[0] === ed.palKind)[1]}`)),
-      h('div', { class: 'pals' }, list.map(([id, p]) => h('button', { class: (cur.includes(id) ? 'sel' : '') + (palFits(p, fx) ? '' : ' na'), title: palFits(p, fx) ? p.label : `${p.label || ''}: no values recorded for these fixtures`, onclick: () => apply(id) },
+      h('div', { class: 'pals' }, list.map(([id, p]) => h('button', { class: (cur.includes(id) ? 'sel' : '') + (palFits(p, fx, sel) ? '' : ' na'), title: palFits(p, fx, sel) ? (p.groups?.length ? `${p.label || ''} · ${p.groups.join(', ')}` : p.label) : `${p.label || ''}: no values for these fixtures`, onclick: () => apply(id) },
         h('b', {}, `${PK.find(x => x[0] === ed.palKind)[1]} ${id}`), h('span', {}, p.label || '')))),
       used.length ? h('div', { class: 'mut', style: { fontSize: '11px', marginTop: '6px' } }, 'IN THIS LOOK: ', used.map(([g, r]) => `${(ed.patch?.groups?.[g]?.label || g).toUpperCase()} ${Object.entries(r).map(([k, v]) => `${k.toUpperCase()} ${v}`).join(' ')}`).join(' · ')) : null);
   }
@@ -747,21 +1306,40 @@
           layoutSwitch()),
         ed.look && ed.firing && ed.firing.look === ed.look ? h('div', { id: 'fbar', class: `fbar ${ed.firing.state}` }, h('i', { style: { width: `${(fireP(ed.firing) * 100).toFixed(1)}%` } }),
           h('span', {}, ed.firing.state === 'arm' ? 'FIRING…' : ed.firing.state === 'done' ? `LIVE v${ed.firing.version ?? ''}` : 'FADING')) : null,
-        h('div', { class: 'ehint' }, h('b', {}, 'PREVIEW'), ' unrecorded edits on output, off air only · ', h('b', {}, 'UPDATE / RECORD'), ' save the look · ', h('b', {}, 'FIRE'), ' send the recorded look to output'),
+        h('div', { class: 'ehint' }, h('b', {}, 'BLIND'), ' edits stay off the stage · ', h('b', {}, 'PREVIEW'), ' the same edits on output, off air only · ', h('b', {}, 'RECORD'), ' writes the editor to a cue, submaster, palette or preset'),
+        selectionLine(),
         groupArea(groups), paletteStrip(groups), paramBlock(fx)),
       h('div', { class: 'col' },
         h('div', { class: 'panel form' },
-          h('div', { class: 'hd' }, 'RECORD NEW'),
-          h('label', {}, 'NAME', nm), h('label', {}, 'LABEL', lb), h('label', {}, 'FADE s', fd), ly ? h('label', {}, 'LAYER', ly) : null,
-          h('button', { class: 'on', onclick: () => {
-            const n = nm.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
-            if (!n) return lx.toast('NAME REQUIRED', true);
-            if (looks.some(l => l.name === n)) return lx.toast(`${n.toUpperCase()} EXISTS. USE UPDATE.`, true);
-            save(n, { label: lb.value.trim() || n, fade: Number(fd.value) || 0, ...(ly?.value ? { layer: ly.value } : {}) });
-          } }, 'RECORD')),
+          h('div', { class: 'hd' }, 'RECORD'),
+          h('div', { class: 'seg' }, [['cue', 'CUE'], ['sub', 'SUB'], ['palette', 'PALETTE'], ['preset', 'PRESET']].map(([k, t]) =>
+            h('button', { class: (ed.rec || 'cue') === k ? 'sel' : '', onclick: () => { ed.rec = k; schedule(); } }, t))),
+          chanPick(),
+          (ed.rec || 'cue') === 'cue' ? h('div', { class: 'form' },
+            h('label', {}, 'NAME', nm), h('label', {}, 'LABEL', lb), h('label', {}, 'FADE s', fd), ly ? h('label', {}, 'LAYER', ly) : null,
+            h('div', { class: 'stickygo' }, h('button', { class: 'on', onclick: async () => {
+              const n = nm.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+              if (!n) return lx.toast('NAME REQUIRED', true);
+              const had = looks.find(l => l.name === n);
+              if (had && !(await confirmOverwrite(had.label || n))) return;
+              save(n, { label: lb.value.trim() || had?.label || n, fade: Number(fd.value) || 0, ...(ly?.value ? { layer: ly.value } : {}), ...cueSlice() });
+            } }, 'RECORD CUE'))) : null,
+          (ed.rec || 'cue') === 'sub' ? h('div', { class: 'form' },
+            h('label', {}, 'LABEL', lb),
+            h('div', { class: 'seg' }, [['add', 'ADD'], ['inh', 'INHIBIT']].map(([k, t]) => h('button', { class: (ed.subInhibit ? k === 'inh' : k === 'add') ? 'sel' : '', onclick: () => { ed.subInhibit = k === 'inh'; schedule(); } }, t))),
+            h('div', { class: 'note' }, ed.subInhibit ? 'Inhibitive sub of the selected groups and channels. The fader comes up at full.' : 'Additive sub at the levels in this editor. Priority 8, HTP. The fader stays down until you raise it on SUBS.'),
+            h('div', { class: 'stickygo' }, h('button', { class: 'on', onclick: () => recordTarget('sub', { label: lb.value.trim() || 'Sub', inhibit: !!ed.subInhibit }) }, 'RECORD SUBMASTER'))) : null,
+          (ed.rec || 'cue') === 'palette' || ed.rec === 'preset' ? h('div', { class: 'form' },
+            h('label', {}, 'LABEL', lb),
+            ed.rec === 'palette' ? h('div', { class: 'seg' }, [['cp', 'COLOUR'], ['ip', 'INTENSITY']].map(([k, t]) =>
+              h('button', { class: (ed.palRec || 'cp') === k ? 'sel' : '', onclick: () => { ed.palRec = k; schedule(); } }, t))) : null,
+            h('div', { class: 'note' }, ed.rec === 'preset'
+              ? 'A preset stores the parameters of the selected groups and channels. A fixture picked on its own is stored on that channel.'
+              : 'A colour palette stores each fixture type in the selection, and any one unit that is off from its type. A channel picked on its own is stored on that fixture.'),
+            h('div', { class: 'stickygo' }, h('button', { class: 'on', onclick: () => recordTarget(ed.rec === 'preset' ? 'preset' : 'palette', { label: lb.value.trim() || (ed.rec === 'preset' ? 'Preset' : '5600'), kind: ed.palRec || 'cp' }) }, ed.rec === 'preset' ? 'RECORD PRESET' : 'RECORD PALETTE'))) : null),
         ed.look ? h('div', { class: 'panel form', style: { marginTop: '10px' } },
           h('div', { class: 'hd' }, ed.look.toUpperCase(), h('span', { class: 'r', title: 'Playback priority and intensity merge: change them on PLAYBACK' }, `P${lk?.priority ?? 5} ${(lk?.intensity || 'ltp').toUpperCase()}`)),
-          h('button', { disabled: !ed.dirty, onclick: () => save(ed.look, { fade: Number(fd.value) || 0 }) }, 'UPDATE'),
+          h('button', { disabled: !ed.dirty, onclick: async () => { if (await confirmOverwrite(lk?.label || ed.look)) save(ed.look, { fade: Number(fd.value) || 0 }); } }, 'UPDATE'),
           lk?.recorded ? h('button', { class: 'danger', onclick: () => del(ed.look) }, 'DELETE') : h('div', { class: 'mut', style: { fontSize: '11px' } }, 'STATION FILE LOOK. UPDATE ONLY.')) : null,
         ed.look ? h('div', { class: 'panel', style: { marginTop: '10px' } },
           h('div', { class: 'hd' }, 'HISTORY'),
@@ -774,7 +1352,8 @@
   pages.edit.leave = () => { if (ed.preview) setPreview(false); };
 
   // ---------- sACN live view ----------
-  const sa = { u: null, data: {}, labels: {}, patchFor: null, t: 0 };
+  const sa = { u: null, data: {}, labels: {}, patchFor: null, t: 0, unit: store.get('lx2.sacnUnit') === 'pct' ? 'pct' : 'dmx' };
+  const sacnNum = v => sa.unit === 'pct' ? Math.round(v / 2.55) : v;
   async function sacnPoll() {
     if (lx.page !== 'sacn') return;
     try {
@@ -794,7 +1373,7 @@
   function paintDmx() {
     const g = $('#dmx'); if (!g) return; const d = sa.data[sa.u]; if (!d) return;
     const cells = g.children;
-    for (let i = 0; i < 512; i++) { const v = d.a[i]; const c = cells[i]; c.lastChild.textContent = v ? v : ''; c.className = lx.liveClass(`${sa.u}/${i + 1}`, v); c.style.setProperty('--a', v ? (0.12 + v / 255 * 0.5).toFixed(2) : 0); }
+    for (let i = 0; i < 512; i++) { const v = d.a[i]; const c = cells[i]; c.lastChild.textContent = v ? String(sacnNum(v)) : ''; c.className = lx.liveClass(`${sa.u}/${i + 1}`, v); c.style.setProperty('--a', v ? (0.12 + v / 255 * 0.5).toFixed(2) : 0); }
     const pi = $('#upri'); if (pi) pi.textContent = `PRIORITY ${d.pri ?? '—'}`;
   }
   lx.addPage('sacn', 'sACN', (root) => {
@@ -802,15 +1381,16 @@
     const all = Object.keys(sa.data).length ? Object.keys(sa.data).map(Number).sort((a, b) => a - b) : us;
     if (sa.u == null || !all.includes(Number(sa.u))) sa.u = all[0] ?? 1;
     if (!sa.patchFor) { sa.patchFor = 1; sacnLabels(); }
-    if (root.dataset.u !== String(sa.u) || root.dataset.n !== String(all.length)) {
-      root.dataset.u = sa.u; root.dataset.n = all.length;
+    if (root.dataset.u !== String(sa.u) || root.dataset.n !== String(all.length) || root.dataset.unit !== sa.unit) {
+      root.dataset.u = sa.u; root.dataset.n = all.length; root.dataset.unit = sa.unit;
       const info = h('div', { class: 'dim m', id: 'hover', style: { minHeight: '18px', margin: '8px 0', fontSize: '12px' } }, 'HOVER AN ADDRESS');
+      const unitBtn = h('button', { class: sa.unit === 'pct' ? 'sel' : '', title: 'Show each address as DMX 0-255 or as percent 0-100', onclick: () => { sa.unit = sa.unit === 'pct' ? 'dmx' : 'pct'; store.set('lx2.sacnUnit', sa.unit); render(true); } }, sa.unit === 'pct' ? '0-100' : '0-255');
       root.replaceChildren(h('div', { class: 'pad' },
-        h('div', { class: 'hd' }, 'sACN OUTPUT', h('span', { class: 'r', id: 'upri' }, '')),
+        h('div', { class: 'hd' }, 'sACN OUTPUT', h('span', { class: 'r' }, unitBtn, ' ', h('span', { id: 'upri' }, ''))),
         h('div', { class: 'utabs' }, all.map(u => h('button', { class: String(u) === String(sa.u) ? 'sel' : '', onclick: () => { sa.u = u; render(true); } }, `U${u}`))),
         info,
         h('div', { class: 'dmx', id: 'dmx' }, Array.from({ length: 512 }, (_, i) => h('div', {
-          onmouseenter: () => { const k = `${sa.u}/${i + 1}`; const v = sa.data[sa.u]?.a[i] ?? 0; info.textContent = `${k}  ${v} (${Math.round(v / 2.55)}%)  ${sa.labels[k] || 'UNPATCHED'}`; },
+          onmouseenter: () => { const k = `${sa.u}/${i + 1}`; const v = sa.data[sa.u]?.a[i] ?? 0; const pct = Math.round(v / 2.55); info.textContent = `${k}  ${sa.unit === 'pct' ? pct + '%' : v}  (${sa.unit === 'pct' ? v : pct + '%'})  ${sa.labels[k] || 'UNPATCHED'}`; },
         }, String(i + 1), h('b', {}, ''))))));
       if (!sa.t) { sa.t = 1; sacnPoll().finally(() => (sa.t = 0)); }
       paintDmx();
@@ -859,7 +1439,7 @@
     let focus = k;
     k.onfocus = () => (focus = k); if (k2) k2.onfocus = () => (focus = k2);
     const msg = h('div', { class: 'mut', style: { fontSize: '11px', minHeight: '14px' } }, '');
-    const done = r => { lx.prog.key = r.session; lx.prog.ok = true; session.set('lx2.prog', r.session); who = null; built = false; go(document.body?.dataset.start || 'patch'); };
+    const done = r => { lx.prog.key = r.session; lx.prog.ok = true; session.set('lx2.prog', r.session); lx.mode = 'setup'; session.set('lx2.mode', 'setup'); who = null; built = false; go(document.body?.dataset.start || 'patch'); };
     const submit = async () => {
       msg.textContent = '';
       if (first) {

@@ -5,13 +5,14 @@
 // clock times and session keys are left out. Exits 1 and prints the first differences if they disagree.
 //   node tools/parity.js [--station=<id>] [--rust=rust/target/release/studio-lx] [--port=18800] [--verbose]
 // With no --station it runs the default station (stations/default), as the server does.
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defaultStation, stationIds } from '../src/stations.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).map(a => { const [k, ...v] = a.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const station = typeof args.station === 'string' ? args.station : defaultStation(ROOT) || stationIds(ROOT)[0];
 const base = +(args.port || 18800);

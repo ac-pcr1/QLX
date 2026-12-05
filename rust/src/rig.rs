@@ -21,7 +21,7 @@ pub struct Rig {
     pub palettes: Map<String, Value>,
 }
 
-fn is_emitter(name: &str) -> bool {
+pub fn is_emitter(name: &str) -> bool {
     let n = name.to_lowercase();
     matches!(n.as_str(), "red" | "green" | "blue" | "white" | "amber" | "lime" | "cyan" | "indigo" | "uv" | "mint"
         | "coolwhite" | "cool_white" | "warmwhite" | "warm_white" | "ww" | "cw")
