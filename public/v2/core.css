@@ -297,3 +297,39 @@ dialog .m ul{margin:8px 0 0 18px;padding:0;font:12px var(--mono);max-height:240p
 .echgrid .ct{display:flex;flex-direction:column;align-items:stretch;gap:1px;height:58px;padding:3px 5px;text-align:left;border:1px solid var(--ln);border-radius:5px;background:#101418;cursor:pointer;overflow:hidden;font-family:var(--mono)}
 .echgrid .ct b{font-size:11px;color:#c9d3dc}.echgrid .ct .lv{font-size:16px;font-weight:700;line-height:1.1}.echgrid .ct small{font-size:9px;color:var(--mut,#8b97a3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .echgrid .ct.d-def .lv{color:var(--d-def)}.echgrid .ct.sel{border-color:var(--sel);background:#12263d;box-shadow:inset 0 0 0 1px var(--sel)}
+
+/* EDIT > CUES (Cues board): lists | cue sheet | selected cue + playback */
+.cues{display:grid;grid-template-columns:250px 1fr 360px;gap:12px;align-items:start}
+.clists{display:flex;flex-direction:column;gap:6px}
+.clists .clist{display:flex;flex-direction:column;gap:3px;text-align:left;padding:8px 10px;min-height:44px}
+.clists .clist.sel{border-color:var(--next);background:#2a2005}
+.clist .r1{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.clist .r2{color:var(--dim);font-size:11px}
+.cues button.add{border-style:dashed;font-weight:700;text-align:left;min-height:40px;padding:0 10px}
+.tag.trk{color:var(--d-trk);border-color:var(--d-trk)}
+.chead{flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.chead .big{font-size:15px}
+.cmain .scroll{max-height:calc(100vh - 300px);overflow:auto}
+table.csheet td.q{white-space:nowrap;width:64px}
+table.csheet tr.live td{background:#2a1214}
+table.csheet tr.live td:first-child{box-shadow:inset 3px 0 0 #ff6b61}
+table.csheet tr.next td{background:#0f2a1c}
+table.csheet tr.next td:first-child{box-shadow:inset 3px 0 0 var(--live)}
+table.csheet tr.sel td{outline:1px solid var(--next);outline-offset:-1px}
+table.csheet td.warn{color:var(--next)}
+.cside{display:flex;flex-direction:column;gap:12px}
+.csel{border-color:var(--next)}
+.cform{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.cform .cf{display:flex;align-items:center;gap:6px;font-size:12px}
+.cform .cf>span:first-child{width:64px;color:var(--dim);font-size:10px;letter-spacing:.1em}
+.cform .cf select{flex:1}
+.cvals{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}
+.cval{display:flex;gap:8px;padding:5px 8px;background:var(--bg);border-radius:4px;font:12px var(--mono)}
+.cval .a{flex:1}.cval .v{width:64px;text-align:right;font-weight:700}.cval .src{width:70px;text-align:right;color:var(--dim);font-size:10px}
+.cues .up{color:var(--d-up)}.cues .down{color:var(--d-down)}.cues .trk{color:var(--d-trk)}
+.cpb .ln{flex:1;display:flex;flex-direction:column;font-size:12px}
+.cpb .ln .live{color:#ff9a92}.cpb .ln .next{color:var(--live)}
+.cpb .pbk{display:grid;grid-template-columns:1fr 1fr 2fr;gap:6px;margin-top:8px}
+.cpb .pbk button{height:52px;font-weight:700}
+.cpb .pbk button.go{border:2px solid var(--live);background:#0f2a1c}
+@media (max-width:1300px){.cues{grid-template-columns:200px 1fr}.cues .cside{grid-column:1 / -1;flex-direction:row}.cues .cside>*{flex:1}}

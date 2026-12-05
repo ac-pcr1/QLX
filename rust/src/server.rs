@@ -729,8 +729,6 @@ impl Server {
                 (_, ["setup", ..]) => true,
                 ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
                 ("POST", ["spaces", _, "cues", "save"]) => true,
-                ("POST", ["spaces", _, "lists", _, "save" | "delete" | "options" | "record" | "update"]) => true,
-                ("POST", ["spaces", _, "lists", _, "cues", ..]) => true,
                 ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
                 _ => false,
             };
@@ -981,19 +979,19 @@ impl Server {
                 let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
                 return sub(json!({"op": "list", "space": id, "list": l, "verb": verb, "q": q, "time": b["time"], "override": ov(), "source": panel_src(), "by": by("panel")}));
             }
-            ("POST", ["spaces", id, "lists", l, "save"]) => return sub(json!({"op": "listSave", "space": id, "list": l, "data": if b["list"].is_object() { b["list"].clone() } else { b.clone() }, "by": "Programmer"})),
-            ("POST", ["spaces", id, "lists", l, "delete"]) => return sub(json!({"op": "listDelete", "space": id, "list": l, "by": "Programmer"})),
-            ("POST", ["spaces", id, "lists", l, "options"]) => return sub(json!({"op": "listOptions", "space": id, "list": l, "options": b, "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "save"]) => return sub(json!({"op": "listSave", "space": id, "list": l, "data": if b["list"].is_object() { b["list"].clone() } else { b.clone() }, "by": by("edit")})),
+            ("POST", ["spaces", id, "lists", l, "delete"]) => return sub(json!({"op": "listDelete", "space": id, "list": l, "by": by("edit")})),
+            ("POST", ["spaces", id, "lists", l, "options"]) => return sub(json!({"op": "listOptions", "space": id, "list": l, "options": b, "by": by("edit")})),
             ("POST", ["spaces", id, "lists", l, "record"]) => {
                 let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
-                return sub(json!({"op": "cueRecord", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "label": b["label"], "time": b["time"], "by": "Programmer"}));
+                return sub(json!({"op": "cueRecord", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "label": b["label"], "time": b["time"], "by": by("edit")}));
             }
             ("POST", ["spaces", id, "lists", l, "update"]) => {
                 let q = if !b["cue"].is_null() { b["cue"].clone() } else { b["q"].clone() };
-                return sub(json!({"op": "cueUpdate", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "by": "Programmer"}));
+                return sub(json!({"op": "cueUpdate", "space": id, "list": l, "q": q, "values": b["values"], "mode": b["mode"], "by": by("edit")}));
             }
-            ("POST", ["spaces", id, "lists", l, "cues", q, "delete"]) => return sub(json!({"op": "cueDelete", "space": id, "list": l, "q": q, "mode": b["mode"], "by": "Programmer"})),
-            ("POST", ["spaces", id, "lists", l, "cues", q]) => return sub(json!({"op": "cueEdit", "space": id, "list": l, "q": q, "patch": if b["patch"].is_object() { b["patch"].clone() } else { b.clone() }, "by": "Programmer"})),
+            ("POST", ["spaces", id, "lists", l, "cues", q, "delete"]) => return sub(json!({"op": "cueDelete", "space": id, "list": l, "q": q, "mode": b["mode"], "by": by("edit")})),
+            ("POST", ["spaces", id, "lists", l, "cues", q]) => return sub(json!({"op": "cueEdit", "space": id, "list": l, "q": q, "patch": if b["patch"].is_object() { b["patch"].clone() } else { b.clone() }, "by": by("edit")})),
             // Companion: /api/list?list=2&verb=go|back|hold|release (&space=main), or &cue=14 for GOTO (&time=2)
             ("GET", ["list"]) => {
                 let verb = if req.q("cue").filter(|s| !s.is_empty()).is_some() { json!("goto") } else { req.q("verb").filter(|s| !s.is_empty()).map(|s| json!(s)).unwrap_or(json!("go")) };

@@ -187,9 +187,9 @@
 
   // ---------- shell ----------
   const OPERATE_NAV = [['studio', 'STUDIO'], ['spaces', 'B STUDIOS'], ['log', 'LOG']];
-  const EDIT_NAV = [['studio', 'STUDIO'], ['edit', 'EDIT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['subs', 'SUBS'], ['playback', 'PLAYBACK'], ['log', 'LOG']];
+  const EDIT_NAV = [['studio', 'STUDIO'], ['edit', 'EDIT'], ['cues', 'CUES'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['subs', 'SUBS'], ['playback', 'PLAYBACK'], ['log', 'LOG']];
   const SETUP_NAV = [['patch', 'PATCH'], ['tally', 'TALLY'], ['sacn', 'sACN'], ['setup', 'CONFIG']];
-  const EDIT_PAGES = new Set(['edit', 'subs', 'groups', 'palettes', 'playback']);
+  const EDIT_PAGES = new Set(['edit', 'cues', 'subs', 'groups', 'palettes', 'playback']);
   const SETUP_PAGES = new Set(['patch', 'tally', 'sacn', 'setup', 'unlock']);
   lx.lockProgrammer = (msg, { tellServer = false } = {}) => {
     if (backend.demo) return;

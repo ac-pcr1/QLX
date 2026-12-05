@@ -463,18 +463,18 @@ route('POST', '/api/spaces/:id/preview', (q, p, b) => submit({ op: 'preview', sp
 route('POST', '/api/spaces/:id/looks/:look/rollback', (q, p, b) => submit({ op: 'rollback', space: p.id, look: p.look, version: b.version, by: by(b, 'edit') }));
 route('POST', '/api/spaces/:id/chase', (q, p, b) => submit({ op: 'chase', space: p.id, chase: b.chase, loop: b.loop, override: !!b.override, source: panelSrc(b), by: by(b) }));
 route('POST', '/api/spaces/:id/chase/stop', (q, p, b) => submit({ op: 'stopChase', space: p.id, override: !!b.override, source: panelSrc(b), by: by(b) }));
-// Cue lists (docs/design/tracking-spec.md). Playback from panels; edits are programmer only.
+// Cue lists (docs/design/tracking-spec.md). Playback from panels; edits come from EDIT (no PIN, like looks and subs).
 route('GET', '/api/spaces/:id/lists', (q, p) => engine.listsState(p.id));
 route('GET', '/api/spaces/:id/lists/:list', (q, p) => engine.cueSheet(p.id, p.list));
 for (const verb of ['go', 'back', 'goto', 'hold', 'release'])
   route('POST', `/api/spaces/:id/lists/:list/${verb}`, (q, p, b) => submit({ op: 'list', space: p.id, list: p.list, verb, q: b.cue ?? b.q ?? null, time: b.time ?? null, override: !!b.override, source: panelSrc(b), by: by(b) }));
-prog('POST', '/api/spaces/:id/lists/:list/save', (q, p, b) => submit({ op: 'listSave', space: p.id, list: p.list, data: b.list || b, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/delete', (q, p, b) => submit({ op: 'listDelete', space: p.id, list: p.list, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/options', (q, p, b) => submit({ op: 'listOptions', space: p.id, list: p.list, options: b, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/record', (q, p, b) => submit({ op: 'cueRecord', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, label: b.label, time: b.time, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/update', (q, p, b) => submit({ op: 'cueUpdate', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/cues/:q/delete', (q, p, b) => submit({ op: 'cueDelete', space: p.id, list: p.list, q: p.q, mode: b.mode, by: by(b, 'Programmer') }));
-prog('POST', '/api/spaces/:id/lists/:list/cues/:q', (q, p, b) => submit({ op: 'cueEdit', space: p.id, list: p.list, q: p.q, patch: b.patch || b, by: by(b, 'Programmer') }));
+route('POST', '/api/spaces/:id/lists/:list/save', (q, p, b) => submit({ op: 'listSave', space: p.id, list: p.list, data: b.list || b, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/delete', (q, p, b) => submit({ op: 'listDelete', space: p.id, list: p.list, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/options', (q, p, b) => submit({ op: 'listOptions', space: p.id, list: p.list, options: b, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/record', (q, p, b) => submit({ op: 'cueRecord', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, label: b.label, time: b.time, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/update', (q, p, b) => submit({ op: 'cueUpdate', space: p.id, list: p.list, q: b.cue ?? b.q ?? null, values: b.values ?? null, mode: b.mode, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/cues/:q/delete', (q, p, b) => submit({ op: 'cueDelete', space: p.id, list: p.list, q: p.q, mode: b.mode, by: by(b, 'edit') }));
+route('POST', '/api/spaces/:id/lists/:list/cues/:q', (q, p, b) => submit({ op: 'cueEdit', space: p.id, list: p.list, q: p.q, patch: b.patch || b, by: by(b, 'edit') }));
 route('POST', '/api/closure/:n', (q, p, b) => submit({ op: 'closure', n: +p.n, state: b.state === 'open' ? 'open' : 'close', source: 'closure', by: by(b, 'closure-http') }));
 route('POST', '/api/rosstalk', (q, p, b) => submit({ op: 'rosstalk', text: String(b.text || ''), source: 'rosstalk', by: by(b, 'rosstalk-http') }));
 
