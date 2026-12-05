@@ -24,6 +24,16 @@ export function parseChannels(spec) {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// A fade time: 3, "5/3" (up/down), "5/3 0/1" (with delay up/down), or {up, down, delayUp, delayDown}. Seconds.
+export function parseFade(f, dflt = 3) {
+  if (f && typeof f === 'object') { const up = Number(f.up ?? f.down ?? dflt) || 0; return { up, down: Number(f.down ?? up) || 0, delayUp: Number(f.delayUp) || 0, delayDown: Number(f.delayDown) || 0 }; }
+  if (typeof f === 'string' && /\//.test(f)) {
+    const [t, d] = f.trim().split(/\s+/), [up, down] = t.split('/').map(Number), [du, dd] = (d || '0/0').split('/').map(Number);
+    return { up: up || 0, down: Number.isFinite(down) ? down : up || 0, delayUp: du || 0, delayDown: Number.isFinite(dd) ? dd : du || 0 };
+  }
+  const n = Math.max(0, Number(f ?? dflt) || 0);
+  return { up: n, down: n, delayUp: 0, delayDown: 0 };
+}
 const round1 = v => Math.round(v * 10) / 10;
 // Playback priority per look, 1 to 10 as on Eos; 5 unless set. Intensity merges latest-takes-precedence
 // unless the look says htp. A submaster defaults to priority 8 and HTP, so it wins over a normal cue.
@@ -503,14 +513,18 @@ export class Engine {
     return S.stack.map(n => this.lookDef(S.id, n)?.label || n).join(' + ') || null;
   }
 
-  _retarget(S, fadeSec) {
+  // fade: seconds, "up/down" ("5/3"), or {up, down, delayUp, delayDown}. Each address picks UP or DOWN by its own
+  // direction from where it is now, so a fade taken over mid-way uses the right time.
+  _retarget(S, fade) {
     const tgt = this._computeTarget(S);
     for (const u of S.universes) {
       S.from[u].set(S.cur[u]);
       S.target[u].set(tgt[u] || new Float32Array(512));
     }
+    const f = parseFade(fade, this.ctl.defaultFadeSec ?? 3);
     S.fadeStart = this.now();
-    S.fadeMs = Math.max(0, (fadeSec ?? this.ctl.defaultFadeSec ?? 3) * 1000);
+    S.fadeUp = f.up * 1000; S.fadeDown = f.down * 1000; S.delayUp = f.delayUp * 1000; S.delayDown = f.delayDown * 1000;
+    S.fadeMs = Math.max(S.delayUp + S.fadeUp, S.delayDown + S.fadeDown);
     S.fading = true;
     if (S.fadeMs === 0) this._step(S, this.now());
     this.onChange('space', S.id);
@@ -518,12 +532,14 @@ export class Engine {
 
   _step(S, now) {
     if (!S.fading) return false;
-    const t = S.fadeMs === 0 ? 1 : clamp((now - S.fadeStart) / S.fadeMs, 0, 1);
+    const el = now - S.fadeStart;
+    const part = (d, ms) => ms <= 0 ? (el >= d ? 1 : 0) : clamp((el - d) / ms, 0, 1);
+    const tUp = part(S.delayUp || 0, S.fadeUp ?? S.fadeMs), tDown = part(S.delayDown || 0, S.fadeDown ?? S.fadeMs);
     for (const u of S.universes) {
       const a = S.from[u], b = S.target[u], c = S.cur[u];
-      for (let i = 0; i < 512; i++) c[i] = a[i] + (b[i] - a[i]) * t;
+      for (let i = 0; i < 512; i++) c[i] = a[i] + (b[i] - a[i]) * (b[i] >= a[i] ? tUp : tDown);
     }
-    if (t >= 1) S.fading = false;
+    if (el >= S.fadeMs) S.fading = false;
     return true;
   }
 
@@ -549,7 +565,7 @@ export class Engine {
       const L = this.spaces.get(S.linkedTo);
       if (L && this.lookDef(L.id, look)) this.fire(L.id, look, { source, by, fade, override, _linked: true });
     }
-    const fadeSec = Number(fade ?? def.fade ?? this.ctl.defaultFadeSec ?? 3) || 0;
+    const pf = parseFade(fade ?? def.fade, this.ctl.defaultFadeSec ?? 3), fadeSec = pf.up === pf.down && !pf.delayUp && !pf.delayDown ? pf.up : pf;
     return { ok: true, space: spaceId, look, version: this.looks[spaceId][look].current, fade: fadeSec, onAir: S.onAir, ...(override ? { override: true } : {}) };
   }
 
@@ -1209,7 +1225,7 @@ export class Engine {
       fill(S.cur, x.cur); fill(S.target, x.target);
       for (const u of S.universes) S.from[u].set(S.cur[u]);
       const remain = resumeFades ? x.fadeRemainingMs || 0 : 0;
-      S.fadeStart = now; S.fadeMs = remain; S.fading = remain > 0;
+      S.fadeStart = now; S.fadeMs = S.fadeUp = S.fadeDown = remain; S.delayUp = S.delayDown = 0; S.fading = remain > 0;
       if (!S.fading) for (const u of S.universes) S.cur[u].set(S.target[u]);
     }
     this.onChange('import');
