@@ -24,7 +24,8 @@ export function execCommand(engine, triggers, cmd, ctx = {}) {
   if (err) throw err;
   return r;
 }
-function runCommand(engine, triggers, cmd, ctx) {
+function runCommand(engine, station, cmd, ctx) {
+  const triggers = engine.triggerMap ? engine.triggerMap(station) : station;
   const o = { source: cmd.source || 'api', by: cmd.by || cmd.source || 'api', override: !!cmd.override };
   switch (cmd.op) {
     case 'fire': return engine.fire(cmd.space, cmd.look, { ...o, fade: cmd.fade });
@@ -61,6 +62,7 @@ function runCommand(engine, triggers, cmd, ctx) {
     case 'rollback': return engine.rollback(cmd.space, cmd.look, cmd.version, { by: o.by });
     case 'universePriority': return engine.setUniversePriority(cmd.universe, cmd.priority ?? null, { by: o.by });
     case 'tsl': return engine.setTsl(cmd.space, cmd.tsl ?? null, { by: o.by });
+    case 'triggers': return engine.setTriggers(cmd.triggers ?? null, { by: o.by });
     case 'programmerPin': return engine.setProgrammerPin(cmd.access || null, { by: o.by });
     case 'rig': return engine.editRig(cmd.space, cmd.action, cmd.args || {}, { by: o.by, override: o.override });
     case 'chase': return engine.fireChase(cmd.space, cmd.chase, { ...o, loop: cmd.loop });

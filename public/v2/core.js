@@ -1452,32 +1452,219 @@
   });
 
   // ---------- SETUP (read only) ----------
+  // ---------- SETUP > CONFIG ----------
+  // Station facts and spaces are live. TRIGGERS is the editor for what a RossTalk line, a GPI, a CC button or a
+  // contact closure does. Saving stores the whole map as a Setup edit (it goes to the peer); RESET goes back to the
+  // station file. TEST sends the same line or closure the PCR would.
   let cfg = null;
+  let C = null; // {el, st, sp, tp, key, kind, draft, fired, open}
+  const KINDS = [['rosstalk', 'ROSSTALK'], ['gpi', 'GPI'], ['cc', 'CC'], ['closures', 'CLOSURES']];
+  const ATYPES = [['look', 'FIRE LOOK'], ['chase', 'RUN HIT'], ['stopChase', 'STOP HIT'], ['list', 'CUE LIST'], ['onair', 'ON AIR'], ['panic', 'WORK LIGHT'], ['release', 'RELEASE'], ['rundown', 'RUNDOWN'], ['raw', 'JSON']];
+  const atype = a => !a || typeof a !== 'object' ? 'look' : a.rundown ? 'rundown' : a.list != null ? 'list' : a.panic ? 'panic' : a.release ? 'release'
+    : 'onair' in a ? 'onair' : 'chase' in a ? 'chase' : a.stopChase ? 'stopChase' : 'look' in a ? 'look' : 'raw';
+  const sendLine = (kind, k) => kind === 'rosstalk' ? k : kind === 'gpi' ? `GPI ${k}` : kind === 'cc' ? `CC ${k}` : `CLOSE ${k}`;
+  const logInput = (kind, k) => kind === 'closures' ? `Closure ${k} close` : `RossTalk "${sendLine(kind, k)}"`;
+  const toDraft = t => Object.fromEntries(KINDS.map(([k]) => [k, Object.entries(t?.[k] || {}).filter(([x]) => !x.startsWith('_')).map(([key, a]) => ({ key, a: structuredClone(a) }))]));
+  const fromDraft = d => Object.fromEntries(KINDS.map(([k]) => [k, Object.fromEntries(d[k].filter(r => r.key.trim()).map(r => [r.key.trim(), r.a]))]).filter(([, m]) => Object.keys(m).length));
+  const clean = t => fromDraft(toDraft(t));
+  const loadFired = async () => {
+    const log = await backend.call('GET', '/api/triggers?n=300').catch(() => []);
+    if (!C) return;
+    C.fired = {}; for (const e of Array.isArray(log) ? log : []) if (!(e.input in C.fired)) C.fired[e.input] = e;
+    drawT();
+  };
+  const loadCfg = () => backend.call('GET', '/api/config').then(c => { cfg = c; schedule(); });
+  const ago = t => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour12: false }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+
+  function actionEditor(row, slot = 'a') {
+    const a = row[slot] || (row[slot] = {});
+    const spaces = lx.state?.spaces || [];
+    const ty = atype(a);
+    const S = spaces.find(s => s.id === a.space) || null;
+    const set = (patch, redraw) => { Object.assign(a, patch); for (const k of Object.keys(a)) if (a[k] === '' || a[k] == null) delete a[k]; dirty(); if (redraw) drawT(); };
+    const sel = (val, opts, on, attrs = {}) => h('select', { ...attrs, onchange: e => on(e.target.value) },
+      opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(val ?? '') }, t)),
+      val != null && val !== '' && !opts.some(([v]) => String(v) === String(val)) ? h('option', { value: val, selected: true }, `${val} (missing)`) : null);
+    const spaceOpts = (all, none) => [...(none ? [['', none]] : []), ...(all ? [['all', 'ALL SPACES']] : []), ...spaces.map(s => [s.id, s.name.toUpperCase()])];
+    const typeSel = sel(ty, ATYPES, v => {
+      const sp = a.space || a.panic || a.release || spaces[0]?.id || '';
+      for (const k of Object.keys(a)) delete a[k];
+      const sp1 = sp === 'all' ? spaces[0]?.id || '' : sp;
+      Object.assign(a, v === 'look' ? { space: sp1, look: '' } : v === 'chase' ? { space: sp1, chase: '' } : v === 'stopChase' ? { space: sp1, stopChase: true }
+        : v === 'onair' ? { space: sp1, onair: true } : v === 'panic' ? { panic: sp } : v === 'release' ? { release: sp } : v === 'list' ? { list: '' }
+        : v === 'rundown' ? { rundown: 'go' } : {});
+      dirty(); drawT();
+    }, { class: 'ty' });
+    let f = [];
+    if (ty === 'look') f = [sel(a.space, spaceOpts(), v => set({ space: v, look: '' }, true)), sel(a.look, [['', '— look —'], ...(S?.looks || []).map(l => [l.name, l.label])], v => set({ look: v }))];
+    else if (ty === 'chase') f = [sel(a.space, spaceOpts(), v => set({ space: v, chase: '' }, true)), sel(a.chase, [['', '— hit —'], ...(S?.hits || []).map(c => [c.name, c.label])], v => set({ chase: v }))];
+    else if (ty === 'stopChase') f = [sel(a.space, spaceOpts(), v => set({ space: v }))];
+    else if (ty === 'onair') f = [sel(a.space, spaceOpts(), v => set({ space: v })), sel(a.onair ? '1' : '0', [['1', 'ON AIR'], ['0', 'OFF AIR']], v => set({ onair: v === '1' }))];
+    else if (ty === 'panic') f = [sel(a.panic, spaceOpts(true), v => set({ panic: v }))];
+    else if (ty === 'release') f = [sel(a.release, spaceOpts(true), v => set({ release: v }))];
+    else if (ty === 'list') {
+      const LS = spaces.find(s => s.id === (a.space || lx.studio?.id))?.lists || [];
+      const verb = a.cue != null ? 'goto' : a.verb || 'go';
+      f = [sel(a.space, spaceOpts(false, 'STUDIO'), v => set({ space: v, list: '' }, true)),
+        sel(a.list, [['', '— list —'], ...LS.map(L => [L.id, `${L.id}${L.label ? ` · ${L.label}` : ''}`])], v => set({ list: v })),
+        sel(verb, [['go', 'GO'], ['back', 'BACK'], ['hold', 'HOLD'], ['release', 'RELEASE'], ['goto', 'GOTO']], v => { if (v === 'goto') set({ verb: null, cue: a.cue ?? '1' }, true); else { delete a.cue; set({ verb: v === 'go' ? null : v }, true); } }),
+        verb === 'goto' ? h('input', { class: 'sm', placeholder: 'CUE', value: a.cue ?? '', oninput: e => { a.cue = e.target.value; dirty(); } }) : null,
+        h('input', { class: 'sm', placeholder: 'TIME', value: a.time ?? '', oninput: e => set({ time: e.target.value === '' ? null : Number(e.target.value) }) })];
+    } else if (ty === 'rundown') f = [sel(a.rundown, [['go', 'GO'], ['next', 'NEXT'], ['back', 'BACK'], ['cue', 'CUE ROW']], v => set({ rundown: v, row: v === 'go' || v === 'cue' ? a.row : null }, true)),
+      a.rundown === 'go' || a.rundown === 'cue' ? h('input', { class: 'sm', placeholder: 'ROW', value: a.row ?? '', oninput: e => set({ row: e.target.value === '' ? null : Number(e.target.value) }) }) : null];
+    else {
+      const inp = h('input', { class: 'raw', value: JSON.stringify(a), spellcheck: false, oninput: e => {
+        try { const v = JSON.parse(e.target.value); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; for (const k of Object.keys(a)) delete a[k]; Object.assign(a, v); inp.classList.remove('bad'); dirty(); } catch { inp.classList.add('bad'); }
+      } });
+      f = [inp];
+    }
+    return h('div', { class: 'act' }, typeSel, ...f);
+  }
+
+  function dirty() {
+    if (!C) return;
+    const now = JSON.stringify(fromDraft(C.draft)), was = JSON.stringify(clean(cfg?.triggers));
+    C.isDirty = now !== was;
+    const keys = new Map();
+    for (const r of C.draft[C.kind]) { const k = r.key.trim(); keys.set(k, (keys.get(k) || 0) + 1); }
+    C.tp.querySelectorAll('tr[data-i]').forEach(tr => {
+      const r = C.draft[C.kind][+tr.dataset.i], k = r?.key.trim();
+      tr.classList.toggle('dup', !!k && keys.get(k) > 1);
+      const s = tr.querySelector('.send code'); if (s) s.textContent = k ? sendLine(C.kind, k) : '';
+    });
+    const bar = C.tp.querySelector('.tbar'); if (bar) bar.classList.toggle('dirty', C.isDirty);
+    for (const b of C.tp.querySelectorAll('[data-need-dirty]')) b.disabled = !C.isDirty;
+  }
+
+  async function saveT() {
+    const map = fromDraft(C.draft);
+    const dup = KINDS.find(([k]) => new Set(C.draft[k].map(r => r.key.trim()).filter(Boolean)).size !== C.draft[k].filter(r => r.key.trim()).length);
+    if (dup) return lx.toast(`TWO ${dup[1]} ROWS HAVE THE SAME KEY`, true);
+    const need = { look: 'look', chase: 'chase', list: 'list' };
+    for (const [k, t] of KINDS) for (const r of C.draft[k]) for (const a of [r.a, r.a.onOpen].filter(Boolean)) {
+      const f = need[atype(a)];
+      if (r.key.trim() && f && !String(a[f] ?? '').trim()) { C.kind = k; drawT(); return lx.toast(`${t} ${r.key.trim()} NEEDS A ${f.toUpperCase()}`, true); }
+    }
+    const r = await backend.call('POST', '/api/config/triggers', { triggers: map }).catch(e => ({ ok: false, message: e.message }));
+    if (r?.ok === false || r?.error) return lx.toast(String(r.message || r.error || 'REFUSED').toUpperCase(), true);
+    lx.toast('TRIGGERS SAVED · PEER UPDATED');
+    C.key = null; loadCfg();
+  }
+
+  async function testRow(kind, r) {
+    const k = r.key.trim(); if (!k) return;
+    const line = sendLine(kind, k);
+    const saved = JSON.stringify(clean(cfg?.triggers)?.[kind]?.[k]) === JSON.stringify(r.a);
+    if (!await lx.confirm(`TEST ${kind === 'closures' ? `CLOSURE ${k}` : `"${line}"`}? IT RUNS ON THE STAGE NOW${saved ? '' : ', AS SAVED (THIS ROW HAS UNSAVED CHANGES)'}.`, 'TEST', false)) return;
+    const res = kind === 'closures' ? await backend.call('POST', `/api/closure/${encodeURIComponent(k)}`, { state: 'close', by: 'setup test' }).catch(e => ({ ok: false, message: e.message }))
+      : await backend.call('POST', '/api/rosstalk', { text: line, by: 'setup test' }).catch(e => ({ ok: false, message: e.message }));
+    lx.toast(res?.ok === false ? String(res.message || 'FAILED').toUpperCase() : `${line} · OK`, res?.ok === false);
+    setTimeout(loadFired, 300);
+  }
+
+  function drawT() {
+    if (!C || !cfg?.triggers) return;
+    const kind = C.kind, rows = C.draft[kind];
+    const from = cfg.triggersFrom || 'station';
+    const tabs = h('div', { class: 'seg ttabs' }, KINDS.map(([k, t]) => h('button', { class: k === kind ? 'sel' : '', onclick: () => { C.kind = k; drawT(); } }, `${t} ${C.draft[k].length}`)));
+    const keyPh = { rosstalk: 'macro on STUDIO_A-…', gpi: '1', cc: '1/1/1', closures: '1' }[kind];
+    const keyHd = { rosstalk: 'ROSSTALK STRING', gpi: 'GPI', cc: 'BANK/PAGE/BTN', closures: 'CLOSURE' }[kind];
+    const body = rows.map((r, i) => {
+      const k = r.key.trim(), last = k && C.fired?.[logInput(kind, k)];
+      const main = h('tr', { 'data-i': i },
+        h('td', { class: 'key' }, h('input', { value: r.key, placeholder: keyPh, spellcheck: false, oninput: e => { r.key = e.target.value; dirty(); } })),
+        h('td', {}, actionEditor(r, 'a'),
+          kind === 'closures' ? h('label', { class: 'oo' }, h('input', { type: 'checkbox', checked: !!r.a.onOpen, onchange: e => { if (e.target.checked) r.a.onOpen = { space: r.a.space || lx.studio?.id, look: '' }; else delete r.a.onOpen; dirty(); drawT(); } }), 'ON OPEN') : null),
+        h('td', { class: 'send' }, kind === 'closures' ? h('span', { class: 'dim' }, 'UDP ') : null, kind === 'rosstalk' ? null : h('code', {}, k ? sendLine(kind, k) : ''),
+          k ? h('button', { class: 'ic', title: 'Copy', onclick: () => navigator.clipboard?.writeText(sendLine(kind, k)).then(() => lx.toast('COPIED')) }, '⧉') : null),
+        h('td', { class: 'last' + (last && last.ok === false ? ' bad' : '') }, last ? h('span', { title: `${last.t}\n${last.by || ''}${last.ok === false ? `\n${last.error || ''}` : ''}` }, ago(last.t)) : h('span', { class: 'dim' }, '—')),
+        h('td', { class: 'btns' }, h('button', { disabled: !k, onclick: () => testRow(kind, r) }, 'TEST'),
+          h('button', { class: 'ic danger', title: 'Remove', onclick: () => { rows.splice(i, 1); dirty(); drawT(); } }, '✕')));
+      const oo = kind === 'closures' && r.a.onOpen ? h('tr', { class: 'onopen' }, h('td', { class: 'dim' }, '↳ ON OPEN'), h('td', { colspan: 4 }, actionEditor(r.a, 'onOpen'))) : null;
+      return [main, oo];
+    });
+    const table = h('table', { class: 't trig' },
+      h('thead', {}, h('tr', {}, [keyHd, 'DOES', 'SEND', 'LAST', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, body.length ? body.flat().filter(Boolean) : h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'Nothing mapped. + ADD makes one.'))));
+    const help = {
+      rosstalk: 'Each string is matched whole. Lines that match nothing fall through to the built-in commands below.',
+      gpi: 'The switcher sends "GPI n" over RossTalk.',
+      cc: 'A Carbonite custom control sends "CC bank/page/button" over RossTalk.',
+      closures: 'A GPI-to-network box sends "CLOSE n" and "OPEN n" over UDP. ON OPEN runs a second action when the contact opens.',
+    }[kind];
+    C.tp.replaceChildren(...[
+      h('div', { class: 'hd' }, 'TRIGGERS',
+        h('span', { class: 'tag' + (from === 'setup' ? ' warn' : '') }, from === 'setup' ? 'EDITED IN SETUP' : 'STATION FILE'),
+        h('span', { class: 'r' },
+          from === 'setup' ? h('button', { onclick: async () => {
+            if (!await lx.confirm('PUT THE TRIGGERS BACK TO THE STATION FILE? SETUP EDITS ARE DROPPED ON BOTH CONTROLLERS.', 'RESET')) return;
+            const r = await backend.call('POST', '/api/config/triggers', { triggers: null }).catch(e => ({ ok: false, message: e.message }));
+            if (r?.ok === false) return lx.toast(String(r.message).toUpperCase(), true);
+            lx.toast('TRIGGERS BACK TO THE STATION FILE'); C.key = null; loadCfg();
+          } }, 'RESET TO STATION FILE') : null)),
+      h('div', { class: 'tbar' + (C.isDirty ? ' dirty' : '') }, tabs, h('span', { style: { flex: '1' } }),
+        h('span', { class: 'unsaved' }, 'UNSAVED'),
+        h('button', { 'data-need-dirty': '', disabled: !C.isDirty, onclick: () => { C.draft = toDraft(cfg.triggers); C.isDirty = false; drawT(); } }, 'DISCARD'),
+        h('button', { class: 'on', 'data-need-dirty': '', disabled: !C.isDirty, onclick: saveT }, 'SAVE')),
+      h('div', { class: 'note' }, help),
+      h('div', { class: 'scroll' }, table),
+      h('div', { class: 'row' }, h('button', { onclick: () => {
+        const used = new Set(rows.map(r => r.key.trim()));
+        let key = '';
+        if (kind === 'gpi' || kind === 'closures') { let n = 1; while (used.has(String(n))) n++; key = String(n); }
+        if (kind === 'cc') { let n = 1; while (used.has(`1/1/${n}`)) n++; key = `1/1/${n}`; }
+        rows.push({ key, a: { space: lx.studio?.id || lx.state?.spaces?.[0]?.id || '', look: '' } }); dirty(); drawT();
+        const ins = C.tp.querySelectorAll('td.key input'); ins[ins.length - 1]?.focus();
+      } }, `+ ADD ${{ rosstalk: 'ROSSTALK STRING', gpi: 'GPI', cc: 'CC BUTTON', closures: 'CLOSURE' }[kind]}`)),
+      kind === 'rosstalk' ? h('details', { class: 'builtin' }, h('summary', {}, 'BUILT-IN ROSSTALK COMMANDS'),
+        h('div', { class: 'kv' }, [
+          ['LOOK space look', 'fire a look'], ['CHASE space hit', 'run a hit'], ['STOPCHASE space', 'stop the hit'], ['ONAIR space 1|0', 'on-air lock'],
+          ['PANIC space|all', 'work light'], ['RELEASE space|all', 'release'], ['GO|BACK|HOLD|RELEASE LIST [space] id [TIME t]', 'cue list'],
+          ['GOTO [space] [CUE] id/q [TIME t]', 'go to a cue'], ['RUNDOWN GO [row] · NEXT · BACK · CUE n', 'shared rundown'], ['GPI n · CC b/p/n', 'the maps above'],
+        ].flatMap(([c, d]) => [h('code', {}, c), h('span', { class: 'dim' }, d)]))) : null].filter(Boolean));
+    dirty();
+  }
+
   lx.addPage('setup', 'SETUP', (root) => {
-    if (!cfg) { cfg = {}; backend.call('GET', '/api/config').then(c => { cfg = c; schedule(); }); }
+    if (!C || !root.contains(C.el)) {
+      cfg = null;
+      const st = h('div', { class: 'panel' }), sp = h('div', { class: 'panel' }), tp = h('div', { class: 'panel tpanel' });
+      C = { el: h('div', { class: 'pad cfgp' }, h('div', { class: 'cfgl' }, st, sp), tp), st, sp, tp, key: null, kind: C?.kind || 'rosstalk', draft: null, fired: {} };
+      root.replaceChildren(C.el);
+    }
+    if (!cfg) { cfg = {}; loadCfg(); loadFired(); }
     const hl = lx.health || {};
-    const trig = cfg.triggers || {};
-    root.replaceChildren(h('div', { class: 'pad grid2' },
-      h('div', { class: 'panel' },
-        h('div', { class: 'hd' }, 'STATION', backend.demo ? null : h('span', { class: 'r' }, h('button', { onclick: () => lx.changePin() }, 'CHANGE PIN'))),
-        h('div', { class: 'kv' },
-          h('span', {}, 'CONTROLLER'), h('b', {}, lx.state.controller || '—'),
-          h('span', {}, 'STATION'), h('b', {}, `${lx.state.station?.name || ''} (${lx.state.station?.id || ''})`),
-          h('span', {}, 'ROLE'), h('b', {}, (lx.state.role || '—').toUpperCase()),
-          h('span', {}, 'PEER'), h('b', {}, hl.peer?.standalone ? 'SINGLE' : hl.peer?.peer ? `${hl.peer.peer.node || ''} ${hl.peer.peer.alive ? 'ALIVE' : 'DOWN'}` : '—'),
-          h('span', {}, 'ROSSTALK'), h('b', {}, hl.rosstalk ? `${hl.rosstalk.listening ? 'LISTENING' : 'DOWN'} · ${hl.rosstalk.clients ?? 0} CLIENTS` : '—'),
-          h('span', {}, 'sACN OUT'), h('b', {}, hl.sacnOut?.disabled ? 'DISABLED' : 'ON'),
-          h('span', {}, 'sACN IN'), h('b', {}, `${(hl.sacnIn?.sources || []).length} SOURCES`)),
-        h('div', { class: 'hd', style: { marginTop: '14px' } }, 'SPACES'),
-        h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['SPACE', 'UNIV', 'PRI', 'LOOKS', 'RESET'].map(x => h('th', {}, x)))),
-          h('tbody', {}, (cfg.spaces || []).map(s => h('tr', {}, h('td', {}, s.name), h('td', {}, (s.universes || []).join(',')), h('td', {}, s.priority), h('td', {}, s.looks), h('td', {}, s.idleShutoffMin ? `${s.idleShutoffMin}m` : 'NEVER')))))),
-      h('div', { class: 'panel' },
-        h('div', { class: 'hd' }, 'TRIGGERS'),
-        Object.entries(trig).filter(([k]) => !k.startsWith('_')).map(([kind, map]) => h('div', { style: { marginBottom: '10px' } },
-          h('div', { class: 'dim m', style: { fontSize: '11px' } }, kind.toUpperCase()),
-          h('table', { class: 't' }, h('tbody', {}, Object.entries(map || {}).filter(([k]) => !k.startsWith('_')).slice(0, 60).map(([k, v]) =>
-            h('tr', {}, h('td', {}, k), h('td', { class: 'dim' }, typeof v === 'string' ? v : JSON.stringify(v)))))))))));
+    C.st.replaceChildren(
+      h('div', { class: 'hd' }, 'STATION', backend.demo ? null : h('span', { class: 'r' }, h('button', { onclick: () => lx.changePin() }, 'CHANGE PIN'))),
+      h('div', { class: 'kv' },
+        h('span', {}, 'CONTROLLER'), h('b', {}, lx.state.controller || '—'),
+        h('span', {}, 'STATION'), h('b', {}, `${lx.state.station?.name || ''} (${lx.state.station?.id || ''})`),
+        h('span', {}, 'ROLE'), h('b', {}, (lx.state.role || '—').toUpperCase()),
+        h('span', {}, 'PEER'), h('b', {}, hl.peer?.standalone ? 'SINGLE' : hl.peer?.peer ? `${hl.peer.peer.node || ''} ${hl.peer.peer.alive ? 'ALIVE' : 'DOWN'}` : '—'),
+        h('span', {}, 'ROSSTALK'), h('b', {}, hl.rosstalk ? `${hl.rosstalk.listening ? `LISTENING :${hl.rosstalk.port ?? ''}` : 'DOWN'} · ${hl.rosstalk.clients ?? 0} CLIENTS` : '—'),
+        h('span', {}, 'sACN OUT'), h('b', {}, hl.sacnOut?.disabled ? 'DISABLED' : 'ON'),
+        h('span', {}, 'sACN IN'), h('b', {}, `${(hl.sacnIn?.sources || []).length} SOURCES`)));
+    const live = new Map((lx.state.spaces || []).map(s => [s.id, s]));
+    C.sp.replaceChildren(
+      h('div', { class: 'hd' }, 'SPACES', h('span', { class: 'r dim' }, 'CLICK TO OPEN')),
+      h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['SPACE', 'UNIV', 'PRI', 'LOOKS', 'NOW', 'RESET'].map(x => h('th', {}, x)))),
+        h('tbody', {}, (cfg.spaces || []).map(s => {
+          const L = live.get(s.id);
+          return h('tr', { class: 'click', title: 'Open this space on PATCH', onclick: () => { lx.setupSpace?.(s.id); go('patch'); } },
+            h('td', {}, s.name), h('td', {}, (s.universes || []).join(',')), h('td', {}, s.priority), h('td', {}, s.looks),
+            h('td', { class: L?.onAir ? 'warn' : 'dim' }, L ? `${L.onAir ? 'ON AIR · ' : ''}${(L.lookLabel || L.look || '—').toUpperCase()}` : '—'),
+            h('td', {}, s.idleShutoffMin ? `${s.idleShutoffMin}m` : 'NEVER'));
+        }))));
+    if (!cfg.triggers) { C.tp.replaceChildren(h('div', { class: 'hd' }, 'TRIGGERS'), h('div', { class: 'note' }, 'Loading…')); return; }
+    const key = `${JSON.stringify(cfg.triggers)}|${cfg.triggersFrom}`;
+    if (key !== C.key) {
+      // a save here, or one from the other panel or the peer: take it unless there are unsaved edits
+      if (C.key && C.isDirty) { if (!C.stale) { C.stale = true; lx.toast('TRIGGERS CHANGED ELSEWHERE · DISCARD TO SEE THEM', true); } return; }
+      C.key = key; C.stale = false; C.draft = toDraft(cfg.triggers); C.isDirty = false; drawT();
+    }
   });
+  // another panel or the peer saved: reload the map
+  (lx.onRig ||= []).push(() => { if (lx.page === 'setup' && C) loadCfg(); });
 
   // ---------- UNLOCK (shared programmer PIN, /setup only) ----------
   // Running the show needs no sign-in. Setup unlocks with one PIN the programmers share, typed here on the

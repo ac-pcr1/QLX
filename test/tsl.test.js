@@ -90,3 +90,21 @@ test('trigger-to-look log: each input with what it fired or why it was refused',
   assert.equal(comp.source, 'companion'); assert.equal(comp.ok, false); assert.match(comp.did[0].text, /refused \(on-air lockout\)/);
   assert.equal(e.triggers(10, { source: 'closure' }).length, 1);
 });
+
+test('trigger map: a Setup edit replaces the station file map, is checked, and goes back', () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL('./fixtures/layers-station.json', import.meta.url)));
+  const e = new Engine(cfg, {});
+  const station = { rosstalk: { 'OLD LINE': { panic: 'main' } } };
+  const rt = text => execCommand(e, station, { op: 'rosstalk', text, source: 'rosstalk', by: 't' });
+  assert.equal(rt('NEW LINE').ok, false);
+  assert.equal(rt('OLD LINE').ok !== false, true);
+  const r = execCommand(e, station, { op: 'triggers', triggers: { rosstalk: { 'NEW LINE': { panic: 'main' } }, cc: { '1/2/3': { release: 'main' } } }, by: 'Programmer' });
+  assert.equal(r.ok, true); assert.match(r.message, /2 mapped/);
+  assert.equal(rt('NEW LINE').ok !== false, true);
+  assert.equal(rt('OLD LINE').ok, false, 'the edit replaces the whole station map');
+  assert.throws(() => e.setTriggers({ cc: { '1/2': { panic: 'main' } } }), /Bad CC/);
+  assert.throws(() => e.setTriggers({ closures: { 3: 'look' } }), /needs an action/);
+  e.setTriggers(null);
+  assert.equal(e.rig._triggers, undefined);
+  assert.equal(rt('OLD LINE').ok !== false, true);
+});

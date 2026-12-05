@@ -1930,6 +1930,22 @@ export class Engine {
     this.onChange('import');
   }
 
+  // ---------- trigger map (RossTalk strings, GPI, CC, closures) ----------
+  // The station file's "triggers" is the default; a programmer's Setup edit (rig._triggers) replaces the whole map
+  // and goes to the peer copy, like TSL.
+  triggerMap(station) { return this.rig._triggers || station || {}; }
+  setTriggers(map, { by = 'Programmer' } = {}) {
+    let msg;
+    if (map == null) { delete this.rig._triggers; msg = 'Triggers back to the station file'; }
+    else { const t = normTriggers(map); this.rig._triggers = t; msg = `Triggers edited (${Object.values(t).reduce((n, m) => n + Object.keys(m).length, 0)} mapped)`; }
+    this._updateLooksTag();
+    this.persistRig(this.rig);
+    this.log('setup', { by, message: msg });
+    this.onRig(null);
+    this.onChange('triggers');
+    return { ok: true, triggers: this.rig._triggers || null, message: msg };
+  }
+
   // ---------- output ----------
   // ---------- sACN priority, per universe ----------
   // Each universe goes out at one priority, set by the programmer in Setup (rig._universes, saved in rig.json and
@@ -2172,4 +2188,24 @@ export class Engine {
       }),
     };
   }
+}
+
+// Trigger map from the Setup editor: only the four kinds, keys checked, each action a plain object.
+export function normTriggers(map) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('Triggers are an object');
+  const keyOk = { rosstalk: k => k.trim().length > 0 && k.length <= 120 && !/[\r\n]/.test(k), gpi: k => /^\d{1,4}$/.test(k), cc: k => /^\d+\/\d+\/\d+$/.test(k), closures: k => /^\d{1,4}$/.test(k) };
+  const name = { rosstalk: 'RossTalk string', gpi: 'GPI number', cc: 'CC bank/page/button', closures: 'Closure number' };
+  const out = {};
+  for (const kind of Object.keys(keyOk)) {
+    const m = map[kind]; if (m == null) continue;
+    if (typeof m !== 'object' || Array.isArray(m)) throw new Error(`${kind} is an object`);
+    const o = {};
+    for (const [k, a] of Object.entries(m)) {
+      if (!keyOk[kind](k)) throw new Error(`Bad ${name[kind]}: ${k}`);
+      if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error(`${name[kind]} ${k} needs an action`);
+      o[k] = a;
+    }
+    if (Object.keys(o).length) out[kind] = o;
+  }
+  return out;
 }

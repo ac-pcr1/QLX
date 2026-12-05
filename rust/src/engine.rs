@@ -1867,6 +1867,29 @@ impl Engine {
         self.changed = true;
         Ok(json!({"ok": true, "space": id, "tsl": self.tsl_config(id), "message": msg}))
     }
+
+    /// The trigger map in force: a Setup edit (rig _triggers) replaces the station file's whole map.
+    pub fn trigger_map(&self, station: &Value) -> Value {
+        self.rig_state.get("_triggers").cloned().unwrap_or_else(|| station.clone())
+    }
+
+    pub fn set_triggers(&mut self, map: Option<&Value>, by: &str) -> R {
+        let msg = match map {
+            None => { self.rig_state.remove("_triggers"); "Triggers back to the station file".to_string() }
+            Some(m) => {
+                let t = norm_triggers(m)?;
+                let n: usize = t.values().map(|v| v.as_object().map(|o| o.len()).unwrap_or(0)).sum();
+                self.rig_state.insert("_triggers".into(), Value::Object(t));
+                format!("Triggers edited ({} mapped)", n)
+            }
+        };
+        self.update_looks_tag();
+        self.rig_dirty = true;
+        self.log("setup", json!({"by": by, "message": msg}));
+        self.rig_notes.push(Value::Null);
+        self.changed = true;
+        Ok(json!({"ok": true, "triggers": self.rig_state.get("_triggers").cloned().unwrap_or(Value::Null), "message": msg}))
+    }
 }
 
 // ---------- submasters (stack level 4), as src/engine.js ----------
@@ -2202,4 +2225,28 @@ impl Engine {
         Ok(if looks.is_null() { json!({"key": key, "value": value, "layer": "none", "name": "nothing", "under": null}) }
            else { json!({"key": key, "value": value, "layer": looks["layer"], "name": looks["name"], "under": null}) })
     }
+}
+
+/// Trigger map from the Setup editor: only the four kinds, keys checked, each action a plain object. Same rules as Node.
+pub fn norm_triggers(map: &Value) -> Result<Map<String, Value>, String> {
+    let m = map.as_object().ok_or("Triggers are an object")?;
+    let digits = |k: &str, max: usize| !k.is_empty() && k.len() <= max && k.chars().all(|c| c.is_ascii_digit());
+    let mut out = Map::new();
+    for (kind, name) in [("rosstalk", "RossTalk string"), ("gpi", "GPI number"), ("cc", "CC bank/page/button"), ("closures", "Closure number")] {
+        let Some(v) = m.get(kind).filter(|v| !v.is_null()) else { continue };
+        let km = v.as_object().ok_or(format!("{} is an object", kind))?;
+        let mut o = Map::new();
+        for (k, a) in km {
+            let ok = match kind {
+                "rosstalk" => !k.trim().is_empty() && k.chars().count() <= 120 && !k.contains(['\r', '\n']),
+                "cc" => { let p: Vec<&str> = k.split('/').collect(); p.len() == 3 && p.iter().all(|x| digits(x, 9)) }
+                _ => digits(k, 4),
+            };
+            if !ok { return Err(format!("Bad {}: {}", name, k)); }
+            if !a.is_object() { return Err(format!("{} {} needs an action", name, k)); }
+            o.insert(k.clone(), a.clone());
+        }
+        if !o.is_empty() { out.insert(kind.into(), Value::Object(o)); }
+    }
+    Ok(out)
 }

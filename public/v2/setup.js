@@ -18,6 +18,8 @@
     su.ver++; lx.render();
   }
   (lx.onRig ||= []).push(m => { if (!m.space || m.space === su.space) load(); });
+  // SETUP > CONFIG opens a space here
+  lx.setupSpace = id => { su.space = id; su.rig = null; su.err = null; su.group = null; su.pal = null; su.pform = null; su.ver++; };
   function ensure() {
     if (!su.space) su.space = (spaces().find(s => s.id === lx.studio?.id) || spaces()[0])?.id;
     if (su.space && !su.rig && !su.loading && !su.err) load();

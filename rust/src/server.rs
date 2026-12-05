@@ -721,7 +721,7 @@ impl Server {
             let seg: Vec<&str> = rest.split('/').collect();
             // Programmer only: Setup (patch, groups, palettes), config, and editing looks. Operators fire looks.
             let prog_only = match (req.method.as_str(), seg.as_slice()) {
-                ("GET", ["config"]) => true,
+                ("GET", ["config"]) | ("POST", ["config", "triggers"]) => true,
                 ("GET", ["setup", "whoami"]) => false,
                 ("POST", ["setup", "unlock" | "lock" | "pin"]) => false,
                 // group and palette edits are EDIT-mode work (session confirm), as in Node: no PIN
@@ -887,7 +887,10 @@ impl Server {
                         "looks": s.get("looks").and_then(|l| l.as_object()).map(|l| l.len()).unwrap_or(0)})
                 }).collect();
                 if let Some(o) = h.as_object_mut() {
-                    o.insert("triggers".into(), self.raw.get("triggers").cloned().unwrap_or(json!({})));
+                    let station = self.raw.get("triggers").cloned().unwrap_or(json!({}));
+                    o.insert("triggersFrom".into(), json!(if c.e.rig_state.contains_key("_triggers") { "setup" } else { "station" }));
+                    o.insert("triggers".into(), c.e.trigger_map(&station));
+                    o.insert("stationTriggers".into(), station);
                     o.insert("controllerCfg".into(), ctl);
                     o.insert("spaces".into(), Value::Array(spaces));
                 }
@@ -911,6 +914,7 @@ impl Server {
                 ok(json!({"ok": true, "spaces": Value::Object(c.e.tsl_configs()), "status": st, "sending": c.e.output_role == "leader"}))
             }
             ("POST", ["setup", "tsl", sp]) => return sub(json!({"op": "tsl", "space": sp, "tsl": b.get("tsl").cloned().unwrap_or(Value::Null), "source": "panel", "by": "Programmer"})),
+            ("POST", ["config", "triggers"]) => return sub(json!({"op": "triggers", "triggers": b.get("triggers").cloned().unwrap_or(Value::Null), "source": "panel", "by": "Programmer"})),
             ("GET", ["setup", "universes"]) => ok(json!({"ok": true, "priorities": Value::Object(lock(&self.core).e.universe_priorities())})),
             ("POST", ["setup", "universe", u, "priority"]) => return sub(json!({"op": "universePriority", "universe": u.parse::<i64>().unwrap_or(0), "priority": b["priority"], "source": "panel", "by": "Programmer"})),
             // What an edit would affect, without making it: the confirm dialogs ask this first.

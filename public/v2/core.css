@@ -386,3 +386,26 @@ table.t.pbt tr.sub td{color:var(--dim);font-size:10px;letter-spacing:.1em;paddin
 .play.lk .nm{color:var(--live)}.play.lk.on{background:#0d1f15}
 @media (max-width:1300px){.board3{grid-template-columns:220px minmax(0,1fr)}.board3>:last-child{grid-column:1 / -1}.board2{grid-template-columns:1fr}}
 .board3 .bmain>.scroll,.board3 .bmain div>.scroll{max-height:calc(100vh - 380px)!important}
+/* SETUP > CONFIG */
+.cfgp{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:12px;align-items:start}
+.cfgl{display:flex;flex-direction:column;gap:12px}
+.cfgp tr.click{cursor:pointer}.cfgp tr.click:hover td{background:var(--hi,rgba(255,255,255,.04))}
+.cfgp td.warn{color:var(--warn)}
+.tpanel .hd .tag{margin-left:8px}
+.tbar{display:flex;align-items:center;gap:8px;margin:6px 0}
+.tbar .unsaved{display:none;color:var(--warn);font:11px var(--mono)}.tbar.dirty .unsaved{display:inline}
+.ttabs button{min-width:90px}
+.t.trig td{vertical-align:middle}
+.t.trig td.key{width:26%}.t.trig td.key input{width:100%;min-width:120px;font-family:var(--mono)}
+.t.trig tr.dup td.key input{border-color:var(--bad,#e5484d)}
+.t.trig .act{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.t.trig .act select{max-width:180px}.t.trig .act select.ty{min-width:110px}
+.t.trig .act input.sm{width:64px}.t.trig .act input.raw{min-width:260px;font-family:var(--mono)}.t.trig input.bad{border-color:var(--bad,#e5484d)}
+.t.trig td.send{white-space:nowrap}.t.trig td.send code{font:11px var(--mono);user-select:all}
+.t.trig td.last{font:11px var(--mono);white-space:nowrap}.t.trig td.last.bad{color:var(--bad,#e5484d)}
+.t.trig td.btns{white-space:nowrap;text-align:right}
+.t.trig button.ic{padding:2px 7px;min-width:0}
+.t.trig label.oo{display:inline-flex;gap:4px;align-items:center;font:10px var(--mono);margin-top:4px}
+.t.trig tr.onopen td{border-top:0;padding-top:0}
+.tpanel details.builtin{margin-top:10px}.tpanel details.builtin summary{cursor:pointer;font:11px var(--mono);color:var(--mut,#999)}
+.tpanel details.builtin .kv code{font:11px var(--mono)}

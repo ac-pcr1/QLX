@@ -360,7 +360,7 @@ route('GET', '/api/status', async (q) => {
   };
 });
 route('GET', '/api/log', (q) => recent.slice(-Math.min(500, +(q.get('n') || 200))));
-prog('GET', '/api/config', () => ({ ...hello(), triggers: config.triggers || {}, controllerCfg: { ...ctl, redundancy: undefined }, spaces: config.spaces.map(s => ({ id: s.id, name: s.name, priority: s.priority ?? 150, idleShutoffMin: s.idleShutoffMin || 0, universes: [...engine.space(s.id).universes], looks: Object.keys(s.looks || {}).length })) }));
+prog('GET', '/api/config', () => ({ ...hello(), triggers: engine.triggerMap(config.triggers), triggersFrom: engine.rig._triggers ? 'setup' : 'station', stationTriggers: config.triggers || {}, controllerCfg: { ...ctl, redundancy: undefined }, spaces: config.spaces.map(s => ({ id: s.id, name: s.name, priority: s.priority ?? 150, idleShutoffMin: s.idleShutoffMin || 0, universes: [...engine.space(s.id).universes], looks: Object.keys(s.looks || {}).length })) }));
 route('GET', '/api/looks/:space/:look', (q, p) => engine.lookDef(p.space, p.look) || { error: 'not found' });
 // Groups and fixture profiles of a space, for Edit Levels and the sACN view.
 route('GET', '/api/spaces/:id/patch', (q, p) => spacePatch(p.id));
@@ -404,6 +404,7 @@ route('GET', '/api/setup/:id/rig', (q, p) => engine.rigState(p.id));
 // TSL UMD destination per space (programmer only): {"tsl": {protocol, host, port, version, index, screen, label}}, or null.
 prog('GET', '/api/setup/tsl', () => ({ ok: true, spaces: engine.tslConfigs(), status: tslOut?.status || {}, sending: engine.outputRole === 'leader' }));
 prog('POST', '/api/setup/tsl/:space', (q, p, b) => submit({ op: 'tsl', space: p.space, tsl: b.tsl ?? null, source: 'panel', by: 'Programmer' }));
+prog('POST', '/api/config/triggers', (q, p, b) => submit({ op: 'triggers', triggers: b.triggers ?? null, source: 'panel', by: 'Programmer' }));
 prog('GET', '/api/setup/universes', () => ({ ok: true, priorities: engine.universePriorities() }));
 prog('POST', '/api/setup/universe/:u/priority', (q, p, b) => submit({ op: 'universePriority', universe: Number(p.u), priority: b.priority ?? null, source: 'panel', by: 'Programmer' }));
 // What an edit would affect, without making it: the confirm dialogs ask this first.

@@ -48,7 +48,9 @@ pub fn exec(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
     r
 }
 
-fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
+fn run(engine: &mut Engine, station: &Value, cmd: &Value) -> R {
+    let map = engine.trigger_map(station);
+    let triggers = &map;
     let source = cmd.get("source").and_then(|v| v.as_str()).unwrap_or("api");
     let by = cmd.get("by").and_then(|v| v.as_str()).unwrap_or(source);
     let o = Opts::by(source, by).with_override(cmd.get("override").map(truthy).unwrap_or(false));
@@ -111,6 +113,7 @@ fn run(engine: &mut Engine, triggers: &Value, cmd: &Value) -> R {
         "universePriority" => engine.set_universe_priority(cmd["universe"].as_i64().unwrap_or(0), cmd.get("priority").and_then(|v| v.as_i64()), &o.by),
         "lookPlayback" => engine.set_look_playback(space, st(cmd, "look"), cmd.get("priority"), cmd.get("intensity"), &o.by),
         "rig" => engine.edit_rig(space, st(cmd, "action"), cmd.get("args").unwrap_or(&Value::Null), &o.by, o.override_),
+        "triggers" => engine.set_triggers(cmd.get("triggers").filter(|v| !v.is_null()), &o.by),
         "tsl" => engine.set_tsl(space, cmd.get("tsl").filter(|v| !v.is_null()), &o.by),
         "programmerPin" => engine.set_programmer_pin(cmd.get("access").filter(|v| !v.is_null()), &o.by),
         "rosstalk" => handle_rosstalk(engine, triggers, st(cmd, "text"), &o.by).unwrap_or_else(|| Ok(json!({"ok": false, "message": "Empty RossTalk line"}))),
