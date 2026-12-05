@@ -429,3 +429,16 @@ dialog .pp-pop{position:static;width:auto;box-shadow:none;margin-top:4px}
 .pp-row .star{background:none;border:0;padding:0;min-width:0;font-size:15px;color:var(--dim);cursor:pointer}
 .pp-row .star.on{color:#f5b942}
 .form{grid-template-columns:minmax(0,1fr)}.form>*{min-width:0}
+/* PATCH layout: grid left; selected fixture and ADD FIXTURES right. On a tall screen ADD FIXTURES moves under the
+   grid and spreads over two columns. */
+.setup.patch{grid-template-areas:"l s" "l f";grid-template-rows:auto 1fr}
+.setup.patch>.pl{grid-area:l;min-width:0}.setup.patch>.ps{grid-area:s;min-width:0}.setup.patch>.addf{grid-area:f}
+.patch .ps-empty{display:none}
+@media (min-width:1101px) and (min-height:1100px){.setup.patch.pgridv .ps-empty{display:block}}
+.addf .fa,.addf .fb{display:grid;gap:8px;min-width:0;align-content:start}
+@media (max-width:1100px){.setup.patch{grid-template-areas:"l" "s" "f";grid-template-rows:auto}}
+@media (min-width:1101px) and (min-height:1100px){
+  .setup.patch.pgridv{grid-template-areas:"l s" "f s";grid-template-rows:auto 1fr}
+  .setup.patch.pgridv>.addf{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px}
+  .setup.patch.pgridv>.addf>.hd,.setup.patch.pgridv>.addf>button,.setup.patch.pgridv>.addf>.note{grid-column:1/-1}
+}

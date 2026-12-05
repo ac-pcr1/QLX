@@ -333,13 +333,14 @@
     const status = !prof(P.type) ? h('div', { class: 'note' }, 'Pick a mode: the grid then shows where each fixture would go.')
       : okAll ? h('div', { class: 'fitmsg ok' }, `FITS: ${pl.k} × ${pl.n} ADDRESS${pl.n > 1 ? 'ES' : ''} AT ${su.pu}/${pl.list.map(x => x.start).join(', ')}`)
       : h('div', { class: 'fitmsg bad' }, bad.slice(0, 3).map(x => h('div', {}, `CH ${x.ch}: ${x.why}`)), bad.length > 3 ? h('div', {}, `+${bad.length - 3} MORE`) : null);
-    const form = h('div', { class: 'panel form' },
+    const form = h('div', { class: 'panel form addf' },
       h('div', { class: 'hd' }, 'ADD FIXTURES'),
-      h('label', {}, 'MODE (PROFILE)', tp), profileNote(P.type),
-      h('div', { class: 'two' }, h('label', {}, 'HOW MANY', cnt), h('label', {}, 'FIRST CHANNEL', ch)),
-      h('button', { onclick: () => { P.channel = maxCh + 1; redo(); } }, `NEXT FREE CHANNEL (${maxCh + 1})`),
-      modeSeg, placeBox, status,
-      h('label', {}, 'LABEL', lb), h('label', {}, 'ADD TO GROUP', gp),
+      h('div', { class: 'fa' },
+        h('label', {}, 'MODE (PROFILE)', tp), profileNote(P.type),
+        h('div', { class: 'two' }, h('label', {}, 'HOW MANY', cnt), h('label', {}, 'FIRST CHANNEL', ch)),
+        h('button', { onclick: () => { P.channel = maxCh + 1; redo(); } }, `NEXT FREE CHANNEL (${maxCh + 1})`),
+        h('label', {}, 'LABEL', lb), h('label', {}, 'ADD TO GROUP', gp)),
+      h('div', { class: 'fb' }, modeSeg, placeBox, status),
       h('button', { class: 'on', disabled: !okAll, onclick: async () => {
         const r = await edit('addFixture', { channel: Number(P.channel), count: pl.k, type: P.type, universe: Number(su.pu), addresses: pl.list.map(x => x.start), label: (P.label || '').trim(), group: P.group || undefined });
         if (r && r.ok !== false && !r.refused) { su.pp = { ...P, channel: '', from: '', addrs: [], next: 0, label: '' }; redo(); }
@@ -358,7 +359,7 @@
     const selF = su.psel != null && su.rig.fixtures.find(f => f[0] === su.psel);
     root.replaceChildren(h('div', { class: 'pad' },
       spaceBar([h('div', { class: 'seg' }, h('button', { class: view === 'grid' ? 'sel' : '', onclick: () => { su.pview = 'grid'; redo(); } }, 'GRID'), h('button', { class: view === 'list' ? 'sel' : '', onclick: () => { su.pview = 'list'; redo(); } }, 'LIST')), editedTag(), resetBtn()]),
-      h('div', { class: 'setup patch' }, left, h('div', {}, selF ? fixturePanel(selF) : null, form))));
+      h('div', { class: 'setup patch' + (view === 'grid' ? ' pgridv' : '') }, h('div', { class: 'pl' }, left), h('div', { class: 'ps' }, selF ? fixturePanel(selF) : h('div', { class: 'panel ps-empty' }, h('div', { class: 'hd' }, 'FIXTURE'), h('div', { class: 'note' }, 'Click a fixture on the grid to see its mode, addresses and groups, and to edit or delete it.'))), form)));
     if (view === 'list') count.textContent = `${fixtureRows(tbody)}`;
   });
 
