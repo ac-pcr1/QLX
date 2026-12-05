@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import { Engine } from '../src/engine.js';
 
 const config = JSON.parse(fs.readFileSync(new URL('./fixtures/layers-station.json', import.meta.url)));
-config.spaces[0].fixtureTypes = { dim: { footprint: 1, params: [['intensity', 1]] }, rgbi: { footprint: 4, params: [['red', 1], ['green', 2], ['blue', 3], ['intensity', 4]] } };
-config.spaces[0].fixtures = [[101, 'dim', 1, 1], [102, 'rgbi', 1, 20]];
+config.spaces[0].fixtureTypes = { dim: { footprint: 1, params: [['intensity', 1]] }, rgbi: { footprint: 4, params: [['Red', 1], ['Green', 2], ['Blue', 3], ['Intens', 4]] }, rgb: { footprint: 3, params: [['Red', 1], ['Green', 2], ['Blue', 3]] } };
+config.spaces[0].fixtures = [[101, 'dim', 1, 1], [102, 'rgbi', 1, 20], [103, 'rgb', 1, 40]];
 function make() {
   let t = 1_000_000;
   const e = new Engine(structuredClone(config), { now: () => t });
@@ -15,9 +15,10 @@ function make() {
 
 test('channel numbers map to intensity addresses; unknown channels are reported, not guessed', () => {
   const { e } = make();
-  const r = e.saveCueLooks('main', [{ look: 'q201-4_5', label: 'Q 201/4.5 Night', levels: { 101: 45, 102: 80, 999: 50 } }], { by: 'KGO 3D' });
+  const r = e.saveCueLooks('main', [{ look: 'q201-4_5', label: 'Q 201/4.5 Night', levels: { 101: 45, 102: 80, 103: 60, 999: 50 } }], { by: 'KGO 3D' });
   assert.equal(r.ok, true);
   assert.deepEqual(r.missing, [999]);
+  assert.deepEqual(r.noIntensity, [103], 'an RGB-only fixture has no intensity to set');
   assert.match(r.message, /CH 999/);
   const def = e.lookDef('main', 'q201-4_5');
   assert.deepEqual(def.channels, { '1/1': 45, '1/23': 80 });

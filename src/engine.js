@@ -911,22 +911,22 @@ export class Engine {
     const S = this.space(spaceId), types = S.cfg.fixtureTypes || {}, fx = S.cfg.fixtures || [];
     const addrOf = ch => {
       const f = fx.find(x => Number(x[0]) === Number(ch)); if (!f) return null;
-      const p = (types[f[1]]?.params || []).find(x => /^(intensity|dimmer)$/i.test(x[0]));
-      return p ? `${f[2]}/${f[3] + p[1] - 1}` : null;
+      const p = (types[f[1]]?.params || []).find(x => /^(intens|intensity|dimmer)$/i.test(x[0]));
+      return p ? `${f[2]}/${f[3] + p[1] - 1}` : '';
     };
     if (!Array.isArray(cues) || !cues.length) throw new Error('No cues to save');
-    const saved = [], deleted = [], missing = new Set();
+    const saved = [], deleted = [], missing = new Set(), noIntens = new Set();
     for (const c of cues) {
       const name = String(c?.look || '');
       if (c.delete) { if (this.looks[spaceId]?.[name]?.current) { this.deleteLook(spaceId, name, { by }); deleted.push(name); } continue; }
       const channels = {};
-      for (const [ch, lv] of Object.entries(c.levels || {})) { const a = addrOf(ch); if (!a) { missing.add(Number(ch)); continue; } channels[a] = clamp(Number(lv) || 0, 0, 100); }
+      for (const [ch, lv] of Object.entries(c.levels || {})) { const a = addrOf(ch); if (!a) { (a === '' ? noIntens : missing).add(Number(ch)); continue; } channels[a] = clamp(Number(lv) || 0, 0, 100); }
       const r = this.saveLook(spaceId, name, { label: String(c.label || name).slice(0, 60), channels, groups: {} }, { by, note: note || 'From the KGO 3D cue editor' });
       saved.push({ look: name, version: r.version });
     }
-    const miss = [...missing].sort((a, b) => a - b);
-    return { ok: true, saved, deleted, missing: miss,
-      message: `${saved.length} cue${saved.length === 1 ? '' : 's'} saved as looks${deleted.length ? `, ${deleted.length} deleted` : ''}${miss.length ? ` · not in the patch, left out: CH ${miss.join(', ')}` : ''}` };
+    const miss = [...missing].sort((a, b) => a - b), noi = [...noIntens].sort((a, b) => a - b);
+    return { ok: true, saved, deleted, missing: miss, noIntensity: noi,
+      message: `${saved.length} cue${saved.length === 1 ? '' : 's'} saved as looks${deleted.length ? `, ${deleted.length} deleted` : ''}${miss.length ? ` · not in the patch, left out: CH ${miss.join(', ')}` : ''}${noi.length ? ` · no intensity parameter, left out: CH ${noi.join(', ')}` : ''}` };
   }
   // A look's playback priority (1-10, 5 normal) and intensity merge (ltp or htp), from Setup. Saved as a new
   // version of the look, so it rolls back with the look and follows the on-air edit lock like any other save.

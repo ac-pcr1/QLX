@@ -301,7 +301,7 @@
     const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
     const chAddr = n => {
       const f = (patch?.fixtures || []).find(x => x[0] === n); if (!f) throw new Error(`NO CH ${n}`);
-      const p = (patch.fixtureTypes?.[f[1]]?.params || []).find(x => /^(intensity|dimmer)$/i.test(x[0]));
+      const p = (patch.fixtureTypes?.[f[1]]?.params || []).find(x => /^(intens|intensity|dimmer)$/i.test(x[0]));
       if (!p) throw new Error(`CH ${n} HAS NO INTENSITY · use its group, or ${f[2]}/${f[3]}`);
       return `${f[2]}/${f[3] + p[1] - 1}`;
     };

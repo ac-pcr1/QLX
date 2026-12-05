@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 fn station() -> Value {
     let p = format!("{}/../test/fixtures/layers-station.json", env!("CARGO_MANIFEST_DIR"));
     let mut c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
-    c["spaces"][0]["fixtureTypes"] = json!({"dim": {"footprint": 1, "params": [["intensity", 1]]}, "rgbi": {"footprint": 4, "params": [["red", 1], ["green", 2], ["blue", 3], ["intensity", 4]]}});
-    c["spaces"][0]["fixtures"] = json!([[101, "dim", 1, 1], [102, "rgbi", 1, 20]]);
+    c["spaces"][0]["fixtureTypes"] = json!({"dim": {"footprint": 1, "params": [["intensity", 1]]}, "rgbi": {"footprint": 4, "params": [["Red", 1], ["Green", 2], ["Blue", 3], ["Intens", 4]]}, "rgb": {"footprint": 3, "params": [["Red", 1], ["Green", 2], ["Blue", 3]]}});
+    c["spaces"][0]["fixtures"] = json!([[101, "dim", 1, 1], [102, "rgbi", 1, 20], [103, "rgb", 1, 40]]);
     c
 }
 fn pct(t: &T, c: usize) -> u8 { (t.ch(1, c) as f64 / 2.55).round() as u8 }
@@ -17,8 +17,9 @@ fn o() -> Opts { Opts::new("api") }
 #[test]
 fn channel_numbers_map_to_intensity_addresses_and_unknown_are_reported() {
     let mut t = T::with(station());
-    let r = t.e.save_cue_looks("main", &json!([{"look": "q201-4_5", "label": "Q 201/4.5 Night", "levels": {"101": 45, "102": 80, "999": 50}}]), "KGO 3D", "").unwrap();
+    let r = t.e.save_cue_looks("main", &json!([{"look": "q201-4_5", "label": "Q 201/4.5 Night", "levels": {"101": 45, "102": 80, "103": 60, "999": 50}}]), "KGO 3D", "").unwrap();
     assert_eq!(r["missing"], json!([999]));
+    assert_eq!(r["noIntensity"], json!([103]));
     assert!(r["message"].as_str().unwrap().contains("CH 999"));
     let def = serde_json::to_value(t.e.look_def("main", "q201-4_5").unwrap()).unwrap();
     assert_eq!(def["channels"], json!({"1/1": 45.0, "1/23": 80.0}));

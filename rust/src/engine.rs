@@ -989,13 +989,14 @@ impl Engine {
         let rig = self.rig_of(id);
         let fx = rig["fixtures"].as_array().cloned().unwrap_or_default();
         let types = rig["fixtureTypes"].clone();
+        // None: not in the patch. Some(""): in the patch with no intensity parameter (Eos profiles call it "Intens").
         let addr_of = |ch: f64| -> Option<String> {
             let f = fx.iter().find(|f| f[0].as_f64() == Some(ch))?;
-            let t = f[1].as_str()?;
-            let p = types[t]["params"].as_array()?.iter().find(|p| p[0].as_str().map(|n| n.eq_ignore_ascii_case("intensity") || n.eq_ignore_ascii_case("dimmer")).unwrap_or(false))?;
-            Some(format!("{}/{}", f[2].as_u64()?, f[3].as_u64()? + p[1].as_u64()? - 1))
+            let t = f[1].as_str().map(|s| s.to_string()).unwrap_or_else(|| f[1].to_string());
+            let p = types[&t]["params"].as_array().and_then(|ps| ps.iter().find(|p| p[0].as_str().map(|n| ["intens", "intensity", "dimmer"].iter().any(|k| n.eq_ignore_ascii_case(k))).unwrap_or(false)).cloned());
+            Some(match p { Some(p) => format!("{}/{}", f[2].as_u64().unwrap_or(0), f[3].as_u64().unwrap_or(0) + p[1].as_u64().unwrap_or(1) - 1), None => String::new() })
         };
-        let (mut saved, mut deleted, mut missing) = (vec![], vec![], std::collections::BTreeSet::new());
+        let (mut saved, mut deleted, mut missing, mut no_int) = (vec![], vec![], std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         let note = if note.is_empty() { "From the KGO 3D cue editor" } else { note };
         for c in &list {
             let name = c["look"].as_str().unwrap_or("").to_string();
@@ -1007,7 +1008,7 @@ impl Engine {
             if let Some(lv) = c["levels"].as_object() {
                 for (ch, v) in lv {
                     let n: f64 = ch.parse().unwrap_or(-1.0);
-                    match addr_of(n) { Some(a) => { channels.insert(a, v.as_f64().unwrap_or(0.0).clamp(0.0, 100.0)); } None => { missing.insert(n as i64); } }
+                    match addr_of(n) { Some(a) if !a.is_empty() => { channels.insert(a, v.as_f64().unwrap_or(0.0).clamp(0.0, 100.0)); } Some(_) => { no_int.insert(n as i64); } None => { missing.insert(n as i64); } }
                 }
             }
             let label: String = c["label"].as_str().unwrap_or(&name).chars().take(60).collect();
@@ -1016,10 +1017,12 @@ impl Engine {
             saved.push(json!({"look": name, "version": r["version"]}));
         }
         let miss: Vec<i64> = missing.into_iter().collect();
+        let noi: Vec<i64> = no_int.into_iter().collect();
         let mut msg = format!("{} cue{} saved as looks", saved.len(), if saved.len() == 1 { "" } else { "s" });
         if !deleted.is_empty() { msg += &format!(", {} deleted", deleted.len()); }
         if !miss.is_empty() { msg += &format!(" · not in the patch, left out: CH {}", miss.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")); }
-        Ok(json!({"ok": true, "saved": saved, "deleted": deleted, "missing": miss, "message": msg}))
+        if !noi.is_empty() { msg += &format!(" · no intensity parameter, left out: CH {}", noi.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")); }
+        Ok(json!({"ok": true, "saved": saved, "deleted": deleted, "missing": miss, "noIntensity": noi, "message": msg}))
     }
     pub fn delete_look(&mut self, id: &str, name: &str, by: &str) -> R {
         let s = self.space(id)?;
