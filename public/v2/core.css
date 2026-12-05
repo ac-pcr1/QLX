@@ -333,3 +333,56 @@ table.csheet td.warn{color:var(--next)}
 .cpb .pbk button{height:52px;font-weight:700}
 .cpb .pbk button.go{border:2px solid var(--live);background:#0f2a1c}
 @media (max-width:1300px){.cues{grid-template-columns:200px 1fr}.cues .cside{grid-column:1 / -1;flex-direction:row}.cues .cside>*{flex:1}}
+
+/* EDIT boards (GROUPS, SUBS): list | editor | side. PLAYBACK: table | stack. */
+:root{color-scheme:dark}
+.board3{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;gap:12px;align-items:start}
+.board2{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,520px);gap:12px;align-items:start}
+.bmain,.bside,.bcol{min-width:0;display:flex;flex-direction:column;gap:12px}
+.bmain.panel{gap:10px}
+.blist{display:flex;flex-direction:column;gap:6px}
+.blist .brows{display:flex;flex-direction:column;gap:3px;max-height:calc(100vh - 290px);overflow:auto}
+.blist .brow{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 8px;text-align:left;border-color:transparent;background:transparent}
+.blist .brow:hover{border-color:var(--ln)}
+.blist .brow.sel{border-color:var(--next);background:#2a2005}
+.brow .num{width:24px;color:var(--dim);font:11px var(--mono)}
+.brow .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .mt{color:var(--dim);font:11px var(--mono)}
+.brow .lv{width:44px;text-align:right;font:700 12px var(--mono)}
+.brow .lv.up{color:var(--d-up)}.brow .lv.down{color:var(--next)}.brow .lv.off{color:var(--mut)}
+.blist button.add,.board3 button.add{border-style:dashed;font-weight:700;text-align:left;min-height:44px;padding:0 10px}
+.blist button.add.sel{border-color:var(--next)}
+.tag.addt{color:var(--d-up);border-color:var(--d-up)}
+.tag.inh{color:var(--next);border-color:var(--next);border-style:dashed}
+.board3 button.big,.board2 button.big{min-height:44px;font-weight:700}
+.bside>button.big{width:100%}
+.board3 .mut.sm{font:11px var(--mono);letter-spacing:.06em;margin:6px 0 4px}
+.board3 .f{display:flex;flex-direction:column;gap:3px}
+.board3 .types{display:flex;gap:4px}
+.board3 .types button{flex:1;min-height:40px;font-weight:700}
+.board3 .types button.sel{border-color:var(--d-up);color:var(--d-up);background:#0f1c2d}
+.board3 .types button.inh.sel{border:2px dashed var(--next);color:var(--next);background:#2a2005}
+.board3 .more{border-top:1px dashed var(--ln);padding-top:10px;margin-top:4px;flex-wrap:wrap}
+.board3 label.inl{display:flex;align-items:center;gap:6px}
+.board3 .fader input[type=range]{flex:1;accent-color:var(--next);height:36px}
+.board3 .fader .pct{width:64px;text-align:center;border:1px solid var(--ln);border-radius:6px;padding:8px 0}
+.board3 table.t.pick{table-layout:fixed}
+.board3 table.t.pick td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board3 .scroll{overflow:auto}
+table.t.pbt tr.live td{background:#0d1f15}
+table.t.pbt tr.sub td{color:var(--dim);font-size:10px;letter-spacing:.1em;padding-top:14px}
+.play{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;border:1px solid var(--ln);margin-bottom:4px;font-size:12px}
+.play .n{width:16px;color:var(--dim);font:700 12px var(--mono)}
+.play .nm{width:120px;font:700 11px var(--mono)}
+.play .what{flex:1;color:var(--dim)}
+.play .now{max-width:180px;text-align:right;font:11px var(--mono);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.play.on .now{color:var(--tx);font-weight:700}
+.play.wl .nm{color:#f0b429}.play.wl.on{background:#2a2005}
+.play.wlh .nm{color:#c9a24a}
+.play.pk .nm{color:var(--tx)}.play.pk.on{background:#1c2229}
+.play.mn .nm{color:#ff6b61}.play.mn.on{background:#2a1214}
+.play.sb .nm{color:var(--d-up)}.play.sb.on{background:#0f1c2d}
+.play.fx .nm{color:var(--hit)}.play.fx.on{background:#1c1529}
+.play.lk .nm{color:var(--live)}.play.lk.on{background:#0d1f15}
+@media (max-width:1300px){.board3{grid-template-columns:220px minmax(0,1fr)}.board3>:last-child{grid-column:1 / -1}.board2{grid-template-columns:1fr}}
+.board3 .bmain>.scroll,.board3 .bmain div>.scroll{max-height:calc(100vh - 380px)!important}
