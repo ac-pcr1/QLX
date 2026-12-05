@@ -536,7 +536,7 @@ it would touch, nothing changed) and `POST /api/setup/<space>/reset`.
 
 ## Docker
 
-The Node build runs in a container with no npm dependencies. Saved looks, rig edits, state and the log go in the `/data` volume (`/data/<station>`).
+The default `Dockerfile` builds the Rust controller (a static binary, an 18 MB image); `Dockerfile.node` builds the Node version (`docker build -f Dockerfile.node -t qlx:node .`). Saved looks, rig edits, state and the log go in the `/data` volume (`/data/<station>`).
 
 ```
 docker compose up -d --build                 # station kgo, host networking

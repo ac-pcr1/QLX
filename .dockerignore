@@ -1,6 +1,7 @@
 .git
 node_modules
-rust
+rust/target
+rust/tests
 dist
 data
 docs
@@ -12,5 +13,5 @@ config/eos/*.report.md
 *.asc
 *.esf
 *.esf3d
-Dockerfile
+Dockerfile*
 docker-compose.yml
