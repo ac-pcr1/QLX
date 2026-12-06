@@ -142,6 +142,19 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
       ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'sacn') { clearTimeout(t); ws.close(); ok(m); } };
     });
     assert.equal(got.slots.universe, 1);
+    // WebSocket: { type: 'show' } and { type: 'render' } (KGO 3D's live link reads the server from another origin).
+    const sum = await (await fetch(base + '/api/look')).json();
+    const sp = sum.show.spaces[0], look = Object.entries(sum.show.looks).find(([, L]) => L.space === sp.id)?.[0];
+    const msgs = await new Promise((ok, bad) => {
+      const ws = new WebSocket(base.replace('http', 'ws') + '/ws'), seen = {};
+      const t = setTimeout(() => bad(new Error('no show/render reply')), 3000);
+      ws.onopen = () => { ws.send(JSON.stringify({ type: 'show' })); ws.send(JSON.stringify({ type: 'render', space: sp.id, look })); ws.send(JSON.stringify({ type: 'render', space: sp.id, look: 'nope' })); };
+      ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'show') seen.show = m; if (m.type === 'render') (seen.render ||= []).push(m);
+        if (seen.show && seen.render?.length === 2) { clearTimeout(t); ws.close(); ok(seen); } };
+    });
+    assert.equal(msgs.show.show.name, sum.show.name);
+    assert.equal(msgs.render[0].look, look); assert.equal(msgs.render[0].i.length, sp.fixtures.length); assert.equal(msgs.render[0].c.length, sp.fixtures.length);
+    assert.equal(msgs.render[1].error, 'NO SUCH SPACE OR LOOK');
     const html = await (await fetch(base + '/')).text();
     assert.ok(html.includes('/look/app.js'));
     const app = await (await fetch(base + '/look/app.js')).text();

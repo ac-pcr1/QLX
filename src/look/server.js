@@ -754,6 +754,15 @@ export async function startLookServer(opts = {}) {
       if (m?.type === 'levels') c.opts.levels = Array.isArray(m.spaces) && m.spaces.length ? { spaces: m.spaces.map(String).slice(0, 50), stage: !!m.stage } : null;
       // { type: 'sacn', on: true, universe: n|null } to get the monitor's snapshot four times a second.
       if (m?.type === 'sacn') c.opts.sacn = m.on === false || !mon ? null : { universe: Number.isInteger(+m.universe) && +m.universe > 0 ? +m.universe : null };
+      // { type: 'show' }: the show summary and state now, for a client that cannot fetch /api/look (another origin).
+      if (m?.type === 'show') { hub.send(c, { type: 'show', show: summary() }); hub.send(c, { type: 'state', state: runtimeState() }); }
+      // { type: 'render', space, look }: a look's swatches without taking it (/api/preview over the socket). Read only.
+      if (m?.type === 'render') {
+        const sp = String(m.space ?? ''), look = m.look == null ? null : String(m.look);
+        const r = engine.show.spaces[sp] ? engine.preview(sp, look) : null;
+        hub.send(c, r ? { type: 'render', space: sp, look, label: look ? (engine.show.looks[look]?.name ?? look) : 'HOME', ...spaceSwatches(engine.show.spaces[sp].fixtures, r) }
+          : { type: 'render', space: sp, look, error: 'NO SUCH SPACE OR LOOK' });
+      }
     },
   });
   hub.attach(server);
