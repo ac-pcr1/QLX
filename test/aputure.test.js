@@ -109,3 +109,28 @@ test('a bad points table is refused', () => {
   const big = normMode({ footprint: 1, slots: [{ param: 'tint', ch: 1, points: [[0, 0], [1, 300]] }] });
   assert.match(big.errors[0], /DMX 0-255/);
 });
+
+test('the rest of the Aputure range: LS 300x steps, pixel lights, INFINIMAT, and lights that share a family', () => {
+  // LS 300x: 100 K per 5 DMX, 2700 K at the bottom; FX channels rest at 0
+  assert.deepEqual(out('aputure_ls300x_6ch', { intensity: 100, cct: 2700 }), [255, 2, 0, 0, 0, 0]);
+  const k = dmx => 2700 + 100 * Math.floor(dmx / 5); // Aputure's step table (5 DMX per 100 K)
+  for (const cct of [3200, 4300, 5600, 6500]) assert.equal(k(out('aputure_ls300x_6ch', { intensity: 100, cct })[1]), cct, `${cct} K`);
+  // INFINIBAR / MT Pro / MC Pro 8-bit: MT Pro's CCT chart (3200 K = 38, 5600 K = 115, 6500 K = 143)
+  assert.equal(out('aputure_pixel_cct8', { intensity: 100, cct: 3200 })[1], 38);
+  assert.equal(out('aputure_pixel_cct8', { intensity: 100, cct: 5600 })[1], 115);
+  assert.equal(out('aputure_pixel_cct8', { intensity: 100, cct: 6500 })[1], 143);
+  assert.equal(out('aputure_pixel_cct8', { intensity: 100, tint: 0 })[2], 132);
+  assert.ok(out('aputure_pixel_hsi8', { intensity: 100, hsi_base_cct: 2000 })[3] >= 11, 'base CCT stays off the 6500 K band');
+  // MC Pro 16-bit: 3200 K is 9831 on Aputure's chart, the base CCT ramp starts at 2622
+  assert.ok(Math.abs(w16(out('aputure_mcpro_cct16', { intensity: 100, cct: 3200 }), 3) - 9831) <= 1);
+  assert.equal(w16(out('aputure_mcpro_hsic16', { intensity: 100, hsi_base_cct: 2000 }), 7), 2622);
+  // INFINIMAT: fan rests at Smart, the light's own dimming curve held at Linear
+  const im = out('aputure_infinimat_cct8', { intensity: 100, cct: 5600, tint: 0 });
+  assert.deepEqual([im[4], im[5]], [0, 0]);
+  assert.equal(out('aputure_infinimat_advhsi8', { intensity: 100, hsi_base_cct: 2000 })[3], 10);
+  // shared families
+  for (const name of ['STORM XT52', 'STORM 1000c', 'STORM 80c', 'INFINIBAR PB3 / PB6 / PB12', 'MT Pro', 'MC Pro', 'INFINIMAT', 'LS 300x', 'LS 600d'])
+    assert.ok(doc.models[name]?.types.length, name);
+  assert.ok(doc.models['STORM 1000c'].types.includes('aputure_blaircg_cctplus8'));
+  assert.ok(doc.models['STORM XT52'].types.includes('aputure_stormx_cctplus8'));
+});
