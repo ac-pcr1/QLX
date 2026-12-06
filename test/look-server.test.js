@@ -79,6 +79,16 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
 });
 
+test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(edit, /class: `rowtap pk-\$\{/, 'each row carries its kind');
+  assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
+  assert.doesNotMatch(edit, /'APPLY'/, 'no APPLY button on every row');
+  assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
+  const { body } = await get('/api/look');
+  assert.ok(Object.values(body.show.presets).every(P => !('colour' in P) || P.palette === 'color'), 'a dot only for colour palettes');
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

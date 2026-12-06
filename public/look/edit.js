@@ -351,6 +351,10 @@
     ref: (a, b) => (KORD[a[1].palette] ?? 9) - (KORD[b[1].palette] ?? 9) || (a[1].number ?? Infinity) - (b[1].number ?? Infinity),
     name: Q.byText(([, P]) => P.name), kind: Q.byText(([, P]) => P.palette || 'zz'),
   }, { key: 'ref', dir: 1 });
+  // PALETTES: tap a row to apply it to the selection; UPDATE, LABEL and DELETE act on the row last tapped.
+  // Rows are colour-coded by kind (CP colour, IP intensity, PR all), and a colour palette shows its colour.
+  let palPick = null;
+  const PAL_KIND = { color: ['CP', 'COLOUR'], intensity: ['IP', 'INTENSITY'], all: ['PR', 'ALL'] };
   Q.addPage('palettes', {
     mount(root) {
       // One RECORD control: CP colour, IP intensity, PR everything, or a named palette.
@@ -358,9 +362,10 @@
         h('div', { class: 'seg' },
           ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { title: `Record a ${w} palette (${k} n)`, onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, k)),
           h('button', { title: 'Record palette by name', onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'NAMED')));
+      const acts = h('span', { class: 'palacts', id: 'palacts' });
       root.append(h('div', { class: 'pad' },
-        Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), 'palqcount', rec),
-        h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));
+        Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
+        h('table', { class: 't paltab', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));
       $('#paltitle').textContent = 'PALETTES';
     },
     render() {
@@ -368,18 +373,23 @@
       const home = new Set([...Q.show.spaces.map(S => S.homePalette)].filter(Boolean));
       const q = Q.findText('palq');
       const all = Object.entries(Q.show.presets);
+      if (palPick && !Q.show.presets[palPick]) palPick = null;
       const rows = palSort.apply(all.filter(([id, P]) => !q || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || (P.palette || '').includes(q)));
       $('#palqcount').textContent = q ? `${rows.length} OF ${all.length}` : `${all.length} PALETTE${all.length === 1 ? '' : 'S'}`;
-      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'bignum'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND'), h('th', {})),
-        ...rows.map(([id, P]) => h('tr', {},
-          h('td', { class: 'bignum' }, P.number != null ? palRef(id) : ''), h('td', { class: 'rowname' }, U(P.name), home.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null), h('td', { class: 'dim' }, P.palette || '—'),
-          h('td', { class: 'acts' },
-            h('button', { class: 'take', title: 'Apply to the selection', onclick: () => Q.line(palRef(id)) }, 'APPLY'),
-            Q.more(P.name, [
-              { label: 'UPDATE FROM PROGRAMMER', run: () => Q.line(`UPDATE ${palRef(id)}`) },
-              { label: 'LABEL…', run: () => ask(`Label for ${palRef(id)}:`, v => `LABEL ${palRef(id)} ${v}`, P.name) },
-              ...(home.has(id) ? [] : [{ label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE ${palRef(id)}?`, 'DELETE', true)) Q.line(`DELETE ${palRef(id)}`); } }]),
-            ])))));
+      const P0 = palPick && Q.show.presets[palPick], ref0 = palPick && palRef(palPick);
+      $('#palacts').replaceChildren(
+        h('span', { class: 'dim m' }, P0 ? ref0 : ''),
+        h('button', { disabled: !P0, onclick: () => Q.line(`UPDATE ${ref0}`) }, 'UPDATE'),
+        h('button', { disabled: !P0, onclick: () => ask(`Label for ${ref0}:`, v => `LABEL ${ref0} ${v}`, P0.name) }, 'LABEL…'),
+        h('button', { class: 'danger', disabled: !P0 || home.has(palPick), onclick: async () => { if (await Q.confirm(`DELETE ${ref0}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
+      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'bignum'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND')),
+        ...rows.map(([id, P]) => { const k = P.palette || 'all';
+          return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palRef(id)} to the selection`,
+            onclick: () => { palPick = id; Q.line(palRef(id)); },
+            oncontextmenu: e => { e.preventDefault(); palPick = id; Q.render(); } },
+            h('td', { class: 'bignum pref' }, P.number != null ? palRef(id) : ''),
+            h('td', { class: 'rowname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name), home.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null),
+            h('td', { class: 'pkind' }, (PAL_KIND[k] || [k, U(k)])[1])); }));
     },
   });
 })();

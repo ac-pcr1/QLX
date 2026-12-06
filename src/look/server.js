@@ -34,7 +34,7 @@ import { parse } from './cli/parse.js';
 import { cheatSheetHtml, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
 import { PLAYBACK_OPS } from './commands.js';
 import { needsSetup } from './commands.js';
-import { spaceSwatches } from './swatch.js';
+import { spaceSwatches, swatch } from './swatch.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
 import { TslOut, umdFor } from '../tsl.js';
@@ -273,6 +273,8 @@ export async function startLookServer(opts = {}) {
   const showSummary = () => {
     const s = engine.show;
     for (const S of Object.values(s.spaces)) order[S.id] = S.fixtures;
+    // A colour palette's display colour: the first fixture in it that has one (for the PALETTES list).
+    const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
     return {
       name: s.name, seq: showSeq, warnings,
@@ -281,7 +283,7 @@ export async function startLookServer(opts = {}) {
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
         profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
-      presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null })),
+      presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null, ...(presetColour(P) ? { colour: presetColour(P) } : {}) })),
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number ?? null })),
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),

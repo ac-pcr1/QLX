@@ -341,6 +341,15 @@ table.t tr.refused td{color:#ff8a80}
 @media print{.actbar{position:static;box-shadow:none}}
 @media print{#top,#cmd{display:none}#page{height:auto}}
 .homepal{margin-top:14px}
+/* PALETTES: colour-coded by kind; the reference and kind in the kind's colour, the row lightly tinted. */
+.paltab tr.pk-color{--pk:#c77dff} .paltab tr.pk-intensity{--pk:#f0b429} .paltab tr.pk-all{--pk:#4ea3ff}
+.paltab tr[class*=pk-] td{background:color-mix(in srgb,var(--pk) 7%,transparent)}
+.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 20%,transparent)}
+.paltab td.pref,.paltab td.pkind{color:var(--pk);font-weight:700}
+.paltab td.pkind{font-size:11px;letter-spacing:.08em}
+.paltab .pdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;border:1px solid #0006}
+.palacts{display:inline-flex;gap:6px;align-items:center}
+.palacts button{height:34px;padding:0 12px;font:600 11px var(--mono)}
 .homepal label.hp{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font:600 10px var(--mono);color:var(--dim)}
 .homepal tr.sub td{background:var(--bg)}
 .impnames{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--next);border-radius:6px}
