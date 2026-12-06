@@ -67,6 +67,7 @@ export function tokenize(line) {
     const prev = String(out[out.length - 1] ?? '').toUpperCase();
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
+    w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
     // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
     // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.

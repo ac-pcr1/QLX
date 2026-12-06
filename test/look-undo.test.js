@@ -93,8 +93,8 @@ test('one alias table feeds the parser and HELP; no short form means two things'
     assert.ok(!seen.has(k) || seen.get(k) === a.word, `${a.short} means ${seen.get(k)} and ${a.word}`);
     seen.set(k, a.word);
   }
-  assert.equal(ALIAS.R, 'RECORD'); assert.equal(ALIAS.C, 'COPY'); assert.equal(ALIAS.Z, 'UNDO'); assert.equal(ALIAS.Y, 'REDO');
-  for (const k of ['CP', 'IP', 'PR', 'G', 'CH', 'LK', 'OV', 'FX']) assert.ok(k in KEYPAD, `${k} takes a glued number`);
+  assert.equal(ALIAS.R, 'RECORD'); assert.equal(ALIAS.C, 'COPY'); assert.equal(ALIAS.Z, 'UNDO'); assert.equal(ALIAS.Y, 'REDO'); assert.equal(ALIAS.Q, 'LOOK'); assert.equal(ALIAS['='], '+');
+  for (const k of ['CP', 'IP', 'PR', 'G', 'CH', 'LK', 'Q', 'OV', 'FX']) assert.ok(k in KEYPAD, `${k} takes a glued number`);
   for (const [s] of SHORT_FORMS.filter(a => !a.gluedOnly && a.short !== a.word).map(a => [a.short])) assert.ok(SHORT.some(([x]) => x.split(/[ ,/]+/).includes(s)), `${s} in HELP`);
   for (const k of KEY_MAP) assert.ok(KEYS.some(x => x[0] === k[0]), `${k[0]} in HELP keys`);
   assert.ok(findTopic('UNDO')); assert.ok(findTopic('MOVE'));

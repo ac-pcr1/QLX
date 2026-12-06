@@ -6,7 +6,8 @@
 // eos:   the Eos keyboard uses the same key.
 //
 // gluedOnly: only inside a glued string. C alone is COPY (as on Eos); glued to a number it is a channel (C101A7).
-// Where a key would collide it is left out: F is FULL, so FIX has none; L is LABEL, so LOOK is LK.
+// Where a key would collide it is left out: F is FULL, so FIX has none; L is LABEL, so LOOK is LK or Q (the Eos cue
+// habit). = is read as + (unshifted on the keyboard).
 export const SHORT_FORMS = [
   // selection and levels
   { short: '@', word: 'AT', eos: true }, { short: 'A', word: 'AT', glue: true, eos: true },
@@ -14,12 +15,12 @@ export const SHORT_FORMS = [
   { short: 'F', word: 'FULL', glue: true, eos: true }, { short: 'FL', word: 'FULL', glue: true },
   { short: 'O', word: 'OUT', glue: true, eos: true },
   { short: 'AF', word: ['AT', 'FULL'], glue: true }, { short: 'AFL', word: ['AT', 'FULL'], glue: true }, { short: 'AO', word: ['AT', 'OUT'], glue: true },
-  { short: 'EXCEPT', word: '-' },
+  { short: 'EXCEPT', word: '-' }, { short: '=', word: '+' },
   // targets (each takes a glued number)
   { short: 'CH', word: 'CH', glue: true }, { short: 'C', word: 'CH', glue: true, gluedOnly: true }, { short: 'CHAN', word: 'CH', glue: true }, { short: 'CHANNEL', word: 'CH' },
   { short: 'G', word: 'GROUP', glue: true, eos: true }, { short: 'GR', word: 'GROUP', glue: true },
   { short: 'FIXTURE', word: 'FIX' },
-  { short: 'LK', word: 'LOOK', glue: true },
+  { short: 'LK', word: 'LOOK', glue: true }, { short: 'Q', word: 'LOOK', glue: true },
   { short: 'OV', word: 'OVERLAY', glue: true },
   { short: 'FX', word: 'FX', glue: true },
   { short: 'CP', word: 'CP', glue: true }, { short: 'IP', word: 'IP', glue: true }, { short: 'PR', word: 'PR', glue: true },

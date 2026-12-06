@@ -250,8 +250,8 @@ AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the t
 
 One table, `src/look/cli/aliases.js`, feeds the parser, the live check, HELP and the cheat sheet. Every command word has
 a short form (R RECORD, U UPDATE, DEL DELETE, C COPY, MV MOVE, L LABEL, CLR CLEAR, Z UNDO, Y REDO, GO/TK TAKE, BK BACK,
-REL RELEASE) and every target takes a glued number (C101, G5, CP200, IP10, PR201, LK12, OV3, FX2). Collisions follow
-Eos: C alone is COPY, C101 is channel 101; F is FULL, so FIX has no short form; L is LABEL, so LOOK is LK.
+REL RELEASE) and every target takes a glued number (C101, G5, CP200, IP10, PR201, LK12 or Q12, OV3, FX2). = is read as + (no Shift). Collisions follow
+Eos: C alone is COPY, C101 is channel 101; F is FULL, so FIX has no short form; L is LABEL, so LOOK is LK or Q.
 
 COPY x TO n and MOVE x TO n renumber palettes, groups and looks (look numbers are optional, per space). A taken
 number needs REPLACE: COPY overwrites it in place, MOVE deletes it first.
