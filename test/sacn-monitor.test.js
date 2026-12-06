@@ -180,6 +180,8 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   assert.deepEqual(rigProblems(rig), []);
   assert.deepEqual(rig.clip, { min: [-11, -2, -17], max: [17, 25.9, 13] }, 'clip: 12 ft round the fixtures, floor to over the pipe');
   assert.ok(rig.show.includes('Studio1_') && rig.hide.includes('SET_fixtures'));
+  assert.deepEqual(Object.keys(rig.layers), ['WALLS', 'GRID']); assert.ok(rig.xray.includes('SET_walls') && !rig.xray.includes('SET_floor'));
+  assert.ok(rigProblems({ ...rig, layers: { WALLS: 'F1_walls' } }).length, 'layers hold lists');
   assert.ok(rigProblems({ ...rig, clip: { min: [0, 0, 0], max: [0, 1, 1] } }).length, 'clip min below max');
   assert.ok(rigProblems({ ...rig, show: 'Studio1_' }).length, 'show is a list');
 });

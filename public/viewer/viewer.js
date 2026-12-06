@@ -212,8 +212,47 @@ $('#pools').onclick = () => { S.pools = !S.pools; store.set('qlx.viewer.pools', 
 $('#frame').onclick = () => frame(false);
 const amb = () => { const a = +$('#amb').value / 100; hemi.intensity = 0.05 + 1.4 * a; sun.intensity = 0.05 + 1.0 * a; store.set('qlx.viewer.amb', $('#amb').value); };
 $('#amb').value = store.get('qlx.viewer.amb') || 35; $('#amb').oninput = amb; amb();
+// ---- model layers: rig.layers toggles (KGO pack: WALLS, GRID), X-RAY makes rig.xray nodes see-through ----
+S.off = new Set((() => { try { return JSON.parse(store.get('qlx.viewer.off') || '[]'); } catch { return []; } })());
+S.xray = store.get('qlx.viewer.xray') === '1';
+const startsAny = (name, list) => (list || []).some(p => name.startsWith(p));
+const topOf = o => { while (o.parent && o.parent !== S.model) o = o.parent; return o; };
+function modelVis() {
+  if (!S.model) return;
+  const L = Object.entries(S.rig?.layers || {});
+  for (const o of S.model.children) o.visible = o.userData.base !== false && !L.some(([k, ps]) => S.off.has(k) && startsAny(o.name, ps));
+  for (const b of $('#layers').querySelectorAll('[data-layer]')) b.classList.toggle('on', !S.off.has(b.dataset.layer));
+}
+function xray() {
+  $('#xray').classList.toggle('on', S.xray);
+  if (!S.model) return;
+  const list = S.rig?.xray;
+  S.model.traverse(o => {
+    if (!o.isMesh) return;
+    const on = S.xray && (!list || startsAny(topOf(o).name, list));
+    if (on && !o.userData.xmat) {
+      o.userData.xmat = o.material;
+      const see = m => { const c = m.clone(); c.transparent = true; c.opacity = 0.12; c.depthWrite = false; return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(see) : see(o.material);
+    } else if (!on && o.userData.xmat) {
+      [].concat(o.material).forEach(m => m.dispose()); o.material = o.userData.xmat; delete o.userData.xmat;
+    }
+  });
+}
+function layerButtons() {
+  const row = $('#layers'); row.hidden = false;
+  for (const b of row.querySelectorAll('[data-layer]')) b.remove();
+  for (const k of Object.keys(S.rig?.layers || {})) {
+    const b = document.createElement('button'); b.dataset.layer = k; b.textContent = k.toUpperCase(); b.title = `Show or hide ${k.toLowerCase()}`;
+    b.onclick = () => { S.off.has(k) ? S.off.delete(k) : S.off.add(k); store.set('qlx.viewer.off', JSON.stringify([...S.off])); modelVis(); };
+    row.insertBefore(b, $('#xray'));
+  }
+}
+$('#xray').onclick = () => { S.xray = !S.xray; store.set('qlx.viewer.xray', S.xray ? '1' : '0'); xray(); };
+
 addEventListener('keydown', e => {
   if (e.target.closest('input,select')) return;
+  if (e.key === 'x' || e.key === 'X') { $('#xray').click(); return; }
   if (e.key === 'b' || e.key === 'B') $('#beams').click();
   else if (e.key === 'p' || e.key === 'P') $('#pools').click();
   else if (e.key === 'f' || e.key === 'F') frame(false);
@@ -244,8 +283,8 @@ async function start() {
         // show: name prefixes of the top-level nodes to keep (a building model holds far more than the studio);
         // hide: node names to drop; clip: the box the model is cut to.
         const keep = Array.isArray(S.rig?.show) && S.rig.show.length ? S.rig.show : null, hide = new Set(S.rig?.hide || []);
-        if (keep) for (const o of g.scene.children) if (!keep.some(p => o.name.startsWith(p))) o.visible = false;
-        g.scene.traverse(o => { if (hide.has(o.name)) o.visible = false; });
+        for (const o of g.scene.children) o.userData.base = (!keep || keep.some(p => o.name.startsWith(p))) && !hide.has(o.name);
+        g.scene.traverse(o => { if (o.parent !== g.scene && hide.has(o.name)) o.visible = false; });
         const cl = S.rig?.clip;
         if (cl) {
           const mn = new THREE.Vector3().fromArray(cl.min).multiplyScalar(scale), mx = new THREE.Vector3().fromArray(cl.max).multiplyScalar(scale);
@@ -254,6 +293,7 @@ async function start() {
           g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = planes; m.clipShadows = true; } });
         }
         S.model = g.scene; world.add(g.scene);
+        layerButtons(); modelVis(); xray();
         for (const o of [...world.children]) if (o.userData.floor) world.remove(o);
       }, undefined, err => { S.pack.problems = [...(S.pack.problems || []), `model.glb: ${err.message || err}`]; info(); });
     }
