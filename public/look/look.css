@@ -191,7 +191,7 @@ body.full .board .gm b{width:auto;min-width:3.5em}
 .showpage{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:12px;align-items:start}
 .showside{display:flex;flex-direction:column;gap:12px}
 .showpage .panel p{margin:4px 0 0;font-size:11px;line-height:1.5}
-.showpage a.btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--live);border-radius:6px;color:#c8f5dc;font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2)}
+.showpage a.btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--ln);border-radius:6px;color:var(--tx);font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2)}
 .imphint{line-height:1.6}
 .impreport{font:11px/1.5 var(--mono);color:var(--dim);background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;max-height:150px;overflow:auto;margin:6px 0 10px}
 .impreport div:first-child{color:var(--tx)}
@@ -306,6 +306,11 @@ table.t tr.refused td{color:#ff8a80}
 .pgrid div.sel{outline:2px solid var(--next);outline-offset:-2px}
 
 @media (max-width:900px){.edit3,.lib,.setup2{grid-template-columns:1fr}.boards{grid-template-columns:1fr}}
+/* Action bars (SAVE, APPLY…): pinned to the bottom of the page while a long form or table scrolls under them. */
+.actbar{position:sticky;bottom:0;z-index:4;background:var(--p1);border-top:1px solid var(--ln);margin-top:12px;padding:10px 0 2px;box-shadow:0 -8px 12px -8px #0009}
+.form .actbar{margin-top:4px}
+.imphint p{margin:0 0 4px}
+@media print{.actbar{position:static;box-shadow:none}}
 @media print{#top,#cmd{display:none}#page{height:auto}}
 .homepal{margin-top:14px}
 .homepal label.hp{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font:600 10px var(--mono);color:var(--dim)}

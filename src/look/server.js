@@ -47,6 +47,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
 const VERSION = '0.4.0';
+// Download names carry the date and the time (this computer's clock), so a new copy doesn't land on an old one.
+const stamp = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 
 export function parseArgs(argv) {
   return Object.fromEntries(argv.map(a => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true]; }));
@@ -444,7 +446,7 @@ export async function startLookServer(opts = {}) {
       return runLine(bar, String(b.line).slice(0, 500));
     },
     // ---- show files: export, history, restore, import ----
-    'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${new Date().toISOString().slice(0, 10)}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
+    'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${stamp()}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
     'GET /api/show/history': () => ({ ok: true, items: listHistory() }),
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
     'POST /api/show/restore': (q, b, req) => {

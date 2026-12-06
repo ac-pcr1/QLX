@@ -142,7 +142,7 @@
                 d.pages = L.autoFill(show, autoSp.value, d.model); sPage = 0; sKey = null; redraw();
               } }, 'AUTO FILL')),
               M.dials ? h('div', {}, h('div', { class: 'hd', style: { marginTop: '10px' } }, 'DIALS: TURN TO PICK A LOOK, PUSH TO TAKE IT'), ...dialSel.map((s, i) => h('div', { class: 'row' }, h('span', { class: 'k' }, `DIAL ${i + 1}`), s))) : null)),
-          h('div', { class: 'row', style: { marginTop: '12px' } },
+          h('div', { class: 'row actbar' },
             h('button', { class: 'on', disabled: !dirty, onclick: async () => { const r = await save(sDeck, d, `DECK ${U(sDeck)}`); if (r.ok) { delete drafts[sDeck]; Q.doc = null; redraw(); } } }, 'SAVE'),
             h('button', { disabled: !dirty, onclick: () => { delete drafts[sDeck]; sKey = null; redraw(); } }, 'UNDO CHANGES'),
             h('span', { class: 'dim m' }, 'THE COMPANION MAP AND RUN > DECK FOLLOW THE SAVED LAYOUT')));

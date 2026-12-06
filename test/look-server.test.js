@@ -45,6 +45,20 @@ test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the s
   assert.match(app, /Q\.setFull = /);
 });
 
+test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
+  const css = (await get('/look/look.css')).body, setup = (await get('/look/setup.js')).body, deck = (await get('/look/deck.js')).body;
+  assert.match(setup, /'OPEN SHOW…'/);
+  assert.match(setup, /'DOWNLOAD A COPY'/);
+  assert.doesNotMatch(setup, /'DOWNLOAD SHOW'/, 'no button that reads like it loads a show');
+  assert.match(css, /\.actbar\{position:sticky;bottom:0/);
+  assert.match(setup, /impgo actbar/);
+  assert.equal((setup.match(/actbar/g) || []).length >= 5, true, 'CONFIG, OUTPUT, PATCH, KIOSK and IMPORT bars');
+  assert.match(deck, /row actbar/);
+  const ex = await fetch(`${base}/api/show/export`);
+  assert.match(ex.headers.get('content-disposition'), /-\d{4}-\d{2}-\d{2}-\d{4}\.qlx\.json"/, 'the download name has the time, so it does not land on an older copy');
+  await ex.arrayBuffer();
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);
