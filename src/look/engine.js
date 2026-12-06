@@ -8,7 +8,7 @@
 // guards config, triggers, TSL, universes and patch on the server.
 import { checkCommand, needsSetup } from './commands.js';
 import { loadShow } from './show.js';
-import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
+import { baseState, baseDuration, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
 import { record, housekeeping, paletteValue } from './program.js';
@@ -17,6 +17,16 @@ import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
 const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
+// A fade still running, for the progress fill on the button that started it (AC, Dec 6): { ms, left } in ms.
+const running = (start, ms, now, extra) => { const left = Math.round(start + ms - now); return ms > 0 && left > 0 ? { ms: Math.round(ms), left, ...extra } : undefined; };
+const opt = (k, v) => (v ? { [k]: v } : {});
+const layerRun = (O, inst, release, now) => {
+  if (!O) return undefined;
+  const p0 = inst.p0 || 0, r = release(O, inst), inMs = (1 - p0) * (O.in || 0) * 1000;
+  if (O.hit && inst.rel == null) return running(inst.at, inMs + (O.hit.hold || 0) * 1000 + (O.out || 0) * 1000, now, { dir: 'hit' });
+  if (r == null || now < r) return running(inst.at, inMs, now, { dir: 'in' });
+  return running(r, (O.out || 0) * 1000, now, { dir: 'out' });
+};
 const releaseFx = (X, i, now) => { if (i.rel == null) i.rel = Math.min(now, (X && fxReleaseAt(X, i)) ?? now); };
 
 // prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
@@ -104,9 +114,10 @@ export class LookEngine {
     for (const [id, rt] of Object.entries(this.runtime.spaces)) {
       out[id] = {
         look: rt.base?.look ?? null,
-        overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100) })).filter(o => o.level > 0),
+        overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100), ...opt('run', layerRun(this.show.overlays[i.overlay], i, overlayReleaseAt, now)) })).filter(o => o.level > 0 || o.run?.dir === 'in' || o.run?.dir === 'hit'),
         fx: (rt.fx || []).filter(i => this.show.fx[i.fx]).map(i => ({ fx: i.fx, level: Math.round(fxLevel(this.show.fx[i.fx], i, now) * 100),
-          hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}) })).filter(o => o.level > 0),
+          hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}), ...opt('run', layerRun(this.show.fx[i.fx], i, fxReleaseAt, now)) })).filter(o => o.level > 0 || o.run?.dir === 'in'),
+        ...opt('fade', rt.base && running(rt.base.at, baseDuration(this.show, this.show.spaces[id], rt.base) * 1000, now, { look: rt.base.look ?? null, via: rt.base.via || 'take' })),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
         manual: rt.manual.length, programmer: rt.programmer.length, programmerFixtures: new Set(rt.programmer.map(e => e.f)).size, onStage: programmerOnStage(rt),
       };
@@ -169,7 +180,7 @@ export class LookEngine {
     const L = this.show.looks[lookId];
     const rt = this.rt(L.space);
     rt.prev = { look: rt.base?.look ?? null };
-    rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), ...(fade != null ? { fade } : {}) };
+    rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), via: 'take', ...(fade != null ? { fade } : {}) };
     // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
     if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
     // FX are a layer and run on over the new look, except those set to stop on a TAKE.
@@ -180,7 +191,7 @@ export class LookEngine {
   _release(space, now) {
     const rt = this.rt(space);
     rt.prev = { look: rt.base?.look ?? null };
-    rt.base = { look: null, at: now, from: this._snapshot(space, now) };
+    rt.base = { look: null, at: now, from: this._snapshot(space, now), via: 'release' };
     for (const i of rt.overlays) releaseInst(this.show.overlays[i.overlay], i, now);
     for (const i of rt.fx) releaseFx(this.show.fx[i.fx], i, now);
     rt.manual = [];
@@ -197,7 +208,7 @@ export class LookEngine {
     for (const s of spaces) {
       const rt = this.rt(s), to = rt.prev.look;
       rt.prev = { look: rt.base?.look ?? null };
-      rt.base = { look: to, at: now, from: this._snapshot(s, now), fade: cmd.fade ?? this.show.spaces[s].backFade ?? 2 };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), via: 'back', fade: cmd.fade ?? this.show.spaces[s].backFade ?? 2 };
       names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
     }
     return { ok: true, message: `BACK TO ${names.join(', ')}` };

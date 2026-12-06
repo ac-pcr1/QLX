@@ -89,6 +89,17 @@ export function baseState(show, S, base, now) {
   return out;
 }
 
+// How long a base fade runs in all, delay included (seconds): the slowest class, up or down. For progress on
+// the buttons (AC, Dec 6), not for levels, which go parameter by parameter.
+export function baseDuration(show, S, base) {
+  if (!base || !base.from) return 0;
+  const L = base.look ? show.looks[base.look] : null;
+  const timing = base.fade != null ? { intensity: base.fade, color: base.fade, other: base.fade, delay: L?.timing?.delay ?? 0 } : L?.timing;
+  let t = 0;
+  for (const cls of ['intensity', 'color', 'other']) for (const up of [true, false]) t = Math.max(t, classTime(timing, S.fade, cls, up) || 0);
+  return (delayOf(timing, S.fade) || 0) + t;
+}
+
 // An overlay instance: { overlay, at, p0, rel }. p0 = level it started from (re-fired while still visible),
 // rel = when it was released. A hit releases itself after in + hold.
 export function overlayReleaseAt(O, inst) {

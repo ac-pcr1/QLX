@@ -83,11 +83,75 @@
   };
   // Run typed commands (what every button does). The result and the line it stands for go on the bar.
   Q.send = async (cmds, { quiet = false } = {}) => {
-    const list = Array.isArray(cmds) ? cmds : [cmds];
+    const list = Array.isArray(cmds) ? cmds : [cmds], k = tapKey;
     const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel' });
+    if (k) mark(k, r.ok === false ? 'bad' : 'sent', r.ok === false ? 1200 : 600);
     if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
     return r;
   };
+
+  // ---- Button feedback (AC, Dec 6) ----
+  // Many touch screens give nothing back on a tap. Every playback button does: TAP the moment it's pressed, SENT
+  // when the engine took it (red with the reason when it refused), a fill across the button for as long as its
+  // fade runs (a 3 s fade fills over 3 s), then DONE. A button names what it shows with data-run="key key…":
+  // fade:<space>, via:take|back|release:<space>, ov:<space>:<overlay>, fx:<space>:<fx>.
+  Q.runs = new Map();                    // key -> { end (performance.now), ms, dir }
+  const marks = new Map();               // key -> { cls: sent | bad | done, until }
+  let tapKey = null, decoTimer = null;
+  const mark = (k, cls, ms) => { marks.set(k, { cls, until: performance.now() + ms }); decorate(); };
+  Q.trackRuns = state => {
+    const t = performance.now(), seen = new Set();
+    const put = (k, r) => {
+      if (!r) return;
+      seen.add(k);
+      const old = Q.runs.get(k), end = t + r.left;
+      // Keep the end it had unless it moved for real (a new fade), so the fill doesn't jitter with each update.
+      Q.runs.set(k, old && old.ms === r.ms && old.dir === r.dir && Math.abs(old.end - end) < 200 ? old : { end, ms: r.ms, dir: r.dir });
+    };
+    for (const [sid, st] of Object.entries(state?.spaces || {})) {
+      put(`fade:${sid}`, st.fade);
+      if (st.fade) put(`via:${st.fade.via}:${sid}`, st.fade);
+      for (const o of st.overlays || []) put(`ov:${sid}:${o.overlay}`, o.run);
+      for (const o of st.fx || []) put(`fx:${sid}:${o.fx}`, o.run);
+    }
+    // Gone before its end: cut short (another TAKE, toggled back): no DONE for it.
+    for (const [k, r] of Q.runs) if (!seen.has(k) && r.end - t > 250) Q.runs.delete(k);
+    decorate();
+  };
+  function decorate() {
+    const t = performance.now();
+    for (const [k, r] of Q.runs) if (r.end <= t) { Q.runs.delete(k); marks.set(k, { cls: 'done', until: t + 700 }); }
+    for (const [k, m] of marks) if (m.until <= t) marks.delete(k);
+    for (const el of document.querySelectorAll('[data-run]')) {
+      const keys = el.dataset.run.split(' ').filter(Boolean);
+      const rk = keys.find(k => Q.runs.has(k)), r = rk && Q.runs.get(rk), id = r ? `${rk}@${Math.round(r.end)}` : '';
+      if (el.dataset.runid !== id) {
+        el.dataset.runid = id;
+        el.classList.remove('running', 'runout');
+        if (r) {
+          el.style.setProperty('--run-ms', `${r.ms}ms`);
+          el.style.setProperty('--run-at', `${-Math.max(0, r.ms - (r.end - t))}ms`);
+          void el.offsetWidth;                 // restart the fill from where this fade is now
+          el.classList.add('running');
+          el.classList.toggle('runout', r.dir === 'out');
+        }
+      }
+      const m = keys.map(k => marks.get(k)).find(Boolean);
+      for (const c of ['sent', 'bad', 'done']) el.classList.toggle(c, m?.cls === c);
+    }
+    clearTimeout(decoTimer); decoTimer = null;
+    if (Q.runs.size || marks.size) decoTimer = setTimeout(decorate, 100);
+  }
+  Q.decorate = decorate;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('button'); if (!b || b.disabled) return;
+    b.classList.add('tap'); setTimeout(() => b.classList.remove('tap'), 180);
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-run]');
+    tapKey = b ? b.dataset.run.split(' ')[0] : null;
+    setTimeout(() => { tapKey = null; }, 0);
+  }, true);
   // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
   Q.line = async (line, extra = {}) => {
     const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
@@ -271,7 +335,7 @@
     ws.onopen = () => { Q.connected = true; if (wantLevels) Q.wantLevels(wantLevels.spaces, wantLevels.stage); load(); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.type === 'state') { Q.state = m.state; if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
+      if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
       else if (m.type === 'event') { Q.events.push(m.event); if (Q.events.length > 500) Q.events.shift(); Q.pages[Q.page]?.onEvent?.(m.event); }
       else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
@@ -280,7 +344,7 @@
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
-    Q.show = r.show; Q.state = r.state; Q.version = r.version;
+    Q.show = r.show; Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
@@ -426,7 +490,7 @@
     // select on the page has focus, only forced renders draw; picking an option lets go of focus (below).
     else if (document.activeElement?.tagName === 'SELECT' && root.contains(document.activeElement)) { renderStat(); renderBar(); return; }
     pg.render?.(root, Q);
-    renderStat(); renderBar();
+    renderStat(); renderBar(); decorate();
   }
 
   // ---------- UNLOCK (Setup PIN) ----------

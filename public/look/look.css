@@ -502,3 +502,21 @@ dialog.cpick .hd{font-weight:600;margin-bottom:8px}
 .progchip.live{background:var(--next)}
 .progchip.live button{color:#000}
 .progchip.live .px{border-left-color:#0006}
+
+/* Button feedback (AC, Dec 6): TAP when pressed, SENT when the engine took it, a fill for as long as the fade
+   runs (shrinking for a fade out), then DONE. Red when refused. Set from app.js (data-run, Q.decorate). */
+button.tap{filter:brightness(1.4);transform:translateY(1px)}
+[data-run]{position:relative;overflow:hidden;isolation:isolate}
+[data-run].running::before,[data-run].running::after{content:'';position:absolute;left:0;right:0;pointer-events:none;transform-origin:left center;transform:scaleX(0);
+  animation:qlxrun var(--run-ms,1s) linear var(--run-at,0ms) forwards}
+[data-run].running::before{top:0;bottom:0;z-index:-1;background:var(--live);opacity:.22}
+[data-run].running::after{bottom:0;height:4px;background:var(--live)}
+[data-run].running.runout::before,[data-run].running.runout::after{animation-name:qlxrunout;background:var(--dim)}
+[data-run].sent{box-shadow:inset 0 0 0 2px var(--live)}
+[data-run].bad{box-shadow:inset 0 0 0 2px var(--air);animation:qlxbad .15s linear 3}
+[data-run].done::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--live);animation:qlxdone .7s ease-out forwards}
+@keyframes qlxrun{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes qlxrunout{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes qlxdone{from{opacity:.55}to{opacity:0}}
+@keyframes qlxbad{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){[data-run].bad{animation:none}}

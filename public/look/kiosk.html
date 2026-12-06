@@ -43,6 +43,15 @@
   #pv{display:none;font:700 11px var(--mono);letter-spacing:.12em;color:var(--next);border:1px solid var(--next);border-radius:4px;padding:3px 8px}
   .preview #pv{display:inline-block}
   .tile.busy{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+  .tile{overflow:hidden;isolation:isolate}
+  .tile .fill{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--accent) 30%,transparent);transform-origin:left center;transform:scaleX(0);animation:kfill 1s linear forwards;pointer-events:none}
+  .tile .fill::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent);opacity:1}
+  .tile .fill.out{background:color-mix(in srgb,var(--dim) 30%,transparent);animation-name:kfillout}
+  .tile .fill.out::after{background:var(--dim)}
+  .tile.done::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--accent);animation:kdone .7s ease-out forwards;pointer-events:none}
+  @keyframes kfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes kfillout{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+  @keyframes kdone{from{opacity:.55}to{opacity:0}}
   .tile.off{border-style:dashed}
   .tile.alloff{background:#2a1513;border-color:#5a2a27;color:#ffb4ae}
   .locked .tile{opacity:.35;pointer-events:none}
@@ -88,6 +97,7 @@
   const $ = s => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let state = null, sig = '', busy = null, lost = 0;
+  const runs = new Map(), done = new Map();   // fades running on tiles, and tiles just done
 
   const toast = t => { const x = $('#toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('show'), 2200); };
   const message = t => { const m = $('#msg'); m.textContent = t; m.classList.toggle('show', !!t); $('#looks').hidden = $('#toggles').hidden = !!t; };
@@ -108,16 +118,34 @@
     const b = $('#banner');
     b.className = state.onAir ? 'air' : lost > 2 ? 'lost' : '';
     b.textContent = state.onAir ? 'ON AIR · LOCKED' : lost > 2 ? 'NO LINK TO THE LIGHTING CONTROLLER · RETRYING' : '';
-    // Tiles are rebuilt only when the list or what is up changes; size never changes.
-    const s = JSON.stringify([state.items, state.release, busy]);
+    // Fades running (AC, Dec 6): a fill across the tile for as long as the fade runs, then DONE. The end is kept
+    // unless it moves for real, so the fill doesn't restart with every update.
+    const t = performance.now(), seen = new Set();
+    const put = (k, r) => { if (!r) return; seen.add(k); const o = runs.get(k), end = t + r.left; runs.set(k, o && o.ms === r.ms && o.dir === r.dir && Math.abs(o.end - end) < 300 ? o : { end, ms: r.ms, dir: r.dir }); };
+    for (const it of state.items) put(`${it.kind}:${it.id}`, it.run);
+    put('release', state.releaseRun);
+    for (const [k, r] of runs) {
+      if (r.end <= t + 30) { runs.delete(k); done.set(k, t + 700); }
+      else if (!seen.has(k)) runs.delete(k);
+      else { clearTimeout(r.timer); r.timer = setTimeout(draw, r.end - t + 20); }
+    }
+    for (const [k, u] of done) if (u <= t) done.delete(k); else setTimeout(draw, u - t + 20);
+    // Tiles are rebuilt only when the list, what is up or a fill changes; size never changes.
+    const s = JSON.stringify([state.items.map(({ run, ...it }) => it), state.release, busy, [...runs].map(([k, r]) => [k, Math.round(r.end)]), [...done.keys()]]);
     if (s === sig) return;
     sig = s;
     const looks = state.items.filter(i => i.kind === 'look'), toggles = state.items.filter(i => i.kind !== 'look');
+    const fill = (b, k) => {
+      const r = runs.get(k), now = performance.now();
+      if (r) { const f = el('b', 'fill' + (r.dir === 'out' ? ' out' : '')); f.style.animationDuration = `${r.ms}ms`; f.style.animationDelay = `${-Math.max(0, r.ms - (r.end - now))}ms`; b.append(f); b.classList.add('running'); }
+      if (done.has(k)) b.classList.add('done');
+      return b;
+    };
     const tile = (it, label) => {
       const t = el('button', 'tile' + (it.on ? ' on' : '') + (it.kind !== 'look' && !it.on ? ' off' : '') + (busy === `${it.kind}:${it.id}` ? ' busy' : ''));
       t.append(el('span', '', it.name.toUpperCase()), el('i', '', label));
       t.onclick = () => fire({ kind: it.kind, id: it.id });
-      return t;
+      return fill(t, `${it.kind}:${it.id}`);
     };
     const L = $('#looks'); L.replaceChildren();
     if (looks.length) {
@@ -129,7 +157,7 @@
       T.append(el('h2', '', toggles.length ? 'ON / OFF' : ''));
       const g = el('div', 'grid');
       for (const it of toggles) g.append(tile(it, it.on ? 'ON' : 'OFF'));
-      if (state.release) { const a = el('button', 'tile alloff' + (busy === 'release' ? ' busy' : '')); a.append(el('span', '', 'ALL OFF'), el('i', '', 'HOME')); a.onclick = () => fire({ release: true }); g.append(a); }
+      if (state.release) { const a = el('button', 'tile alloff' + (busy === 'release' ? ' busy' : '')); a.append(el('span', '', 'ALL OFF'), el('i', '', 'HOME')); a.onclick = () => fire({ release: true }); g.append(fill(a, 'release')); }
       T.append(g);
     }
     if (!looks.length && !toggles.length && !state.release) message('NOTHING ON THIS KIOSK YET'); else message('');

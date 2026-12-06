@@ -309,6 +309,15 @@ and one UNDO step. Drag fields stay inside their parameter's range; about 200 px
   the address, the CA fingerprint, INSTALL APP and anything the CA doesn't cover.
 - Not yet tried on a real iPad or Android tablet; the certificate is checked with OpenSSL and Node's TLS.
 
+## Button feedback (AC, Dec 6)
+Many touch screens give nothing back on a tap. Every playback button (PLAYBACK boards, FULL SCREEN, phone view,
+kiosks) now does: TAP the moment it's pressed, SENT when the engine took the command (red with the reason when it
+refused), a fill across the button for as long as its fade runs (a 3 s fade fills over 3 s; an overlay or FX going
+out shrinks; a hit fills over in + hold + out), then a short DONE flash. The engine's status carries each running
+fade as { ms, left } (base fade with via take/back/release, overlays and FX with dir in/out/hit); the panel animates
+from that locally, so the fill is smooth between updates. TAKE fills for a TAKE or a TAKE of HOME, BACK for a BACK,
+and the live look's own button for either.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

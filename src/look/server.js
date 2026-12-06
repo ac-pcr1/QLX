@@ -208,8 +208,13 @@ export async function startLookServer(opts = {}) {
     const rt = engine.runtime.spaces[K.space] || {}, now = Date.now(), live = i => i.rel == null || i.rel > now;
     const on = it => (it.kind === 'look' ? st.look === it.id : it.kind === 'overlay' ? !!rt.overlays?.some(i => i.overlay === it.id && live(i)) : !!rt.fx?.some(i => i.fx === it.id && live(i)));
     const label = it => K.style?.labels?.[`${it.kind}:${it.id}`];
+    // A fade still running ({ ms, left }), for the fill on the tile that started it.
+    const run = it => (it.kind === 'look' ? (st.fade && st.fade.look === it.id && st.fade.via !== 'release' ? st.fade : undefined)
+      : it.kind === 'overlay' ? st.overlays?.find(o => o.overlay === it.id)?.run : st.fx?.find(o => o.fx === it.id)?.run);
+    const pick = r => r && { ms: r.ms, left: r.left, ...(r.dir ? { dir: r.dir } : {}) };
     return { ok: true, id: K.id, name: K.name, space: { id: K.space, name: S.name || K.space }, onAir: !!st.onAir, release: K.release, style: K.style || {},
-      items: K.items.map(it => ({ ...it, name: label(it) || engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it) })) };
+      ...(K.release && st.fade?.via === 'release' ? { releaseRun: pick(st.fade) } : {}),
+      items: K.items.map(it => ({ ...it, name: label(it) || engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it), ...(run(it) ? { run: pick(run(it)) } : {}) })) };
   };
   // A kiosk fires only what is on its list, in its space, never on air (the lockout has no override here).
   const kioskFire = (K, b) => {

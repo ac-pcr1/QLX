@@ -52,11 +52,17 @@ test('server: key per kiosk, only its items, locked on air, revoke, and the page
     assert.equal(r.ok, true, r.message);
     assert.equal(s.engine.status().interview.look, 'night');
     assert.equal(r.state.items.find(i => i.id === 'night').on, true);
+    // the tile that started a fade gets its length and what is left, for the fill (night: 4 s in all)
+    const run = r.state.items.find(i => i.id === 'night').run;
+    assert.equal(run.ms, 4000);
+    assert.ok(run.left > 3000 && run.left <= 4000, `left ${run.left}`);
+    assert.equal(r.state.items.find(i => i.id === 'day').run, undefined);
     assert.equal((await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'goal' }, headers: k })).body.message, 'NOT ON THIS KIOSK');
     // overlays toggle
     r = (await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'bg-red' }, headers: k })).body;
     assert.equal(r.ok, true);
     assert.equal(r.state.items.find(i => i.id === 'bg-red').on, true, 'on from the tap, during its fade-in');
+    assert.equal(r.state.items.find(i => i.id === 'bg-red').run.dir, 'in');
     r = (await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'bg-red' }, headers: k })).body;
     assert.equal(r.state.items.find(i => i.id === 'bg-red').on, false, 'a second tap turns it off');
     // on air: locked
