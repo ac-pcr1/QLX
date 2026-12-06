@@ -325,9 +325,10 @@
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {
     const res = $('#cmdres'); if (!res) return;
-    // "line → result", or the line once when the result only repeats it (a plain selection).
+    // "line → result". A line that only selected says nothing new: the selection shows on the command line or as
+    // SELECTED … beside the layer, so the result side stays empty rather than repeat it.
     const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK'), same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
-    res.textContent = (same ? echo : `${echo ? echo + '  →  ' : ''}${msg}`).toUpperCase();
+    res.textContent = same && r.ok !== false ? '' : `${echo ? echo + '  →  ' : ''}${msg}`.toUpperCase();
     res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
     res.title = r.help || res.textContent;
     const ask = $('#cmdask'); ask.replaceChildren();
