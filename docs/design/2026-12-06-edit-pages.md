@@ -157,10 +157,50 @@ The useful part is the live priority stack; the 21-row settings table is noise f
 
 ---
 
-## 4. Naming clean-up
-- EDIT's `RECORD CUE` saves a **look**. Rename to `RECORD LOOK`. `CUE` means a list cue only.
-- `CUE 201/4.5` keeps its 3D-editor fallback (look `q201-4_5`) until 3D-editor cues import as real lists; then drop it.
-- `GO <name>` = TAKE today. Keep `GO` for lists only; `TAKE`/`FIRE` for looks.
+## 4. Record targets and playback verbs
+
+AC's question (Dec 6): "If I'm in Edit, editing a cue, isn't that the record target?" Yes. The confusion is in the
+current build, not the idea: today EDIT can only open **looks**, but its record panel calls them CUE.
+
+### 4.1 Two kinds of stored state, and why both exist
+| | LOOK | CUE |
+|---|---|---|
+| What | A named stage state: `NIGHT`, `ATG`, `ELECTION` | A numbered step in a cue list: `2/5` |
+| Has | levels, palettes, fade time, layer, priority | a look **or** its own moves, plus time, delay, FOLLOW, HANG, LINK, mode (CUE ONLY / TRACK) |
+| Fired by | automation: RossTalk `LOOK main night`, Companion, STUDIO tiles | sequence: GO / BACK in the list, or a jump to it |
+| Order | none | by number |
+
+KGO's day is mostly looks fired by automation. Cue lists are for sequences (election open, a show segment). A cue
+can point at a look, so one look can be used by many cues. Eos analogy: a look is like a preset you fire directly; a
+cue is a cue.
+
+### 4.2 Record target = what is open in the editor
+- EDIT opens one target at a time. Today it can be a **look**; proposed: it can also be a **cue**.
+  Selecting `LOOK NIGHT` or `CUE 2/5` on the line (or clicking it in the LOOKS / LISTS column on EDIT) opens it blind.
+  The editor header names the target: `EDITING · CUE 2/5 · LIST 2 TRACK` or `EDITING · LOOK NIGHT v7`.
+- `UPDATE` writes the editor into the open target. For a cue in a TRACK list it asks `CUE ONLY / TRACK` (spec §7).
+- `RECORD` with no object writes to the open target too (same as UPDATE when it exists).
+- `RECORD <object>` writes the editor (or the current selection's slice of it) to a **named** target:
+  `RECORD CUE 2/6`, `RECORD LOOK ATG`, `RECORD SUB 4`, `RECORD CP 205`, `RECORD GROUP 7`.
+- If the open cue points at a look, UPDATE asks once: `UPDATE LOOK NIGHT` (every cue using it changes) or
+  `CUE 2/5 ONLY` (the cue gets its own moves and stops pointing at the look).
+- On the CUES page nothing is open in an editor, so `RECORD CUE 2/6` takes what is on stage (MANUAL), as today.
+- EDIT's record panel button reads `RECORD LOOK` when the target is a look, `RECORD CUE` only when it is a cue.
+
+### 4.3 Playback verbs: separate words by what they do, not by what they act on
+| Verb | Means | Examples |
+|---|---|---|
+| `GO` | **advance**: next cue in a list. Takes no name. | `GO`, `GO LIST 2` |
+| `BACK` / `HOLD` / `RELEASE` | step back, freeze, let go | `BACK LIST 2`, `RELEASE LIST 2` |
+| `TAKE` | **jump**: put this target on stage now | `TAKE LOOK NIGHT`, `TAKE NIGHT`, `TAKE CUE 2/5` |
+
+- `GOTO CUE 2/5` stays as an alias of `TAKE CUE 2/5` (Eos habit, RossTalk already uses GOTO).
+- `FIRE` stays an alias of `TAKE`.
+- `GO NIGHT` is no longer accepted: today it means TAKE, which reads like "advance list NIGHT". The answer is
+  `GO TAKES NO NAME · TAKE NIGHT?` so the habit is corrected, not guessed.
+- Selecting never plays: `CUE 2/5` or `LOOK NIGHT` alone selects (and opens it on EDIT). Only GO / BACK / HOLD /
+  RELEASE / TAKE change the stage, and on EDIT only TAKE leaves blind.
+- `CUE 201/4.5` keeps its 3D-editor fallback (look `q201-4_5`) until 3D-editor cues import as real lists.
 
 ## 5. Order of work (proposed, after decisions)
 1. Shared: P2 one space, P6 strip notes to F1, P8 tags, S10 header fixes. Small, UI only.
@@ -173,7 +213,7 @@ The useful part is the live priority stack; the 21-row settings table is noise f
 ## 6. Decisions for AC
 - **D1** Stored numbers for groups and subs, migrated once from today's order. **Decided: yes (AC, 2026-12-06).**
 - **D2** PLAYBACK becomes STACK (live stack + exceptions; look priority moves to EDIT + line). **Decided: yes (AC, 2026-12-06).**
-- Defaults unless AC says otherwise: P3 nouns-not-verbs on click; `RECORD LOOK` rename on EDIT; one EDIT space (P2);
+- Defaults unless AC says otherwise: P3 nouns-not-verbs on click; EDIT opens cues as well as looks (§4); one EDIT space (P2);
   notes move to F1 (P6). Parser questions (`-`, sticky selection, LIVE/BLIND badge, server-side parsing, undo) are in
   the CLI plan §5 and not repeated here.
 
@@ -182,5 +222,6 @@ The useful part is the live priority stack; the 21-row settings table is noise f
 2. Group membership through the selection: `GROUP 7 + CH 106 RECORD GROUP 7` (no ADD/REMOVE words).
 3. Objects resolve by **stored number** (D1) for GROUP and SUB, not list position.
 4. Object field setters: `CUE 2/5 TIME 3/5`, `CUE 2/5 FOLLOW 2`, `CUE 2/5 LOOK NIGHT`, `LIST 2 TRACK`, `SUB 4 PRIORITY 8`.
-5. `GO <name>` stops meaning TAKE; `GO` is for lists. EDIT's RECORD CUE becomes `RECORD LOOK name`.
+5. §4: `GO` = advance, takes no name; `TAKE <target>` = jump (`TAKE LOOK NIGHT`, `TAKE CUE 2/5`; GOTO and FIRE aliases).
+   RECORD/UPDATE with no object write to the target open in EDIT (look or cue); `RECORD <object>` names one.
 6. One EDIT space per tab, shown on the bar with LIVE / BLIND.
