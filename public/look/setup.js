@@ -18,6 +18,8 @@
   };
   const num = v => (v === '' || v == null ? null : Number(v));
   const field = (label, input) => [h('label', {}, label), input];
+  // Dimmer curves (AC, 2026-12-06). CUSTOM: in:out points in %; two points at one "in" make a step.
+  const CURVE_OPTS = [['linear', 'LINEAR (default)'], ['s', 'S'], ['square', 'SQUARE'], ['log', 'LOG'], ['custom', 'CUSTOM']];
   const inp = (value, attrs = {}) => h('input', { class: 'm', value: value ?? '', ...attrs });
   const sel = (value, opts, attrs = {}) => h('select', attrs, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
   // Setup pages draw when they open and when the show changes, never on the twice-a-second state tick, so a form
@@ -41,7 +43,7 @@
       const f = {
         name: inp(S.name), universes: inp(unis.join(', '), { placeholder: '1, 2:120  (universe[:priority])' }), priority: inp(S.priority, { type: 'number', min: 0, max: 200 }),
         sync: inp(S.sync, { type: 'number', min: 1 }), fi: inp(S.fade?.intensity, { type: 'number', step: 0.1, min: 0 }), fc: inp(S.fade?.color, { type: 'number', step: 0.1, min: 0 }),
-        fo: inp(S.fade?.other, { type: 'number', step: 0.1, min: 0 }), mot: sel(S.manualOnTake || 'clear', [['clear', 'CLEAR (default)'], ['keep', 'KEEP']]),
+        fo: inp(S.fade?.other, { type: 'number', step: 0.1, min: 0 }), bf: inp(S.backFade, { type: 'number', step: 0.1, min: 0, placeholder: '2' }), mot: sel(S.manualOnTake || 'clear', [['clear', 'CLEAR (default)'], ['keep', 'KEEP']]),
       };
       const saveSpace = async () => {
         const universes = {};
@@ -51,7 +53,7 @@
         }
         const value = { ...S, name: f.name.value.trim() || cfgSpace, universes };
         const set = (k, v) => { if (v == null || Number.isNaN(v)) delete value[k]; else value[k] = v; };
-        set('priority', num(f.priority.value)); set('sync', num(f.sync.value));
+        set('priority', num(f.priority.value)); set('sync', num(f.sync.value)); set('backFade', num(f.bf.value));
         value.fade = { ...(S.fade || {}) };
         for (const [k, el] of [['intensity', f.fi], ['color', f.fc], ['other', f.fo]]) { const v = num(el.value); if (v == null) delete value.fade[k]; else value.fade[k] = v; }
         if (f.mot.value === 'keep') value.manualOnTake = 'keep'; else delete value.manualOnTake;
@@ -71,7 +73,7 @@
           h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'home, safe and home palette live in the show file')),
             h('div', { class: 'form' },
               field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
-              field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('MANUAL ON TAKE', f.mot),
+              field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot),
               h('div', { class: 'full row' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
                 h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Its fixtures, looks and triggers must go first or the show is refused.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
@@ -191,19 +193,31 @@
         const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
         const x = { id: inp(id || '', { disabled: !!id, placeholder: 'key-l' }), label: inp(f.label), profile: sel(f.profile, Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)])),
           mode: h('select'), universe: sel(f.universe ?? uni, unis.map(u => [u, `${u} (${U(owner[u])})`])), address: inp(f.address, { type: 'number', min: 1, max: 512 }),
-          mx: inp(f.map?.x, { type: 'number', placeholder: 'x %' }), my: inp(f.map?.y, { type: 'number', placeholder: 'y %' }) };
+          mx: inp(f.map?.x, { type: 'number', placeholder: 'x %' }), my: inp(f.map?.y, { type: 'number', placeholder: 'y %' }),
+          curve: sel(Array.isArray(f.curve) ? 'custom' : f.curve || 'linear', CURVE_OPTS),
+          points: inp(Array.isArray(f.curve) ? f.curve.map(([a, b]) => `${a}:${b}`).join(' ') : '', { placeholder: '0:0 100:0 100:100  (in:out %)' }) };
+        const showPts = () => { x.points.style.display = x.curve.value === 'custom' ? '' : 'none'; };
+        x.curve.addEventListener('change', () => { if (x.curve.value === 'custom' && !x.points.value) x.points.value = '0:0 100:0 100:100'; showPts(); }); showPts();
         const modes = () => x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`)));
         x.profile.addEventListener('change', modes); modes();
         const go = async () => {
           const fid = x.id.value.trim(); if (!fid) return Q.toast('NEEDS AN ID', true);
           const u = Number(x.universe.value);
           const value = { ...(id ? doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
+          if (x.curve.value === 'linear') delete value.curve;
+          else if (x.curve.value !== 'custom') value.curve = x.curve.value;
+          else {
+            const pts = x.points.value.trim().split(/[\s,]+/).filter(Boolean).map(t => t.split(':').map(Number));
+            if (pts.some(p => p.length !== 2 || p.some(Number.isNaN))) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+            value.curve = pts;
+          }
           if (x.mx.value !== '' && x.my.value !== '') value.map = { x: Number(x.mx.value), y: Number(x.my.value) }; else delete value.map;
           if (!value.label) delete value.label;
           const r = await save('fixtures', fid, value, U(fid)); if (r.ok) pick = fid;
         };
         form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'the space follows the universe')),
           h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
+            field('DIMMER CURVE', h('span', { class: 'row' }, x.curve, x.points)),
             field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
             h('div', { class: 'full row' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
               id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Looks and groups that use it must let go first or the show is refused.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,

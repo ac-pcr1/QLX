@@ -6,10 +6,12 @@
 //     "homePalette": "<preset id>",
 //     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
 //                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
+//                                  "backFade": 2 (seconds BACK takes unless typed with TIME; 2 when unset, AC 2026-12-06),
 //                                  "homePalette": "<preset id>" (overrides the show's),
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
-//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "trim": { "intensity": 90 } } },
+//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "trim": { "intensity": 90 },
+//                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
 //                             "values": { <target>: { <param>: number } } } },
@@ -55,6 +57,23 @@ export function migrateShow(raw) {
 
 // TSL UMD out for a space (the multiviewer under-monitor text): { protocol: 'udp'|'tcp', host, port, version: 3.1|5,
 // index, screen?, label? }, or null for none.
+// Dimmer curves (AC, 2026-12-06): set per fixture in the patch; linear unless set. A custom curve is a list of
+// [in, out] points in % with "in" never going down; two points at the same "in" make a step, so
+// [[0, 0], [100, 0], [100, 100]] stays dark until full and then snaps on (a dimmer used as a switched circuit).
+export const CURVES = ['linear', 's', 'square', 'log'];
+export function curveProblem(c) {
+  if (c == null || CURVES.includes(c)) return null;
+  if (!Array.isArray(c)) return `must be ${CURVES.join(', ')} or a list of [in, out] points`;
+  if (c.length < 2) return 'needs at least two points';
+  for (let k = 0; k < c.length; k++) {
+    const pt = c[k];
+    if (!Array.isArray(pt) || pt.length !== 2 || !pt.every(v => num(v) && v >= 0 && v <= 100)) return `point ${k + 1} must be [in, out], each 0..100`;
+    if (k && pt[0] < c[k - 1][0]) return `point ${k + 1} goes back (in must not go down)`;
+    if (k > 1 && pt[0] === c[k - 1][0] && pt[0] === c[k - 2][0]) return `three points at in ${pt[0]}`;
+  }
+  return null;
+}
+
 function tslProblem(t) {
   if (t == null) return null;
   if (!isObj(t)) return 'must be { host, port, version, index }';
@@ -105,12 +124,13 @@ export function compileShow(raw) {
       unis[n] = { priority: pr };
     }
     if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
+    if (s.backFade != null && !(num(s.backFade) && s.backFade >= 0)) err(`Space ${id}: backFade must be seconds, 0 or more`);
     if (s.manualOnTake != null && !['clear', 'keep'].includes(s.manualOnTake)) err(`Space ${id}: manualOnTake must be "clear" or "keep"`);
     if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
     const tsl = tslProblem(s.tsl);
     if (tsl) err(`Space ${id}: tsl ${tsl}`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
-      manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
+      backFade: num(s.backFade) && s.backFade >= 0 ? s.backFade : 2, manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
       _rawHome: s.home || {}, _rawSafe: s.safe || {} };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
@@ -147,7 +167,10 @@ export function compileShow(raw) {
     // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
     const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
     if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
-    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim, ...(map ? { map } : {}) };
+    const curve = curveProblem(f.curve);
+    if (curve) err(`Fixture ${id}: curve ${curve}`);
+    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim,
+      curve: curve || f.curve == null ? 'linear' : (Array.isArray(f.curve) ? f.curve.map(pt => [...pt]) : f.curve), ...(map ? { map } : {}) };
     S.fixtures.push(id);
   });
 

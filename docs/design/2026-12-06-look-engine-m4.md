@@ -90,14 +90,14 @@ None of this needs the Setup PIN (AC, Dec 6: groups and palettes too).
 
 SETUP needs the shared Setup PIN.
 
-- **CONFIG:** each space's name, universes (`1, 2:120` is universe 1 and universe 2 at priority 120), sACN priority, sync universe, fades and MANUAL on TAKE. Also the sACN output: frames a second, source name and default priority. Home, safe and home palette stay in the show file.
+- **CONFIG:** each space's name, universes (`1, 2:120` is universe 1 and universe 2 at priority 120), sACN priority, sync universe, fades, BACK fade and MANUAL on TAKE. Also the sACN output: frames a second, source name and default priority. Home, safe and home palette stay in the show file.
 - **TRIGGERS:** GPI, RossTalk and closure inputs.
   - Each trigger is typed as a command line, for example `TAKE LOOK day ; TAKE OVERLAY bg-red`.
   - It is parsed live by the server's parser and shown back as the line it stands for.
   - Playback commands only.
   - A closure can have an ON OPEN line.
 - **TSL:** per space, the UMD target: protocol, host, port, version and index, with the send status.
-- **PATCH:** universe tabs and a 512-address grid.
+- **PATCH:** universe tabs and a 512-address grid. Each fixture has a dimmer curve (see below).
   - Starts are marked and clashes show red. A click picks a fixture or a free address.
   - The fixture table and form: id, label, profile, mode, universe, address and map position.
   - The space follows the universe.
@@ -216,9 +216,20 @@ SAFE already exists as a command:
 - OSC: `/qlx/safe`.
 - Each board has a SAFE button.
 
+## BACK fade and dimmer curves (AC, Dec 6, from PR 6's open items)
+
+- **BACK fade:** an operator setting per space on CONFIG (`backFade`, seconds). With none set, BACK takes 2 s. `BACK TIME t` still wins. BACK no longer uses the earlier look's own timing.
+- **Dimmer curves:** set per fixture on PATCH (`curve` in the show file). LINEAR is the default; S, SQUARE and LOG are built in. CUSTOM takes `in:out` points in %, and two points at the same `in` make a step, so `0:0 100:0 100:100` stays dark until full and then snaps on (a dimmer used as a switched circuit).
+- The curve is the last step before DMX: after the grand master, SAFE and trim. Levels, the stage map and Companion still show the uncurved level.
+
+## Later (AC, Dec 6)
+
+- **PARK and subs:** AC will decide later.
+- **Rooftop sensor blend:** not built. AC's idea: a light sensor's setpoints either map to a set of looks, or drive levels in proportion. Revisit once the sensor's behaviour is known.
+
 ## For AC to check
 
-1. A separate look server and panel beside the Dec 5 panel. The old one is untouched.
+1. A separate look server and panel beside the Dec 5 panel. The old one is untouched. (Open: keep both for now, or replace the Dec 5 panel. Left as built until AC says.)
 2. Tap a look for NEXT, then TAKE (or double-tap). A single tap never goes live.
 3. OSC lines type into MANUAL unless sent to `/qlx/cmd/edit`.
 4. With no `--setup-pin`, the first PIN typed at SETUP becomes the PIN, stored hashed in `<show>.access.json`.
@@ -226,6 +237,8 @@ SAFE already exists as a command:
 6. The Companion variable names above.
 7. Home palette: a space with none gets `<space>.home` on its first setpoint. A shared one is edited for every space that uses it.
 8. A name still being typed counts as unfinished (amber). With a space after it, it counts as wrong (red).
+
+AC OK'd 2 to 8 on Dec 6.
 
 ## Not in this milestone
 

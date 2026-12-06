@@ -182,7 +182,8 @@ export class LookEngine {
     rt.programmer = [];
   }
 
-  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back with its own timing (or TIME);
+  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back over the space's backFade
+  // (an operator setting, 2 s when unset; AC 2026-12-06), or TIME when typed;
   // overlays, MANUAL and the programmer stay as they are. Going back swaps the two, so BACK again returns.
   _back(cmd, now) {
     const spaces = this._spaces(cmd.space).filter(s => this.rt(s).prev);
@@ -191,7 +192,7 @@ export class LookEngine {
     for (const s of spaces) {
       const rt = this.rt(s), to = rt.prev.look;
       rt.prev = { look: rt.base?.look ?? null };
-      rt.base = { look: to, at: now, from: this._snapshot(s, now), ...(cmd.fade != null ? { fade: cmd.fade } : {}) };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), fade: cmd.fade ?? this.show.spaces[s].backFade ?? 2 };
       names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
     }
     return { ok: true, message: `BACK TO ${names.join(', ')}` };
