@@ -719,17 +719,20 @@ impl Server {
                 if writes && !good { return json_out(401, json!({"ok": false, "message": "Token required"})); }
             }
             let seg: Vec<&str> = rest.split('/').collect();
-            // Programmer only: Setup (patch, groups, palettes), config, and editing looks. Operators fire looks.
+            // Programmer PIN: Setup and config pages only (patch, universes, TSL, triggers, config), as in Node.
+            // Looks, preview, groups, palettes and subs are EDIT-page work and need no PIN (AC, 2026-12-06).
+            // MANUAL, PARK, the KGO 3D cue save and capture still ask for it, as in Node, until AC decides.
             let prog_only = match (req.method.as_str(), seg.as_slice()) {
                 ("GET", ["config"]) | ("POST", ["config", "triggers"]) => true,
                 ("GET", ["setup", "whoami"]) => false,
                 ("POST", ["setup", "unlock" | "lock" | "pin"]) => false,
-                // group and palette edits are EDIT-mode work (session confirm), as in Node: no PIN
+                ("GET", ["setup", _, "rig"]) => false,
+                ("POST", ["setup", _, "check", _]) => false,
                 ("POST", ["setup", _, "createGroup" | "editGroup" | "deleteGroup" | "assign" | "unassign" | "savePalette" | "deletePalette"]) => false,
                 (_, ["setup", ..]) => true,
-                ("POST", ["spaces", _, "preview" | "manual" | "park"]) => true,
+                ("POST", ["spaces", _, "manual" | "park"]) => true,
                 ("POST", ["spaces", _, "cues", "save"]) => true,
-                ("POST", ["spaces", _, "looks", _, "save" | "capture" | "delete" | "rollback" | "playback"]) => true,
+                ("POST", ["spaces", _, "looks", _, "capture"]) => true,
                 _ => false,
             };
             if prog_only && !programmer {

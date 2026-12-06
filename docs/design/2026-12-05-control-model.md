@@ -1,5 +1,7 @@
 # KGOLX control model: modes, priority, programming, FX, layout
 
+> **2026-12-06:** the look engine (QLX as a non-tracking look server) supersedes the priority stack in §2 and cue lists as a playback layer; modes, PREVIEW and the stage map still stand. See `2026-12-06-dev-alignment.md`.
+
 Status: PROPOSAL for AC's sign-off. Nothing here is built yet. Node first; Rust follows once Node settles.
 
 ## What this is for

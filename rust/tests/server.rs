@@ -241,12 +241,15 @@ fn setup_and_look_editing_unlock_with_the_programmer_pin() {
     let sess = serde_json::from_str::<Value>(&body).unwrap()["session"].as_str().unwrap().to_string();
     let key = [("x-lx-programmer", sess.as_str())];
     let def = json!({"def": {"groups": {"key": 50}}});
-    // operators: firing works, Setup, config and look editing don't
+    // without the PIN: firing, look editing, preview and reading the rig work; config and patch don't
     assert_eq!(post(p, "/api/spaces/main/fire", json!({"look": "am"}))["ok"], true);
     assert_eq!(http(p, "GET", "/api/config", None).0, 403);
-    assert_eq!(http(p, "POST", "/api/spaces/main/looks/pt/save", Some(def.clone())).0, 403);
-    assert_eq!(http(p, "POST", "/api/spaces/main/preview", Some(def.clone())).0, 403);
-    assert_eq!(http(p, "GET", "/api/setup/main/rig", None).0, 403);
+    assert_eq!(http(p, "GET", "/api/setup/universes", None).0, 403);
+    assert_eq!(http(p, "POST", "/api/setup/main/addFixture", Some(json!({"channel": 900}))).0, 403);
+    assert_eq!(http(p, "POST", "/api/spaces/main/manual", Some(json!({}))).0, 403);
+    assert_eq!(http(p, "POST", "/api/spaces/main/looks/pt/save", Some(def.clone())).0, 200);
+    assert_eq!(http(p, "POST", "/api/spaces/main/preview", Some(def.clone())).0, 200);
+    assert_eq!(http(p, "GET", "/api/setup/main/rig", None).0, 200);
     // the visualizer's patch stays open
     assert_eq!(http(p, "GET", "/api/spaces/main/patch", None).0, 200);
     // with the key
