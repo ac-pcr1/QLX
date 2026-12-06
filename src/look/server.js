@@ -40,6 +40,7 @@ import { WsHub } from '../ws.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
+import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -83,6 +84,35 @@ export async function startLookServer(opts = {}) {
   const accessFile = `${base}.access.json`;
   const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
   let hub = null, showSeq = 1;
+  // Show history: the show as it was before an edit (at most one copy a minute) and before every IMPORT and RESTORE,
+  // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
+  const histDir = `${base}.history`;
+  let lastDoc = loaded.doc, lastSnap = 0;
+  const snapshot = (doc, why = 'auto') => {
+    if (!doc) return null;
+    try {
+      fs.mkdirSync(histDir, { recursive: true });
+      const f = `${new Date().toISOString().replace(/[:.]/g, '-')}__${String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'copy'}.qlx.json`;
+      writeJsonAtomic(path.join(histDir, f), doc);
+      lastSnap = Date.now();
+      const all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort();
+      for (const old of all.slice(0, Math.max(0, all.length - 100))) fs.unlinkSync(path.join(histDir, old));
+      return f;
+    } catch (e) { warn(`History copy not saved: ${e.message}`); return null; }
+  };
+  const histFile = f => (typeof f === 'string' && /^[\w.-]+\.qlx\.json$/.test(f) && fs.existsSync(path.join(histDir, f)) ? f : null);
+  const listHistory = () => {
+    let all = [];
+    try { all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort().reverse(); } catch {}
+    return all.map(f => {
+      const [stamp, why = ''] = f.replace(/\.qlx\.json$/, '').split('__');
+      const iso = stamp.replace(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, '$1T$2:$3:$4.$5Z');
+      let size = 0; try { size = fs.statSync(path.join(histDir, f)).size; } catch {}
+      return { file: f, at: Date.parse(iso) || null, why: why.replace(/-/g, ' '), size };
+    });
+  };
+  // IMPORT: a file read and waiting for review (by id), kept 30 minutes, five at most.
+  const imports = new Map();
 
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
@@ -92,6 +122,8 @@ export async function startLookServer(opts = {}) {
     },
     onShowChange: (d, w) => {
       warnings = w;
+      if (lastDoc && lastDoc !== d && Date.now() - lastSnap > 60_000) snapshot(lastDoc, 'auto');
+      lastDoc = d;
       try { writeJsonAtomic(showPath, d); } catch (e) { warn(`Show not saved: ${e.message}`); }
       showChanged();
     },
@@ -242,9 +274,15 @@ export async function startLookServer(opts = {}) {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   };
-  const readBody = req => new Promise((ok, bad) => {
+  // Import options from the review screen: replace only for a whole show; sections and spaces from what was read.
+  const importOpts = (imp, b) => ({
+    mode: b.mode === 'replace' && imp.whole ? 'replace' : b.mode === 'sync' ? 'sync' : 'merge',
+    sections: Array.isArray(b.sections) ? b.sections.filter(s => SECTIONS.includes(s)) : SECTIONS,
+    spaces: imp.spaces || [],
+  });
+  const readBody = (req, max = 2e6) => new Promise((ok, bad) => {
     let s = '';
-    req.on('data', d => { s += d; if (s.length > 2e6) { bad(new Error('too big')); req.destroy(); } });
+    req.on('data', d => { s += d; if (s.length > max) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
   const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js',
@@ -337,6 +375,47 @@ export async function startLookServer(opts = {}) {
       if (b.line == null) return { ok: true, bar: bar.bar(), mode: bar.mode, history: bar.history.slice(0, 20) };
       return runLine(bar, String(b.line).slice(0, 500));
     },
+    // ---- show files: export, history, restore, import ----
+    'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${new Date().toISOString().slice(0, 10)}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
+    'GET /api/show/history': () => ({ ok: true, items: listHistory() }),
+    'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
+    'POST /api/show/restore': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const f = histFile(b.file); if (!f) return { ok: false, message: 'NO SUCH COPY' };
+      const doc = readJson(path.join(histDir, f)); if (!doc) return { ok: false, message: 'THAT COPY CAN\'T BE READ' };
+      const kept = snapshot(engine.doc, 'before restore');
+      const r = engine.replaceDoc(doc, 'RESTORED');
+      return r.ok ? { ...r, kept } : r;
+    },
+    'POST /api/import/read': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const name = String(b.name || 'file').slice(0, 200), buf = Buffer.from(String(b.data || ''), 'base64');
+      if (!buf.length) return { ok: false, message: 'EMPTY FILE' };
+      let imp;
+      try { imp = readImport({ name, buf, options: b.options || {}, current: engine.doc }); } catch (e) { return { ok: false, message: String(e.message).toUpperCase() }; }
+      for (const [k, v] of imports) if (Date.now() - v.at > 30 * 60_000) imports.delete(k);
+      while (imports.size >= 5) imports.delete(imports.keys().next().value);
+      const id = crypto.randomUUID();
+      imports.set(id, { ...imp, name, at: Date.now() });
+      const mode = imp.whole ? 'replace' : 'merge';
+      const sections = SECTIONS.filter(s => imp.show[s] && typeof imp.show[s] === 'object' && Object.keys(imp.show[s]).length);
+      return { ok: true, id, name, format: imp.format, label: imp.label, report: imp.report, options: imp.options || {}, whole: !!imp.whole, spaces: imp.spaces || [], sections, mode,
+        review: review(engine.doc, mergeShow(engine.doc, imp, { mode, sections, spaces: imp.spaces || [] })) };
+    },
+    'POST /api/import/review': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const imp = imports.get(b.id); if (!imp) return { ok: false, message: 'IMPORT EXPIRED: READ THE FILE AGAIN' };
+      return { ok: true, review: review(engine.doc, mergeShow(engine.doc, imp, importOpts(imp, b))) };
+    },
+    'POST /api/import/apply': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const imp = imports.get(b.id); if (!imp) return { ok: false, message: 'IMPORT EXPIRED: READ THE FILE AGAIN' };
+      const o = importOpts(imp, b);
+      const kept = snapshot(engine.doc, `before import ${imp.name}`);
+      const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`);
+      if (r.ok) imports.delete(b.id);
+      return r.ok ? { ...r, kept } : r;
+    },
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -361,8 +440,13 @@ export async function startLookServer(opts = {}) {
     const key = `${req.method} ${url.pathname}`;
     try {
       if (routes[key]) {
-        const body = req.method === 'POST' ? await readBody(req) : {};
+        // An import upload (a whole show, an MVR with its models) may be tens of MB as base64.
+        const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/import/read' ? 80e6 : 2e6) : {};
         const r = routes[key](url.searchParams, body, req);
+        if (r?.download) {
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${r.download.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' });
+          return res.end(r.download.body);
+        }
         return send(res, r && r.setup === false ? 403 : 200, r);
       }
       if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });

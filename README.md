@@ -596,6 +596,25 @@ npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel 
 ```
 
 `/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
+
+### Show files: export, import, history (SETUP > SHOW)
+
+- **Export**: DOWNLOAD SHOW saves the whole show as a QLX show file (`.qlx.json`), everything but the Setup PIN.
+- **Import** (Setup PIN): one review for every format. Nothing changes until APPLY, and a copy of the show is kept first.
+  QLX show (`.qlx.json`), station file (`station.json`), Eos / USITT ASCII export (`.asc`: patch, fixture types, groups
+  with their Eos numbers, CP/IP/PR palettes, and the cue lists you tick as looks, into the space you pick), CSV patch
+  (channel, label, universe, address, type, mode, groups, x, y), GDTF and Open Fixture Library fixture types, MVR scenes
+  (fixtures, addresses, plan positions, the GDTF types inside). Attributes QLX doesn't drive (pan, tilt, zoom, gobos)
+  import as control channels held at their default. Eos native show files (`.esf`, `.esf2`, `.esf3d`) are ETC's own
+  format: export ASCII on the console (File > Export > ASCII) and import that.
+  The review lists, per section, what is new, changed and removed, fixtures that would move from another space (fixture
+  ids are show-wide channel numbers), and the show checker's errors; APPLY stays off until the show would load.
+  MERGE adds and updates; UPDATE SPACE also removes from the imported space what the file no longer has (re-importing an
+  updated Eos show); REPLACE SHOW is for whole QLX shows and station files.
+- **History**: a copy before edits (at most one a minute) and before every import and restore, newest 100 kept in
+  `<show>.history/`. RESTORE puts one back and keeps a copy of what it replaced.
+
+`tools/eos-import.js` (the command line, station file + map) and the panel's IMPORT share one reader, `src/eos-ascii.js`.
 OSC on UDP 8000 (`/qlx/cmd "TAKE LOOK day"`), RossTalk `CMD <line>` on 7788.
 
 ## Not built yet

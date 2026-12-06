@@ -326,4 +326,111 @@
       edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
     }
   });
+
+  // ---------- SHOW: export, import (one review for every format), history and restore ----------
+  // Import: choose a file -> the server reads it (format detected) -> options for that format (target space; for
+  // Eos, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
+  // space, and the show checker's errors -> pick the mode and sections -> APPLY. A copy of the show is kept first.
+  const SECT_LABEL = { spaces: 'SPACES', profiles: 'FIXTURE TYPES', fixtures: 'FIXTURES', groups: 'GROUPS', presets: 'PALETTES', looks: 'LOOKS', overlays: 'OVERLAYS', fx: 'FX', triggers: 'TRIGGERS' };
+  const MODES = { replace: ['REPLACE SHOW', 'The whole show becomes the file'], merge: ['MERGE', 'Add and update what the file has; keep everything else'],
+    sync: ['UPDATE SPACE', 'Merge, then remove from the imported space what the file no longer has'] };
+  let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false;
+  const readFile = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+  async function readImport(options = {}) {
+    impBusy = true; redrawShow();
+    const r = await Q.call('POST', '/api/import/read', { name: impFile.name, data: impFile.data, options });
+    impBusy = false;
+    if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); imp = null; return redrawShow(); }
+    imp = r; impMode = r.mode; impSections = new Set(r.sections);
+    redrawShow();
+  }
+  async function reReview() {
+    const r = await Q.call('POST', '/api/import/review', { id: imp.id, mode: impMode, sections: [...impSections] });
+    if (!r.ok) { Q.toast(r.message, true); imp = null; return redrawShow(); }
+    imp.review = r.review; redrawShow();
+  }
+  const fmtSize = n => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  const redrawShow = page('show', async root => {
+    const doc = await Q.loadDoc();
+    const hist = (await Q.call('GET', '/api/show/history')).items || [];
+    const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+    // ---- IMPORT ----
+    const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr', style: { display: 'none' }, onchange: async e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (f.size > 55e6) return Q.toast('FILE TOO BIG (55 MB MOST)', true);
+      impFile = { name: f.name, size: f.size, data: await readFile(f) };
+      readImport();
+    } });
+    const panel = h('div', { class: 'panel showimp' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'IMPORT'),
+        h('button', { class: 'act', onclick: () => chooser.click() }, impFile ? 'ANOTHER FILE…' : 'CHOOSE FILE…'), chooser,
+        h('span', { class: 'count' }, impFile ? `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}` : ''),
+        h('span', { class: 'tbsp' }), impBusy ? h('span', { class: 'dim m' }, 'READING…') : null),
+      !imp ? h('p', { class: 'dim m imphint' }, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII EXPORT (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). NOTHING CHANGES UNTIL YOU APPLY; A COPY OF THE SHOW IS KEPT FIRST.') : null);
+    if (imp) {
+      const R = imp.review || {};
+      // what the reader found
+      panel.append(h('div', { class: 'impreport' }, imp.report.map(l => h('div', {}, l))));
+      // options for the format
+      const opts = imp.options || {};
+      if (opts.space != null) {
+        const spSel = h('select', {}, spaces.map(([id, S]) => h('option', { value: id, selected: id === opts.space }, `${String(S.name || id).toUpperCase()} (${id})`)),
+          spaces.some(([id]) => id === opts.space) ? null : h('option', { value: opts.space, selected: true }, `NEW SPACE ${opts.space.toUpperCase()}`));
+        const lists = opts.lists ? h('div', { class: 'implists' }, opts.lists.map(l => h('label', { class: 'chk' },
+          h('input', { type: 'checkbox', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}`))) : null;
+        panel.append(h('div', { class: 'impopts' },
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'INTO SPACE'), spSel,
+            h('button', { onclick: () => readImport({ space: spSel.value, lists: lists ? [...lists.querySelectorAll('input:checked')].map(x => x.value) : undefined }) }, 'READ AGAIN')),
+          lists ? h('div', {}, h('span', { class: 'k' }, 'CUE LISTS AS LOOKS (EACH LABELLED CUE BECOMES A LOOK)'), lists) : null));
+      }
+      // mode
+      panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
+        h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
+          h('button', { class: impMode === m ? 'sel' : '', title: t, onclick: () => { impMode = m; reReview(); } }, l))),
+        h('span', { class: 'dim m' }, MODES[impMode][1])));
+      // what applying does, per section
+      const secs = Object.keys(SECT_LABEL).filter(s => imp.sections.includes(s) || R.sections?.[s]?.counts.removed);
+      const ids = (list, n) => (n ? h('details', {}, h('summary', {}, String(n)), h('div', { class: 'ids m' }, list.join(', ') + (n > list.length ? ` … +${n - list.length}` : ''))) : h('span', { class: 'dim' }, '·'));
+      panel.append(h('table', { class: 't imptab' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
+        secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
+          return h('tr', { class: impMode !== 'replace' && !impSections.has(s) ? 'off' : '' },
+            h('td', {}, impMode === 'replace' ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
+            h('td', { class: 'rowname' }, SECT_LABEL[s]), h('td', { class: 'add' }, ids(L.added || [], c.added)), h('td', { class: 'chg' }, ids(L.changed || [], c.changed)),
+            h('td', { class: 'del' }, ids(L.removed || [], c.removed)), h('td', { class: 'dim' }, String(c.same))); })));
+      if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} WOULD MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
+      if (R.errorCount) panel.append(h('div', { class: 'imperr' }, h('b', {}, `THE SHOW WOULDN'T LOAD (${R.errorCount}): NOTHING CAN BE APPLIED`), R.errors.map(e => h('div', { class: 'm' }, e))));
+      else if (R.warningCount) panel.append(h('div', { class: 'dim m' }, `${R.warningCount} WARNING${R.warningCount > 1 ? 'S' : ''} (THE SHOW LOADS): ${R.warnings.slice(0, 3).join(' · ')}`));
+      const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
+      panel.append(h('div', { class: 'row impgo' },
+        h('button', { class: 'on', disabled: !!R.errorCount || nothing || (impMode !== 'replace' && !impSections.size), onclick: async () => {
+          const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
+          if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. A copy of the show is kept first, so RESTORE can undo it.`, 'APPLY', impMode !== 'merge')) return;
+          const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections] });
+          if (!r.ok) return Q.toast(r.message, true);
+          Q.toast(r.message); imp = null; impFile = null; Q.doc = null; redrawShow();
+        } }, 'APPLY'),
+        h('button', { onclick: () => { imp = null; impFile = null; redrawShow(); } }, 'CANCEL'),
+        h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : '')));
+    }
+    // ---- EXPORT and HISTORY ----
+    const side = h('div', { class: 'showside' },
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'EXPORT'), h('span', { class: 'tbsp' }),
+        h('a', { class: 'btn act', href: '/api/show/export', download: '' }, 'DOWNLOAD SHOW')),
+        h('p', { class: 'dim m' }, `${String(doc.name || 'SHOW').toUpperCase()} AS A QLX SHOW FILE (.QLX.JSON): EVERYTHING BUT THE SETUP PIN. IMPORT IT HERE OR ON ANOTHER QLX.`)),
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
+        h('p', { class: 'dim m' }, 'A COPY BEFORE EDITS (AT MOST ONE A MINUTE) AND BEFORE EVERY IMPORT AND RESTORE; THE NEWEST 100 ARE KEPT.'),
+        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? hist.map(x => h('tr', {},
+          h('td', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
+          h('td', { class: 'dim' }, String(x.why || '').toUpperCase()), h('td', { class: 'dim m' }, fmtSize(x.size)),
+          h('td', { class: 'acts' }, Q.more(x.file, [
+            { label: 'DOWNLOAD', run: () => { location.href = `/api/show/copy?file=${encodeURIComponent(x.file)}`; } },
+            { label: 'RESTORE…', danger: true, run: async () => {
+              if (!await Q.confirm(`Restore the show as it was ${x.at ? new Date(x.at).toLocaleString() : ''}? The show now is kept as a copy first.`, 'RESTORE', true)) return;
+              const r = await Q.call('POST', '/api/show/restore', { file: x.file });
+              if (!r.ok) return Q.toast(r.message, true);
+              Q.toast(r.message); Q.doc = null; redrawShow();
+            } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
+    root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+  });
 })();

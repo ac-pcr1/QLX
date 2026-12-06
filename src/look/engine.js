@@ -264,6 +264,18 @@ export class LookEngine {
     return { ok: true, message: r.message };
   }
 
+  // A whole new show document (IMPORT, RESTORE): checked like a file from disk, refused whole on the first error,
+  // else swapped in as an edit is (what is up stays up where it still exists).
+  replaceDoc(doc, why = 'IMPORT') {
+    const loaded = loadShow(doc);
+    if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    this.doc = loaded.doc;
+    this.setShow(loaded.show);
+    for (const id of Object.keys(this.show.spaces)) { const rt = this.rt(id); rt.programmer = (rt.programmer || []).filter(e => this.show.fixtures[e.f]); }
+    this.onShowChange?.(this.doc, loaded.warnings);
+    return { ok: true, message: `${why}: ${Object.keys(this.show.fixtures).length} FIXTURES, ${Object.keys(this.show.looks).length} LOOKS` };
+  }
+
   // The value a layer entry shows now (for a programmer sheet).
   layerValue(e, now = this.now()) { return layerValue(this.show, e, now); }
 

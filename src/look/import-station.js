@@ -14,7 +14,7 @@
 //   levels are DMX percent per address  -> parameters in physical units through each slot's range
 //   chases                              -> chase FX, one at a time per space, run time and return fade kept
 // Not carried yet: on-air triggers, Companion CC triggers, sensors, subs.
-import { normMode } from './profile.js';
+import { normMode, eosParam } from './profile.js';
 import { EMITTERS as EMIT } from './params.js';
 import { parseChannels } from '../engine.js';
 
@@ -135,6 +135,45 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         S.homePalette = `${s.id}.home`;
         if (Object.keys(profiles).length) report.push(`Space ${s.id}: home palette ${s.id}.home rests ${Object.keys(profiles).length} CCT fixture type(s) at ${white} K; put measured setpoints there`);
       }
+    }
+
+    // Eos palettes (CP colour, IP intensity, PR preset) as numbered palettes, as on the console: values per fixture
+    // (or per fixture type for by-type palettes), each Eos parameter turned from DMX percent into the slot's units.
+    {
+      const KIND = { cp: 'color', ip: 'intensity', pr: 'all' };
+      let n = 0;
+      const valuesFor = (pid, o) => {
+        const slots = normMode(show.profiles[pid]?.modes.std || {}).mode?.slots || [];
+        const out = {};
+        for (const [name, pct] of Object.entries(o || {})) {
+          if (typeof pct !== 'number') continue;
+          if (name === '_level') { out.intensity = Math.round(pct * 10) / 10; continue; }
+          const p = eosParam(name), slot = slots.find(x => x.param === p);
+          if (slot && slot.min != null && slot.max != null) out[p] = Math.round(fromPercent(slot, pct) * 1000) / 1000;
+          else if (p === 'intensity') out.intensity = Math.round(pct * 10) / 10;
+        }
+        return out;
+      };
+      for (const [kind, list] of Object.entries(s.palettes || {})) {
+        if (!KIND[kind]) continue;
+        for (const [num, P] of Object.entries(list || {})) {
+          const values = {}, profiles = {};
+          for (const [chan, o] of Object.entries(P.byFixture || {})) {
+            const F = show.fixtures[String(chan)]; if (!F) continue;
+            const v = valuesFor(F.profile, o); if (Object.keys(v).length) values[String(chan)] = v;
+          }
+          for (const [tid, o] of Object.entries(P.byType || {})) {
+            const pid = `${s.id}.${tid}`; if (!show.profiles[pid]) continue;
+            const v = valuesFor(pid, o); if (Object.keys(v).length) profiles[pid] = v;
+          }
+          if (!Object.keys(values).length && !Object.keys(profiles).length) continue;
+          const whole = Number.isInteger(Number(num)) && Number(num) > 0;
+          show.presets[`${s.id}.${kind}${String(num).replace('.', '_')}`] = { name: P.label || `${kind.toUpperCase()} ${num}`, palette: KIND[kind],
+            ...(whole ? { number: Number(num) } : {}), ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(profiles).length ? { profiles } : {}) };
+          n++;
+        }
+      }
+      if (n) report.push(`Space ${s.id}: ${n} Eos palette${n > 1 ? 's' : ''} carried over (CP colour, IP intensity, PR all)`);
     }
 
     // Safe: the work lights group at full.

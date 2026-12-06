@@ -160,6 +160,39 @@
 .pvals summary{cursor:pointer;list-style:revert;margin-top:6px}
 .pvals table{margin-top:6px}
 @media (max-width:1000px){.prog2{grid-template-columns:1fr}.pside{position:static;max-height:none}}
+/* SETUP > SHOW: import (left), export and history (right). Boxes that can grow scroll inside a fixed height. */
+.showpage{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:12px;align-items:start}
+.showside{display:flex;flex-direction:column;gap:12px}
+.showpage .panel p{margin:4px 0 0;font-size:11px;line-height:1.5}
+.showpage a.btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--live);border-radius:6px;color:#c8f5dc;font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2)}
+.imphint{line-height:1.6}
+.impreport{font:11px/1.5 var(--mono);color:var(--dim);background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;max-height:150px;overflow:auto;margin:6px 0 10px}
+.impreport div:first-child{color:var(--tx)}
+.impopts{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.impopts .row{gap:10px}
+.impopts select{height:34px;font:600 11px var(--mono)}
+.showpage button{height:34px;padding:0 14px;font:600 11px var(--mono);letter-spacing:.08em}
+.showpage td.acts button.more{height:30px;padding:0}
+.impopts .k,.impmode .k{width:84px}
+.implists{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:2px 12px;max-height:180px;overflow:auto;margin-top:6px;padding:6px 8px;border:1px solid var(--ln);border-radius:6px}
+.implists .chk{font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.impmode{gap:10px;margin-bottom:10px}
+.imptab{margin:4px 0 10px}
+.imptab td,.imptab th{width:96px}
+.imptab td:nth-child(1),.imptab th:nth-child(1){width:28px}
+.imptab td:nth-child(2),.imptab th:nth-child(2){width:150px}
+.imptab td.add summary{color:var(--live)} .imptab td.chg summary{color:var(--next)} .imptab td.del summary{color:#ff8a80}
+.imptab summary{cursor:pointer;font:700 12px var(--mono)}
+.imptab .ids{max-width:560px;max-height:110px;overflow:auto;font-size:10px;color:var(--dim);white-space:normal;padding:4px 0}
+.imptab tr.off td{opacity:.45}
+.impwarn{border:1px solid var(--next);color:var(--next);border-radius:6px;padding:8px 10px;font:600 11px var(--mono);margin-bottom:8px}
+.imperr{border:1px solid var(--air);color:#ff8a80;border-radius:6px;padding:8px 10px;font:11px/1.5 var(--mono);margin-bottom:8px;max-height:180px;overflow:auto}
+.imperr b{display:block;margin-bottom:4px}
+.impgo{gap:10px}
+.impgo button{height:36px;padding:0 18px;font:700 11px var(--mono);letter-spacing:.08em}
+.histlist{max-height:calc(100vh - 420px);overflow:auto;margin-top:8px}
+.histlist td{font-size:11px;padding:4px 6px}
+@media (max-width:1100px){.showpage{grid-template-columns:1fr}}
 /* a list page's toolbar: one row, one type style (11px mono caps), fixed height */
 .toolbar{display:flex;align-items:center;gap:12px;height:40px;margin-bottom:10px;min-width:0}
 .toolbar .ttl{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);white-space:nowrap}
