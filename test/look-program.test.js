@@ -219,12 +219,19 @@ test('delete, copy, label and fields go through the same checks', () => {
   assert.match(run({ op: 'fields', kind: 'overlay', id: 'bg-red', set: { retrigger: 'stack' } }).message, /NOT A HIT/);
 });
 
-test('show edits need the Setup PIN; playback and the programmer do not', () => {
+test('the Setup PIN guards groups and palettes only; looks, overlays, playback and typing do not need it', () => {
   const { e, run, set } = rig();
-  assert.equal(set(['fix:fill'], { intensity: 20 }).ok, true);
-  assert.equal(e.exec({ op: 'record', space: 'interview', mode: 'record', kind: 'look', id: 'x' }).message, 'SETUP PIN');
+  assert.equal(set(['group:bg'], { intensity: 20, hue: 10, sat: 50 }, {}).ok, true);
+  assert.equal(run({ op: 'record', mode: 'record', kind: 'look', id: 'x' }, false).ok, true);
+  assert.equal(run({ op: 'fields', kind: 'look', id: 'x', set: { tags: ['a'] } }, false).ok, true);
+  assert.equal(run({ op: 'record', mode: 'record', kind: 'overlay', id: 'y' }, false).ok, true);
+  assert.equal(run({ op: 'delete', kind: 'overlay', id: 'y' }, false).ok, true);
   assert.equal(run({ op: 'fire', look: 'day' }, false).ok, true);
-  assert.equal(e.doc.looks.x, undefined);
+  assert.equal(run({ op: 'record', mode: 'record', kind: 'preset', id: 'cp3', number: 3, palette: 'color' }, false).message, 'SETUP PIN');
+  assert.equal(run({ op: 'record', mode: 'record', kind: 'group', id: 'g9', number: 9, targets: ['fix:fill'] }, false).message, 'SETUP PIN');
+  assert.equal(run({ op: 'delete', kind: 'preset', id: 'bg-blue' }, false).message, 'SETUP PIN');
+  assert.equal(e.doc.presets.cp3, undefined);
+  assert.equal(e.doc.groups.g9, undefined);
 });
 
 test('a look recorded in one space can not be replaced from another', () => {

@@ -177,14 +177,17 @@ test('bar: RECORD LOOK x with a look open starts from that look', () => {
   assert.ok(L.entries.some(x => x.f === 'bg-1' && x.p === 'hue' && x.v.preset === 'bg-blue'), 'palette references are kept, not copied');
 });
 
-test('bar: show edits need the Setup PIN; typing levels does not', () => {
+test('bar: palette and group edits need the Setup PIN; looks and typing levels do not', () => {
   const { e, cl, lock } = bar();
   lock();
   assert.equal(cl.enter('GROUP keys AT 50').ok, true);
-  const r = cl.enter('RECORD LOOK chat');
+  assert.equal(cl.enter('RECORD LOOK chat').ok, true);
+  assert.ok(e.show.looks.chat);
+  const r = cl.enter('RECORD CP 3');
   assert.equal(r.ok, false);
   assert.equal(r.message, 'SETUP PIN');
-  assert.equal(e.show.looks.chat, undefined);
+  assert.equal(e.show.presets.cp3, undefined);
+  assert.equal(cl.enter('RECORD GROUP 9').message, 'SETUP PIN');
 });
 
 test('bar: deleting the open look closes it; a failed line stays recallable', () => {

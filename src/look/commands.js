@@ -119,5 +119,9 @@ export function checkCommand(show, cmd) {
   return null;
 }
 
-// Does this command change the show file (and so need the Setup PIN)?
+// Does this command change the show file?
 export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
+// Setup (the shared PIN) guards the config pages only: groups and palettes here, with Patch on the server (AC, Dec 6).
+// Recording and editing looks and overlays, playback and typing levels don't need it.
+export const SETUP_KINDS = new Set(['group', 'preset']);
+export const needsSetup = cmd => editsShow(cmd) && SETUP_KINDS.has(cmd.kind);

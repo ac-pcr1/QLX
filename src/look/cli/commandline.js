@@ -13,7 +13,7 @@ import { printCommand, printTargets, objectText } from './print.js';
 import { programmerOnStage } from '../resolve.js';
 
 export class CommandLine {
-  // engine: a LookEngine. setup(): has the shared Setup PIN been given? (show edits need it)
+  // engine: a LookEngine. setup(): has the shared Setup PIN been given? (group and palette edits need it)
   constructor({ engine, space = null, mode = 'edit', by = 'cli', setup = () => false, historySize = 100 } = {}) {
     this.engine = engine;
     this.space = space ?? Object.keys(engine.show.spaces)[0];

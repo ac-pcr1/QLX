@@ -41,9 +41,12 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 
 ## Decisions to check (AC)
 
-- **Every show edit needs the Setup PIN**, not only Patch, Groups and Palettes. Typing into the programmer or
-  MANUAL doesn't. This matches the existing server, which already guards look saves behind the PIN. Easy to narrow.
-- **MANUAL lives in the look engine** with the `manualOnTake` space setting, default clear.
+- **The Setup PIN guards the config pages only** (AC, Dec 6): group and palette edits here, Patch on the server.
+  Recording and editing looks and overlays, playback and typing levels don't need it.
+- **MANUAL lives in the look engine** with the `manualOnTake` space setting, default clear (AC: fine as built).
+- **No un-take yet.** RELEASE takes a space back to home and also empties the programmer and MANUAL; TAKE of the
+  earlier look is the way back for now. Proposed: `BACK`, which re-takes the look that was up before the last TAKE
+  and leaves overlays, the programmer and MANUAL alone. Waiting on AC.
 - The CLI lives in `src/look/cli/`, not `public/v2/cli`, so the server, the REPL and the web UI share one parser.
 
 ## Not in milestone 2
@@ -56,6 +59,6 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 ## Tests
 
 `test/look-program.test.js` (layers, on air, fades, palette refs, record/update/replace, palettes, groups,
-housekeeping, PIN) and `test/look-cli.test.js` (golden corpus of ~95 lines in `test/cli/look-corpus.json`,
+housekeeping, the Setup PIN on groups and palettes) and `test/look-cli.test.js` (golden corpus of ~95 lines in `test/cli/look-corpus.json`,
 round trip, fuzz, the bar, and typed lines to DMX). `npm test`: all pass except
 `server.test.js` "Setup is programmer only", which fails the same way on `dev` before this work.

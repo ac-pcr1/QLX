@@ -6,7 +6,7 @@
 // Commands: one shape for triggers, the command line, OSC and the panel. The list is in commands.js.
 // Changes to the show file (record, update, delete, copy, label, fields) need the shared Setup PIN: the caller
 // passes exec(cmd, { setup: true }) once it has checked it. Typing into the programmer or MANUAL does not.
-import { checkCommand, editsShow } from './commands.js';
+import { checkCommand, needsSetup } from './commands.js';
 import { loadShow } from './show.js';
 import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
 import { expandTargets } from './targets.js';
@@ -102,7 +102,7 @@ export class LookEngine {
     let r;
     const problem = checkCommand(this.show, cmd);
     if (problem) r = { ok: false, message: problem.toUpperCase() };
-    else if (editsShow(cmd) && !setup) r = { ok: false, message: 'SETUP PIN' };
+    else if (needsSetup(cmd) && !setup) r = { ok: false, message: 'SETUP PIN' };
     else {
       try { r = this._run(cmd, at); } catch (e) { r = { ok: false, message: String(e.message || e).toUpperCase() }; }
       if (r.ok && !r.ignored) this.runtime.seq++;

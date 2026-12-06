@@ -10,7 +10,7 @@
 // one line per trigger). SIGHUP reloads the show file; looks that are up stay up if they still exist.
 //
 // --cli: a command line on this terminal (milestone 2). EDIT types into the programmer, RUN into MANUAL; RECORD,
-// UPDATE and the other show edits save the show file. Show edits need the shared Setup PIN: give it with
+// UPDATE and the other show edits save the show file. Group and palette edits need the shared Setup PIN: give it with
 // --setup-pin=nnnn (or QLX_SETUP_PIN), then UNLOCK nnnn on the command line; LOCK locks it again.
 import fs from 'node:fs';
 import readline from 'node:readline';
