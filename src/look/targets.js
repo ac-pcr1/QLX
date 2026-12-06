@@ -62,7 +62,8 @@ export function expandTargets(show, space, targets) {
       fx = Object.keys(show.fixtures).filter(id => /^\d+$/.test(id) && +id >= t.a && +id <= t.b && inSpace(id)).sort((x, y) => x - y);
       if (!fx.length) { errors.push(`NO ${word}`); continue; }
     } else {
-      const F = Object.values(show.fixtures).find(F => F.universe === t.u && t.addr >= F.address && t.addr < F.address + F.mode.footprint);
+      const at = (u, a, F) => u === t.u && t.addr >= a && t.addr < a + F.mode.footprint;
+      const F = Object.values(show.fixtures).find(F => at(F.universe, F.address, F) || (F.also || []).some(A => at(A.universe, A.address, F)));
       if (!F) { errors.push(`NO FIXTURE AT ${t.u}/${t.addr}`); continue; }
       if (!inSpace(F.id)) { errors.push(`${t.u}/${t.addr} NOT IN ${spaceName}`); continue; }
       fx = [F.id];

@@ -604,7 +604,17 @@ closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.
 node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error
 node src/look/headless.js --show=examples/sample-show.qlx.json           # run it (RossTalk 7788, closures 7789)
 node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
+node tools/eos-to-qlx.js export.csv --ascii=export.asc --map=stations/<id>/eos-qlx.map.json \
+     --out=stations/<id>/main.qlx.json --report=stations/<id>/main.eos-import.md   # an Eos show as a show file
+node tools/compare-shows.js --a=old.qlx.json --b=new.qlx.json            # patch and DMX, trigger by trigger
 ```
+
+The Eos CSV importer (`docs/design/2026-12-06-eos-import.md`) takes the console's CSV export (File, Export, CSV,
+with levels) and makes a show: channels become fixtures (a fixture may sit on a second address, `"also"`),
+groups, colour and intensity palettes, presets, a home palette, one look or overlay per cue, and the operator
+looks and triggers the map file names. The same show's USITT ASCII export (`--ascii`, optional) adds each
+fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
+exports out of git (`*.csv` and `*.asc` are ignored).
 
 Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
 
