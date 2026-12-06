@@ -4,6 +4,7 @@
 //
 //   node src/look/server.js --show=examples/sample-show.qlx.json [--port=8080]
 //   node src/look/server.js --station=<id>       stations/<id>/show.qlx.json, made from station.json the first time
+//   node src/look/server.js --data=/data/kgo     <dir>/show.qlx.json (Docker): the station is --station, else LX_STATION
 //
 // Every button on the panel sends one of the typed commands in commands.js (POST /api/command), and the command
 // line sends text through the same parser as the terminal CLI (POST /api/cmd), so a button, a typed line, a
@@ -37,7 +38,7 @@ import { spaceSwatches } from './swatch.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
 import { TslOut, umdFor } from '../tsl.js';
-import { stationFile, stationDir } from '../stations.js';
+import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -50,9 +51,12 @@ export function parseArgs(argv) {
 }
 
 // The show file for a station profile: stations/<id>/show.qlx.json, imported from its station.json the first time.
-export function stationShow(id, { log = console.log } = {}) {
-  const file = path.join(stationDir(ROOT, id), 'show.qlx.json');
+// With dir (--data, as in Docker), it lives there instead: <dir>/show.qlx.json, with its state, log and PIN beside it,
+// so the image stays read-only and a redeploy keeps the show.
+export function stationShow(id, { log = console.log, dir = null } = {}) {
+  const file = path.join(dir || stationDir(ROOT, id), 'show.qlx.json');
   if (fs.existsSync(file)) return file;
+  if (dir) fs.mkdirSync(dir, { recursive: true });
   const config = JSON.parse(fs.readFileSync(stationFile(ROOT, id), 'utf8'));
   const { show, report } = showFromStation(config);
   const r = loadShow(show);
@@ -67,8 +71,9 @@ export function stationShow(id, { log = console.log } = {}) {
 export async function startLookServer(opts = {}) {
   const log = opts.quiet ? () => {} : console.log;
   const warn = opts.quiet ? () => {} : console.warn;
-  const showPath = opts.show || (opts.station ? stationShow(String(opts.station), { log }) : null);
-  if (!showPath) throw new Error('Say which show: --show=path/to/show.qlx.json or --station=<id>');
+  const station = opts.station ?? (opts.data ? defaultStation(ROOT) : null);
+  const showPath = opts.show || (station ? stationShow(String(station), { log, dir: opts.data || null }) : null);
+  if (!showPath) throw new Error('Say which show: --show=path/to/show.qlx.json, --station=<id>, or --data=<dir> with LX_STATION');
   const loaded = loadShowFile(showPath);
   loaded.warnings.forEach(w => warn(`warning: ${w}`));
   let warnings = loaded.warnings;
@@ -433,7 +438,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const a = parseArgs(process.argv.slice(2));
   const num = v => (v === undefined ? undefined : +v);
   startLookServer({
-    show: a.show, station: a.station, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
+    show: a.show, station: a.station, data: a.data, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
     sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
     setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'],
   }).then(s => {
