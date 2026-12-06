@@ -370,6 +370,7 @@
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'OPEN OR IMPORT'),
         h('button', { class: 'act' + (impFile && impOpen ? ' sel' : ''), title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: () => { impOpen = true; chooser.click(); } }, 'OPEN SHOW…'),
         h('button', { class: impFile && !impOpen ? 'sel' : '', title: 'Add or update parts of the show from a file', onclick: () => { impOpen = false; chooser.click(); } }, 'IMPORT INTO THIS SHOW…'), chooser,
+        h('button', { title: 'Replace the show with a copy of a demo. Current show saved to HISTORY.', onclick: () => Q.demos() }, 'OPEN DEMO…'),
         h('span', { class: 'count' }, impFile ? `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}` : ''),
         h('span', { class: 'tbsp' }), impBusy ? h('span', { class: 'dim m' }, 'READING…') : null),
       !imp ? h('div', { class: 'dim m imphint' },

@@ -449,3 +449,10 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 .thisshow .kv b{word-break:break-all}
 #top #savebtn{height:30px;padding:0 14px;font:700 11px var(--mono);letter-spacing:.08em;margin-left:8px}
 .histlist tr.named td{background:#12263d55}
+/* OPEN DEMO / first start */
+dialog.demos{width:min(680px,94vw)}
+dialog.demos .hd{font-weight:600;margin-bottom:8px}
+dialog.demos table{width:100%;margin-top:8px}
+dialog.demos td .dim{font-size:12px;margin-top:2px}
+.demonew{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--ln)}
+@media (max-width:600px){.demonew{grid-template-columns:1fr}}

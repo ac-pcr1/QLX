@@ -175,6 +175,35 @@
     d.onclose = () => { res(d.returnValue === 'ok' ? inp.value.trim() : null); d.remove(); };
     document.body.append(d); d.showModal(); inp.focus(); inp.select();
   });
+  // Demo shows (examples/): a list to open as a copy. On a first start (no show given, nothing in it yet) the same
+  // dialog also offers an empty show, named here; the Setup PIN is not asked then.
+  Q.demos = async (first = false) => {
+    const r = await Q.call('GET', '/api/demos');
+    if (!r.ok) return Q.toast(r.message || 'NO DEMOS', true);
+    first = first && r.firstStart;
+    const done = async (res, d) => {
+      if (!res.ok) return Q.toast(res.message, true);
+      d.close(); Q.toast(res.message); Q.doc = null; Q.render(true);
+    };
+    const open = async (x, d) => {
+      if (!first && !await Q.confirm(`Open demo ${x.name.toUpperCase()}? Current show saved to HISTORY.`, 'OPEN', true)) return;
+      done(await Q.call('POST', '/api/show/demo', { id: x.id }), d);
+    };
+    const showName = h('input', { class: 'm', placeholder: 'SHOW NAME' }), spaceName = h('input', { class: 'm', placeholder: 'SPACE NAME (STUDIO, STAGE)' });
+    const d = h('dialog', { class: 'demos' },
+      h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
+      first ? h('div', { class: 'dim m' }, 'START FROM A DEMO OR AN EMPTY SHOW.') : null,
+      h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
+        h('td', {}, h('b', {}, x.name.toUpperCase()), h('div', { class: 'dim' }, x.description || '')),
+        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.looks} LK`),
+        h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
+        r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
+      first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
+        h('button', { class: 'on', onclick: async () => done(await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
+      h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
+    d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
+  };
   Q.name = (kind, id) => (id == null ? 'HOME' : ({ look: Q.show.looks, overlay: Q.show.overlays, fx: Q.show.fx, group: Q.show.groups, preset: Q.show.presets }[kind]?.[id]?.name || id));
   Q.spaceState = id => Q.state?.spaces[id] || {};
 
@@ -205,6 +234,7 @@
     if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     built = false; Q.syncBar(); Q.render(true);
+    if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
   }
   // The show document (setup pages and field forms); fetched when a page needs it, dropped on every show change.
   Q.loadDoc = async () => (Q.doc ||= await Q.call('GET', '/api/show'));
