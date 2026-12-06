@@ -78,7 +78,10 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
     case 'palvalue': return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'TAKEN OUT' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
-    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
+    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number ?? cmd.to}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'move': return `MOVE ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'undo': return 'UNDO';
+    case 'redo': return 'REDO';
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;
     // Setup edits (CONFIG, TRIGGERS, PATCH, KIOSKS pages): what changed, not the command's JSON.
     case 'config': return `SETUP ${String(cmd.section).toUpperCase()}${cmd.key != null ? ` ${[cmd.key].flat().join(' ').toUpperCase()}` : ''}${cmd.value === null ? ' DELETE' : ''}`;

@@ -37,9 +37,9 @@ import { PARAMS, rangeOf } from '../params.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
 import { helpFor } from './help.js';
+import { ALIAS, KEYPAD } from './aliases.js';
 
-const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', L: 'LABEL', PRESET: 'PALETTE',
-  PANIC: 'SAFE', CHAN: 'CH', CHANNEL: 'CH', FIXTURE: 'FIX', EXCEPT: '-', INT: 'INTENSITY', COLOR: 'COLOUR' };
+// Short forms: one table, in aliases.js (also HELP, the cheat sheet and the live check).
 const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
 const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
@@ -94,8 +94,7 @@ export function tokenize(line) {
   return { tokens: out, force, spans, text };
 }
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
-// CP200, IP10, PR201: palettes glued to their number, like G5 (AC, Dec 6).
-const KEYPAD = { G: 'GROUP', GR: 'GROUP', C: 'CH', CH: 'CH', CHAN: 'CH', CP: 'CP', IP: 'IP', PR: 'PR', T: true, A: true, F: 'FULL', FL: 'FULL', O: 'OUT', AF: ['AT', 'FULL'], AFL: ['AT', 'FULL'], AO: ['AT', 'OUT'] };
+// The letters a glued keypad string may hold come from aliases.js (KEYPAD): G5, CP200, LK12, OV3, FX2, 101T110A80.
 // A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
 const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE)$/;
 
@@ -115,7 +114,9 @@ function findIn(section, ref, { byNumber, extra } = {}) {
   return byName ? byName.id : null;
 }
 const findSpace = (show, ref) => findIn(show.spaces, ref);
-const findLook = (show, ref) => findIn(show.looks, ref);
+// A new numbered palette or group gets id cp5, g5...; if one moved away still has that id, the next free one.
+const freeId = (sect, base) => { if (!sect?.[base]) return base; let n = 2; while (sect[`${base}-${n}`]) n++; return `${base}-${n}`; };
+const findLook = (show, ref) => findIn(show.looks, ref, { byNumber: L => L.number != null });
 const findOverlay = (show, ref) => findIn(show.overlays, ref);
 const findFx = (show, ref) => findIn(show.fx, ref);
 const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
@@ -220,7 +221,7 @@ export function parse(line, ctx, show) {
         const id = findPalette(show, PAL_KIND[k], +n);
         if (id) return { kind: 'preset', id };
         if (!create) fail(`NO ${k} ${n}`);
-        return { kind: 'preset', id: `${k.toLowerCase()}${+n}`, number: +n, palette: PAL_KIND[k], isNew: true };
+        return { kind: 'preset', id: freeId(show.presets, `${k.toLowerCase()}${+n}`), number: +n, palette: PAL_KIND[k], isNew: true };
       }
       if (k === 'PALETTE') {
         next();
@@ -232,7 +233,7 @@ export function parse(line, ctx, show) {
           const n = +ref, pid = findPalette(show, 'all', n);
           if (pid) return { kind: 'preset', id: pid };
           if (!create) fail(`NO PRESET ${n}`);
-          return { kind: 'preset', id: `pr${n}`, number: n, palette: 'all', isNew: true };
+          return { kind: 'preset', id: freeId(show.presets, `pr${n}`), number: n, palette: 'all', isNew: true };
         }
         const id = findIn(show.presets, ref);
         if (id) return { kind: 'preset', id };
@@ -248,7 +249,7 @@ export function parse(line, ctx, show) {
         if (id) return { kind: 'group', id };
         if (!create) fail(`NO GROUP ${ref.toUpperCase()}`);
         // A new group by number; decimals (RECORD GROUP 60.1) slot into a sequence, as on Eos.
-        if (/^\d+(\.\d+)?$/.test(ref)) { if (!(+ref > 0)) fail(`BAD GROUP NUMBER ${ref}`); return { kind: 'group', id: `g${+ref}`, number: +ref, isNew: true }; }
+        if (/^\d+(\.\d+)?$/.test(ref)) { if (!(+ref > 0)) fail(`BAD GROUP NUMBER ${ref}`); return { kind: 'group', id: freeId(show.groups, `g${+ref}`), number: +ref, isNew: true }; }
         if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
         return { kind: 'group', id: ref, isNew: true };
       }
@@ -338,15 +339,30 @@ export function parse(line, ctx, show) {
       next(); const o = object(); if (!o) fail('DELETE WHAT'); done();
       return out([{ op: 'delete', kind: o.kind, id: o.id }]);
     }
-    if (w === 'COPY') {
-      next(); const o = object(); if (!o) fail('COPY WHAT');
-      if (pw() !== 'TO') fail('COPY NEEDS TO');
+    // COPY x TO name | n, MOVE x TO n (a palette, group or look to another number; REPLACE overwrites one there).
+    if (w === 'COPY' || w === 'MOVE') {
+      next(); const o = object(); if (!o) fail(`${w} WHAT`);
+      if (pw() !== 'TO') fail(`${w} NEEDS TO`);
       next();
       const to = next();
+      const numbered = ['preset', 'group', 'look'].includes(o.kind);
+      const isNum = to != null && /^\d+(\.\d+)?$/.test(to);
+      let replace = false;
+      while (!end()) { if (pw() === 'REPLACE') { next(); replace = true; } else fail(`BAD WORD ${peek().toUpperCase()}`); }
+      if (w === 'MOVE') {
+        if (!numbered) fail('MOVE CHANGES A NUMBER: PALETTES, GROUPS, LOOKS (LABEL RENAMES)');
+        if (!isNum || !(+to > 0)) fail(`MOVE ${objectText(show, o.kind, o.id).toUpperCase()} TO WHAT NUMBER`);
+        return out([{ op: 'move', kind: o.kind, id: o.id, number: +to, ...(replace ? { replace } : {}) }]);
+      }
+      if (isNum && numbered) {
+        const P = show.presets[o.id];
+        const prefix = o.kind === 'preset' ? ({ color: 'cp', intensity: 'ip' }[P?.palette] ?? 'pr') : o.kind === 'group' ? 'g' : 'look';
+        return out([{ op: 'copy', kind: o.kind, id: o.id, to: `${prefix}${+to}`, number: +to, ...(replace ? { replace } : {}) }]);
+      }
       if (to == null || !ID.test(to)) fail(`BAD NAME ${(to ?? '').toUpperCase()}`.trim());
-      done();
       return out([{ op: 'copy', kind: o.kind, id: o.id, to }]);
     }
+    if (w === 'UNDO' || w === 'REDO') { next(); done(); return out([{ op: w.toLowerCase() }]); }
     if (w === 'LABEL') {
       // LABEL object text, or (as on Eos) LABEL text for what the bar holds: the one selected group, else the open
       // look or overlay.
@@ -644,7 +660,7 @@ export function parse(line, ctx, show) {
 let KNOWN = null;
 const known = () => (KNOWN ||= new Set([...KEYWORDS, ...Object.keys(ALIAS), ...PARAM_WORDS, 'INTENSITY', ...FX_TYPE_WORDS].map(s => s.toUpperCase())));
 const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
-  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'TO', 'LABEL',
+  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'MOVE', 'UNDO', 'REDO', 'TO', 'LABEL',
   'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
   'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',
   'SIZE', 'SPREAD', 'ORDER', 'FORWARD', 'REVERSE', 'DIRECTION', 'BOUNCE', 'FADE', 'SMOOTH', 'SEED', 'DURATION', 'LOOP', 'ONTAKE', 'STOP', 'KEEP',

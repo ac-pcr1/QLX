@@ -97,9 +97,17 @@ wire();
 // Typing from anywhere on a page goes to the command line (v2 panel rule).
 document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+  if (e.defaultPrevented) return;
   const t = e.target;
-  if (t && (t.closest?.('input, textarea, select, [contenteditable], dialog'))) return;
+  const inField = t && t.closest?.('input, textarea, select, [contenteditable], dialog');
+  // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo (show edits only). Fields keep their own undo.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !inField) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); Q.send({ op: k === 'y' || e.shiftKey ? 'redo' : 'undo' }); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || inField) return;
+  if (e.key === 'Delete') { const pg = Q.pages[Q.page]; if (pg?.del) { e.preventDefault(); pg.del(); } return; }
   if (e.key === 'Escape') { closeHelp(); return; }
   if (e.key.length !== 1 || e.key === ' ') return;
   const inp = $('#cmdline');

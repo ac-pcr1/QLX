@@ -130,5 +130,21 @@
   {"line":"GROUP backs RECORD FX pulse2 RANDOM PARAM HUE","echo":"GROUP backs RECORD FX pulse2 RANDOM HUE","commands":[{"op":"record","space":"interview","kind":"fx","id":"pulse2","mode":"record","type":"random","param":"hue","targets":["group:backs"]}],"selection":["group:backs"]},
   {"line":"RECORD FX pulse2","error":"NOTHING SELECTED"},
   {"line":"UPDATE FX back-pulse WAVE HUE","echo":"UPDATE FX back-pulse WAVE HUE","commands":[{"op":"record","space":"interview","kind":"fx","id":"back-pulse","mode":"update","type":"wave","param":"hue"}]},
-  {"line":"DELETE FX back-pulse","echo":"DELETE FX back-pulse","commands":[{"op":"delete","kind":"fx","id":"back-pulse"}]}
+  {"line":"DELETE FX back-pulse","echo":"DELETE FX back-pulse","commands":[{"op":"delete","kind":"fx","id":"back-pulse"}]},
+  {"line":"Z","echo":"UNDO","commands":[{"op":"undo"}]},
+  {"line":"Y","echo":"REDO","commands":[{"op":"redo"}]},
+  {"line":"UNDO","echo":"UNDO","commands":[{"op":"undo"}]},
+  {"line":"REDO","echo":"REDO","commands":[{"op":"redo"}]},
+  {"line":"R LK day2","echo":"RECORD LOOK day2","commands":[{"op":"record","space":"interview","kind":"look","id":"day2","mode":"record"}]},
+  {"line":"DEL LOOK day","echo":"DELETE LOOK day","commands":[{"op":"delete","kind":"look","id":"day"}]},
+  {"line":"C LOOK day TO day2","echo":"COPY LOOK day TO day2","commands":[{"op":"copy","kind":"look","id":"day","to":"day2"}]},
+  {"line":"CPY LOOK day TO day2","echo":"COPY LOOK day TO day2","commands":[{"op":"copy","kind":"look","id":"day","to":"day2"}]},
+  {"line":"C GROUP keys TO 5","echo":"COPY GROUP keys TO 5","commands":[{"op":"copy","kind":"group","id":"keys","to":"g5","number":5}]},
+  {"line":"MV LOOK day TO 4","echo":"MOVE LOOK day TO 4","commands":[{"op":"move","kind":"look","id":"day","number":4}]},
+  {"line":"MOVE GROUP keys TO 7","echo":"MOVE GROUP keys TO 7","commands":[{"op":"move","kind":"group","id":"keys","number":7}]},
+  {"line":"MOVE PALETTE key-day TO 12","echo":"MOVE PALETTE key-day TO 12","commands":[{"op":"move","kind":"preset","id":"key-day","number":12}]},
+  {"line":"MOVE OVERLAY goal TO 3","error":"MOVE CHANGES A NUMBER: PALETTES, GROUPS, LOOKS (LABEL RENAMES)"},
+  {"line":"CLR","echo":"CLEAR","commands":[{"op":"clear","space":"interview","layer":"programmer"}]},
+  {"line":"FIX key-l A F","echo":"FIX key-l FULL","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["fix:key-l"],"values":{"intensity":100}}],"selection":["fix:key-l"]},
+  {"line":"GROUP keys AF","echo":"GROUP keys FULL","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"intensity":100}}],"selection":["group:keys"]}
 ]

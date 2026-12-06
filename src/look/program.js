@@ -271,6 +271,21 @@ export function housekeeping(show, doc, cmd) {
     if (cmd.kind === 'preset' && next.homePalette === cmd.id) return fail(`${name} IS THE HOME PALETTE`);
     return { ok: true, doc: next, message: `DELETED ${name}` };
   }
+  // COPY ... TO n / MOVE ... TO n: the new number, for the same kind (a CP stays a CP). A number already taken needs
+  // REPLACE: COPY then overwrites that one in place (what points at it keeps working); MOVE deletes it first.
+  const holder = n => Object.entries(doc[sect] || {}).find(([id, o]) => id !== cmd.id && o?.number === n
+    && (cmd.kind !== 'preset' || (o.palette ?? 'all') === (doc[sect][cmd.id].palette ?? 'all'))
+    && (cmd.kind !== 'look' || o.space === doc[sect][cmd.id].space))?.[0] ?? null;
+  const numText = n => (cmd.kind === 'preset' ? `${{ color: 'CP', intensity: 'IP' }[doc[sect][cmd.id].palette] ?? 'PR'} ${n}` : `${up(cmd.kind)} ${n}`);
+  if (cmd.op === 'copy' && cmd.number != null) {
+    const h = holder(cmd.number);
+    if (h && !cmd.replace) return fail(`${numText(cmd.number)} EXISTS: ADD REPLACE`);
+    const c = structuredClone(doc[sect][cmd.id]);
+    c.number = cmd.number;
+    const id = h || (doc[sect][cmd.to] ? `${cmd.to}-${Object.keys(doc[sect]).length + 1}` : cmd.to);
+    next[sect][id] = c;
+    return { ok: true, doc: next, message: `COPIED ${name} TO ${numText(cmd.number)}${h ? ' (REPLACED)' : ''}` };
+  }
   if (cmd.op === 'copy') {
     if (doc[sect]?.[cmd.to]) return fail(`${up(cmd.kind)} ${up(cmd.to)} EXISTS`);
     const c = structuredClone(doc[sect][cmd.id]);
@@ -278,6 +293,14 @@ export function housekeeping(show, doc, cmd) {
     c.name = cmd.to;
     next[sect][cmd.to] = c;
     return { ok: true, doc: next, message: `COPIED ${name} TO ${up(cmd.to)}` };
+  }
+  if (cmd.op === 'move') {
+    if (doc[sect][cmd.id].number === cmd.number) return fail(`${name} IS ALREADY ${numText(cmd.number)}`);
+    const h = holder(cmd.number);
+    if (h && !cmd.replace) return fail(`${numText(cmd.number)} EXISTS: ADD REPLACE`);
+    if (h) delete next[sect][h];
+    next[sect][cmd.id].number = cmd.number;
+    return { ok: true, doc: next, message: `MOVED ${name} TO ${numText(cmd.number)}${h ? ' (REPLACED)' : ''}` };
   }
   if (cmd.op === 'label') {
     next[sect][cmd.id].name = cmd.name.trim();

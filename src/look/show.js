@@ -334,9 +334,12 @@ export function compileShow(raw) {
   each('looks', (id, L) => {
     if (!show.spaces[L.space]) { err(`Look ${id}: no space "${L.space}"`); return; }
     checkTiming(L.timing, `Look ${id}`);
-    show.looks[id] = { id, name: L.name || id, space: L.space, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
+    // Look numbers (LOOK 12, LK12) are optional and per space; decimals slot in between, as cue numbers do on Eos.
+    if (L.number != null && !(typeof L.number === 'number' && Number.isFinite(L.number) && L.number > 0)) err(`Look ${id}: number must be a number above 0`);
+    show.looks[id] = { id, name: L.name || id, space: L.space, number: L.number ?? null, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
       entries: compileSet(L.set, L.space, `Look ${id}`) };
   });
+  dupes(Object.values(show.looks), L => L.space, 'Look number');
 
   each('overlays', (id, O) => {
     if (!show.spaces[O.space]) { err(`Overlay ${id}: no space "${O.space}"`); return; }

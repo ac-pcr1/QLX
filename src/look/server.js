@@ -351,7 +351,7 @@ export async function startLookServer(opts = {}) {
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
   const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'deck.js',
-    'cli/parse.js', 'cli/print.js', 'cli/help.js']);
+    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
     const file = path.normalize(path.join(PUBLIC, rel));
@@ -570,7 +570,7 @@ export async function startLookServer(opts = {}) {
       // A new show is named by the person: installs don't all call the room STUDIO.
       if (o.mode === 'new' && !o.spaceName) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
       const kept = snapshot(engine.doc, `before import ${imp.name}`);
-      const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`);
+      const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`, { keepUndo: o.mode === 'merge' || o.mode === 'sync' });
       if (r.ok) imports.delete(b.id);
       return r.ok ? { ...r, kept } : r;
     },

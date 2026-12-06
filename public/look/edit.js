@@ -193,6 +193,14 @@
   };
   const libSort = Q.sorter('library', { num: Q.byNum(([, o]) => o.number), name: Q.byText(([, o]) => o.name), id: Q.byText(([id]) => id) }, { key: 'num', dir: 1 });
   Q.addPage('library', {
+    // Delete key: the open look, overlay or effect (asks first).
+    async del() {
+      const [sect, word] = KIND[tab];
+      if (!open || !Q.show[sect][open]) return false;
+      const id = open;
+      if (await Q.confirm(`DELETE ${word} ${U(id)}?`, 'DELETE', true)) { open = null; Q.line(`DELETE ${word} ${id}`); }
+      return true;
+    },
     mount(root) {
       const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX'))));
       root.append(h('div', { class: 'pad' },
@@ -251,6 +259,14 @@
   // ---------- GROUPS ----------
   const gsort = Q.sorter('groups', { num: Q.byNum(([, G]) => G.number), name: Q.byText(([, G]) => G.name), size: Q.byNum(([, G]) => G.members.length) }, { key: 'num', dir: 1 });
   Q.addPage('groups', {
+    // Delete key: the one selected group (asks first).
+    async del() {
+      const ids = (Q.bar?.targets || []).filter(t => t.startsWith('group:')).map(t => t.slice(6)).filter(id => Q.show.groups[id]);
+      if (ids.length !== 1) return false;
+      const id = ids[0];
+      if (await Q.confirm(`DELETE GROUP ${U(Q.show.groups[id].name)}?`, 'DELETE', true)) Q.line(`DELETE ${groupRef(id)}`);
+      return true;
+    },
     // Left: the space's groups; tap a row to select it (shift-tap adds). Right: the space's channels; tap one to add
     // it to the selection or take it out (a group's members light up and can be taken out one by one). Then
     // RECORD GROUP records exactly what is lit. Every tap is a typed line, shown in the bar.
@@ -424,6 +440,13 @@
   let palPick = null, homeView = false;
   const PAL_KIND = { color: 'COLOUR', intensity: 'INTENSITY', all: 'PRESET' };
   Q.addPage('palettes', {
+    // Delete key: the palette last tapped (asks first).
+    async del() {
+      if (homeView || !palPick || !Q.show.presets[palPick]) return false;
+      const id = palPick;
+      if (await Q.confirm(`DELETE ${palLabel(id)}?`, 'DELETE', true)) { Q.line(`DELETE ${palRef(id)}`); palPick = null; }
+      return true;
+    },
     mount(root) {
       // One RECORD control: CP colour, IP intensity, PRESET everything, or a named palette.
       const rec = h('span', { class: 'recseg', title: 'Set the programmer, then record: CP colour, IP intensity, PRESET everything' }, h('span', { class: 'ttl' }, 'RECORD'),

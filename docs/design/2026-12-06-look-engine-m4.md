@@ -246,6 +246,20 @@ AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the t
 - SETUP > SHOW: OPEN SHOW… (the file becomes the show: REPLACE for a QLX show file, NEW SHOW for other formats) is separate from IMPORT INTO THIS SHOW… (add or update parts). The export reads SAVE A COPY > DOWNLOAD A COPY and says nothing in QLX changes. Download names carry date and time (the server's clock) so a new copy doesn't overwrite an older one.
 - Rows of SAVE / APPLY buttons use `.actbar`: sticky to the bottom of the scrolling page, so the action stays visible while a long form or table scrolls.
 
+## Short forms, COPY/MOVE and UNDO (AC, Dec 6)
+
+One table, `src/look/cli/aliases.js`, feeds the parser, the live check, HELP and the cheat sheet. Every command word has
+a short form (R RECORD, U UPDATE, DEL DELETE, C COPY, MV MOVE, L LABEL, CLR CLEAR, Z UNDO, Y REDO, GO/TK TAKE, BK BACK,
+REL RELEASE) and every target takes a glued number (C101, G5, CP200, IP10, PR201, LK12, OV3, FX2). Collisions follow
+Eos: C alone is COPY, C101 is channel 101; F is FULL, so FIX has no short form; L is LABEL, so LOOK is LK.
+
+COPY x TO n and MOVE x TO n renumber palettes, groups and looks (look numbers are optional, per space). A taken
+number needs REPLACE: COPY overwrites it in place, MOVE deletes it first.
+
+UNDO / REDO (Z / Y, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) step through show edits, 50 deep. Playback, SAFE and GM are not
+undone (BACK undoes a TAKE). Opening another show clears the history; an import into this show is one step. A Setup
+edit needs the PIN to undo. The Delete key deletes the palette, group or look open on the page, after a confirm.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

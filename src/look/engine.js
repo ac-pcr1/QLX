@@ -37,6 +37,8 @@ export class LookEngine {
     this.logSize = logSize;
     this.log = [];
     this.runtime = { seq: 0, spaces: {} };
+    // UNDO / REDO (AC, Dec 6): the show document before each edit. Never playback (BACK undoes a TAKE).
+    this.undoStack = []; this.redoStack = [];
     for (const id of Object.keys(show.spaces)) this.runtime.spaces[id] = blankSpace();
   }
 
@@ -123,6 +125,7 @@ export class LookEngine {
     if (problem) r = { ok: false, message: problem.toUpperCase() };
     else if (needsSetup(cmd) && !setup) r = { ok: false, message: 'SETUP PIN' };
     else {
+      this._setup = setup;
       try { r = this._run(cmd, at); } catch (e) { r = { ok: false, message: String(e.message || e).toUpperCase() }; }
       if (r.ok && !r.ignored) this.runtime.seq++;
     }
@@ -152,7 +155,9 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'move': return this._edit(cmd, now);
+      case 'undo': return this._undo(this.undoStack, this.redoStack, 'UNDONE', 'NOTHING TO UNDO');
+      case 'redo': return this._undo(this.redoStack, this.undoStack, 'REDONE', 'NOTHING TO REDO');
     }
     throw new Error(`unknown op ${cmd.op}`);
   }
@@ -257,6 +262,8 @@ export class LookEngine {
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    this._remember(this.undoStack, { doc: this.doc, label: r.message, setup: needsSetup(cmd) });
+    this.redoStack = [];
     this.doc = loaded.doc;
     this.setShow(loaded.show);
     if (r.programmer && cmd.space) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
@@ -264,11 +271,33 @@ export class LookEngine {
     return { ok: true, message: r.message };
   }
 
+  _remember(stack, step) { stack.push(step); if (stack.length > 50) stack.splice(0, stack.length - 50); }
+  // One step back (or forward): the show document as it was, checked and swapped in. A Setup edit (patch,
+  // universes, triggers) needs the Setup PIN to undo too.
+  _undo(from, to, word, none) {
+    const step = from[from.length - 1];
+    if (!step) return fail(none);
+    if (step.setup && !this._setup) return fail('SETUP PIN');
+    const loaded = loadShow(step.doc);
+    if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    from.pop();
+    this._remember(to, { doc: this.doc, label: step.label, setup: step.setup });
+    this.doc = loaded.doc;
+    this.setShow(loaded.show);
+    for (const id of Object.keys(this.show.spaces)) { const rt = this.rt(id); rt.programmer = (rt.programmer || []).filter(e => this.show.fixtures[e.f]); }
+    this.onShowChange?.(this.doc, loaded.warnings);
+    return { ok: true, message: `${word}: ${up(step.label || 'EDIT')}` };
+  }
+  undoInfo() { const u = this.undoStack.at(-1), r = this.redoStack.at(-1); return { undo: u?.label ?? null, redo: r?.label ?? null, steps: this.undoStack.length }; }
+
   // A whole new show document (IMPORT, RESTORE): checked like a file from disk, refused whole on the first error,
-  // else swapped in as an edit is (what is up stays up where it still exists).
-  replaceDoc(doc, why = 'IMPORT') {
+  // else swapped in as an edit is (what is up stays up where it still exists). Another show (OPEN SHOW, RESTORE, a
+  // demo) clears UNDO; an import into this show (keepUndo) is one step UNDO can take back.
+  replaceDoc(doc, why = 'IMPORT', { keepUndo = false } = {}) {
     const loaded = loadShow(doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    if (keepUndo) { this._remember(this.undoStack, { doc: this.doc, label: why, setup: true }); this.redoStack = []; }
+    else { this.undoStack = []; this.redoStack = []; }
     this.doc = loaded.doc;
     this.setShow(loaded.show);
     for (const id of Object.keys(this.show.spaces)) { const rt = this.rt(id); rt.programmer = (rt.programmer || []).filter(e => this.show.fixtures[e.f]); }
