@@ -1,0 +1,97 @@
+// QLX command line: the bar. Holds what a panel's command line remembers between lines (the sticky selection, the
+// bar's space, the open look, history, a pending question) and runs parsed lines on a LookEngine.
+// Pure JavaScript, no Node or DOM imports: the headless terminal uses it now, the web UI (milestone 4) later.
+//
+// Rules carried from the CLI plan (AC confirmed 12-06):
+//   - EDIT types into the PROGRAMMER, RUN into MANUAL, and the bar says which.
+//   - The selection stays until CLEAR, a new selection, or a line that starts with + or - edits it.
+//   - Enter on an empty line recalls the last line; it never runs it.
+//   - A question (REPLACE LOOK 2SHOT?, UPDATE PALETTE ... / THIS LOOK ONLY?) comes back with the lines that answer
+//     it; typing one of them, or answer(n), runs it.
+import { parse } from './parse.js';
+import { printCommand, printTargets, objectText } from './print.js';
+import { programmerOnStage } from '../resolve.js';
+import { SECTION } from '../commands.js';
+
+export class CommandLine {
+  // engine: a LookEngine.
+  constructor({ engine, space = null, mode = 'edit', by = 'cli', historySize = 100 } = {}) {
+    this.engine = engine;
+    this.space = space ?? Object.keys(engine.show.spaces)[0];
+    this.mode = mode;
+    this.by = by;
+    this.historySize = historySize;
+    this.selection = [];
+    this.open = null;
+    this.history = [];
+    this.pending = null;
+  }
+
+  ctx() { return { space: this.space, mode: this.mode, selection: this.selection, open: this.open }; }
+  setMode(mode) { this.mode = mode === 'run' ? 'run' : 'edit'; }
+
+  // What the bar shows: PROGRAMMER · INTERVIEW · LOOK DAY · ON STAGE, or MANUAL · INTERVIEW.
+  bar() {
+    const rt = this.engine.rt(this.space);
+    const layer = this.mode === 'run' ? 'MANUAL' : 'PROGRAMMER';
+    const onStage = this.mode === 'edit' && programmerOnStage(rt);
+    const parts = [layer, this.space.toUpperCase()];
+    if (this.open && this.mode === 'edit') parts.push(objectText(this.engine.show, this.open.kind, this.open.id).toUpperCase());
+    if (this.mode === 'edit' && rt?.onAir) parts.push('ON AIR');
+    else if (onStage) parts.push('ON STAGE');
+    return { layer, space: this.space, open: this.open, onAir: !!rt?.onAir, onStage, selection: printTargets(this.engine.show, this.selection),
+      text: parts.join(' · ') };
+  }
+
+  // Run one line. Returns { ok, message, echo, ask?, recall?, help? }.
+  enter(line) {
+    if (!String(line ?? '').trim()) return { ok: true, recall: this.history[0] ?? '' };
+    const show = this.engine.show;
+    const p = parse(line, this.ctx(), show);
+    if (!p.ok) return { ok: false, message: p.message, echo: p.echo };
+    if (p.help) return { ok: true, echo: 'HELP', message: p.help };
+    // A typed answer to the pending question.
+    if (this.pending) {
+      const hit = this.pending.answers.find(a => a.line === p.echo);
+      this.pending = null;
+      if (hit) return this._run([hit.cmd], p.echo);
+    }
+    if (p.selection) this.selection = p.selection;
+    if (p.open !== undefined && p.open) { this.open = p.open; if (p.space) this.space = p.space; }
+    else if (p.space && !p.commands.length) this.space = p.space;
+    if (!p.commands.length) { this._remember(p.echo); return { ok: true, echo: p.echo, message: p.echo }; }
+    return this._run(p.commands, p.echo);
+  }
+
+  answer(n) {
+    const a = this.pending?.answers[n];
+    this.pending = null;
+    if (!a) return { ok: false, message: 'NO QUESTION' };
+    return this._run([a.cmd], a.line);
+  }
+
+  clearSelection() { this.selection = []; }
+
+  _remember(echo) {
+    if (!echo) return;
+    if (this.history[0] !== echo) this.history.unshift(echo);
+    if (this.history.length > this.historySize) this.history.length = this.historySize;
+  }
+
+  _run(cmds, echo) {
+    let r = { ok: true };
+    for (const cmd of cmds) {
+      r = this.engine.exec(cmd, { input: `CLI "${echo}"`, by: this.by });
+      if (!r.ok) break;
+    }
+    this._remember(echo);
+    if (r.ask) {
+      const answers = r.ask.options.map(o => ({ label: o.label, cmd: o.cmd, line: printCommand(this.engine.show, o.cmd, this.ctx()) }));
+      this.pending = { question: r.ask.question, answers };
+      return { ok: false, echo, message: r.ask.question, ask: { question: r.ask.question, answers: answers.map(({ label, line }) => ({ label, line })) } };
+    }
+    // An object deleted from under the bar is no longer open.
+    if (this.open && !this.engine.show[SECTION[this.open.kind]]?.[this.open.id]) this.open = null;
+    return { ok: r.ok, echo, message: r.message };
+  }
+}
