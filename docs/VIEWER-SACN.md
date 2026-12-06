@@ -21,6 +21,10 @@ node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout>
 ```
 Writes `~/QLX/viewer/model.glb` and `rig.json` (Studio 1: 112 fixtures by Eos channel, the QLX fixture id in an Eos import). Restart the server.
 
+The KGO 3D model is the whole building. The pack keeps Studio 1's grid, steel, set, walls and floor (`show`), drops the
+fixture stand-ins and the green screen (`hide`), and cuts the model to the rig's footprint (`clip`: 12 ft round the
+fixtures, floor to just over the steel). Rerun the tool after an update to get these.
+
 ## SACN: `/sacn`
 sACN View style monitor. The look server listens on UDP 5568: the show's universes, any universe added with WATCH, and the discovery group (239.255.250.214). This box's own stream comes from the output tap, so it shows with unicast output too; ON WIRE says whether it is also heard on the network.
 - UNIVERSES: live sources, top priority, packets/s; MERGE (two or more sources at the top priority), PAP, SYNC, PREVIEW, DISC (announced, not heard).

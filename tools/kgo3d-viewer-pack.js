@@ -54,7 +54,14 @@ export function rigFromKgo3d({ labels, fixtures }) {
     if (!t) t = areas[blockOf(r.ch)] || (list.length ? list.reduce((best, a) => (dist(r.p, a) < dist(r.p, best) ? a : best)) : [r.p[0], TALENT, r.p[2] + 4]);
     out[r.ch] = { pos: r.pos.map(r2), target: t.map(r2), kind: r.kind, ...(r.f.type ? { type: r.f.type } : {}), ...(r.f.label ? { label: r.f.label } : {}) };
   }
-  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft', hide: ['SET_fixtures', 'SET_greenscreen'], fixtures: out }, skipped };
+  // The model is the whole building: keep the first floor's studio parts and the set, and cut it to the rig's
+  // footprint (12 ft round the fixtures, floor to just over the steel) so the roof and the other rooms drop away.
+  const P = Object.values(out).map(f => f.pos);
+  const clip = P.length ? { min: [Math.min(...P.map(q => q[0])) - 12, -2, Math.min(...P.map(q => q[2])) - 12].map(r2), max: [Math.max(...P.map(q => q[0])) + 12, Math.max(...P.map(q => q[1])) + 12, Math.max(...P.map(q => q[2])) + 12].map(r2) } : null;
+  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft',
+    show: ['Studio1_', 'SET_', 'F1_slab', 'F1_studio_walls', 'F1_walls', 'F1_glazing', 'F1_door', 'Columns'],
+    hide: ['SET_fixtures', 'SET_greenscreen', 'SET_proposal_talent_prep', 'SET_proposal_prep_shelf', 'SET_proposal_prep_table', 'SET_proposal_prep_mirror', 'SET_proposal_prep_bulbs', 'SET_proposal_prep_chairs'],
+    ...(clip ? { clip } : {}), fixtures: out }, skipped };
 }
 
 function main(argv) {
