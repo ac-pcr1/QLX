@@ -1,0 +1,146 @@
+{
+ "_about": "One-show setup: a portable quick start for a remote show or small event, run on whatever laptop or tablet is there. Everything is on universe 1 at sACN priority 100, sent straight to an Aputure Sidus One (start with --unicast=<the Sidus One's IP address>; see the README, 'One-show setup'). Set the Sidus One to sACN, universe 1; it passes that universe on over CRMX and its DMX port. Patch the lights you bring on the Patch screen (Setup): the Aputure profiles are in the library. The LS 600d Pro below is the one light patched to start with; move or delete it to suit.",
+ "station": {
+  "id": "show",
+  "name": "One-show setup"
+ },
+ "product": {
+  "name": "Show LX",
+  "short": "SHOW",
+  "colour": "#e8590c",
+  "logo": "brand/logo.svg"
+ },
+ "controller": {
+  "httpPort": 8080,
+  "rosstalkPort": 7788,
+  "closureUdpPort": 7789,
+  "sacn": {
+   "sourceName": "Show LX",
+   "backupPriority": 140,
+   "panicPriority": 200
+  },
+  "defaultFadeSec": 2,
+  "shutoffWarnMin": 5,
+  "redundancy": {
+   "pollMs": 200,
+   "failoverMs": 1500,
+   "startupGraceMs": 3000
+  }
+ },
+ "panel": {
+  "studio": "show",
+  "tabs": [
+   {
+    "id": "show",
+    "label": "Show",
+    "spaces": [
+     "show"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "_about": "Starting look for --sim and the browser demo only.",
+  "looks": {
+   "show": "full"
+  }
+ },
+ "spaces": [
+  {
+   "id": "show",
+   "name": "Show",
+   "kind": "set",
+   "universe": 1,
+   "priority": 100,
+   "idleShutoffMin": 0,
+   "_universe": "Universe 1 only: a Sidus One takes one of universes 1-4 at a time. Avoid Art-Net universe 0.",
+   "fixtureTypes": {
+    "aputure_ls_d_5ch": {
+     "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+     "footprint": 5,
+     "params": [
+      [
+       "Intensity",
+       1,
+       1,
+       1
+      ],
+      [
+       "FX_Mode",
+       2,
+       1,
+       5
+      ],
+      [
+       "FX_Select",
+       3,
+       1,
+       5
+      ],
+      [
+       "FX_Frequency",
+       4,
+       1,
+       5
+      ],
+      [
+       "FX_Trigger",
+       5,
+       1,
+       5
+      ]
+     ],
+     "manuf": "Aputure"
+    }
+   },
+   "fixtures": [
+    [
+     1,
+     "aputure_ls_d_5ch",
+     1,
+     1,
+     "LS 600d Pro"
+    ]
+   ],
+   "groups": {
+    "all": {
+     "ch": "1",
+     "label": "All lights"
+    }
+   },
+   "looks": {
+    "full": {
+     "label": "Full",
+     "fade": 2,
+     "groups": {
+      "all": 100
+     }
+    },
+    "half": {
+     "label": "Half",
+     "fade": 2,
+     "groups": {
+      "all": 50
+     }
+    },
+    "work": {
+     "label": "Work light",
+     "fade": 0,
+     "groups": {
+      "all": 100
+     }
+    },
+    "off": {
+     "label": "Off",
+     "fade": 2,
+     "groups": {}
+    }
+   }
+  }
+ ],
+ "triggers": {
+  "_about": "None to start. Add RossTalk strings or closures here if the show has a switcher.",
+  "rosstalk": {},
+  "closures": {}
+ }
+}

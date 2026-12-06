@@ -12,6 +12,7 @@ import { Engine } from '../src/engine.js';
 import { checkStation, resolvePanel, productOf, PRODUCT_DEFAULT } from '../src/station.js';
 import { stationIds, defaultStation, stationFile, dataDirFor, brandFile } from '../src/stations.js';
 import { handleRossTalk, handleClosure } from '../src/triggers.js';
+import { loadProfileLibrary } from '../src/profiles.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = id => JSON.parse(fs.readFileSync(path.join(ROOT, 'stations', id, 'station.json'), 'utf8'));
@@ -19,7 +20,7 @@ const ids = stationIds(ROOT);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('every station file loads with no errors', () => {
-  assert.deepEqual(ids.sort(), ['kfsn', 'kgo']);
+  assert.deepEqual(ids.sort(), ['kfsn', 'kgo', 'show']);
   for (const id of ids) {
     const cfg = load(id);
     const { errors } = checkStation(cfg);
@@ -60,6 +61,19 @@ test('every mapped RossTalk string and closure in every station does what it say
       assert.notEqual(r?.ok, false, `${id}: closure ${n} → ${r?.message}`);
     }
   }
+});
+
+test('one-show setup: one space on universe 1 at priority 100, the LS 600d Pro patched, Aputure profiles to add', () => {
+  const cfg = load('show');
+  const e = new Engine(cfg, { library: loadProfileLibrary(path.join(ROOT, 'config/fixtures')) });
+  assert.deepEqual([...e.spaces.keys()], ['show']);
+  assert.deepEqual(e.spaces.get('show').universes.map(Number), [1]);
+  assert.equal(e.universePriority(1).priority, 100);
+  e.fire('show', 'full', { source: 'panel', fade: 0 }); e.tick();
+  assert.deepEqual([...e.outputs()[1].data.slice(0, 5)], [255, 0, 0, 0, 0], 'LS 600d Pro at full, normal lighting mode');
+  const add = e.editRig('show', 'addFixture', { channel: 2, type: 'aputure_stormx_cctplus8', universe: 1, address: 6, label: 'STORM 700x' });
+  assert.match(add.message, /UNCONFIRMED/);
+  assert.ok(e.rigState('show').fixtureTypes.aputure_stormx_cctplus8.ranges, 'the G/M bands come with the profile');
 });
 
 test('a bad station file is refused with every problem listed', () => {

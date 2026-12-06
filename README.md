@@ -108,6 +108,7 @@ stations/
   kfsn/
     station.json
     brand/logo.svg
+  show/                 the one-show setup for a remote show or small event (see "One-show setup" below)
 ```
 
 The station file holds everything that differs:
@@ -191,6 +192,27 @@ and keep taking fixes from here:
    touch is `stations/default`, and yours wins.
 4. A code change you make that other stations would want: send it back as a pull request against the core, without
    your station folder.
+
+## One-show setup (Aputure Sidus One)
+
+`stations/show/` is a quick start for a remote show or small event: one space, everything on universe 1 at sACN
+priority 100, run on whatever laptop or tablet is there, sending straight to an Aputure Sidus One over its Wi-Fi.
+
+1. On the Sidus One (Sidus Link app or its menu): input sACN, universe 1. It takes one of universes 1 to 4 at a time
+   and passes it on over CRMX and its DMX port. Don't use Art-Net universe 0.
+2. Join the laptop to the Sidus One's network and note its IP address.
+3. Start the controller pointed at it:
+
+   ```
+   node src/server.js --station=show --unicast=<Sidus One IP>
+   ```
+
+   Open `http://localhost:8080/` for the panel and `/setup` to patch. Add `--sim` to start at the Full look.
+4. Set each light's DMX profile and address on the light, and patch the same profile at the same address on PATCH.
+   The Aputure modes are in the library (`config/fixtures/aputure.json`, UNCONFIRMED until checked on the light). The
+   LS 600d Pro is patched at 1/1 to start (5 channels), so the next light starts at address 6.
+
+Looks to start: Full, Half, Work light and Off on the "All lights" group; add the other lights to it on GROUPS.
 
 ## Priority
 
@@ -509,7 +531,7 @@ in the control rooms see STUDIO, B STUDIOS and LOG, nothing else.
   (overlaps channel 909 at 5, runs past 512, no room left, channel already patched). PATCH stays off until all of them
   fit, and the batch is patched all or nothing. Click a patched fixture to see its addresses and groups, edit or
   delete it; LIST shows every fixture in a filterable table. Modes come from the rig and from the profile library in
-  `config/fixtures/`; library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
+  `config/fixtures/` (Aputure and Fluotec so far); library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
   groups it comes out of and the looks that recorded it; those looks get a new version without it, so ROLLBACK brings
   it back.
 - **GROUPS:** create, rename and delete groups, add and take out channels (`101-110, 205`). A group plays on one

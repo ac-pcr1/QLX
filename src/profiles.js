@@ -14,7 +14,7 @@ export function loadProfileLibrary(dir, label = 'config/fixtures') {
     try { doc = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { console.warn(`Fixture profiles ${f}: ${e.message}`); continue; }
     for (const [id, t] of Object.entries(doc.types || {})) {
       if (t.patchable === false || !(t.footprint > 0) || !Array.isArray(t.params)) continue;
-      out[id] = { model: t.model || id, footprint: t.footprint, params: t.params, ...(t.virtualIntensity ? { virtualIntensity: true } : {}), ...(t.cct ? { cct: t.cct } : {}),
+      out[id] = { model: t.model || id, footprint: t.footprint, params: t.params, ...(t.virtualIntensity ? { virtualIntensity: true } : {}), ...(t.cct ? { cct: t.cct } : {}), ...(t.ranges ? { ranges: t.ranges } : {}),
         ...(doc.status === 'unconfirmed' || t.unconfirmed ? { unconfirmed: true } : {}), source: `${label}/${f}`, ...(t._note ? { note: t._note } : {}) };
     }
   }

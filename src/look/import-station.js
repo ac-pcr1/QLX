@@ -57,7 +57,7 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       const pid = `${s.id}.${tid}`;
       const r = normMode(t, `type ${tid}`);
       if (r.errors.length) { report.push(`Space ${s.id}: type ${tid} (${t.model}) left out: ${r.errors[0]}`); continue; }
-      show.profiles[pid] = { name: t.model || tid, modes: { std: { footprint: t.footprint, params: t.params, ...(t.cct ? { cct: t.cct } : {}) } } };
+      show.profiles[pid] = { name: t.model || tid, modes: { std: { footprint: t.footprint, params: t.params, ...(t.cct ? { cct: t.cct } : {}), ...(t.ranges ? { ranges: t.ranges } : {}) } } };
     }
     const addFixture = (id, profile, u, a, label) => {
       const mode = profile === 'dimmer' ? normMode(show.profiles.dimmer.modes.std).mode : normMode(show.profiles[profile].modes.std).mode;
