@@ -124,6 +124,7 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     for (const p of ['/viewer/pack/other.txt', '/viewer/pack/model.glb']) assert.equal((await fetch(base + p)).status, 404, p);
     const v = await (await fetch(base + '/api/viewer')).json();
     assert.deepEqual(v.pack, { name: 'Test', model: false, fixtures: 1, problems: [] });
+    assert.equal((await (await fetch(base + '/api/about')).json()).viewer, true);
     await new Promise(r => setTimeout(r, 400));
     const a = await (await fetch(base + '/api/sacn?universe=1')).json();
     assert.equal(a.ok, true);
@@ -159,6 +160,21 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     assert.ok(html.includes('/look/app.js'));
     const app = await (await fetch(base + '/look/app.js')).text();
     assert.match(app, /href: '\/viewer'/); assert.match(app, /href: '\/sacn'/);
+  } finally { await s.close(); }
+});
+
+test('server: --no-viewer leaves the studio viewer out', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-noviewer-'));
+  const showFile = path.join(tmp, 'show.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', showFile);
+  const s = await startLookServer({ show: showFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false,
+    updateCheck: false, https: false, viewer: false });
+  const base = `http://127.0.0.1:${s.port}`;
+  try {
+    for (const p of ['/viewer', '/viewer/', '/viewer/viewer.js', '/viewer/pack/rig.json']) assert.equal((await fetch(base + p)).status, 404, p);
+    assert.equal((await (await fetch(base + '/api/viewer')).json()).ok, false);
+    assert.equal((await (await fetch(base + '/api/about')).json()).viewer, false);
+    assert.equal((await fetch(base + '/sacn')).status, 200);
   } finally { await s.close(); }
 });
 

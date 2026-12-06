@@ -10,6 +10,13 @@ The rig in 3D, on the look server's live levels (`{ type: 'levels' }` on `/ws`, 
 
 Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
 
+### An add-on
+The viewer is separate from the controller. The engine, the panel and sACN out don't use it. It is a page that reads the same level feed as any client, and three.js loads only in the browser that opens `/viewer`.
+- `--no-viewer`: no `/viewer` routes, no pack, no VIEWER link in the panel. `/api/viewer` answers `VIEWER OFF`.
+- Without `public/viewer` installed the server runs the same way, so an install can leave the folder out.
+- `node tools/sea/build.mjs --no-viewer` builds `qlx-<version>-<os>-<arch>-core` without it (about 0.9 MB smaller).
+- Kept with the viewer off: the `levels`, `show` and `render` socket messages, which KGO 3D's live link uses.
+
 ### Where the rig hangs
 1. A viewer pack, if the server has one: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
 2. No pack: the show's `fixtures.<id>.map` (x, y in % of the plan) at 15 ft trim, the rest in rows, aimed in toward the middle.

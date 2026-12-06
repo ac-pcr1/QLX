@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Build the QLX single-file look server for the computer this runs on (Windows, Mac or Linux; x64 or arm64):
 //   node tools/sea/build.mjs            -> dist/qlx-<version>-<os>-<arch>[.exe]
+//   node tools/sea/build.mjs --no-viewer -> dist/qlx-<version>-<os>-<arch>-core[.exe], without the studio viewer
 // Uses Node's single executable applications (Node 22): a copy of this node binary with tools/sea/entry.cjs and the
 // app's files injected. The files are the ones git tracks under src, public, examples, config and stations, plus
 // package.json (so nothing untracked, such as a station's live show, gets in). Needs git, and postject: set POSTJECT
@@ -23,11 +24,12 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 const out = path.join(ROOT, 'dist');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-sea-'));
 fs.mkdirSync(out, { recursive: true });
-const target = path.join(out, `qlx-${pkg.version}-${osName}-${process.arch}${exe}`);
+const noViewer = process.argv.includes('--no-viewer');   // the studio viewer is an add-on: public/viewer only
+const target = path.join(out, `qlx-${pkg.version}-${osName}-${process.arch}${noViewer ? '-core' : ''}${exe}`);
 
 // 1. The app's files, as one asset.
 const DIRS = ['src', 'public', 'examples', 'config', 'stations', 'package.json'];
-const tracked = git(['ls-files', '-z', '--', ...DIRS]).split('\0').filter(Boolean);
+const tracked = git(['ls-files', '-z', '--', ...DIRS]).split('\0').filter(Boolean).filter(rel => !(noViewer && rel.startsWith('public/viewer/')));
 const files = {};
 let bytes = 0;
 for (const rel of tracked) {
