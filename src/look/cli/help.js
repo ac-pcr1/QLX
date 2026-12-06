@@ -63,7 +63,7 @@ export const TOPICS = [
     id: 'house', title: 'Clear, delete, copy, label', words: ['CLEAR', 'DELETE', 'COPY', 'LABEL', 'TO'],
     syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)'],
     examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['LABEL LOOK day Day interview', 'rename it'],
-      ['GROUP 999 LABEL Test groups', 'name group 999'], ['LABEL Test groups', 'name the one group selected (or the open look)']],
+      ['GROUP 999 LABEL Test groups', 'name group 999'], ['G999 L Test groups', 'the same, Eos keypad style (L = LABEL)']],
     notes: 'Objects: LOOK name, OVERLAY name, FX name, CP n, IP n, PR n, PALETTE name, GROUP n|name. The label is the rest of the line, as typed.',
   },
   {

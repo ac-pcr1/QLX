@@ -38,7 +38,7 @@ import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
 import { helpFor } from './help.js';
 
-const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', PRESET: 'PALETTE',
+const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', L: 'LABEL', PRESET: 'PALETTE',
   PANIC: 'SAFE', CHAN: 'CH', CHANNEL: 'CH', FIXTURE: 'FIX', EXCEPT: '-', INT: 'INTENSITY', COLOR: 'COLOUR' };
 const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
@@ -65,8 +65,8 @@ export function tokenize(line) {
     let a = m.index;
     const b = a + w.length;
     const prev = String(out[out.length - 1] ?? '').toUpperCase();
-    if (names || NAME_BEFORE.test(prev)) { if (/^LABEL$/i.test(w)) names = true; push(w, a, b); continue; }
-    if (/^LABEL$/i.test(w)) names = true;
+    if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
+    if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
     // "+" joins items inside one (c143+c122, 101+105a5); a word that starts with + (AT +10) is a relative level.
     const parts = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|[@+]/g)];
