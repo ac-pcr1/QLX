@@ -257,7 +257,7 @@
         h('span', { class: 'appmark' }, 'QLX'),
         h('b', { class: 'showname m' }, Q.show.name.toUpperCase()),
         h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
-          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Run the show; typing goes into MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups and palettes; typing goes into the PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
+          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
           h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
@@ -316,7 +316,7 @@
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
       root.append(h('div', { class: 'pad unlock' },
         h('div', { class: 'hd' }, 'SETUP'),
-        h('p', { class: 'dim' }, 'Config, triggers, TSL, universes and patch. Looks, overlays, FX, groups, palettes and playback never need the PIN.'),
+        h('p', { class: 'dim' }, 'Config, triggers, TSL, universes and patch.'),
         h('div', { class: 'row' }, inp, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg));
       Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
       setTimeout(() => inp.focus(), 50);
@@ -354,7 +354,7 @@
       h('div', { class: 'cmdrow' },
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
+        h('button', { title: 'Clear selection', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
   }
   function renderBar() {
     const el = $('#cmdlayer'); if (!el || !Q.bar) return;
@@ -370,7 +370,7 @@
     const sel = Q.bar?.selection || '', line = ($('#cmdline')?.value || '').trim().toUpperCase();
     const show = sel && !line.startsWith(sel.toUpperCase());
     s.textContent = show ? `· SELECTED ${sel}` : '';
-    s.title = show ? `Selected: ${sel}. CLR SEL lets it go.` : '';
+    s.title = show ? `Selected: ${sel}. CLR SEL clears.` : '';
   }
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {

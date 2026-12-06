@@ -1,11 +1,16 @@
 /* QLX look-engine panel (milestone 4). Builds on /v2/core.css: same colours, type and command bar. */
 #top .appmark{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
+/* One font for the whole panel: the console mono. Buttons, links and fields take it too. */
+body,button,input,select,textarea{font-family:var(--mono)}
 #top .showname{font-size:12px;color:var(--dim);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #nav{display:flex;align-items:center}
-#nav .navlink{background:none;border:0;padding:14px 10px 12px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--mut);text-decoration:none;cursor:pointer}
+/* Page tabs, STATUS, HELP and LOCK: same face, size and weight. */
+#nav button,#nav .navlink,#nav .lock{font:600 12px var(--mono);letter-spacing:.08em}
+#nav .navlink{background:none;border:0;padding:14px 10px 12px;color:var(--mut);text-decoration:none;cursor:pointer}
 #nav .navlink:hover{color:var(--tx)}
-#nav .lock{margin-left:8px;padding:5px 10px;font:600 11px var(--mono);border-color:var(--warn);color:var(--warn)}
-#prog{font:600 10px var(--mono);letter-spacing:.1em;color:var(--warn);border:1px solid var(--warn);padding:2px 6px;border-radius:3px}
+#nav .lock{margin-left:8px;padding:5px 10px;border:1px solid var(--warn);border-radius:6px;color:var(--warn)}
+/* SETUP unlocked: dark text on amber (core.css gives the amber fill). */
+#prog{font:700 11px var(--mono);letter-spacing:.1em;background:var(--warn);color:#000;border:1px solid var(--warn);padding:3px 8px;border-radius:3px}
 .chipm{font:600 10px var(--mono);color:var(--next)}
 .sp1{flex:1}
 .tabs{margin-bottom:12px}

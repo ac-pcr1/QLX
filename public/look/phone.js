@@ -36,7 +36,7 @@
           h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), onclick: take }, 'TAKE'),
           h('button', { disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
           h('button', { class: 'safe' + (st.safe ? ' on' : ''), onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'SAFE ON' : 'SAFE')),
-        h('div', { class: 'phnote' }, 'PHONE VIEW: PLAYBACK ONLY. USE A TABLET OR COMPUTER FOR THE FULL PANEL.'));
+        h('div', { class: 'phnote' }, 'PHONE VIEW: PLAYBACK ONLY.'));
     },
   });
 })();

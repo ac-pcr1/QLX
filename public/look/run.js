@@ -40,25 +40,25 @@
     return h('section', { class: 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : ''), 'data-space': sid },
       h('div', { class: 'bh' },
         h('b', {}, S.name.toUpperCase()),
-        h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: on air keeps the programmer off stage', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
+        h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
         h('span', { class: 'sp1' }),
         st.programmer ? h('span', { class: 'tag ' + (st.onStage ? 'prev' : ''), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}`) : null,
-        st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live fixes over the look; TAKE clears them' }, `M ${st.manual}`) : null,
-        h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: the work look, above everything (only where it has values)', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'SAFE ON' : 'SAFE')),
+        st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null,
+        h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work look, top priority', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'SAFE ON' : 'SAFE')),
       h('div', { class: 'live' },
         h('div', { class: 'lr' }, h('span', { class: 'k live' }, 'LIVE'), h('b', {}, Q.name('look', live).toUpperCase()), strip(Q.levels[sid], S.fixtures.length)),
         h('div', { class: 'lr' }, h('span', { class: 'k next' }, 'NEXT'),
           h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
           nx === undefined ? h('div', { class: 'strip empty' }) : strip(preview[sid], S.fixtures.length))),
       h('div', { class: 'lk' },
-        looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: tap for NEXT, then TAKE`,
+        looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`,
           onclick: () => { next[sid] = nx === id ? undefined : id; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); },
           ondblclick: () => { next[sid] = id; take(); } }, L.name.toUpperCase())),
-        h('button', { class: 'home' + (nx === '' ? ' nx' : ''), title: 'Home: RELEASE takes the space back to rest', onclick: () => { next[sid] = nx === '' ? undefined : ''; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); } }, 'HOME')),
+        h('button', { class: 'home' + (nx === '' ? ' nx' : ''), title: 'RELEASE to home', onclick: () => { next[sid] = nx === '' ? undefined : ''; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); } }, 'HOME')),
       h('div', { class: 'go' },
         h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), onclick: take }, 'TAKE'),
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
-        h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE everything to home? Overlays, FX, MANUAL and the programmer go too.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
+        h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
       ovs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'OVERLAYS'),
         ovs.map(([id, O]) => {
           const on = st.overlays?.find(o => o.overlay === id);
@@ -73,7 +73,7 @@
             h('button', { class: on ? 'on' : '', title: `${X.type}${X.stopOnTake ? ', stops on TAKE' : ''}`, onclick: () => send({ op: 'fx', fx: id, on: !on }) },
               X.name.toUpperCase(), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
             // Always laid out, hidden while the FX is off, so turning it on doesn't reflow the row.
-            h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank resets to the show file)', onclick: async () => {
+            h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank = show file rate)', onclick: async () => {
               const v = await Q.prompt(`${X.name}: rate in BPM (blank = show file rate)`, '');
               if (v === null) return;
               send({ op: 'fxrate', fx: id, rate: v === '' ? null : { bpm: Number(v) } });
@@ -121,7 +121,7 @@
         Q.full ? h('span', { class: 'fullstat m' },
           Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),
           new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
-        Q.phone ? null : h('button', { class: 'fullbtn', title: Q.full ? 'Back to the full panel (Escape)' : 'Playback fills the screen, for a monitor given over to lighting', onclick: () => Q.setFull(!Q.full) },
+        Q.phone ? null : h('button', { class: 'fullbtn', title: Q.full ? 'Exit full screen (Escape)' : 'Full-screen playback', onclick: () => Q.setFull(!Q.full) },
           Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN'));
       const box = $('#boards');
       // Full screen: as many columns as spaces, while each board keeps about 560 px; rows share the height.

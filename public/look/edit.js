@@ -118,10 +118,10 @@
         h('div', { class: 'hd' }, 'PALETTES'), h('div', { class: 'btns' }, pals.map(([id, P]) => h('button', { title: palRef(id), onclick: () => Q.line(palRef(id)) }, U(P.name)))),
         h('div', { class: 'hd' }, 'RECORD'),
         h('div', { class: 'btns' },
-          h('button', { class: 'on', onclick: () => ask('Record the programmer as a look. Name:', v => `RECORD LOOK ${v}`) }, 'RECORD LOOK…'),
-          h('button', { onclick: () => ask('Record what shows on stage (not only the programmer) as a look. Name:', v => `RECORD LOOK ${v} STAGE`) }, 'RECORD STAGE…'),
-          h('button', { onclick: () => ask('Record the programmer as an overlay. Name:', v => `RECORD OVERLAY ${v}`) }, 'RECORD OVERLAY…'),
-          h('button', { title: 'UPDATE the open look with the programmer', onclick: () => Q.line('UPDATE') }, 'UPDATE'),
+          h('button', { class: 'on', onclick: () => ask('Record programmer as look. Name:', v => `RECORD LOOK ${v}`) }, 'RECORD LOOK…'),
+          h('button', { onclick: () => ask('Record stage output as look. Name:', v => `RECORD LOOK ${v} STAGE`) }, 'RECORD STAGE…'),
+          h('button', { onclick: () => ask('Record programmer as overlay. Name:', v => `RECORD OVERLAY ${v}`) }, 'RECORD OVERLAY…'),
+          h('button', { title: 'Update the open look from the programmer', onclick: () => Q.line('UPDATE') }, 'UPDATE'),
           h('button', { class: 'danger', onclick: () => Q.line('CLEAR') }, Q.mode === 'run' ? 'CLEAR MANUAL' : 'CLEAR'),
           h('button', { class: 'danger', onclick: () => Q.line('CLEAR MANUAL') }, 'CLEAR MANUAL')));
     },
@@ -141,7 +141,7 @@
       const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX'))));
       root.append(h('div', { class: 'pad' },
         Q.toolbar('libtitle', Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), 'libqcount',
-          h('button', { class: 'act', title: 'Record the programmer as a new one of the kind shown', onclick: () => { const w = KIND[tab][1]; ask(`Record the programmer as a new ${w.toLowerCase()}. Name:`, v => `RECORD ${w} ${v}`); } }, 'RECORD…'), tabs),
+          h('button', { class: 'act', title: 'Record programmer as new item', onclick: () => { const w = KIND[tab][1]; ask(`Record programmer as ${w.toLowerCase()}. Name:`, v => `RECORD ${w} ${v}`); } }, 'RECORD…'), tabs),
         h('div', { class: 'lib' }, h('div', { id: 'liblist' }), h('div', { id: 'libobj', class: 'panel' }))));
     },
     async render() {
@@ -174,7 +174,7 @@
             Q.more(o.name, () => menu(id, o))))),
         items.length ? null : h('tr', {}, h('td', { colspan: 5, class: 'dim' }, q ? 'NOTHING MATCHES' : `NO ${word}S IN ${U(S.name)}`))));
       const box = $('#libobj');
-      if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'OPEN ONE TO SEE AND EDIT ITS FIELDS')); return; }
+      if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'SELECT ONE TO EDIT')); return; }
       const doc = await Q.loadDoc();
       const raw = doc[sect]?.[open] || {};
       const fieldInp = h('input', { class: 'm', style: { flex: '1' }, placeholder: FIELD_HINT[tab] });
@@ -203,8 +203,8 @@
       // Built once (never redrawn by the live tick), so typing in it is never wiped.
       const gq = Q.findBox('gq', 'FIND A GROUP: NUMBER, NAME OR CHANNEL');
       root.append(h('div', { class: 'pad' },
-        Q.toolbar('gtitle', gq, 'gqcount', h('button', { class: 'act', title: 'Record the selection as a group: tap groups or channels first. A number (60.1 is fine) or a name.',
-          onclick: () => ask('Record the selection as a group. Number (60.1 is fine) or name:', v => `RECORD GROUP ${v}`) }, 'RECORD…')),
+        Q.toolbar('gtitle', gq, 'gqcount', h('button', { class: 'act', title: 'Record selection as group (number or name)',
+          onclick: () => ask('Record selection as group. Number or name:', v => `RECORD GROUP ${v}`) }, 'RECORD…')),
         h('div', { class: 'gsplit' },
           h('div', { class: 'gtabwrap' }, h('table', { class: 't', id: 'gtab' })),
           h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')),
@@ -286,8 +286,8 @@
         h('td', {})));
     }
     box.replaceChildren(
-      h('div', { class: 'hd' }, `HOME PALETTE · ${U(S.name)}`, h('span', { class: 'r' }, palId ? `${U(doc.presets?.[palId]?.name || palId)}${Q.show.spaces.filter(x => x.homePalette === palId).length > 1 ? ' · SHARED BY ' + Q.show.spaces.filter(x => x.homePalette === palId).map(x => U(x.name)).join(', ') : ''}` : 'none yet: the first setpoint makes one')),
-      h('p', { class: 'dim', style: { margin: '0 0 8px' } }, 'Where each fixture rests when nothing calls for it. Measure each fixture type and enter its setpoint; tweak single fixtures under it. Blank = the default (5600 K). Enter or leaving the box saves.'),
+      h('div', { class: 'hd' }, `HOME PALETTE · ${U(S.name)}`, h('span', { class: 'r' }, palId ? `${U(doc.presets?.[palId]?.name || palId)}${Q.show.spaces.filter(x => x.homePalette === palId).length > 1 ? ' · SHARED BY ' + Q.show.spaces.filter(x => x.homePalette === palId).map(x => U(x.name)).join(', ') : ''}` : 'NONE')),
+      h('p', { class: 'dim', style: { margin: '0 0 8px' } }, 'Resting colour per fixture type, with per-fixture overrides. Blank = 5600 K. Saves on Enter or blur.'),
       rows.length ? h('table', { class: 't' }, h('tr', {}, ['FIXTURE TYPE', 'SETPOINT', ''].map(x => h('th', {}, x))), rows) : h('p', { class: 'dim m' }, 'NO COLOUR FIXTURES IN THIS SPACE'));
   }
 
@@ -303,7 +303,7 @@
       const rec = h('span', { class: 'recseg', title: 'Set the programmer, then record: CP colour, IP intensity, PR everything' }, h('span', { class: 'ttl' }, 'RECORD'),
         h('div', { class: 'seg' },
           ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { title: `Record a ${w} palette (${k} n)`, onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, k)),
-          h('button', { title: 'Record a palette by name', onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'NAMED')));
+          h('button', { title: 'Record palette by name', onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'NAMED')));
       root.append(h('div', { class: 'pad' },
         Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), 'palqcount', rec),
         h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));

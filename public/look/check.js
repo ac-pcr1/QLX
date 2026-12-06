@@ -120,7 +120,7 @@ function openHelp(word = '') {
     h('h3', {}, t.title.toUpperCase()),
     h('pre', { class: 'm' }, t.syntax.join('\n')),
     h('table', { class: 't' }, t.examples.map(([l, d]) => h('tr', {},
-      h('td', {}, h('button', { class: 'ex m', title: 'Put this line on the command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
+      h('td', {}, h('button', { class: 'ex m', title: 'Copy to command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
       h('td', { class: 'dim' }, d)))),
     t.notes ? h('p', { class: 'dim' }, t.notes) : null);
   const show = () => {

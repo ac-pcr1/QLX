@@ -54,6 +54,9 @@ test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars 
   assert.match(setup, /impgo actbar/);
   assert.equal((setup.match(/actbar/g) || []).length >= 5, true, 'CONFIG, OUTPUT, PATCH, KIOSK and IMPORT bars');
   assert.match(deck, /row actbar/);
+  assert.match(css, /#prog\{[^}]*background:var\(--warn\);color:#000/, 'SETUP pill: dark text on amber');
+  assert.match(css, /#nav button,#nav \.navlink,#nav \.lock\{font:600 12px var\(--mono\)/, 'one font across the top bar');
+  assert.doesNotMatch(setup, /AT MOST ONE A MINUTE|for example/i, 'terse helper text');
   const ex = await fetch(`${base}/api/show/export`);
   assert.match(ex.headers.get('content-disposition'), /-\d{4}-\d{2}-\d{2}-\d{4}\.qlx\.json"/, 'the download name has the time, so it does not land on an older copy');
   await ex.arrayBuffer();
