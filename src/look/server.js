@@ -13,12 +13,14 @@
 // RossTalk verb and an OSC message all land as the same command in the same trigger log.
 //
 // Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
-// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes).
+// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
+// --https-port=8443, --no-https, --cert=file --key=file (own certificate), --tls-dir=dir (default ~/QLX/tls), --version.
 //
 // The Setup PIN guards the Setup pages only (AC, Dec 6): config, triggers, TSL, universes and patch. Looks,
 // overlays, FX, groups, palettes, playback and typing levels never ask for it. With no --setup-pin, the first
 // unlock sets one and it is kept hashed beside the show (<show>.access.json, not in the show file).
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +43,7 @@ import { spaceSwatches, swatch } from './swatch.js';
 import { gamut } from './profile.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
+import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
@@ -103,6 +106,7 @@ export async function startLookServer(opts = {}) {
   const accessFile = `${base}.access.json`;
   const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
   let hub = null, showSeq = 1;
+  let tlsInfo = null, secure = null, tlsError = null;   // HTTPS (opts.https)
   // Show history: the show as it was before an edit (at most one copy a minute) and before every IMPORT and RESTORE,
   // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
   const histDir = `${base}.history`;
@@ -386,9 +390,27 @@ export async function startLookServer(opts = {}) {
     product: 'QLX', version: VERSION, build, node: process.version, platform: `${os.platform()} ${os.arch()}`, host: os.hostname(),
     started: new Date(health.started).toISOString(), uptime: Math.round((Date.now() - health.started) / 1000),
     show: { name: engine.show.name, file: showPath || null, station: station ?? null },
-    ports: { http: server.address()?.port ?? null, rosstalk: rtPort || null, closures: ccPort || null, osc: oscPort || null },
+    ports: { http: server.address()?.port ?? null, https: secure?.address()?.port ?? null, rosstalk: rtPort || null, closures: ccPort || null, osc: oscPort || null },
     sacn: !!out, tsl: !!tsl, update: updates.status(),
+    https: tlsInfo && { port: secure?.address()?.port ?? null, ca: tlsInfo.caName, fingerprint: tlsInfo.caFingerprint, own: !tlsInfo.caDer, expires: tlsInfo.expires,
+      names: [...tlsInfo.names.dns, ...tlsInfo.names.ips], outside: tlsInfo.outside, error: tlsError },
   });
+  // The web app manifest. A kiosk's own (?kiosk=id&key=…) opens that kiosk, with its key in the start address
+  // only when the key is right, because an iPad home-screen app doesn't share Safari's storage.
+  const manifest = q => {
+    const id = q.get('kiosk'), K = id && kioskFor(id, q.get('key'));
+    const start = id && /^[a-z0-9_-]+$/i.test(id) ? `/kiosk/${id}${K ? `?key=${encodeURIComponent(q.get('key'))}` : ''}` : '/';
+    const label = id ? `QLX ${(engine.show.kiosks?.[id]?.name || id).toUpperCase()}` : 'QLX';
+    return {
+      name: label, short_name: label.slice(0, 12), id: id ? `/kiosk/${id}` : '/', start_url: start, scope: '/',
+      display: 'fullscreen', display_override: ['fullscreen', 'standalone'], orientation: 'any',
+      background_color: '#07090b', theme_color: '#07090b',
+      icons: [
+        { src: '/look/icons/qlx-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/look/icons/qlx-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+    };
+  };
   const routes = {
     'GET /api/look': () => ({ show: summary(), state: runtimeState(), version: VERSION }),
     'GET /api/show': () => engine.doc,
@@ -619,7 +641,7 @@ export async function startLookServer(opts = {}) {
     'POST /api/setup/lock': (q, b, req) => { sessions.delete(req.headers['x-qlx-setup']); return { ok: true, message: 'LOCKED' }; },
   };
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const key = `${req.method} ${url.pathname}`;
     try {
@@ -649,6 +671,21 @@ export async function startLookServer(opts = {}) {
       if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
+      // Installable panel (PWA): the manifest, and a service worker that keeps the app files for a reload with
+      // the engine away. Live state, the API and the WebSocket are never cached.
+      if (url.pathname === '/manifest.webmanifest') return send(res, 200, JSON.stringify(manifest(url.searchParams)), 'application/manifest+json; charset=utf-8');
+      if (url.pathname === '/sw.js') return fs.readFile(path.join(PUBLIC, 'look/sw.js'), 'utf8', (e, data) => {
+        if (e) return send(res, 404, 'not found', 'text/plain');
+        res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-cache', 'service-worker-allowed': '/' });
+        res.end(data.replace('__QLX_VERSION__', `${VERSION}-${build.commit || ''}`));
+      });
+      // This box's CA certificate, for a tablet to trust once (docs/INSTALL.md). Served on HTTP too, since that's
+      // how a tablet gets it before it trusts HTTPS. The public certificate only: the key never leaves the box.
+      if (url.pathname === '/qlx-ca.crt') {
+        if (!tlsInfo?.caDer) return send(res, 404, 'not found', 'text/plain');
+        res.writeHead(200, { 'content-type': 'application/x-x509-ca-cert', 'content-disposition': 'attachment; filename="qlx-ca.crt"', 'cache-control': 'no-store' });
+        return res.end(tlsInfo.caDer);
+      }
       if (/^\/kiosk\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return serveFile(res, 'look/kiosk.html');
       if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
       if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
@@ -664,7 +701,8 @@ export async function startLookServer(opts = {}) {
       }
       return send(res, 404, 'not found', 'text/plain');
     } catch (e) { send(res, 400, { ok: false, message: String(e.message).toUpperCase() }); }
-  });
+  };
+  const server = http.createServer(handler);
   // WebSocket: state on every change, the show on every edit, the trigger log, and levels for the spaces a page
   // asks for ({ type: 'levels', spaces: [...], stage: true } to subscribe; stage = the stage map's view).
   hub = new WsHub({
@@ -704,28 +742,45 @@ export async function startLookServer(opts = {}) {
 
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(opts.port ?? 8080, opts.host || undefined, ok); });
   const port = server.address().port;
+  // HTTPS beside HTTP (opts.https): this box's own CA and engine certificate, or --cert/--key. A failure here
+  // (port taken, bad files) is logged and shown on ABOUT; plain HTTP keeps running.
+  if (opts.https) {
+    try {
+      tlsInfo = opts.cert && opts.key ? fileTls(opts.cert, opts.key) : boxTls(opts.tlsDir || path.join(opts.data || path.join(os.homedir(), 'QLX'), 'tls'), { log });
+      if (tlsInfo.outside.length) warn(`HTTPS: the CA can't vouch for ${tlsInfo.outside.join(', ')}. Delete ${tlsInfo.dir} to make a new CA, then trust it on each tablet again.`);
+      secure = https.createServer({ key: tlsInfo.key, cert: tlsInfo.cert }, handler);
+      hub.attach(secure);
+      await new Promise((ok, bad) => { secure.once('error', bad); secure.listen(opts.httpsPort ?? 8443, opts.host || undefined, ok); });
+    } catch (e) { tlsError = e.message; secure = null; warn(`HTTPS off: ${e.message}`); }
+  }
   const close = () => new Promise(ok => {
     clearInterval(pump); clearInterval(housekeeping); updates.stop(); saveState();
     rt?.close(); cc?.close(); osc?.close(); out?.close(); tsl?.close(); logStream?.end();
     for (const c of hub.clients) c.socket.destroy();
+    secure?.closeAllConnections?.(); secure?.close();
     server.close(() => ok());
   });
-  log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/`);
+  log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  return { server, engine, port, close, reload, handleOsc, remoteLine };
+  return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 
-// ---- command line entry ----
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const a = parseArgs(process.argv.slice(2));
+// ---- command line entry (also the Windows / Mac single-file build: tools/sea/) ----
+export function main(argv) {
+  const a = parseArgs(argv);
+  if (a.version) { console.log(`QLX ${VERSION}`); return null; }
   const num = v => (v === undefined ? undefined : +v);
-  startLookServer({
-    show: a.show, station: a.station, data: a.data, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
+  return startLookServer({
+    show: a.show, station: a.station, data: a.data, shows: a.shows ?? process.env.QLX_SHOWS, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
     sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
     setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'], updateCheck: !a['no-update-check'],
+    // HTTPS on by default beside HTTP: --no-https, --https-port=8443, --cert=… --key=… (own certificate), --tls-dir=…
+    https: !a['no-https'] && process.env.QLX_HTTPS !== '0', httpsPort: num(a['https-port']), cert: a.cert, key: a.key, tlsDir: a['tls-dir'] ?? process.env.QLX_TLS_DIR,
   }).then(s => {
     process.on('SIGHUP', () => s.reload());
     const stop = () => s.close().then(() => process.exit(0));
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
+    return s;
   }).catch(e => { console.error(e.message); process.exit(2); });
 }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

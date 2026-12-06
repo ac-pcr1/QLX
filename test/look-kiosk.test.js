@@ -40,6 +40,10 @@ test('server: key per kiosk, only its items, locked on air, revoke, and the page
     assert.match(made.path, /^\/kiosk\/lobby\?key=/);
     assert.equal(JSON.stringify(s.engine.doc).includes(made.key), false, 'the key is not in the show');
     const k = { 'x-qlx-kiosk': made.key };
+    // Installed as an app (an iPad home-screen app has its own storage): the manifest carries the key only when right.
+    assert.equal((await req(`/manifest.webmanifest?kiosk=lobby&key=${made.key}`)).body.start_url, made.path);
+    assert.equal((await req('/manifest.webmanifest?kiosk=lobby&key=wrong')).body.start_url, '/kiosk/lobby');
+    assert.equal((await req('/manifest.webmanifest?kiosk=lobby')).body.name, 'QLX LOBBY');
     assert.equal((await req('/api/k/lobby?key=wrong')).status, 403);
     const st = (await req('/api/k/lobby', { headers: k })).body;
     assert.deepEqual(st.items.map(i => i.name.toLowerCase()), ['day', 'night', 'bg red'].map(n => n.replace(' ', st.items[2].name.toLowerCase().includes('-') ? '-' : ' ')));

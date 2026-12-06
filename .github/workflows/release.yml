@@ -1,0 +1,73 @@
+# Single-file QLX look server for Windows, Mac and Linux, attached to each release tag (vX.Y.Z).
+# Each runner builds for itself with tools/sea/build.mjs, checks the result starts and serves the panel, and zips it
+# (a zip keeps the Mac binary executable). Run by hand (Actions > Release builds > Run workflow) to build without a
+# release: the zips are then kept as workflow artifacts.
+name: Release builds
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64 }
+          - { os: macos-14, name: mac-arm64 }
+          - { os: macos-15-intel, name: mac-x64 }
+          - { os: ubuntu-latest, name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        if: runner.os == 'Linux'
+      - run: node tools/sea/build.mjs
+      - name: Starts and serves the panel
+        run: |
+          f=$(ls dist/qlx-*)
+          "$f" --version
+          export QLX_SHOWS="$RUNNER_TEMP/shows"
+          "$f" --port=18091 --https-port=18443 --tls-dir="$RUNNER_TEMP/tls" --no-open --no-sacn --no-update-check > "$RUNNER_TEMP/qlx.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://localhost:18091/api/look > /dev/null && break; sleep 0.5; done
+          curl -sf http://localhost:18091/ > /dev/null
+          curl -sf http://localhost:18091/qlx-src/gels.js > /dev/null
+          curl -sf http://localhost:18091/qlx-ca.crt -o "$RUNNER_TEMP/qlx-ca.crt"
+          # HTTPS against the box's own CA (Windows' curl uses the system store, so Linux and Mac check it)
+          if [ "$RUNNER_OS" != Windows ]; then curl -sf --cacert "$RUNNER_TEMP/tls/qlx-ca.crt" https://localhost:18443/api/look > /dev/null; fi
+          cat "$RUNNER_TEMP/qlx.log"
+          kill %1 || true
+      - name: Zip
+        run: |
+          f=$(ls dist/qlx-*); b=$(basename "$f")
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "${b%.exe}.zip" "$b" > /dev/null; else zip -q "$b.zip" "$b"; fi
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qlx-${{ matrix.name }}
+          path: dist/*.zip
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "See CHANGELOG.md. Downloads: docs/INSTALL.md."
+          gh release upload "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --clobber

@@ -296,6 +296,19 @@ times a second, and DONE closes it. The programmer's CCT field is live the same 
 table a dragged colour value moves the row's swatch live and is saved on release or Enter, so a drag is one edit
 and one UNDO step. Drag fields stay inside their parameter's range; about 200 px covers it.
 
+## Ports: Windows, Mac and tablets (AC, Dec 6)
+- The engine as one file per platform (Node single executable application, `tools/sea/`): Windows x64, Mac arm64 and
+  x64, Linux x64, built and attached to each release tag (`.github/workflows/release.yml`). Shows in `~/QLX/shows`,
+  outside the app, so an upgrade keeps them. Unsigned for now. No native tablet apps.
+- The panel installs as an app (PWA): `/manifest.webmanifest`, `/sw.js` (network first; app files kept for a reload,
+  never the API or live state), icons in `public/look/icons` (`tools/pwa-icons.mjs`). A kiosk installs as its own app;
+  its manifest carries the key only when it is right, since an iPad home-screen app doesn't share Safari's storage.
+- HTTPS beside HTTP (AC: yes): the box makes its own CA once (`src/tls.js`, no dependencies), name-constrained to local
+  addresses and the box's name, and a yearly engine certificate signed by it. Each tablet trusts `qlx-ca.crt` once
+  (docs/INSTALL.md). `--cert/--key` for an outside certificate, `--no-https` to turn it off. ABOUT > HTTPS AND APP shows
+  the address, the CA fingerprint, INSTALL APP and anything the CA doesn't cover.
+- Not yet tried on a real iPad or Android tablet; the certificate is checked with OpenSSL and Node's TLS.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

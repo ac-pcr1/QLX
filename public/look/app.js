@@ -537,7 +537,8 @@
       root.append(h('div', { class: 'pad about' },
         h('div', { class: 'aboutgrid' },
           h('div', { class: 'panel', id: 'abver' }), h('div', { class: 'panel', id: 'abupd' }),
-          h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }))));
+          h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }),
+          h('div', { class: 'panel', id: 'abapp' }))));
       Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     },
     render() {
@@ -559,16 +560,36 @@
             abBusy = false; if (r.ok) Q.about = r; Q.render();
           } }, 'CHECK NOW')),
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
-        h('pre', { class: 'abcmd' }, 'git pull\nthen restart the server'),
+        h('pre', { class: 'abcmd' }, b.singleFile ? 'download the new release zip\nquit QLX, replace the app, start it' : 'git pull\nthen restart the server'),
         h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
       $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station], ['SAVED', Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null]]));
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
-      $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
+      // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.
+      const t = a.https, base = t?.port ? `https://${location.hostname}:${t.port}/` : null;
+      $('#abapp').replaceChildren(h('div', { class: 'hd' }, 'HTTPS AND APP'),
+        kv([['THIS PAGE', location.protocol === 'https:' ? 'HTTPS' : 'HTTP'], ['APP', Q.installed ? 'INSTALLED' : window.isSecureContext ? 'NOT INSTALLED' : 'NEEDS HTTPS'],
+          ['HTTPS', t ? (t.port ? base : `OFF: ${String(t.error || '').toUpperCase()}`) : 'OFF (--no-https)'],
+          ['CERTIFICATE', t ? (t.own ? `OWN: ${t.ca}` : t.ca) : null], ['CA SHA-256', t?.fingerprint], ['NAMES', t?.names?.join(', ')],
+          ['RENEWS', t?.expires && !t.own ? `BY ${new Date(Date.parse(t.expires) - 30 * 864e5).toLocaleDateString()} (AUTOMATIC)` : null],
+          ['NOT COVERED', t?.outside?.length ? t.outside.join(', ') : null]]),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          t?.fingerprint && t.port ? h('a', { class: 'btn', href: '/qlx-ca.crt', download: 'qlx-ca.crt' }, 'CA CERTIFICATE') : null,
+          base && location.protocol !== 'https:' ? h('a', { class: 'btn', href: base }, 'OPEN HTTPS') : null,
+          Q.installPrompt ? h('button', { class: 'primary', onclick: async () => { const p = Q.installPrompt; Q.installPrompt = null; p.prompt(); await p.userChoice; Q.render(); } }, 'INSTALL APP') : null),
+        h('div', { class: 'dim m', style: { marginTop: '8px' } }, Q.ios && window.isSecureContext && !Q.installed ? 'IPAD: SHARE > ADD TO HOME SCREEN' : t?.fingerprint ? 'TRUST THE CA ONCE PER TABLET: docs/INSTALL.md' : ''));
+      $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['HTTPS', on(p.https)], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
     },
   });
 
   // Once an option is picked the select lets go of focus, so the page goes back to drawing on every tick.
   document.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && $('#page')?.contains(e.target)) { e.target.blur(); Q.render(); } });
   setInterval(renderStat, 10000);
+  // Installable app (PWA): the service worker needs a secure context (HTTPS or localhost). Chrome and Edge offer
+  // an install prompt, kept for ABOUT > INSTALL APP; iPad installs from Share > Add to Home Screen.
+  Q.ios = /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  Q.installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+  if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); Q.installPrompt = e; if (Q.page === 'about') Q.render(); });
+  addEventListener('appinstalled', () => { Q.installPrompt = null; Q.installed = true; if (Q.page === 'about') Q.render(); });
   connect();
 })();

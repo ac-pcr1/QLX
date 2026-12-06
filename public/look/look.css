@@ -434,6 +434,7 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 /* ABOUT (AC, Dec 6) */
 #top .appmark{cursor:pointer}
 #nav #aboutnav.upd::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:1px}
+.about a.btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--ln);border-radius:6px;color:var(--tx);font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2)}
 .aboutgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;max-width:1200px}
 .about .abbig{font:700 28px var(--mono);margin:0 0 10px}
 .about .abstat{font:700 13px var(--mono);letter-spacing:.06em;margin:0 0 10px}

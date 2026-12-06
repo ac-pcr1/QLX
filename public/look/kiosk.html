@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="robots" content="noindex">
 <title>QLX kiosk</title>
+<meta name="theme-color" content="#07090b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/look/icons/apple-touch-icon.png">
 <!-- QLX kiosk: a locked-down playback page for one space (SETUP > KIOSKS). It fires only what its kiosk lists, with
      the kiosk's key; the server checks every tap. No menus, no command line, no other spaces. On air it locks. -->
 <style>
@@ -72,6 +77,14 @@
   if (preview) document.body.classList.add('preview');
   // The key stays on the device, not in the address bar.
   if (params.has('key') && !preview) history.replaceState(null, '', location.pathname);
+  // Installable as its own app: the manifest opens this kiosk. An iPad home-screen app has its own storage,
+  // so the key goes in the manifest's start address (the server checks it first).
+  if (id && !preview) {
+    const m = document.createElement('link'); m.rel = 'manifest';
+    m.href = `/manifest.webmanifest?kiosk=${encodeURIComponent(id)}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
+    document.head.append(m);
+    if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
   const $ = s => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let state = null, sig = '', busy = null, lost = 0;

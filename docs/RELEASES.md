@@ -15,9 +15,19 @@
    git push origin v0.5.0
    ```
 
+## Downloads (Windows, Mac, Linux)
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: tests, then one single-file build per platform
+(`tools/sea/build.mjs`, Node's single executable applications), each started and checked (HTTP, HTTPS, the panel),
+zipped and attached to the GitHub release for that tag. Windows x64, Mac arm64 and x64, Linux x64. Not code-signed yet:
+docs/INSTALL.md has the first-start steps. It can also be run by hand (Actions > Release > Run workflow) for test builds,
+which stay as workflow artifacts.
+
+Building one locally: `node tools/sea/build.mjs` (needs a git checkout; writes `dist/qlx-<version>-<os>-<arch>`).
+
 ## Update check
 - The look server checks `origin` for release tags 60 s after it starts and then once a day: `git ls-remote --tags origin v*`. It also says when the branch it runs on has newer commits on origin.
-- It only reads. Nothing is downloaded or installed. To update: `git pull`, then restart the server.
+- It only reads. Nothing is downloaded or installed. To update: `git pull`, then restart the server. A single-file build
+  has no git checkout: download the new release zip, quit QLX, replace the file, start it.
 - ABOUT shows the result, with CHECK NOW. A dot on ABOUT means a newer release or newer commits.
 - `--no-update-check` turns it off. Credentials are never prompted for; a private remote without saved credentials shows CHECK FAILED.
 - Docker images have no git checkout, so ABOUT shows NOT A GIT CHECKOUT there. Pass the commit at build time to show it on ABOUT:

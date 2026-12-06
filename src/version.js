@@ -21,7 +21,7 @@ const git = (args, timeout = 15000) => new Promise(ok => execFile('git', args, {
 // Which code is running: from git when this is a checkout, else from QLX_COMMIT / QLX_BUILD_DATE (Docker build args).
 export function buildInfo() {
   const isGit = gitSync(['rev-parse', '--is-inside-work-tree']) === 'true';
-  if (!isGit) return { version: VERSION, git: false, commit: process.env.QLX_COMMIT || null, date: process.env.QLX_BUILD_DATE || null, branch: null, tag: null, dirty: false };
+  if (!isGit) return { version: VERSION, git: false, commit: process.env.QLX_COMMIT || null, date: process.env.QLX_BUILD_DATE || null, branch: null, tag: null, dirty: false, singleFile: !!process.env.QLX_SINGLE_FILE };
   return {
     version: VERSION, git: true,
     commit: gitSync(['rev-parse', '--short', 'HEAD']),
