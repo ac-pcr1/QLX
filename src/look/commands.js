@@ -23,6 +23,10 @@
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
+// Setup (milestone 4, the web UI's config pages; always needs the Setup PIN, never in a trigger):
+//   { op: 'config', section, key?, value }   section: spaces | fixtures | profiles | triggers | output.
+//        key (a string, or [a, b] one level deeper, e.g. ['gpi', '3']) sets that entry, value null deletes it;
+//        no key replaces the whole section. Patch, universes, TSL (spaces.<id>.tsl) and triggers are edited this way.
 //   record kind 'fx': the selection becomes its targets; type? ('wave'|'chase'|'random'), param? for a new one
 // Every op that changes the show file needs the shared Setup PIN (exec option setup: true).
 import { parseTarget } from './targets.js';
@@ -30,7 +34,7 @@ import { PARAMS, rangeOf } from './params.js';
 
 export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
 export const LAYER_OPS = new Set(['set', 'clear']);
-export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'label', 'fields']);
+export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'label', 'fields', 'config']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
 export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
@@ -40,6 +44,8 @@ export const SECTION = { look: 'looks', overlay: 'overlays', preset: 'presets', 
 export const FIELD_KINDS = ['look', 'overlay', 'fx'];
 // Palette kinds: which parameters a palette records (AC: intensity, colour and presets; no beam/focus yet).
 export const PALETTE_KINDS = ['intensity', 'color', 'all'];
+// Show-file sections the Setup pages edit with { op: 'config' }.
+export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output'];
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -140,6 +146,14 @@ export function checkCommand(show, cmd) {
       if (cmd.op === 'fields' && !isObj(cmd.set)) return 'fields needs set: { ... }';
       return null;
     }
+    case 'config': {
+      if (!CONFIG_SECTIONS.includes(cmd.section)) return `can't configure "${cmd.section}"`;
+      const key = cmd.key == null ? [] : Array.isArray(cmd.key) ? cmd.key : [cmd.key];
+      if (key.length > 2 || key.some(k => typeof k !== 'string' || !k || k.startsWith('_'))) return 'key must be a name, or [name, name]';
+      if (!key.length && !isObj(cmd.value)) return `${cmd.section} must be an object`;
+      if (!('value' in cmd)) return 'config needs a value (null deletes)';
+      return null;
+    }
   }
   return null;
 }
@@ -155,7 +169,7 @@ export function rateProblem(rate) {
 
 // Does this command change the show file?
 export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
-// Setup (the shared PIN) guards the config pages only: groups and palettes here, with Patch on the server (AC, Dec 6).
-// Recording and editing looks and overlays, playback and typing levels don't need it.
-export const SETUP_KINDS = new Set(['group', 'preset']);
-export const needsSetup = cmd => editsShow(cmd) && SETUP_KINDS.has(cmd.kind);
+// Setup (the shared PIN) guards the config pages only (AC, Dec 6): config, triggers, TSL, universes and patch
+// (op 'config'). Groups and palettes need no PIN either (AC, Dec 6, 12:04). Recording and editing looks, overlays,
+// FX, groups and palettes, playback and typing levels never need it.
+export const needsSetup = cmd => cmd?.op === 'config';

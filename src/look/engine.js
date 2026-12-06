@@ -12,6 +12,7 @@ import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayRel
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
 import { record, housekeeping } from './program.js';
+import { configEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
@@ -149,7 +150,7 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': return this._edit(cmd, now);
     }
     throw new Error(`unknown op ${cmd.op}`);
   }
@@ -248,13 +249,14 @@ export class LookEngine {
   // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
-    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now) : housekeeping(this.show, this.doc, cmd);
+    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
     this.doc = loaded.doc;
     this.setShow(loaded.show);
-    if (r.programmer) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
+    if (r.programmer && cmd.space) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
     this.onShowChange?.(this.doc, loaded.warnings);
     return { ok: true, message: r.message };
   }
@@ -343,6 +345,23 @@ export class LookEngine {
     // A hit still fading in releases from where it got to, not from full.
     for (const i of live) releaseInst(O, i, now);
     return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} OUT` };
+  }
+
+  // Preview before TAKE (the stage map): what the space would show with this look taken and its fade done, over
+  // what is up now (overlays, FX, MANUAL as TAKE would leave it, the programmer as the stage map shows it, GM, safe).
+  // Nothing changes; null look previews RELEASE to home.
+  preview(space, lookId, now = this.now()) {
+    const S = this.show.spaces[space], rt = this.rt(space);
+    if (!S || !rt) return null;
+    if (lookId && this.show.looks[lookId]?.space !== space) return null;
+    const next = structuredClone(rt);
+    next.base = { look: lookId || null, at: now - 864e5, from: {} };
+    if (!lookId) { next.overlays = []; next.fx = []; next.manual = []; next.programmer = []; }
+    else {
+      if (S.manualOnTake !== 'keep') next.manual = [];
+      next.fx = next.fx.filter(i => !this.show.fx[i.fx]?.stopOnTake);
+    }
+    return resolveSpace(this.show, S, next, now, { preview: true });
   }
 
   // Resolved parameters for one space (tests and the SOURCE view).

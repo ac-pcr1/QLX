@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+// QLX look server (milestone 4): the look engine with its web UI. One show file; RossTalk, closures and OSC in;
+// sACN and TSL tally out; the panel over HTTP and a WebSocket live feed.
+//
+//   node src/look/server.js --show=examples/sample-show.qlx.json [--port=8080]
+//   node src/look/server.js --station=kgo        stations/kgo/show.qlx.json, made from station.json the first time
+//
+// Every button on the panel sends one of the typed commands in commands.js (POST /api/command), and the command
+// line sends text through the same parser as the terminal CLI (POST /api/cmd), so a button, a typed line, a
+// RossTalk verb and an OSC message all land as the same command in the same trigger log.
+//
+// Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
+// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes).
+//
+// The Setup PIN guards the Setup pages only (AC, Dec 6): config, triggers, TSL, universes and patch. Looks,
+// overlays, FX, groups, palettes, playback and typing levels never ask for it. With no --setup-pin, the first
+// unlock sets one and it is kept hashed beside the show (<show>.access.json, not in the show file).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import { fileURLToPath } from 'node:url';
+import { loadShowFile, writeJsonAtomic, readJson } from './showfile.js';
+import { loadShow } from './show.js';
+import { LookEngine } from './engine.js';
+import { allFrames, SacnOutput } from './output.js';
+import { handleRossTalkLine, handleClosureInput, execAll } from './triggers.js';
+import { startRossTalk, startClosureUdp } from '../inputs.js';
+import { CommandLine } from './cli/commandline.js';
+import { printCommand } from './cli/print.js';
+import { needsSetup } from './commands.js';
+import { spaceSwatches } from './swatch.js';
+import { decodeOsc, oscRequest } from './osc.js';
+import { WsHub } from '../ws.js';
+import { TslOut, umdFor } from '../tsl.js';
+import { stationFile, stationDir } from '../stations.js';
+import { showFromStation } from './import-station.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PUBLIC = path.join(ROOT, 'public');
+const VERSION = '0.4.0';
+
+export function parseArgs(argv) {
+  return Object.fromEntries(argv.map(a => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true]; }));
+}
+
+// The show file for a station profile: stations/<id>/show.qlx.json, imported from its station.json the first time.
+export function stationShow(id, { log = console.log } = {}) {
+  const file = path.join(stationDir(ROOT, id), 'show.qlx.json');
+  if (fs.existsSync(file)) return file;
+  const config = JSON.parse(fs.readFileSync(stationFile(ROOT, id), 'utf8'));
+  const { show, report } = showFromStation(config);
+  const r = loadShow(show);
+  if (r.errors.length) throw new Error(`Station ${id} doesn't import cleanly:\n${r.errors.join('\n')}`);
+  report.forEach(l => log(`import note: ${l}`));
+  writeJsonAtomic(file, show);
+  log(`Made ${path.relative(ROOT, file)} from station ${id}`);
+  return file;
+}
+
+// Start a look server. Returns { server, engine, close(), port } once it is listening. Tests call this directly.
+export async function startLookServer(opts = {}) {
+  const log = opts.quiet ? () => {} : console.log;
+  const warn = opts.quiet ? () => {} : console.warn;
+  const showPath = opts.show || (opts.station ? stationShow(String(opts.station), { log }) : null);
+  if (!showPath) throw new Error('Say which show: --show=path/to/show.qlx.json or --station=<id>');
+  const loaded = loadShowFile(showPath);
+  loaded.warnings.forEach(w => warn(`warning: ${w}`));
+  let warnings = loaded.warnings;
+  const base = showPath.replace(/(\.qlx)?\.json$/i, '');
+  const stateFile = opts.state || `${base}.state.json`;
+  const logFile = opts.log || `${base}.log.jsonl`;
+  const accessFile = `${base}.access.json`;
+  const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
+  let hub = null, showSeq = 1;
+
+  const engine = new LookEngine(loaded.show, {
+    doc: loaded.doc,
+    onLog: e => {
+      logStream?.write(JSON.stringify({ ...e, at: new Date(e.at).toISOString() }) + '\n');
+      hub?.broadcast({ type: 'event', event: logEntry(e) }, c => c.opts.events);
+    },
+    onShowChange: (d, w) => {
+      warnings = w;
+      try { writeJsonAtomic(showPath, d); } catch (e) { warn(`Show not saved: ${e.message}`); }
+      showChanged();
+    },
+  });
+  const saved = readJson(stateFile);
+  if (saved && engine.loadState(saved)) log(`Resumed state from ${stateFile}`);
+  let savedSeq = engine.runtime.seq;
+  const saveState = () => { if (engine.runtime.seq !== savedSeq) { savedSeq = engine.runtime.seq; try { writeJsonAtomic(stateFile, engine.state()); } catch (e) { warn(`state: ${e.message}`); } } };
+
+  // ---- sACN and TSL out ----
+  const health = { started: Date.now(), version: VERSION };
+  const out = opts.sacn === false ? null : new SacnOutput({ show: engine.show, frame: () => { const now = engine.now(); engine.tick(now); return allFrames(engine.show, engine.resolved(now)); },
+    unicast: opts.unicast || null, iface: opts.iface, onError: e => { health.sacnError = e.message; } });
+  out?.start();
+  const tsl = opts.tsl === false ? null : new TslOut();
+  let tslForce = 0;
+  const tslTargets = () => {
+    const st = engine.status();
+    return Object.values(engine.show.spaces).filter(S => S.tsl).map(S => {
+      const s = st[S.id], L = s.look ? engine.show.looks[s.look] : null, X = s.fx[0] ? engine.show.fx[s.fx[0].fx] : null;
+      const umd = umdFor({ name: S.name, look: s.look, lookLabel: L?.name, onAir: s.onAir, panic: s.safe, chase: X ? { label: X.name } : null }, S.tsl);
+      return { space: S.id, protocol: 'udp', version: 3.1, screen: 0, ...S.tsl, umd };
+    });
+  };
+
+  // ---- the Setup PIN ----
+  const PIN_ITER = 100000;
+  const timeoutMs = Math.max(1, Number(opts.setupTimeout || 30)) * 60000;
+  const pinHash = (pin, salt, iter) => crypto.pbkdf2Sync(String(pin), salt, iter, 20, 'sha1').toString('hex');
+  const fixedPin = opts.setupPin != null && opts.setupPin !== true && String(opts.setupPin) !== '' ? String(opts.setupPin) : null;
+  let access = readJson(accessFile);
+  const pinSet = () => !!fixedPin || !!access?.hash;
+  const pinOk = pin => {
+    if (typeof pin !== 'string') return false;
+    if (fixedPin) { const a = Buffer.from(pin), b = Buffer.from(fixedPin); return a.length === b.length && crypto.timingSafeEqual(a, b); }
+    if (!access?.hash) return false;
+    return crypto.timingSafeEqual(Buffer.from(pinHash(pin, access.salt, access.iter), 'hex'), Buffer.from(access.hash, 'hex'));
+  };
+  const sessions = new Map();
+  const isSetup = (req, touch = false) => {
+    const t = req.headers['x-qlx-setup'], exp = t && sessions.get(t);
+    if (!exp) return false;
+    if (exp < Date.now()) { sessions.delete(t); return false; }
+    if (touch) sessions.set(t, Date.now() + timeoutMs);
+    return true;
+  };
+  const badPins = new Map();
+
+  // ---- command lines: one bar per panel tab (selection, open object, history), plus RossTalk and OSC ----
+  const bars = new Map();
+  const barFor = (client, setup = () => false, by = 'panel') => {
+    let b = bars.get(client);
+    if (!b) {
+      if (bars.size > 200) bars.delete(bars.keys().next().value);
+      b = new CommandLine({ engine, mode: 'edit', by });
+      bars.set(client, b);
+    }
+    b.setup = setup;
+    if (!engine.show.spaces[b.space]) b.space = Object.keys(engine.show.spaces)[0];
+    return b;
+  };
+  const runLine = (bar, line) => {
+    const r = bar.enter(line);
+    return { ...r, bar: bar.bar(), mode: bar.mode };
+  };
+  // RossTalk "CMD <line>" and OSC /qlx/cmd: a typed line from a control-room box, in RUN unless it says EDIT.
+  const remoteLine = (by, line, { space = null, mode = 'run' } = {}) => {
+    const bar = barFor(`${by}:${mode}`, () => false, by);
+    bar.setMode(mode);
+    if (space) { if (!engine.show.spaces[space]) return { ok: false, message: `NO SPACE ${String(space).toUpperCase()}` }; bar.space = space; }
+    return runLine(bar, line);
+  };
+
+  // ---- inputs ----
+  const onError = (what, e) => { health[what] = { ...(health[what] || {}), error: e.message }; };
+  const rtPort = opts.rosstalk === undefined ? 7788 : +opts.rosstalk;
+  const ccPort = opts.closures === undefined ? 7789 : +opts.closures;
+  const oscPort = opts.osc === undefined ? 8000 : +opts.osc;
+  const rossTalk = cmd => {
+    const m = String(cmd.text).match(/^CMD\s+(.+)$/i);
+    if (m) return remoteLine('rosstalk', m[1]);
+    return handleRossTalkLine(engine, cmd.text, cmd.by);
+  };
+  const rt = rtPort ? startRossTalk(rossTalk, onError, rtPort, health) : null;
+  const cc = ccPort ? startClosureUdp(cmd => handleClosureInput(engine, cmd.n, cmd.state, cmd.by), onError, ccPort, health) : null;
+  let osc = null;
+  const handleOsc = (buf, by = 'osc') => {
+    let msgs;
+    try { msgs = decodeOsc(buf); } catch (e) { engine._log({ at: engine.now(), input: 'OSC (bad packet)', by, cmd: null, ok: false, message: String(e.message).toUpperCase() }); return [{ ok: false, message: e.message }]; }
+    return msgs.map(m => {
+      const q = oscRequest(m);
+      const input = `OSC ${m.address}${m.args.length ? ' ' + m.args.map(a => JSON.stringify(a)).join(' ') : ''}`.slice(0, 120);
+      if (q.error) { engine._log({ at: engine.now(), input, by, cmd: null, ok: false, message: q.error }); return { ok: false, message: q.error }; }
+      if (q.line) return remoteLine('osc', q.line, q);
+      return engine.exec(q.cmd, { input, by });
+    });
+  };
+  if (oscPort) {
+    health.osc = { port: oscPort, last: null, listening: false };
+    osc = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    osc.on('message', (buf, rinfo) => { health.osc.last = Date.now(); handleOsc(buf, `osc ${rinfo.address}`); });
+    osc.on('error', e => { health.osc.error = e.message; });
+    osc.bind(oscPort, () => { health.osc.listening = true; });
+  }
+
+  // ---- what the panel reads ----
+  const order = {};
+  const showSummary = () => {
+    const s = engine.show;
+    for (const S of Object.values(s.spaces)) order[S.id] = S.fixtures;
+    const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
+    return {
+      name: s.name, seq: showSeq, warnings,
+      spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
+        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette })),
+      fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
+        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
+      groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
+      presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null })),
+      looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number ?? null })),
+      overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
+      fx: pick(s.fx, X => ({ name: X.name, space: X.space, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
+      triggers: s.triggers,
+    };
+  };
+  let summaryCache = null;
+  const summary = () => (summaryCache ||= showSummary());
+  const runtimeState = () => {
+    const st = engine.status();
+    for (const [id, rt] of Object.entries(engine.runtime.spaces)) st[id].back = rt.prev ? rt.prev.look : undefined;
+    return { seq: engine.runtime.seq, showSeq, spaces: st };
+  };
+  function showChanged() {
+    showSeq++; summaryCache = null;
+    if (out) out.show = engine.show;
+    hub?.broadcast({ type: 'show', show: summary() });
+    lastState = -1;
+  }
+  const logEntry = e => ({ at: e.at, input: e.input, by: e.by, ok: e.ok, message: e.message || '', line: e.cmd ? safePrint(e.cmd) : '' });
+  const safePrint = cmd => { try { return printCommand(engine.show, cmd, {}); } catch { return cmd.op || ''; } };
+  const levels = (spaces, preview) => {
+    const now = engine.now(), r = engine.resolved(now, preview ? { preview: true } : undefined), o = {};
+    for (const id of spaces) if (engine.show.spaces[id]) o[id] = spaceSwatches(engine.show.spaces[id].fixtures, r[id]);
+    return o;
+  };
+
+  // ---- HTTP ----
+  const send = (res, code, body, type = 'application/json') => {
+    res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
+    res.end(type === 'application/json' ? JSON.stringify(body) : body);
+  };
+  const readBody = req => new Promise((ok, bad) => {
+    let s = '';
+    req.on('data', d => { s += d; if (s.length > 2e6) { bad(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
+  });
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+  const serveFile = (res, rel) => {
+    const file = path.normalize(path.join(PUBLIC, rel));
+    if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, 'not found', 'text/plain');
+    fs.readFile(file, (e, data) => {
+      if (e) return send(res, 404, 'not found', 'text/plain');
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+      res.end(data);
+    });
+  };
+
+  // Run commands from the panel. Setup edits (op config) need the unlocked Setup session; nothing else does.
+  const runCommands = (cmds, req, by) => {
+    const setup = isSetup(req, cmds.some(needsSetup));
+    if (cmds.some(needsSetup) && !setup) return { ok: false, setup: false, message: 'SETUP PIN' };
+    const echo = cmds.map(safePrint).join(' ; ');
+    let r = { ok: true };
+    for (const c of cmds) {
+      r = engine.exec(c, { input: `PANEL "${echo.slice(0, 100)}"`, by, setup });
+      if (!r.ok) break;
+    }
+    return { ...r, echo };
+  };
+
+  const routes = {
+    'GET /api/look': () => ({ show: summary(), state: runtimeState(), version: VERSION }),
+    'GET /api/show': () => engine.doc,
+    'GET /api/state': () => runtimeState(),
+    'GET /api/log': (q) => engine.log.slice(-Math.min(500, +(q.get('n') || 200))).map(logEntry),
+    'GET /api/levels': (q) => ({ spaces: levels((q.get('space') || Object.keys(engine.show.spaces).join(',')).split(','), q.get('stage') === '1') }),
+    'GET /api/preview': (q) => {
+      const sp = q.get('space'), look = q.get('look') || null;
+      const r = engine.preview(sp, look);
+      if (!r) return { ok: false, message: 'NO SUCH SPACE OR LOOK' };
+      return { ok: true, space: sp, look, ...spaceSwatches(engine.show.spaces[sp].fixtures, r) };
+    },
+    'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
+      tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
+    // Companion (generic HTTP / JSON): flat variables, one per thing a button wants to light up.
+    'GET /api/companion': () => {
+      const st = engine.status(), v = {};
+      for (const [id, s] of Object.entries(st)) {
+        v[`${id}_look`] = s.look || ''; v[`${id}_look_name`] = s.look ? engine.show.looks[s.look]?.name || s.look : 'HOME';
+        v[`${id}_onair`] = s.onAir ? 1 : 0; v[`${id}_safe`] = s.safe ? 1 : 0; v[`${id}_blackout`] = s.blackout ? 1 : 0; v[`${id}_gm`] = s.gm;
+        v[`${id}_programmer`] = s.programmer; v[`${id}_manual`] = s.manual;
+        v[`${id}_overlays`] = s.overlays.map(o => o.overlay).join(' '); v[`${id}_fx`] = s.fx.map(o => o.fx).join(' ');
+      }
+      for (const [id, L] of Object.entries(engine.show.looks)) v[`look_${id}`] = st[L.space].look === id ? 1 : 0;
+      for (const [id, O] of Object.entries(engine.show.overlays)) v[`overlay_${id}`] = st[O.space].overlays.some(o => o.overlay === id) ? 1 : 0;
+      for (const [id, X] of Object.entries(engine.show.fx)) v[`fx_${id}`] = st[X.space].fx.some(o => o.fx === id) ? 1 : 0;
+      return v;
+    },
+    'POST /api/command': (q, b, req) => {
+      const cmds = Array.isArray(b.cmds) ? b.cmds : b.cmd ? [b.cmd] : [];
+      if (!cmds.length) return { ok: false, message: 'NO COMMAND' };
+      return runCommands(cmds, req, String(b.by || 'panel').slice(0, 40));
+    },
+    // The command line. client: a tab's id; line, or answer: n, or mode: edit|run, or space.
+    'POST /api/cmd': (q, b, req) => {
+      const client = String(b.client || '').slice(0, 64);
+      if (!client) return { ok: false, message: 'NO CLIENT' };
+      const bar = barFor(client, () => isSetup(req), String(b.by || 'panel').slice(0, 40));
+      if (b.mode) bar.setMode(b.mode);
+      if (b.space) { if (!engine.show.spaces[b.space]) return { ok: false, message: `NO SPACE ${String(b.space).toUpperCase()}` }; bar.space = b.space; }
+      if (b.clear === 'selection') bar.clearSelection();
+      if (b.answer != null) return { ...bar.answer(+b.answer), bar: bar.bar(), mode: bar.mode };
+      if (b.line == null) return { ok: true, bar: bar.bar(), mode: bar.mode, history: bar.history.slice(0, 20) };
+      return runLine(bar, String(b.line).slice(0, 500));
+    },
+    'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
+    'POST /api/setup/unlock': (q, b, req) => {
+      const addr = req.socket.remoteAddress, now = Date.now();
+      const tries = (badPins.get(addr) || []).filter(t => now - t < 60000);
+      if (tries.length >= 5) return { ok: false, message: 'TOO MANY TRIES, WAIT A MINUTE' };
+      if (!pinSet()) {
+        if (!(typeof b.pin === 'string' && /^\S{4,12}$/.test(b.pin))) return { ok: false, needPin: true, message: 'SET A SETUP PIN: 4 TO 12 CHARACTERS' };
+        const salt = crypto.randomBytes(16).toString('hex');
+        access = { salt, iter: PIN_ITER, hash: pinHash(b.pin, salt, PIN_ITER) };
+        writeJsonAtomic(accessFile, access);
+      } else if (!pinOk(b.pin)) { tries.push(now); badPins.set(addr, tries); return { ok: false, message: 'WRONG PIN' }; }
+      const key = crypto.randomBytes(24).toString('hex');
+      sessions.set(key, now + timeoutMs);
+      return { ok: true, key, message: 'SETUP UNLOCKED' };
+    },
+    'POST /api/setup/lock': (q, b, req) => { sessions.delete(req.headers['x-qlx-setup']); return { ok: true, message: 'LOCKED' }; },
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const key = `${req.method} ${url.pathname}`;
+    try {
+      if (routes[key]) {
+        const body = req.method === 'POST' ? await readBody(req) : {};
+        const r = routes[key](url.searchParams, body, req);
+        return send(res, r && r.setup === false ? 403 : 200, r);
+      }
+      if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });
+      if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
+      if (url.pathname === '/status') return serveFile(res, 'look/status.html');
+      if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
+      return send(res, 404, 'not found', 'text/plain');
+    } catch (e) { send(res, 400, { ok: false, message: String(e.message).toUpperCase() }); }
+  });
+  // WebSocket: state on every change, the show on every edit, the trigger log, and levels for the spaces a page
+  // asks for ({ type: 'levels', spaces: [...], stage: true } to subscribe; stage = the stage map's view).
+  hub = new WsHub({
+    path: '/ws',
+    onOpen: c => { c.opts = { events: true, levels: null }; hub.send(c, { type: 'hello', version: VERSION }); },
+    onMessage: (c, m) => {
+      if (m?.type === 'levels') c.opts.levels = Array.isArray(m.spaces) && m.spaces.length ? { spaces: m.spaces.map(String).slice(0, 50), stage: !!m.stage } : null;
+    },
+  });
+  hub.attach(server);
+  let lastState = -1, lastStateAt = 0, lastLevels = 0;
+  const pump = setInterval(() => {
+    const now = Date.now();
+    if (!out) engine.tick();
+    if (engine.runtime.seq !== lastState || now - lastStateAt >= 500) {
+      lastState = engine.runtime.seq; lastStateAt = now;
+      hub.broadcast({ type: 'state', state: runtimeState() });
+    }
+    if (now - lastLevels >= 100) {
+      lastLevels = now;
+      for (const c of hub.clients) if (c.opts?.levels) hub.send(c, { type: 'levels', stage: c.opts.levels.stage, spaces: levels(c.opts.levels.spaces, c.opts.levels.stage) });
+    }
+    if (tsl) { const force = now - tslForce > 2000; if (force) tslForce = now; try { tsl.send(tslTargets(), { force }); } catch (e) { health.tsl = { error: e.message }; } }
+  }, 100);
+  const housekeeping = setInterval(saveState, 500);
+
+  const reload = () => {
+    try {
+      const r = loadShowFile(showPath);
+      warnings = r.warnings;
+      engine.setShow(r.show); engine.doc = r.doc;
+      showChanged();
+      log(`Reloaded ${showPath}`);
+      return true;
+    } catch (e) { warn(`Reload refused, still running the old show:\n${e.message}`); return false; }
+  };
+
+  await new Promise((ok, bad) => { server.once('error', bad); server.listen(opts.port ?? 8080, opts.host || undefined, ok); });
+  const port = server.address().port;
+  const close = () => new Promise(ok => {
+    clearInterval(pump); clearInterval(housekeeping); saveState();
+    rt?.close(); cc?.close(); osc?.close(); out?.close(); tsl?.close(); logStream?.end();
+    for (const c of hub.clients) c.socket.destroy();
+    server.close(() => ok());
+  });
+  log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/`);
+  log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
+  return { server, engine, port, close, reload, handleOsc, remoteLine };
+}
+
+// ---- command line entry ----
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const a = parseArgs(process.argv.slice(2));
+  const num = v => (v === undefined ? undefined : +v);
+  startLookServer({
+    show: a.show, station: a.station, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
+    sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
+    setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'],
+  }).then(s => {
+    process.on('SIGHUP', () => s.reload());
+    const stop = () => s.close().then(() => process.exit(0));
+    process.on('SIGINT', stop); process.on('SIGTERM', stop);
+  }).catch(e => { console.error(e.message); process.exit(2); });
+}

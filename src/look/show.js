@@ -53,6 +53,19 @@ export function migrateShow(raw) {
   return { doc, notes };
 }
 
+// TSL UMD out for a space (the multiviewer under-monitor text): { protocol: 'udp'|'tcp', host, port, version: 3.1|5,
+// index, screen?, label? }, or null for none.
+function tslProblem(t) {
+  if (t == null) return null;
+  if (!isObj(t)) return 'must be { host, port, version, index }';
+  if (t.protocol != null && !['udp', 'tcp'].includes(t.protocol)) return 'protocol must be udp or tcp';
+  if (typeof t.host !== 'string' || !t.host.trim()) return 'needs a host';
+  if (!(Number.isInteger(t.port) && t.port > 0 && t.port < 65536)) return 'port must be 1..65535';
+  if (t.version != null && ![3.1, 5].includes(Number(t.version))) return 'version must be 3.1 or 5';
+  if (!(Number.isInteger(t.index) && t.index >= 0 && t.index <= 65535)) return 'index must be 0..65535';
+  return null;
+}
+
 // Commands (triggers, the CLI, OSC) are checked in commands.js; re-exported here for the engine and triggers.
 export { checkCommand };
 
@@ -94,8 +107,10 @@ export function compileShow(raw) {
     if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
     if (s.manualOnTake != null && !['clear', 'keep'].includes(s.manualOnTake)) err(`Space ${id}: manualOnTake must be "clear" or "keep"`);
     if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
+    const tsl = tslProblem(s.tsl);
+    if (tsl) err(`Space ${id}: tsl ${tsl}`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
-      manualOnTake: s.manualOnTake ?? 'clear', fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
+      manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
       _rawHome: s.home || {}, _rawSafe: s.safe || {} };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
@@ -129,7 +144,10 @@ export function compileShow(raw) {
     const trim = {};
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
-    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim };
+    // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
+    const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
+    if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim, ...(map ? { map } : {}) };
     S.fixtures.push(id);
   });
 
