@@ -37,7 +37,7 @@
     async render() {
       if (!L) return;
       const doc = await Q.loadDoc(), decks = Object.entries(doc.decks || {});
-      if (!decks.length) { $('#dtool').replaceChildren(h('span', { class: 'ttl' }, 'STREAM DECK')); $('#dbody').replaceChildren(h('p', { class: 'dim m' }, 'NO DECKS YET: LAY ONE OUT IN SETUP > DECKS.')); return; }
+      if (!decks.length) { $('#dtool').replaceChildren(h('span', { class: 'ttl' }, 'STREAM DECK')); $('#dbody').replaceChildren(h('p', { class: 'dim m' }, 'NO DECKS (SETUP > DECKS)')); return; }
       if (!doc.decks[runDeck]) runDeck = decks[0][0];
       const d = doc.decks[runDeck], M = L.MODELS[d.model], pages = d.pages || [];
       if (runPage >= pages.length) runPage = 0;
@@ -49,8 +49,7 @@
         pages.length > 1 ? h('div', { class: 'seg' }, pages.map((p, n) => h('button', { class: n === runPage ? 'sel' : '', onclick: () => { runPage = n; Q.render(); } }, U(p.name || `PAGE ${n + 1}`)))) : null].filter(Boolean));
       const dials = (d.dials || []).map((sp, i) => ({ label: U(doc.spaces?.[sp]?.name || sp || ''), text: dialText[`${runDeck}:${i}`] || '',
         buttons: sp ? h('div', { class: 'turn' }, h('button', { onclick: () => turn(runDeck, i, '&step=-1') }, '◀'), h('button', { onclick: () => turn(runDeck, i, '&push=1') }, 'PUSH'), h('button', { onclick: () => turn(runDeck, i, '&step=1') }, '▶')) : null }));
-      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i), dials }),
-        h('p', { class: 'dim m dnote' }, 'KEYS LIGHT FROM WHAT IS LIVE, WHOEVER FIRED IT. TAP A KEY TO PRESS IT, AS COMPANION DOES.'));
+      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i), dials }));
     },
   });
 
@@ -66,7 +65,7 @@
       if (!decks[sDeck]) { sDeck = Object.keys(decks)[0] || null; sPage = 0; sKey = null; }
       const show = showFor(), spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
       const newDeck = async () => {
-        const name = await Q.prompt('Name for the new deck (for example: PCR A, Studio B wall):', '');
+        const name = await Q.prompt('Deck name:', '');
         if (!name) return;
         const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'deck';
         if (decks[id]) return Q.toast(`DECK ${U(id)} EXISTS`, true);
@@ -78,7 +77,7 @@
         Object.entries(decks).map(([id, d]) => h('tr', { class: 'rowtap' + (id === sDeck ? ' sel' : ''), onclick: () => { sDeck = id; sPage = 0; sKey = null; redraw(); } },
           h('td', { class: 'rowname' }, U(d.name || id)), h('td', { class: 'dim' }, U(L.MODELS[d.model]?.name || d.model)), h('td', { class: 'dim' }, String((d.pages || []).length)))),
         Object.keys(decks).length ? null : h('tr', {}, h('td', { colspan: 3, class: 'dim m' }, 'NO DECKS YET')));
-      let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NEW DECK… LAYS ONE OUT FROM A SPACE; THEN SET ANY KEY.'));
+      let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NO DECK SELECTED'));
       if (sDeck) {
         const d = (drafts[sDeck] ||= structuredClone(decks[sDeck]));
         d.pages ||= [{ name: 'PAGE 1', keys: {} }];
@@ -89,7 +88,7 @@
         const key = sKey != null ? pg.keys[sKey] : null;
         const setKey = v => { if (v) pg.keys[sKey] = v; else delete pg.keys[sKey]; redraw(); };
         const objs = (sect, sp) => Object.entries(doc[sect] || {}).filter(([, o]) => !sp || o.space === sp);
-        let inspector = h('div', { class: 'dim m' }, 'CLICK A KEY ON THE DECK TO SET WHAT IT DOES');
+        let inspector = h('div', { class: 'dim m' }, 'SELECT A KEY');
         if (sKey != null) {
           const act = h('select', { onchange: e => { const v = e.target.value; setKey(v ? { do: v, ...(key?.label ? { label: key.label } : {}), ...(key?.color ? { color: key.color } : {}),
             ...(['look', 'overlay', 'fx'].includes(v) ? { id: objs({ look: 'looks', overlay: 'overlays', fx: 'fx' }[v])[0]?.[0] } : v === 'page' ? { page: 0 } : v === 'line' ? { line: '' } : { space: keySpaceOr(key) }) } : null); } },
@@ -138,18 +137,18 @@
             h('div', { class: 'panel' },
               h('div', { class: 'hd' }, 'AUTO FILL'), h('p', { class: 'dim m' }, "A SPACE'S LOOKS, OVERLAYS AND FX, WITH ALL OFF, ON AIR AND BLACKOUT; REPLACES THIS DECK'S PAGES."),
               h('div', { class: 'row' }, autoSp, h('button', { class: 'mini', onclick: async () => {
-                if (!await Q.confirm(`Lay out ${U(d.name || sDeck)} from ${U(doc.spaces?.[autoSp.value]?.name || autoSp.value)}? Its pages are replaced (until you SAVE).`, 'AUTO FILL')) return;
+                if (!await Q.confirm(`Auto fill ${U(d.name || sDeck)} from ${U(doc.spaces?.[autoSp.value]?.name || autoSp.value)}? Replaces its pages (not saved until SAVE).`, 'AUTO FILL')) return;
                 d.pages = L.autoFill(show, autoSp.value, d.model); sPage = 0; sKey = null; redraw();
               } }, 'AUTO FILL')),
-              M.dials ? h('div', {}, h('div', { class: 'hd', style: { marginTop: '10px' } }, 'DIALS: TURN TO PICK A LOOK, PUSH TO TAKE IT'), ...dialSel.map((s, i) => h('div', { class: 'row' }, h('span', { class: 'k' }, `DIAL ${i + 1}`), s))) : null)),
-          h('div', { class: 'row', style: { marginTop: '12px' } },
+              M.dials ? h('div', {}, h('div', { class: 'hd', style: { marginTop: '10px' } }, 'DIALS: TURN = SELECT LOOK, PUSH = TAKE'), ...dialSel.map((s, i) => h('div', { class: 'row' }, h('span', { class: 'k' }, `DIAL ${i + 1}`), s))) : null)),
+          h('div', { class: 'row actbar' },
             h('button', { class: 'on', disabled: !dirty, onclick: async () => { const r = await save(sDeck, d, `DECK ${U(sDeck)}`); if (r.ok) { delete drafts[sDeck]; Q.doc = null; redraw(); } } }, 'SAVE'),
             h('button', { disabled: !dirty, onclick: () => { delete drafts[sDeck]; sKey = null; redraw(); } }, 'UNDO CHANGES'),
-            h('span', { class: 'dim m' }, 'THE COMPANION MAP AND RUN > DECK FOLLOW THE SAVED LAYOUT')));
+            h('span', { class: 'dim m' }, 'COMPANION MAP AND RUN > DECK USE THE SAVED LAYOUT')));
       }
       root.append(h('div', { class: 'pad' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DECKS'), h('span', { class: 'count' }, `${Object.keys(decks).length} DECK${Object.keys(decks).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
-          h('button', { class: 'act', title: 'A Stream Deck layout: model, pages, what each key does; Companion presses its keys', onclick: newDeck }, 'NEW DECK…')),
+          h('button', { class: 'act', title: 'Stream Deck layout: model, pages, key actions', onclick: newDeck }, 'NEW DECK…')),
         h('div', { class: 'deckpage' }, h('div', { class: 'panel' }, list), editor)));
     },
   });

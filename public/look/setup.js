@@ -60,30 +60,36 @@
         await save('spaces', cfgSpace, value, U(cfgSpace));
       };
       const O = doc.output || {};
-      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }) };
+      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }),
+        strobe: sel(O.strobe || 'lock', [['lock', 'LOCKED: SHUTTER OPEN (default)'], ['allow', 'ALLOWED']]) };
       root.replaceChildren(h('div', { class: 'pad setup2' },
         h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
           Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => { cfgSpace = id; redrawConfig(); } }, U(x.name || id))),
           h('button', { onclick: async () => {
-            const id = await Q.prompt('New space id (letters, digits, - _ .)'); if (!id) return;
-            const u = await Q.prompt('Universe number for it'); if (!u) return;
+            const id = await Q.prompt('Space ID (letters, digits, - _ .)'); if (!id) return;
+            const u = await Q.prompt('Universe'); if (!u) return;
             const r = await save('spaces', id, { name: id, universes: { [u]: {} } }, U(id)); if (r.ok) cfgSpace = id;
           } }, '+ SPACE')),
         h('div', {},
-          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'home, safe and home palette live in the show file')),
+          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'HOME, SAFE, HOME PALETTE: SHOW FILE')),
             h('div', { class: 'form' },
               field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
               field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot),
-              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
-                h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Its fixtures, looks and triggers must go first or the show is refused.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
+              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
+                h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Remove its fixtures, looks and triggers first.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
-            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr),
-              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: () => save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value) }, 'OUTPUT') }, 'SAVE OUTPUT')))))));
+            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
+              h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
+              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: async () => {
+                const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
+                if (strobe === 'allow' && O.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return;
+                save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value), strobe }, 'OUTPUT');
+              } }, 'SAVE OUTPUT')))))));
     }
   });
 
   // ---------- TRIGGERS ----------
-  const KINDS = [['gpi', 'GPI', 'GPI number'], ['rosstalk', 'ROSSTALK', 'GPI n or a word (CC, LOOK name...)'], ['closures', 'CLOSURES', 'closure input name']];
+  const KINDS = [['gpi', 'GPI', 'GPI number'], ['rosstalk', 'ROSSTALK', 'GPI number or word'], ['closures', 'CLOSURES', 'closure input name']];
   // A trigger line: one or more command lines split by ';', each parsed by the server's parser (playback only).
   async function parseTrigger(text, space) {
     const parts = String(text).split(';').map(s => s.trim()).filter(Boolean);
@@ -138,7 +144,7 @@
       const find = Q.findBox('trigq', 'FIND: INPUT, LOOK, OVERLAY OR ANY WORD OF THE LINE', e => { trigQ = e.target.value.trim().toLowerCase(); runFind(); });
       find.value = trigQ;
       root.replaceChildren(h('div', { class: 'pad', id: 'trigs' },
-        h('p', { class: 'dim', style: { marginTop: 0 } }, `Type each trigger as the line you would type on the command line; lines with no SPACE run in ${U(space)}. Triggers carry playback commands only. A list with an ON OPEN line can't be saved: give the closure one command for close.`),
+        h('p', { class: 'dim', style: { marginTop: 0 } }, `Command-line syntax, playback commands only. No SPACE: runs in ${U(space)}. With ON OPEN, ON CLOSE takes one command.`),
         h('div', { class: 'row findrow' }, find, count),
         ...KINDS.map(([kind, label]) => h('div', { class: 'panel', style: { marginBottom: '12px' } },
           h('div', { class: 'hd' }, label),
@@ -268,7 +274,7 @@
           else if (x.curve.value !== 'custom') value.curve = x.curve.value;
           else {
             const pts = x.points.value.trim().split(/[\s,]+/).filter(Boolean).map(t => t.split(':').map(Number));
-            if (pts.some(p => p.length !== 2 || p.some(Number.isNaN))) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+            if (pts.some(p => p.length !== 2 || p.some(Number.isNaN))) return Q.toast('CURVE POINTS: IN:OUT (0:0 100:0 100:100)', true);
             value.curve = pts;
           }
           if (x.mx.value !== '' && x.my.value !== '') value.map = { x: Number(x.mx.value), y: Number(x.my.value) }; else delete value.map;
@@ -283,7 +289,7 @@
         };
         async function goRange(u) {
           const list = range(), curve = curveOf();
-          if (curve === null) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+          if (curve === null) return Q.toast('CURVE POINTS: IN:OUT (0:0 100:0 100:100)', true);
           const taken = list.filter(r => doc.fixtures?.[r.id]).map(r => U(r.id));
           if (taken.length) return Q.toast(`ID${taken.length > 1 ? 'S' : ''} ALREADY USED: ${taken.slice(0, 4).join(', ')}${taken.length > 4 ? '…' : ''}`, true);
           if (list[list.length - 1].last > 512) return Q.toast(`RANGE RUNS PAST 512 (ENDS AT ${list[list.length - 1].last})`, true);
@@ -299,16 +305,16 @@
           const res = await save('fixtures', null, all, `${list.length} FIXTURES`);
           if (res.ok) { pick = list[0].id; newAt = null; }
         }
-        form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'the space follows the universe')),
+        form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'SPACE FROM UNIVERSE')),
           h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label),
             field('FIND', h('span', { class: 'row' }, x.find, x.found)), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
             id ? null : field('COUNT / GAP', h('span', { class: 'row' }, x.count, x.gap)),
             id ? null : x.plan,
             field('DIMMER CURVE', h('span', { class: 'row' }, x.curve, x.points)),
-            id ? null : field('', h('span', { class: 'dim m' }, 'MAP X / Y: SET PER FIXTURE AFTER PATCHING A RANGE')),
+            id ? null : field('', h('span', { class: 'dim m' }, 'MAP X / Y: PER FIXTURE, AFTER PATCHING')),
             field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
-            h('div', { class: 'full row' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
-              id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Looks and groups that use it must let go first or the show is refused.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
+            h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+              id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Remove it from looks and groups first.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
               h('button', { onclick: () => { pick = null; newAt = null; redrawPatch(); } }, 'NEW'))));
       };
       root.replaceChildren(h('div', { class: 'pad' },
@@ -332,10 +338,10 @@
   // Eos, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
   // space, and the show checker's errors -> pick the mode and sections -> APPLY. A copy of the show is kept first.
   const SECT_LABEL = { spaces: 'SPACES', profiles: 'FIXTURE TYPES', fixtures: 'FIXTURES', groups: 'GROUPS', presets: 'PALETTES', looks: 'LOOKS', overlays: 'OVERLAYS', fx: 'FX', triggers: 'TRIGGERS' };
-  const MODES = { replace: ['REPLACE SHOW', 'The whole show becomes the file'], new: ['NEW SHOW', 'A new show from the file alone; the show now is kept in HISTORY'],
-    merge: ['MERGE', 'Add and update what the file has; keep everything else'], sync: ['UPDATE SPACE', 'Merge, then remove from the imported space what the file no longer has'] };
+  const MODES = { replace: ['REPLACE SHOW', 'Replace the show with the file'], new: ['NEW SHOW', 'New show from the file; current show saved to HISTORY'],
+    merge: ['MERGE', 'Add and update from the file; keep the rest'], sync: ['UPDATE SPACE', 'Merge, then remove items missing from the file'] };
   const whole = m => m === 'replace' || m === 'new'; // the show becomes the file: no sections to pick
-  let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false, impNames = {};
+  let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false, impNames = {}, impOpen = false;
   const readFile = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
   async function readImport(options = {}) {
     impBusy = true; redrawShow();
@@ -343,6 +349,9 @@
     impBusy = false;
     if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); imp = null; return redrawShow(); }
     imp = r; impMode = r.mode; impSections = new Set(r.sections);
+    // OPEN SHOW: the file becomes the show (REPLACE for a QLX show file, NEW SHOW for anything else that has spaces).
+    const open = impOpen && (r.whole ? 'replace' : (r.spaces || []).length ? 'new' : null);
+    if (open && open !== impMode) { impMode = open; return reReview(); }
     redrawShow();
   }
   async function reReview() {
@@ -354,20 +363,25 @@
   const redrawShow = page('show', async root => {
     const doc = await Q.loadDoc();
     const hist = (await Q.call('GET', '/api/show/history')).items || [];
+    const sv = await Q.call('GET', '/api/show/saved');
     const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
     // ---- IMPORT ----
     const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr', style: { display: 'none' }, onchange: async e => {
       const f = e.target.files?.[0]; if (!f) return;
-      if (f.size > 55e6) return Q.toast('FILE TOO BIG (55 MB MOST)', true);
-      impFile = { name: f.name, size: f.size, data: await readFile(f) }; impNames = {};
+      if (f.size > 55e6) return Q.toast('FILE TOO BIG (55 MB MAX)', true);
+      impFile = { name: f.name, size: f.size, data: await readFile(f) }; impNames = {}; e.target.value = '';
       readImport();
     } });
     const panel = h('div', { class: 'panel showimp' },
-      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'IMPORT'),
-        h('button', { class: 'act', onclick: () => chooser.click() }, impFile ? 'ANOTHER FILE…' : 'CHOOSE FILE…'), chooser,
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'OPEN OR IMPORT'),
+        h('button', { class: 'act' + (impFile && impOpen ? ' sel' : ''), title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: () => { impOpen = true; chooser.click(); } }, 'OPEN SHOW…'),
+        h('button', { class: impFile && !impOpen ? 'sel' : '', title: 'Add or update parts of the show from a file', onclick: () => { impOpen = false; chooser.click(); } }, 'IMPORT INTO THIS SHOW…'), chooser,
+        h('button', { title: 'Replace the show with a copy of a demo. Current show saved to HISTORY.', onclick: () => Q.demos() }, 'OPEN DEMO…'),
         h('span', { class: 'count' }, impFile ? `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}` : ''),
         h('span', { class: 'tbsp' }), impBusy ? h('span', { class: 'dim m' }, 'READING…') : null),
-      !imp ? h('p', { class: 'dim m imphint' }, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII EXPORT (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). NOTHING CHANGES UNTIL YOU APPLY; A COPY OF THE SHOW IS KEPT FIRST.') : null);
+      !imp ? h('div', { class: 'dim m imphint' },
+        h('p', {}, 'OPEN SHOW: REPLACE THE SHOW. IMPORT: ADD OR UPDATE PATCH, FIXTURE TYPES, LOOKS.'),
+        h('p', {}, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). APPLIED ON APPLY; UNDO WITH HISTORY > RESTORE.')) : null);
     if (imp) {
       const R = imp.review || {};
       // what the reader found
@@ -385,7 +399,7 @@
         // A new space is named by the person (not every install calls it STUDIO).
         spSel.addEventListener('change', async () => {
           if (spSel.value !== '__new') return;
-          const name = await Q.prompt('Name the new space (for example: Studio, Chapel, Stage, Lobby):', '');
+          const name = await Q.prompt('Space name:', '');
           if (!name) { spSel.value = opts.space; return; }
           impNames.space = name;
           readImport({ space: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space', spaceName: name, lists: picked() });
@@ -393,7 +407,7 @@
         panel.append(h('div', { class: 'impopts' },
           h('div', { class: 'row' }, h('span', { class: 'k' }, 'INTO SPACE'), spSel,
             h('button', { onclick: () => readImport({ space: spSel.value === '__new' ? opts.space : spSel.value, spaceName: impNames.space || undefined, lists: picked() }) }, 'READ AGAIN')),
-          lists ? h('div', {}, h('span', { class: 'k' }, 'CUE LISTS AS LOOKS (EACH LABELLED CUE BECOMES A LOOK)'), lists) : null));
+          lists ? h('div', {}, h('span', { class: 'k' }, 'CUE LISTS AS LOOKS (LABELLED CUES ONLY)'), lists) : null));
       }
       // mode
       panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
@@ -405,9 +419,9 @@
         if (impNames.show == null) impNames.show = imp.title || impFile.name.replace(/\.[^.]+$/, '');
         const nm = (key, ph) => h('input', { class: 'm', value: impNames[key] || '', placeholder: ph, oninput: e => { impNames[key] = e.target.value; goBtn?.toggleAttribute('disabled', !canApply()); } });
         panel.append(h('div', { class: 'impnames' },
-          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SHOW NAME'), nm('show', 'what this show is called')),
-          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SPACE NAME'), nm('space', 'the room: Studio, Chapel, Stage, Lobby…'),
-            h('span', { class: 'dim m' }, 'NEEDED: WHAT THE ROOM IS CALLED HERE'))));
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SHOW NAME'), nm('show', 'show name')),
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SPACE NAME'), nm('space', 'space name'),
+            h('span', { class: 'dim m' }, 'REQUIRED'))));
       }
       // what applying does, per section
       const secs = Object.keys(SECT_LABEL).filter(s => imp.sections.includes(s) || R.sections?.[s]?.counts.removed);
@@ -419,42 +433,59 @@
             h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
             h('td', { class: 'rowname' }, SECT_LABEL[s]), h('td', { class: 'add' }, ids(L.added || [], c.added)), h('td', { class: 'chg' }, ids(L.changed || [], c.changed)),
             h('td', { class: 'del' }, ids(L.removed || [], c.removed)), h('td', { class: 'dim' }, String(c.same))); })));
-      if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} WOULD MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
+      if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
       if (R.errorCount) panel.append(h('div', { class: 'imperr' }, h('b', {}, `THE SHOW WOULDN'T LOAD (${R.errorCount}): NOTHING CAN BE APPLIED`), R.errors.map(e => h('div', { class: 'm' }, e))));
       else if (R.warningCount) panel.append(h('div', { class: 'dim m' }, `${R.warningCount} WARNING${R.warningCount > 1 ? 'S' : ''} (THE SHOW LOADS): ${R.warnings.slice(0, 3).join(' · ')}`));
       const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
       const canApply = () => !R.errorCount && !nothing && (whole(impMode) || impSections.size) && (impMode !== 'new' || String(impNames.space || '').trim());
       const goBtn = h('button', { class: 'on', disabled: !canApply(), onclick: async () => {
           const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
-          if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. A copy of the show is kept first, so RESTORE can undo it.`, 'APPLY', impMode !== 'merge')) return;
+          if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. Current show saved to HISTORY.`, 'APPLY', impMode !== 'merge')) return;
           const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections], showName: impNames.show || '', spaceName: impNames.space || '' });
           if (!r.ok) return Q.toast(r.message, true);
-          Q.toast(r.message); imp = null; impFile = null; impNames = {}; Q.doc = null; redrawShow();
-        } }, 'APPLY');
-      panel.append(h('div', { class: 'row impgo' }, goBtn,
-        h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; redrawShow(); } }, 'CANCEL'),
-        h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : '')));
+          Q.toast(r.message); imp = null; impFile = null; impNames = {}; impOpen = false; Q.doc = null; redrawShow();
+        } }, whole(impMode) ? 'OPEN THIS SHOW' : 'APPLY');
+      panel.append(h('div', { class: 'row impgo actbar' }, goBtn,
+        h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; impOpen = false; redrawShow(); } }, 'CANCEL'),
+        h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : R.errorCount ? 'ERRORS ABOVE' : impMode === 'new' && !String(impNames.space || '').trim() ? 'SPACE NAME REQUIRED' : '')));
     }
-    // ---- EXPORT and HISTORY ----
+    // ---- THIS SHOW (saved?), DOWNLOAD and HISTORY (AC, Dec 6: "I just want to make sure that the show I'm in is saved") ----
     const side = h('div', { class: 'showside' },
-      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'EXPORT'), h('span', { class: 'tbsp' }),
-        h('a', { class: 'btn act', href: '/api/show/export', download: '' }, 'DOWNLOAD SHOW')),
-        h('p', { class: 'dim m' }, `${String(doc.name || 'SHOW').toUpperCase()} AS A QLX SHOW FILE (.QLX.JSON): EVERYTHING BUT THE SETUP PIN. IMPORT IT HERE OR ON ANOTHER QLX.`)),
+      h('div', { class: 'panel thisshow' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'THIS SHOW'), h('span', { class: 'tbsp' }),
+        h('button', { title: 'Save, and keep a named version in HISTORY (Ctrl+Shift+S)', onclick: () => Q.saveShowAs() }, 'SAVE AS…'),
+        h('button', { class: 'act', title: 'Write the show file now and keep a copy in HISTORY (Ctrl+S)', onclick: () => Q.saveShow() }, 'SAVE')),
+        h('div', { id: 'savedline', class: 'savedline m' }),
+        h('div', { class: 'kv' }, h('span', {}, 'NAME'), h('b', {}, U(doc.name || '')), h('span', {}, 'FILE'), h('b', { class: 'm' }, sv.file || '')),
+        h('p', { class: 'dim m' }, 'EVERY CHANGE IS SAVED TO THIS FILE AS IT IS MADE.')),
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DOWNLOAD A COPY'), h('span', { class: 'tbsp' }),
+        h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Copy the show to this computer. The show file above is unchanged.' }, 'DOWNLOAD')),
+        h('p', { class: 'dim m' }, 'DATED COPY TO THIS COMPUTER.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
-        h('p', { class: 'dim m' }, 'A COPY BEFORE EDITS (AT MOST ONE A MINUTE) AND BEFORE EVERY IMPORT AND RESTORE; THE NEWEST 100 ARE KEPT.'),
-        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? hist.map(x => h('tr', {},
+        h('p', { class: 'dim m' }, 'SAVE AS VERSIONS ARE KEPT. COPIES BEFORE EDITS, IMPORTS AND RESTORES: LAST 100.'),
+        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? [...hist.filter(x => x.named), ...hist.filter(x => !x.named)].map(x => h('tr', { class: x.named ? 'named' : '' },
           h('td', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
-          h('td', { class: 'dim' }, String(x.why || '').toUpperCase()), h('td', { class: 'dim m' }, fmtSize(x.size)),
+          h('td', { class: x.named ? '' : 'dim' }, x.named ? h('b', {}, String(x.why || '').toUpperCase()) : String(x.why || '').toUpperCase(), x.named ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'VERSION') : null), h('td', { class: 'dim m' }, fmtSize(x.size)),
           h('td', { class: 'acts' }, Q.more(x.file, [
             { label: 'DOWNLOAD', run: () => { location.href = `/api/show/copy?file=${encodeURIComponent(x.file)}`; } },
-            { label: 'RESTORE…', danger: true, run: async () => {
-              if (!await Q.confirm(`Restore the show as it was ${x.at ? new Date(x.at).toLocaleString() : ''}? The show now is kept as a copy first.`, 'RESTORE', true)) return;
+            { label: x.named ? 'OPEN THIS VERSION…' : 'RESTORE…', danger: true, run: async () => {
+              if (!await Q.confirm(x.named ? `Open version ${String(x.why).toUpperCase()} as the show? Current show saved to HISTORY.` : `Restore the show from ${x.at ? new Date(x.at).toLocaleString() : 'this copy'}? Current show saved to HISTORY.`, x.named ? 'OPEN' : 'RESTORE', true)) return;
               const r = await Q.call('POST', '/api/show/restore', { file: x.file });
               if (!r.ok) return Q.toast(r.message, true);
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
     root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+    savedLine(true);
   });
+  // The saved line follows the live state: SAVED 10:46:12 AM, or NOT SAVED with the reason, in red.
+  let savedKey = '';
+  const savedLine = (force = false) => {
+    const el = document.getElementById('savedline'), s = Q.state?.saved; if (!el || !s) return;
+    const key = `${s.at}|${s.ok}|${s.message}`; if (!force && key === savedKey) return; savedKey = key;
+    el.className = `savedline m ${s.ok ? 'ok' : 'bad'}`;
+    el.textContent = s.ok ? (s.at ? `SAVED ${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'SAVED') : s.message;
+  };
+  Q.pages.show.render = () => savedLine();
+  Q.pages.show.saved = () => redrawShow();
 
   // ---------- KIOSKS: locked-down playback pages for installs (/kiosk/<id>) ----------
   // A kiosk is one space and a short list of looks, overlays and FX it may fire (and optionally ALL OFF). Its key is
@@ -476,7 +507,7 @@
     if (kPick && !K[kPick]) kPick = null;
     if (!kPick) kPick = Object.keys(K)[0] || null;
     const newKiosk = async () => {
-      const name = await Q.prompt('Name for the new kiosk (for example: Lobby, Studio B wall):', '');
+      const name = await Q.prompt('Kiosk name:', '');
       if (!name) return;
       const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kiosk';
       if (K[id]) return Q.toast(`KIOSK ${id.toUpperCase()} EXISTS`, true);
@@ -488,7 +519,7 @@
         h('td', { class: 'rowname' }, U(k.name || id)), h('td', { class: 'dim' }, U(doc.spaces?.[k.space]?.name || k.space)),
         h('td', { class: 'dim' }, `${(k.items || []).length}${k.release ? ' + ALL OFF' : ''}`), h('td', { class: keys[id] ? '' : 'dim' }, keys[id] ? 'SET' : 'NONE'))),
       Object.keys(K).length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim m' }, 'NO KIOSKS YET')));
-    let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'MAKE A KIOSK, THEN PICK WHAT IT MAY FIRE'));
+    let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NO KIOSKS'));
     if (kPick) {
       const k = K[kPick];
       const f = { name: inp(k.name || kPick), space: sel(k.space, spaces.map(([id, S]) => [id, `${U(S.name || id)} (${id})`])), release: h('input', { type: 'checkbox', checked: !!k.release }) };
@@ -503,7 +534,7 @@
         h('input', { class: 'm', value: d.style.labels[`${it.kind}:${it.id}`] || '', placeholder: 'TILE LABEL (OPTIONAL)', oninput: e => { const v = e.target.value; if (v.trim()) d.style.labels[`${it.kind}:${it.id}`] = v; else delete d.style.labels[`${it.kind}:${it.id}`]; } }),
         h('button', { class: 'mini', title: 'Earlier', disabled: n === 0, onclick: () => { [d.items[n - 1], d.items[n]] = [d.items[n], d.items[n - 1]]; drawOrder(); } }, '▲'),
         h('button', { class: 'mini', title: 'Later', disabled: n === d.items.length - 1, onclick: () => { [d.items[n + 1], d.items[n]] = [d.items[n], d.items[n + 1]]; drawOrder(); } }, '▼')))
-        : [h('div', { class: 'dim m' }, 'TICK WHAT IT MAY FIRE ABOVE')]));
+        : [h('div', { class: 'dim m' }, 'NOTHING SELECTED')]));
       const fill = () => {
         const sp = f.space.value;
         if (sp !== k.space) d.items = d.items.filter(it => doc[SECT[it.kind]]?.[it.id]?.space === sp);
@@ -516,7 +547,7 @@
             } }), ` ${U(o.name || id)}`)))) : null;
         };
         box.replaceChildren(...[group('LOOKS', 'look', 'looks'), group('OVERLAYS', 'overlay', 'overlays'), group('FX', 'fx', 'fx')].filter(Boolean));
-        if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE YET'));
+        if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE'));
         drawOrder();
       };
       f.space.addEventListener('change', fill); fill();
@@ -531,7 +562,7 @@
       const logoImg = h('img', { class: 'klogo', src: S.logo || '', hidden: !S.logo });
       const logoPick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', style: { display: 'none' }, onchange: async e => {
         const file = e.target.files?.[0]; if (!file) return;
-        if (file.size > 250_000) return Q.toast('LOGO TOO BIG: 250 KB AT MOST', true);
+        if (file.size > 250_000) return Q.toast('LOGO TOO BIG (250 KB MAX)', true);
         S.logo = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(file); });
         logoImg.src = S.logo; logoImg.hidden = false;
       } });
@@ -545,15 +576,15 @@
         if (r.ok) { Q.doc = null; redrawKiosks(); }
       };
       const makeLink = async () => {
-        if (keys[kPick] && !await Q.confirm(`Make a new link for ${U(k.name || kPick)}? The link it has now stops working.`, 'NEW LINK', true)) return;
+        if (keys[kPick] && !await Q.confirm(`New link for ${U(k.name || kPick)}? The current link stops working.`, 'NEW LINK', true)) return;
         const r = await Q.call('POST', '/api/kiosk/key', { id: kPick });
         if (!r.ok) return Q.toast(r.message, true);
         kLink = location.origin + r.path; Q.toast(r.message); redrawKiosks();
       };
       const linkBox = kLink ? h('div', { class: 'klink' },
-        h('div', { class: 'k' }, 'KIOSK LINK (SHOWN ONCE: OPEN IT ON THE KIOSK SCREEN)'),
+        h('div', { class: 'k' }, 'KIOSK LINK (SHOWN ONCE)'),
         h('input', { class: 'm', value: kLink, readonly: true, onfocus: e => e.target.select() }),
-        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(kLink); Q.toast('LINK COPIED'); } catch { Q.toast('SELECT THE LINK AND COPY IT', true); } } }, 'COPY'),
+        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(kLink); Q.toast('LINK COPIED'); } catch { Q.toast('COPY FAILED: SELECT AND COPY', true); } } }, 'COPY'),
           h('a', { class: 'btn', href: kLink, target: '_blank', rel: 'noopener' }, 'OPEN'))) : null;
       editor = h('div', { class: 'panel kedit' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `KIOSK · ${U(k.name || kPick)}`), h('span', { class: 'count' }, `/kiosk/${kPick}`), h('span', { class: 'tbsp' }),
@@ -567,20 +598,20 @@
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'TILES: ORDER AND LABELS'), order,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'LAYOUT AND BRANDING'),
         h('div', { class: 'form' },
-          field('TITLE', txt('title', `${U(k.name || kPick)} (THE KIOSK NAME)`)), field('SUBTITLE', txt('subtitle', 'a line under the title, optional')),
+          field('TITLE', txt('title', `${U(k.name || kPick)} (THE KIOSK NAME)`)), field('SUBTITLE', txt('subtitle', 'optional')),
           field('LOGO', h('span', { class: 'row' }, logoImg, logoPick, h('button', { class: 'mini', onclick: () => logoPick.click() }, S.logo ? 'REPLACE…' : 'CHOOSE…'),
             h('button', { class: 'mini', onclick: () => { delete S.logo; logoImg.hidden = true; } }, 'CLEAR'), h('span', { class: 'dim m' }, 'PNG, JPEG, SVG · 250 KB'))),
           field('ACCENT', colour('accent', '#2fd17c')), field('BACKGROUND', colour('bg', '#07090b')),
           field('TILE SIZE', tileSeg), field('COLUMNS', cols), field('HEADINGS', h('label', { class: 'chk' }, heads, ' LOOKS / ON-OFF HEADINGS'))),
-        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+        h('div', { class: 'row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
           h('button', { onclick: makeLink }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
           keys[kPick] ? h('button', { class: 'danger', onclick: async () => { const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick }); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks(); } }, 'REVOKE LINK') : null,
-          h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · ON AIR THE KIOSK LOCKS' : 'NO LINK YET: MAKE ONE FOR THE KIOSK SCREEN')),
+          h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · LOCKS ON AIR' : 'NO LINK')),
         linkBox);
     }
     root.replaceChildren(h('div', { class: 'pad' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'KIOSKS'), h('span', { class: 'count' }, `${Object.keys(K).length} KIOSK${Object.keys(K).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
-        h('button', { class: 'act', title: 'A locked-down playback page for one space: a lobby screen, a B-studio wall panel', onclick: newKiosk }, 'NEW KIOSK…')),
+        h('button', { class: 'act', title: 'Locked playback page for one space', onclick: newKiosk }, 'NEW KIOSK…')),
       h('div', { class: 'kioskpage' }, h('div', { class: 'kleft' }, h('div', { class: 'panel' }, list), kPick ? kioskPreview(kPick) : null), editor)));
   });
 })();

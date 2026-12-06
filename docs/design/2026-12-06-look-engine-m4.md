@@ -222,6 +222,113 @@ SAFE already exists as a command:
 - **Dimmer curves:** set per fixture on PATCH (`curve` in the show file). LINEAR is the default; S, SQUARE and LOG are built in. CUSTOM takes `in:out` points in %, and two points at the same `in` make a step, so `0:0 100:0 100:100` stays dark until full and then snaps on (a dimmer used as a switched circuit).
 - The curve is the last step before DMX: after the grand master, SAFE and trim. Levels, the stage map and Companion still show the uncurved level.
 
+## Tablets and phones (AC, Dec 6)
+
+AC: usable on a tablet, "blocked or minimally usable on a phone screen".
+
+- **Tablet (touch):** on a touch screen every button, field and list row is at least 44 px. Inputs use 16 px text, so iOS doesn't zoom when one is focused, and hover colours don't stick after a tap. No control is shown only on hover. Long info in the command bar's top row shows whole when that row is tapped, since there are no tooltips.
+- **Portrait:** under 900 px wide, the two- and three-column pages stack and the top bar's page list scrolls sideways. Under 1100 px the show name and clock leave the top bar.
+- **On-screen keyboard:** the command bar sits on top of the keyboard and the page shrinks above it (`visualViewport` on iOS, `interactive-widget=resizes-content` on Android). Tapping a channel or group fills the command line without focusing it, so the keyboard only opens when the line is tapped. The help search doesn't grab focus on touch either.
+- **Phone:** a screen under 600 px wide, or a touch screen under 500 px tall (a phone on its side), gets a phone view instead of the panel. It shows one space (picker at the top), LIVE and NEXT, that space's looks and HOME to pick NEXT from, and TAKE, BACK and SAFE. There are no modes, programming, command line or setup. Each button sends the same command as the PLAYBACK board's button.
+- Not checked on real devices or in a browser here (no browser in this environment); checked through the served files and tests only.
+
+## Big monitors and FULL SCREEN (AC, Dec 6)
+
+AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the top left. A control room that gives a monitor to lighting needs a full-screen mode, but not a kiosk.
+
+- **PLAYBACK always:** the boards share the width (one space fills it; two sit side by side). Look buttons sit in a grid whose buttons and text grow with the board.
+- **FULL SCREEN** (button on PLAYBACK): the browser goes full screen and the top bar and command line hide. The boards fill the screen, one column per space while each board keeps about 560 px, and the rows share the height. A wide board (over about 860 px) splits in two: looks, overlays and FX on the left; LIVE and NEXT with level maps that take the spare height, LIT / OVERLAYS / FX counts, TAKE / BACK / RELEASE and GM on the right. Sizes grow with the board but are capped (AC: a bigger screen made huge TAKE and BACK buttons), so extra room goes to layout. A narrow board keeps one column. All of a board's controls stay. EXIT FULL SCREEN or Escape goes back.
+- The mode is remembered per browser, so a dedicated monitor comes back to it after a reload. The browser's own full screen needs a click after a reload (or F11).
+- Kiosks (SETUP > KIOSKS) stay a separate, locked-down option.
+
+## Opening a show and pinned action bars (AC, Dec 6)
+
+- SETUP > SHOW: OPEN SHOW… (the file becomes the show: REPLACE for a QLX show file, NEW SHOW for other formats) is separate from IMPORT INTO THIS SHOW… (add or update parts). The export reads SAVE A COPY > DOWNLOAD A COPY and says nothing in QLX changes. Download names carry date and time (the server's clock) so a new copy doesn't overwrite an older one.
+- Rows of SAVE / APPLY buttons use `.actbar`: sticky to the bottom of the scrolling page, so the action stays visible while a long form or table scrolls.
+
+## Short forms, COPY/MOVE and UNDO (AC, Dec 6)
+
+One table, `src/look/cli/aliases.js`, feeds the parser, the live check, HELP and the cheat sheet. Every command word has
+a short form (R RECORD, U UPDATE, DEL DELETE, C COPY, MV MOVE, L LABEL, CLR CLEAR, Z UNDO, Y REDO, GO/TK TAKE, BK BACK,
+REL RELEASE) and every target takes a glued number (C101, G5, CP200, IP10, PR201, LK12 or Q12, OV3, FX2). = is read as + (no Shift). Collisions follow
+Eos: C alone is COPY, C101 is channel 101; F is FULL, so FIX has no short form; L is LABEL, so LOOK is LK or Q.
+
+COPY x TO n and MOVE x TO n renumber palettes, groups and looks (look numbers are optional, per space). A taken
+number needs REPLACE: COPY overwrites it in place, MOVE deletes it first.
+
+UNDO / REDO (Z / Y, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) step through show edits, 50 deep. Playback, SAFE and GM are not
+undone (BACK undoes a TAKE). Opening another show clears the history; an import into this show is one step. A Setup
+edit needs the PIN to undo. The Delete key deletes the palette, group or look open on the page, after a confirm.
+
+## Colour picker (AC, Dec 6)
+
+A colour is held as CIE 1931 xy (`x`, `y` parameters), whichever view picked it. At output each fixture turns it into
+its own colour (`src/look/colour.js`, `profile.js`): a hue/sat or RGB unit into hue and saturation inside the sRGB
+triangle (emitter primaries are not in the profiles yet, so sRGB is assumed); a CCT unit into CCT and tint, clamped to
+its range (no tint slot: the nearest point on the blackbody line). The picker shows each fixture type's result and
+marks it OUT OF RANGE where it can't make the target. Older CCT, tint, hue and sat values still work; a new pick saves
+xy and takes the fixture's other colour values out, in one edit (one UNDO). Within a palette, a fixture's own xy wins
+over colour values its type or group gives it. Fades between xy and older colour values start from the colour the
+fixture was making.
+
+Views, linked to one target: XY chart (spectral locus, blackbody line, each type's gamut, the gel book's dots; hover
+for name and transmission), HUE/SAT wheel, CCT with tint (mired slider), and GEL (book, find by number or name, sort by
+hue or number, the nearest gels in the book). Opens from PALETTES > preset detail (a fixture's swatch, or PICK… on the
+TICKED row) and from the programmer (COLOUR…, which types `XY x y` for the selection). A gel pick keeps its code on the
+palette (`gel`), when every colour fixture in it got the gel.
+
+Gels: `src/look/gels.js`, built by `tools/gels-build.mjs` from color-filter-sds (MIT; `third_party/color-filter-sds/`):
+1,207 gels from Lee, Roscolux, E-Colour+, GamColor, Apollo, Roscolene, Cinegel, Permacolor and OPTI-FLECS. Their xy is
+the light through the gel from a tungsten source (illuminant A). GAM numbers missing from the dataset take their Lee
+match from AC's Lee to GAM crossover list (marked `= Lnnn`); Apollo's xy comes from its RGB swatch (marked ≈). Eleven
+entries whose xy no light can have were left out.
+
+Number fields drag: press and drag up or down, finer near where the press began and faster further away. Typing still
+works. On touch, a vertical drag adjusts and a horizontal one still scrolls.
+
+### Emitter sliders and live changes (AC, Dec 6)
+The picker has an emitter tab (RGB, RGBW, RGBAL… named by the emitters the selected fixture types have): a
+slider and a drag field per emitter, and a swatch that shows the mix and its brightness as you move them. The
+colour is stored as the xy that mix makes; each fixture remakes that xy at output with its own colour model, so
+amber and lime levels are not kept as levels (amber and lime chromaticity and output are estimated until a
+profile gives them). From PROGRAMMER the picker is live: every change goes to the rig while you drag, at most ten
+times a second, and DONE closes it. The programmer's CCT field is live the same way while dragged. In the preset
+table a dragged colour value moves the row's swatch live and is saved on release or Enter, so a drag is one edit
+and one UNDO step. Drag fields stay inside their parameter's range; about 200 px covers it.
+
+## Ports: Windows, Mac and tablets (AC, Dec 6)
+- The engine as one file per platform (Node single executable application, `tools/sea/`): Windows x64, Mac arm64 and
+  x64, Linux x64, built and attached to each release tag (`.github/workflows/release.yml`). Shows in `~/QLX/shows`,
+  outside the app, so an upgrade keeps them. Unsigned for now. No native tablet apps.
+- The panel installs as an app (PWA): `/manifest.webmanifest`, `/sw.js` (network first; app files kept for a reload,
+  never the API or live state), icons in `public/look/icons` (`tools/pwa-icons.mjs`). A kiosk installs as its own app;
+  its manifest carries the key only when it is right, since an iPad home-screen app doesn't share Safari's storage.
+- HTTPS beside HTTP (AC: yes): the box makes its own CA once (`src/tls.js`, no dependencies), name-constrained to local
+  addresses and the box's name, and a yearly engine certificate signed by it. Each tablet trusts `qlx-ca.crt` once
+  (docs/INSTALL.md). `--cert/--key` for an outside certificate, `--no-https` to turn it off. ABOUT > HTTPS AND APP shows
+  the address, the CA fingerprint, INSTALL APP and anything the CA doesn't cover.
+- Not yet tried on a real iPad or Android tablet; the certificate is checked with OpenSSL and Node's TLS.
+
+## Button feedback (AC, Dec 6)
+Many touch screens give nothing back on a tap. Every playback button (PLAYBACK boards, FULL SCREEN, phone view,
+kiosks) now does: TAP the moment it's pressed, SENT when the engine took the command (red with the reason when it
+refused), a fill across the button for as long as its fade runs (a 3 s fade fills over 3 s; an overlay or FX going
+out shrinks; a hit fills over in + hold + out), then a short DONE flash. The engine's status carries each running
+fade as { ms, left } (base fade with via take/back/release, overlays and FX with dir in/out/hit); the panel animates
+from that locally, so the fill is smooth between updates. TAKE fills for a TAKE or a TAKE of HOME, BACK for a BACK,
+and the live look's own button for either.
+
+## OTHER parameters and the strobe lock (AC, Dec 6)
+Anything a profile names that isn't intensity or colour (zoom, strobe, shutter, a raw slot) is an OTHER
+parameter. It can be typed (`ZOOM 40`) on fixtures that have it, recorded by PRESET, and set from the OTHER box
+on PROGRAMMER, which lists the selection's OTHER parameters. Preset detail groups its columns INTENSITY, COLOUR,
+OTHER.
+
+Strobe lock, SETUP > CONFIG > SACN OUTPUT > STROBE: LOCKED by default. While locked, every strobe and shutter
+parameter is held at its profile home (open), whatever looks, presets, FX or the programmer set; the programmer
+shows them greyed as LOCKED. ALLOWED asks to confirm first. SAFE and PANIC always hold them open. AC: "the last
+thing I want to do is have a strobing light". Show file: `output.strobe`, `lock` or `allow`.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.
@@ -229,7 +336,7 @@ SAFE already exists as a command:
 
 ## For AC to check
 
-1. A separate look server and panel beside the Dec 5 panel. The old one is untouched. (Open: keep both for now, or replace the Dec 5 panel. Left as built until AC says.)
+1. A separate look server and panel beside the Dec 5 panel. The old one is untouched. AC (Dec 6): keep both for now.
 2. Tap a look for NEXT, then TAKE (or double-tap). A single tap never goes live.
 3. OSC lines type into MANUAL unless sent to `/qlx/cmd/edit`.
 4. With no `--setup-pin`, the first PIN typed at SETUP becomes the PIN, stored hashed in `<show>.access.json`.
@@ -238,12 +345,15 @@ SAFE already exists as a command:
 7. Home palette: a space with none gets `<space>.home` on its first setpoint. A shared one is edited for every space that uses it.
 8. A name still being typed counts as unfinished (amber). With a space after it, it counts as wrong (red).
 
-AC OK'd 2 to 8 on Dec 6.
+AC OK'd all 8 on Dec 6.
 
 ## Not in this milestone
 
-- Undo (other than BACK).
 - The on-air TAKE rule.
 - Per-person logins (by design there are none).
 - Failover (milestone 5).
 - Screenshots: there is no browser in this environment, so the pages were checked through their API and module loading, not drawn.
+
+## Version, releases and ABOUT (AC, Dec 6)
+
+One version (package.json, also Rust), 0.<milestone>.<patch> before 1.0. Releases are tags vX.Y.Z on dev; CHANGELOG.md. The look server checks origin's release tags at start and daily, read-only (`--no-update-check` off). ABOUT (top bar, or tap QLX) shows version, commit, branch, host, ports, show file and the check. See docs/RELEASES.md.

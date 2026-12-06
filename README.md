@@ -15,6 +15,9 @@ A Rust build of the same controller, with the same config, API and panel, is in 
 
 ## Run it
 
+Windows and Mac: download the one-file look server for your platform from the release, no Node needed, and put the
+panel on tablets as an app over HTTPS. See docs/INSTALL.md.
+
 ```
 node src/server.js --sim                    # the default station (stations/default, KGO here)
 node src/server.js --station=kfsn --sim     # KFSN
@@ -108,6 +111,7 @@ stations/
   kfsn/
     station.json
     brand/logo.svg
+  show/                 the one-show setup for a remote show or small event (see "One-show setup" below)
 ```
 
 The station file holds everything that differs:
@@ -191,6 +195,27 @@ and keep taking fixes from here:
    touch is `stations/default`, and yours wins.
 4. A code change you make that other stations would want: send it back as a pull request against the core, without
    your station folder.
+
+## One-show setup (Aputure Sidus One)
+
+`stations/show/` is a quick start for a remote show or small event: one space, everything on universe 1 at sACN
+priority 100, run on whatever laptop or tablet is there, sending straight to an Aputure Sidus One over its Wi-Fi.
+
+1. On the Sidus One (Sidus Link app or its menu): input sACN, universe 1. It takes one of universes 1 to 4 at a time
+   and passes it on over CRMX and its DMX port. Don't use Art-Net universe 0.
+2. Join the laptop to the Sidus One's network and note its IP address.
+3. Start the controller pointed at it:
+
+   ```
+   node src/server.js --station=show --unicast=<Sidus One IP>
+   ```
+
+   Open `http://localhost:8080/` for the panel and `/setup` to patch. Add `--sim` to start at the Full look.
+4. Set each light's DMX profile and address on the light, and patch the same profile at the same address on PATCH.
+   The Aputure modes are in the library (`config/fixtures/aputure.json`, UNCONFIRMED until checked on the light). The
+   LS 600d Pro is patched at 1/1 to start (5 channels), so the next light starts at address 6.
+
+Looks to start: Full, Half, Work light and Off on the "All lights" group; add the other lights to it on GROUPS.
 
 ## Priority
 
@@ -509,7 +534,7 @@ in the control rooms see STUDIO, B STUDIOS and LOG, nothing else.
   (overlaps channel 909 at 5, runs past 512, no room left, channel already patched). PATCH stays off until all of them
   fit, and the batch is patched all or nothing. Click a patched fixture to see its addresses and groups, edit or
   delete it; LIST shows every fixture in a filterable table. Modes come from the rig and from the profile library in
-  `config/fixtures/`; library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
+  `config/fixtures/` (Aputure and Fluotec so far); library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
   groups it comes out of and the looks that recorded it; those looks get a new version without it, so ROLLBACK brings
   it back.
 - **GROUPS:** create, rename and delete groups, add and take out channels (`101-110, 205`). A group plays on one
@@ -579,7 +604,29 @@ closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.
 node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error
 node src/look/headless.js --show=examples/sample-show.qlx.json           # run it (RossTalk 7788, closures 7789)
 node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
+node tools/eos-to-qlx.js export.csv --ascii=export.asc --map=stations/<id>/eos-qlx.map.json \
+     --out=stations/<id>/main.qlx.json --report=stations/<id>/main.eos-import.md   # an Eos show as a show file
+node tools/compare-shows.js --a=old.qlx.json --b=new.qlx.json            # patch and DMX, trigger by trigger
 ```
+
+The Eos CSV importer (`docs/design/2026-12-06-eos-import.md`) takes the console's CSV export (File, Export, CSV,
+with levels) and makes a show: channels become fixtures (a fixture may sit on a second address, `"also"`),
+groups, colour and intensity palettes, presets, a home palette, one look or overlay per cue, and the operator
+looks and triggers the map file names. The same show's USITT ASCII export (`--ascii`, optional) adds each
+fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
+exports out of git (`*.csv` and `*.asc` are ignored).
+
+Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
+
+| File | Rig |
+|---|---|
+| `sample-show.qlx.json` | Two spaces: interview (universe 6), flash camera (universe 8) |
+| `remote-show.qlx.json` | Remote production: 9 fixtures on universe 1 (LED panels, fresnels, RGBW tubes, a dimmer) |
+| `film-set.qlx.json` | Film set: 15 Aputure fixtures and a dimmer on universe 1 (Sidus One, `stations/show`) |
+| `news-studio.qlx.json` | News studio: 716 fixtures on universes 1-3, 17 looks, 18 overlays, 6 hits on RossTalk macros. Cleaned-up copy of a real Eos studio show (names, numbers and patch changed) |
+
+`examples/demos.json` lists each demo's id, file, name and description for the demo picker. Add a new demo there too;
+`npm test` fails if a file in `examples/` is missing from it.
 
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.

@@ -9,4 +9,11 @@ config/eos/*.report.md
 !test/fixtures/*.asc
 stations/*/data/
 stations/*/eos.report.md
+*.csv
+!test/fixtures/*.csv
+stations/*/*.state.json
+stations/*/*.log.jsonl
 stations/*/show.history/
+shows/
+stations/*/main.qlx.json
+stations/*/main.eos-import.md

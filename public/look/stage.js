@@ -52,7 +52,7 @@
       bar.replaceChildren(...[
         h('span', { class: 'hd' }, 'STAGE'),
         h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
-        h('div', { class: 'seg' }, [['live', 'LIVE', 'What goes out now'], ['stage', 'STAGE', 'Live plus the programmer, even on air'], ['next', 'NEXT', 'A look as it would be after TAKE']].map(([id, l, t]) =>
+        h('div', { class: 'seg' }, [['live', 'LIVE', 'What goes out now'], ['stage', 'STAGE', 'Live plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
           h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => { view = id; Q.store.set('qlx.stage.view', id); Q.render(); fetchNext(); } }, l))),
         view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,

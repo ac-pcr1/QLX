@@ -4,6 +4,8 @@
 //
 // Each topic: title, words (what `HELP <word>` finds it by), syntax lines, examples [line, what it does], notes.
 
+import { shortList, KEY_MAP } from './aliases.js';
+
 export const TOPICS = [
   {
     id: 'select', title: 'Select', words: ['SELECT', 'CH', 'GROUP', 'FIX', 'THRU', '+', '-', 'SELECTION'],
@@ -13,17 +15,17 @@ export const TOPICS = [
     notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it.',
   },
   {
-    id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'PARAM', 'PARAMS'],
-    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100, +n, -n', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '... TIME t'],
+    id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
+    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100, +n, -n', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
     examples: [['GROUP keys AT 70', 'keys to 70%'], ['AT +10', 'selection up 10'], ['101 FULL', 'channel 101 to full'], ['CCT 5600', 'selection to 5600 K'],
-      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds']],
+      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy']],
     notes: 'EDIT types into the PROGRAMMER (reaches stage only while the space is off air). RUN types into MANUAL (live).',
   },
   {
     id: 'palette', title: 'Palettes', words: ['PALETTE', 'PALETTES', 'CP', 'IP', 'PR', 'PRESET'],
-    syntax: ['[selection] CP n | IP n | PR n', '[selection] PALETTE name', 'param CP n   (just that parameter)'],
+    syntax: ['[selection] CP n | IP n | PRESET n (PR n)', '[selection] PALETTE name', 'param CP n   (just that parameter)'],
     examples: [['GROUP keys CP 5', 'colour palette 5 on the keys'], ['PALETTE key-day', 'a named palette'], ['HUE CP 3', 'only the hue from CP 3']],
-    notes: 'CP = colour, IP = intensity, PR = all parameters. Looks keep the reference, so updating a palette updates every look that uses it.',
+    notes: 'CP = colour, IP = intensity, PRESET (PR) = all parameters. Looks keep the reference, so updating a palette updates every look that uses it.',
   },
   {
     id: 'record', title: 'Record and update', words: ['RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY'],
@@ -60,11 +62,18 @@ export const TOPICS = [
     notes: 'SAFE wins only where the work look has values. While a space is on air the PROGRAMMER stays off stage.',
   },
   {
-    id: 'house', title: 'Clear, delete, copy, label', words: ['CLEAR', 'DELETE', 'COPY', 'LABEL', 'TO'],
-    syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)'],
-    examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['LABEL LOOK day Day interview', 'rename it'],
+    id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],
+    syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name | n [REPLACE]', 'MOVE object TO n [REPLACE]', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)'],
+    examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['C CP200 TO 210', 'copy CP 200 to CP 210'],
+      ['MV CP200 TO 205', 'renumber CP 200 as CP 205'], ['MOVE G5 TO 6 REPLACE', 'renumber, overwriting group 6'], ['LABEL LOOK day Day interview', 'rename it'],
       ['GROUP 999 LABEL Test groups', 'name group 999'], ['G999 L Test groups', 'the same, Eos keypad style (L = LABEL)']],
-    notes: 'Objects: LOOK name, OVERLAY name, FX name, CP n, IP n, PR n, PALETTE name, GROUP n|name. The label is the rest of the line, as typed.',
+    notes: 'Objects: LOOK name, OVERLAY name, FX name, CP n, IP n, PR n, PALETTE name, GROUP n|name. The label is the rest of the line, as typed. A taken number needs REPLACE. MOVE renumbers palettes, groups and looks.',
+  },
+  {
+    id: 'undo', title: 'Undo and redo', words: ['UNDO', 'REDO'],
+    syntax: ['UNDO   (Z, Ctrl+Z)', 'REDO   (Y, Ctrl+Y, Ctrl+Shift+Z)'],
+    examples: [['UNDO', 'undo the last show edit'], ['Z', 'the same'], ['REDO', 'put it back']],
+    notes: 'Show edits only: RECORD, UPDATE, DELETE, COPY, MOVE, LABEL, preset cells, patch, groups, palettes. Playback, SAFE and GM are not undone; BACK undoes a TAKE. 50 steps. Opening another show clears the history. A Setup edit needs the PIN to undo.',
   },
   {
     id: 'look', title: 'Look fields', words: ['FIELDS', 'DELAY', 'TAG'],
@@ -80,12 +89,12 @@ export const TOPICS = [
   },
 ];
 
-export const SHORT = [['@ or A', 'AT'], ['T', 'THRU'], ['F, FL', 'FULL'], ['O', 'OUT'], ['G, GR', 'GROUP'], ['AF', 'AT FULL'], ['EXCEPT', '-'],
-  ['PRESET', 'PALETTE'], ['PANIC', 'SAFE'], ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
+// Short forms and keys: one table, in aliases.js.
+export const SHORT = [...shortList(), ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
 
 export const KEYS = [['F1 or ?', 'help (this panel)'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
   ['Enter', 'run the line (an invalid line does not send)'], ['Enter on an empty line', 'recall the last line'], ['Any letter or number', 'typing from anywhere goes to the command line'],
-  ['Tab', 'next field, as usual']];
+  ['Tab', 'next field, as usual'], ...KEY_MAP];
 
 const norm = s => String(s ?? '').trim().toUpperCase();
 

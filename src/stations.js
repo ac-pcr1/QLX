@@ -5,6 +5,8 @@
 //                                looks, hits, triggers, RossTalk and closure maps, tally, panel tabs, sACN
 //   stations/<id>/brand/         logo and any other branding the profile names
 //   stations/<id>/eos.map.json   how its Eos show imports (if it has one)
+//   stations/<id>/eos-qlx.map.json  what an Eos CSV export can't say, for tools/eos-to-qlx.js (look engine)
+//   stations/<id>/<space>.qlx.json  a look-engine show made from it (node src/look/headless.js --show=...)
 //   stations/<id>/fixtures/      fixture profiles only this station uses (optional; config/fixtures is shared)
 //   stations/<id>/data/          saved looks, Setup edits, state and the event log (made at run time, not in git)
 //   stations/default             one line: the station a copy runs when no --station or LX_STATION is given

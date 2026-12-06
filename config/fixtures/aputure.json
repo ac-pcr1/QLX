@@ -1,0 +1,3468 @@
+{
+  "_about": "Aputure fixture profiles, from Aputure's own DMX profile specifications (listed in sources). Unconfirmed in the QLX sense: the layouts are the maker's, but none has been checked on a light here yet (light menu > DMX profile, step a channel, watch the output). These are the basic modes a small show uses: CCT and HSI, 8 and 16 bit, plus a CCT and colour mode where the light has one. The light's DMX profile must match the one patched. Through a Sidus One, the light listens on whichever universe the Sidus One sends out (CRMX and its DMX port). Green/magenta (G/M, tint -100 to +100) and strobe are not straight lines on Aputure lights, so those channels carry a points table (DMX value per setting) and 0 lands in the neutral band.",
+  "status": "unconfirmed",
+  "models": {
+    "LS 600d Pro": {
+      "kind": "daylight (5600 K)",
+      "owned": "yes (AC, Dec 6)",
+      "types": [
+        "aputure_ls_d_5ch"
+      ]
+    },
+    "LS 300d II": {
+      "kind": "daylight (5600 K)",
+      "types": [
+        "aputure_ls_d_5ch"
+      ]
+    },
+    "LS 1200d Pro": {
+      "kind": "daylight (5600 K)",
+      "types": [
+        "aputure_ls_d_5ch"
+      ]
+    },
+    "LS 600c Pro II": {
+      "kind": "full colour",
+      "types": [
+        "aputure_ls600c_cct8",
+        "aputure_ls600c_cct16",
+        "aputure_ls600c_hsi8",
+        "aputure_ls600c_hsi16",
+        "aputure_ls600c_ccthsi8",
+        "aputure_ls600c_ccthsi16"
+      ]
+    },
+    "LS 600c Pro": {
+      "kind": "full colour (same spec as the Pro II)",
+      "types": [
+        "aputure_ls600c_cct8",
+        "aputure_ls600c_cct16",
+        "aputure_ls600c_hsi8",
+        "aputure_ls600c_hsi16",
+        "aputure_ls600c_ccthsi8",
+        "aputure_ls600c_ccthsi16"
+      ]
+    },
+    "Nova P600c": {
+      "kind": "full colour panel",
+      "types": [
+        "aputure_novap600c_cct8",
+        "aputure_novap600c_cct16",
+        "aputure_novap600c_hsi8",
+        "aputure_novap600c_hsi16",
+        "aputure_novap600c_ccthsi8",
+        "aputure_novap600c_ccthsi16"
+      ]
+    },
+    "Nova P300c": {
+      "kind": "full colour panel",
+      "types": [
+        "aputure_novap300c_cct8",
+        "aputure_novap300c_hsi8",
+        "aputure_novap300c_ccthsi8"
+      ]
+    },
+    "NOVA II 2x1": {
+      "kind": "full colour panel (BLAIR-CG)",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "NOVA II 1x1": {
+      "kind": "full colour panel (BLAIR-CG)",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "STORM CS32": {
+      "kind": "full colour point source (BLAIR-CG)",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "STORM 700x": {
+      "kind": "bicolour (CCT+)",
+      "types": [
+        "aputure_stormx_cctplus8",
+        "aputure_stormx_cctplus16",
+        "aputure_stormx_cctplus_control8"
+      ]
+    },
+    "STORM 400x": {
+      "kind": "bicolour (CCT+)",
+      "types": [
+        "aputure_stormx_cctplus8",
+        "aputure_stormx_cctplus16",
+        "aputure_stormx_cctplus_control8"
+      ]
+    },
+    "STORM 1200x": {
+      "kind": "bicolour (CCT+)",
+      "types": [
+        "aputure_stormx_cctplus8",
+        "aputure_stormx_cctplus16",
+        "aputure_stormx_cctplus_control8"
+      ]
+    },
+    "STORM XT52": {
+      "kind": "bicolour (CCT+), profiles 1-3 as the STORM x",
+      "types": [
+        "aputure_stormx_cctplus8",
+        "aputure_stormx_cctplus16",
+        "aputure_stormx_cctplus_control8"
+      ]
+    },
+    "STORM 1000c": {
+      "kind": "full colour (BLAIR-CG), profiles 9-12, 27-28 as NOVA II",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "STORM 80c": {
+      "kind": "full colour (BLAIR-CG), profiles 9-12, 27-28 as NOVA II",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "LS 600d": {
+      "kind": "daylight (5600 K)",
+      "types": [
+        "aputure_ls600d_1ch",
+        "aputure_ls_d_5ch"
+      ]
+    },
+    "LS 300x": {
+      "kind": "bicolour 2700-6500 K",
+      "types": [
+        "aputure_ls300x_6ch"
+      ]
+    },
+    "INFINIBAR PB3 / PB6 / PB12": {
+      "kind": "full colour pixel bar, whole-bar modes",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8"
+      ]
+    },
+    "MT Pro": {
+      "kind": "full colour pixel tube, whole-tube modes",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8"
+      ]
+    },
+    "MC Pro": {
+      "kind": "full colour pocket light",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8",
+        "aputure_mcpro_cct16",
+        "aputure_mcpro_hsic16",
+        "aputure_mcpro_ccthsi16"
+      ]
+    },
+    "INFINIMAT": {
+      "kind": "full colour mat (8x8, 4x4, 2x4, 1x4, 1x2), one-pixel modes",
+      "types": [
+        "aputure_infinimat_cct8",
+        "aputure_infinimat_ccthsi8",
+        "aputure_infinimat_advhsi8",
+        "aputure_infinimat_cct16",
+        "aputure_infinimat_ccthsi16",
+        "aputure_infinimat_advhsi16"
+      ]
+    }
+  },
+  "sources": [
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/LS%20300d%20II/All%20files/LS-600d-Pro-LS-300d-II-common-DMX-Profile-Specification-V1.0.pdf (LS 600d Pro / LS 300d II / LS 1200d Pro common DMX Profile Specification V1.0.1 (Feb 2022))",
+    "https://help.aputure.com/en/ls600d-pro/controlling-device-via-dmx (LS 600d Pro DMX help page: same 5 channels; ch 5 ranges differ from the spec)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/LS%20600c%20Pro%20II/Documents/LS600c%20Pro%20&%20LS600c%20Pro%20II%20DMX%20Profile%20Specification%20V1.6.pdf (LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026))",
+    "https://aputure.com/wp-content/uploads/2022/06/Nova-P600c-DMX-Profile-Specification-V1.1.1.pdf (Nova P600c DMX Profile Specification V1.1.1 (May 2022))",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/NovaP300c-P600c/All%20Files/Nova-P300c-DMX-Profile-Specification-V1.1.pdf (Nova P300c DMX Profile Specification V1.1 (Sep 2022))",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/STORM%20700x/documents/STORM%20700x%20400x%20DMX%20Profile%20Specification%201.1.pdf (STORM 700x/400x DMX Profile Specification 1.1, Dec 2025)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/STORM%201200x/documents/STORM%201200x%20DMX%20Profile%20Specification%20V1.5.pdf (STORM 1200x DMX Profile Specification V1.5, Jul 2025: profiles 1-3 match the 700x)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/NOVA%20II%202x1/documents/NOVA%20II%20-%202x1%20&%201x1%20DMX%20Profile%20Specification%20V1.2.pdf (NOVA II 2x1 & 1x1 DMX Profile Specification V1.2, May 2026; one-pixel profiles only, not the 2x1's two-pixel Light Engine profiles)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/STORM%20CS32/Documents/STORM%20CS32%20DMX%20Profile%20Specification%20V1.0.pdf (STORM CS32 DMX Profile Specification 1.0, Aug 2026: profiles 9-12 and 27-28 match NOVA II)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/STORM%2080c/manuals/STORM%201000c%20&%2080c%20DMX%20Profile%20Specification%20V1.3.pdf (STORM 1000c & 80c DMX Profile Specification V1.3, May 2026: profiles 9-12 and 27-28 match NOVA II)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/STORM%20XT52/Documents/STORM%20XT52%20DMX%20Profile%20Specification%20V1.3.pdf (STORM XT52 DMX Profile Specification V1.3, Jun 2026: profiles 1-3 match the STORM 700x)",
+    "https://help.aputure.com/en/ls600d/dmx-chart (LS 600d DMX chart: Lighting 1 ch, Lighting & FX 5 ch)",
+    "https://help.aputure.com/en/ls300x/wired-dmx-control (LS 300x wired DMX control: one 6-channel profile)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/Infinibar/All%20Files/INFINIBAR%20DMX%20Profile%20Specification%20V2.0.pdf (INFINIBAR DMX Profile Specification, controller firmware V2.0 (Aug 2024))",
+    "https://www.aputure.com/wp-content/uploads/2022/07/MT-Pro-DMX-Profile-Specification-V1.2.pdf (MT Pro DMX Profile Specification V1.1, controller firmware V1.2 (Sep 2022))",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/MC%20Pro/All%20Files/MC%20Pro%20DMX%20Profile%20Specification%20V2.0.pdf (MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025))",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/INFINIMAT/Documents/INFINIMAT%20DMX%20Profile%20Specification%20V1.1.pdf (INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025); one-pixel modes only)"
+  ],
+  "types": {
+    "aputure_ls_d_5ch": {
+      "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "FX_Mode",
+          2,
+          1,
+          5
+        ],
+        [
+          "FX_Select",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Frequency",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Trigger",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "FX_Mode": {
+          "home": 0
+        },
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Frequency": {
+          "home": 0
+        },
+        "FX_Trigger": {
+          "home": 0
+        }
+      },
+      "source": "LS 600d Pro / LS 300d II / LS 1200d Pro common DMX Profile Specification V1.0.1 (Feb 2022)",
+      "_note": "Daylight only (5600 K): intensity is the only light parameter. Ch 2 below 50% (DMX 0-127) is normal lighting, 50% and up (128-255) is effects mode; ch 3 picks the effect in steps of 20 DMX (0 Paparazzi, 20 Fireworks, 40 Faulty bulb, 60 Lightning, 80 TV, 100 Pulsing, 120 Strobe, 140 Explosion), ch 4 its frequency (steps of 20, 1 to 10, 200-219 random), ch 5 triggers Lightning and Explosion. Everything but intensity rests at 0, so the light just dims. Aputure's spec and help page disagree on ch 5's ranges; check on the light before using triggered effects. Newer firmware may offer more profiles: check the light's DMX menu."
+    },
+    "aputure_ls600c_cct8": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 8-bit (4 ch, mode 2)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2300,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)"
+    },
+    "aputure_ls600c_cct16": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 16-bit (7 ch, mode 13)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2300,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)"
+    },
+    "aputure_ls600c_hsi8": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 8-bit (5 ch, mode 5)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2300,
+              11
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)",
+      "_note": "HSI_Base_CCT is the white the saturation fades to, in kelvin (rests at 6500 K, Aputure's default)."
+    },
+    "aputure_ls600c_hsi16": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 16-bit (9 ch, mode 16)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2300,
+              2699
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)",
+      "_note": "HSI_Base_CCT is the white the saturation fades to, in kelvin (rests at 6500 K, Aputure's default)."
+    },
+    "aputure_ls600c_ccthsi8": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 8-bit (8 ch, mode 3)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          8,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2300,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2300,
+              11
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_ls600c_ccthsi16": {
+      "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 16-bit (15 ch, mode 14)",
+      "footprint": 15,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          9,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          11,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          13,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          15,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2300,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2300,
+              2699
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "LS600c Pro & LS600c Pro II DMX Profile Specification V1.6 (Apr 2026)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_novap600c_cct8": {
+      "model": "Aputure Nova P600c, CCT 8-bit (4 ch, mode 2)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)"
+    },
+    "aputure_novap600c_cct16": {
+      "model": "Aputure Nova P600c, CCT 16-bit (7 ch, mode 16)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)"
+    },
+    "aputure_novap600c_hsi8": {
+      "model": "Aputure Nova P600c, HSI 8-bit (5 ch, mode 5)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              0
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)",
+      "_note": "HSI_Base_CCT is in kelvin, 2000-10000 K across the channel (no 6500 K band as on the LS 600c); it rests at 6500 K here."
+    },
+    "aputure_novap600c_hsi16": {
+      "model": "Aputure Nova P600c, HSI 16-bit (9 ch, mode 19)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              0
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)",
+      "_note": "HSI_Base_CCT is in kelvin, 2000-10000 K across the channel; it rests at 6500 K here."
+    },
+    "aputure_novap600c_ccthsi8": {
+      "model": "Aputure Nova P600c, CCT & HSI 8-bit (8 ch, mode 3)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          8,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              0
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_novap300c_cct8": {
+      "model": "Aputure Nova P300c, CCT 8-bit (3 ch, mode 2)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        }
+      },
+      "source": "Nova P300c DMX Profile Specification V1.1 (Sep 2022)",
+      "_note": "No strobe channel: the P300c's strobe is in its FX profile only. The spec writes G/M as -0.9 to 0.9 on the same DMX bands as the other Aputure lights."
+    },
+    "aputure_novap300c_hsi8": {
+      "model": "Aputure Nova P300c, HSI 8-bit (3 ch, mode 5)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        }
+      },
+      "source": "Nova P300c DMX Profile Specification V1.1 (Sep 2022)"
+    },
+    "aputure_novap300c_ccthsi8": {
+      "model": "Aputure Nova P300c, CCT & HSI 8-bit (6 ch, mode 3)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        }
+      },
+      "source": "Nova P300c DMX Profile Specification V1.1 (Sep 2022)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_stormx_cctplus8": {
+      "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 8-bit (3 ch, profile 1)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2500,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        }
+      },
+      "source": "STORM 700x/400x DMX Profile Specification 1.1 (Dec 2025); STORM 1200x DMX Profile Specification V1.5 (Jul 2025); STORM XT52 DMX Profile Specification V1.3 (Jun 2026)"
+    },
+    "aputure_stormx_cctplus16": {
+      "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 16-bit (6 ch, profile 2)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2500,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              3933
+            ],
+            [
+              -99,
+              5244
+            ],
+            [
+              -1,
+              30146
+            ],
+            [
+              0,
+              33751
+            ],
+            [
+              1,
+              37356
+            ],
+            [
+              99,
+              62914
+            ],
+            [
+              100,
+              64225
+            ]
+          ]
+        }
+      },
+      "source": "STORM 700x/400x DMX Profile Specification 1.1 (Dec 2025); STORM 1200x DMX Profile Specification V1.5 (Jul 2025); STORM XT52 DMX Profile Specification V1.3 (Jun 2026)"
+    },
+    "aputure_stormx_cctplus_control8": {
+      "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ & Control 8-bit (6 ch, profile 3)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2500,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              129
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Control": {
+          "fixed": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "STORM 700x/400x DMX Profile Specification 1.1 (Dec 2025); STORM 1200x DMX Profile Specification V1.5 (Jul 2025); STORM XT52 DMX Profile Specification V1.3 (Jun 2026)",
+      "_note": "Strobe 1-100% is Aputure's constant strobe (0.4-25 Hz); the random band (DMX 14-128) isn't used. The control channel is held at 0: its commands (smoothing, signal flash) are set on the light. Fan rests at 0, Auto, and only follows DMX when the light's fan mode is set to DMX Controlled; the bands are 0-15% Auto, 16-30% High, 31-45% Medium, 46-60% Low, 61-75% Delayed, 76-100% Silent."
+    },
+    "aputure_blaircg_cctplus8": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 1800,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)"
+    },
+    "aputure_blaircg_cctplus16": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 1800,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              3933
+            ],
+            [
+              -99,
+              5244
+            ],
+            [
+              -1,
+              30146
+            ],
+            [
+              0,
+              33751
+            ],
+            [
+              1,
+              37356
+            ],
+            [
+              99,
+              62914
+            ],
+            [
+              100,
+              64225
+            ]
+          ]
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)"
+    },
+    "aputure_blaircg_hsi8": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)",
+      "_note": "White is fixed at 6500 K in this profile."
+    },
+    "aputure_blaircg_hsi16": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)",
+      "_note": "White is fixed at 6500 K in this profile."
+    },
+    "aputure_blaircg_hsicplus8": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 1800,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)",
+      "_note": "One mode for white and colour, no crossfade: saturation 0 is white at the CCT and G/M set, saturation up moves toward the hue."
+    },
+    "aputure_blaircg_hsicplus16": {
+      "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          7,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          9,
+          2,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 1800,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              3933
+            ],
+            [
+              -99,
+              5244
+            ],
+            [
+              -1,
+              30146
+            ],
+            [
+              0,
+              33751
+            ],
+            [
+              1,
+              37356
+            ],
+            [
+              99,
+              62914
+            ],
+            [
+              100,
+              64225
+            ]
+          ]
+        },
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        }
+      },
+      "source": "NOVA II 2x1 & 1x1 DMX Profile Specification V1.2 (May 2026); STORM CS32 DMX Profile Specification 1.0 (Aug 2026); STORM 1000c & 80c DMX Profile Specification V1.3 (May 2026)",
+      "_note": "One mode for white and colour, no crossfade: saturation 0 is white at the CCT and G/M set, saturation up moves toward the hue."
+    },
+    "aputure_ls600d_1ch": {
+      "model": "Aputure LS 600d, Lighting (1 ch)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "LS 600d DMX chart, Aputure help centre (Lighting 1 ch, FX 4 ch, Lighting & FX 5 ch)",
+      "_note": "Daylight only (5600 K). The original LS 600d's Lighting & FX profile (5 ch) has the same layout as the LS 600d Pro's: use aputure_ls_d_5ch for it."
+    },
+    "aputure_ls300x_6ch": {
+      "model": "Aputure LS 300x, DMX (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "FX_Frequency",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Mode",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Select",
+          5,
+          1,
+          5
+        ],
+        [
+          "FX_Trigger",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Color_Temperature": {
+          "points": [
+            [
+              2700,
+              2
+            ],
+            [
+              6500,
+              193
+            ]
+          ]
+        },
+        "FX_Frequency": {
+          "home": 0
+        },
+        "FX_Mode": {
+          "home": 0
+        },
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Trigger": {
+          "home": 0
+        }
+      },
+      "source": "LS 300x wired DMX control, Aputure help centre (one 6-channel profile)",
+      "_note": "CCT steps 100 K per 5 DMX: 0-5 is 2700 K, 26-30 3200 K, 146-150 5600 K, 191-195 6500 K, 196-255 undefined; the points aim at the middle of each step. No G/M channel. The channel order differs from the LS 600d Pro: ch 3 is FX frequency, ch 4 picks Manual (0-127) or FX (128-255), ch 5 the effect, ch 6 the Lightning/Explosion trigger. FX channels rest at 0, so the light just dims."
+    },
+    "aputure_novap600c_ccthsi16": {
+      "model": "Aputure Nova P600c, CCT & HSI 16-bit (15 ch, mode 17)",
+      "footprint": 15,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          9,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          11,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          13,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          15,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              0
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Nova P600c DMX Profile Specification V1.1.1 (May 2022)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_pixel_cct8": {
+      "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "INFINIBAR DMX Profile Specification, controller firmware V2.0 (Aug 2024); MT Pro DMX Profile Specification V1.1, controller firmware V1.2 (Sep 2022); MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)",
+      "_note": "Whole-fixture control (one pixel). INFINIBAR and MT Pro write hue as 1-360 degrees, MC Pro as 0-359 (under 1.5 degrees apart). Aputure's INFINIBAR and MT Pro sheets print the G/M rows garbled; the bands used are the same as MC Pro's and every other Aputure light's."
+    },
+    "aputure_pixel_hsi8": {
+      "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              11
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "INFINIBAR DMX Profile Specification, controller firmware V2.0 (Aug 2024); MT Pro DMX Profile Specification V1.1, controller firmware V1.2 (Sep 2022); MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)",
+      "_note": "HSI_Base_CCT: DMX 0-10 is 6500 K, 11-255 is 2000-10000 K; it rests at 6500 K here. INFINIBAR and MT Pro write hue as 1-360 degrees, MC Pro as 0-359 (under 1.5 degrees apart). Aputure's INFINIBAR and MT Pro sheets print the G/M rows garbled; the bands used are the same as MC Pro's and every other Aputure light's."
+    },
+    "aputure_pixel_ccthsi8": {
+      "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "INFINIBAR DMX Profile Specification, controller firmware V2.0 (Aug 2024); MT Pro DMX Profile Specification V1.1, controller firmware V1.2 (Sep 2022); MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation. INFINIBAR and MT Pro write hue as 1-360 degrees, MC Pro as 0-359 (under 1.5 degrees apart). Aputure's INFINIBAR and MT Pro sheets print the G/M rows garbled; the bands used are the same as MC Pro's and every other Aputure light's."
+    },
+    "aputure_mcpro_cct16": {
+      "model": "Aputure MC Pro, CCT 16-bit (7 ch, mode 14)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)"
+    },
+    "aputure_mcpro_hsic16": {
+      "model": "Aputure MC Pro, HSIC 16-bit (9 ch, mode 17)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              2622
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)",
+      "_note": "HSI_Base_CCT: DMX 0-2621 is 6500 K, 2622-65535 is 2000-10000 K; it rests at 6500 K here."
+    },
+    "aputure_mcpro_ccthsi16": {
+      "model": "Aputure MC Pro, CCT & HSI 16-bit (13 ch, mode 15)",
+      "footprint": 13,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          9,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          11,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          13,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 359
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation."
+    },
+    "aputure_infinimat_cct8": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT 8-bit (6 ch, mode 2)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_infinimat_ccthsi8": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT & HSI 8-bit (9 ch, mode 3)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          8,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          9,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 1,
+          "max": 360
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_infinimat_advhsi8": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, Adv. HSI 8-bit (7 ch, mode 5)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          7,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              10
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "HSI_Base_CCT: DMX 0-9 is 6500 K, 10-255 is 2000-10000 K; it rests at 6500 K here. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_infinimat_cct16": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT 16-bit (15 ch, mode 16)",
+      "footprint": 15,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          14,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          15,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "Aputure's table leaves channels 8-13 undefined and puts fan and dimming curve at 14 and 15, as copied here; check on the light. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_infinimat_ccthsi16": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT & HSI 16-bit (15 ch, mode 17)",
+      "footprint": 15,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          9,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          11,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          13,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          14,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          15,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7209
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0.1,
+          "max": 360
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "Crossfade 0 shows the CCT side (CCT, G/M), 100 the HSI side (hue, saturation, base CCT): a look that wants colour sets Crossfade to 100 as well as hue and saturation. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_infinimat_advhsi16": {
+      "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, Adv. HSI 16-bit (11 ch, mode 19)",
+      "footprint": 11,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          7,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          10,
+          1,
+          5
+        ],
+        [
+          "Dimming_Curve",
+          11,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359.9
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              2296
+            ],
+            [
+              10000,
+              65535
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Dimming_Curve": {
+          "fixed": 0
+        }
+      },
+      "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
+      "_note": "HSI_Base_CCT: DMX 0-2295 is 6500 K, 2296-65535 is 2000-10000 K; it rests at 6500 K here. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    }
+  }
+}

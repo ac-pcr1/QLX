@@ -40,6 +40,10 @@ test('server: key per kiosk, only its items, locked on air, revoke, and the page
     assert.match(made.path, /^\/kiosk\/lobby\?key=/);
     assert.equal(JSON.stringify(s.engine.doc).includes(made.key), false, 'the key is not in the show');
     const k = { 'x-qlx-kiosk': made.key };
+    // Installed as an app (an iPad home-screen app has its own storage): the manifest carries the key only when right.
+    assert.equal((await req(`/manifest.webmanifest?kiosk=lobby&key=${made.key}`)).body.start_url, made.path);
+    assert.equal((await req('/manifest.webmanifest?kiosk=lobby&key=wrong')).body.start_url, '/kiosk/lobby');
+    assert.equal((await req('/manifest.webmanifest?kiosk=lobby')).body.name, 'QLX LOBBY');
     assert.equal((await req('/api/k/lobby?key=wrong')).status, 403);
     const st = (await req('/api/k/lobby', { headers: k })).body;
     assert.deepEqual(st.items.map(i => i.name.toLowerCase()), ['day', 'night', 'bg red'].map(n => n.replace(' ', st.items[2].name.toLowerCase().includes('-') ? '-' : ' ')));
@@ -48,11 +52,17 @@ test('server: key per kiosk, only its items, locked on air, revoke, and the page
     assert.equal(r.ok, true, r.message);
     assert.equal(s.engine.status().interview.look, 'night');
     assert.equal(r.state.items.find(i => i.id === 'night').on, true);
+    // the tile that started a fade gets its length and what is left, for the fill (night: 4 s in all)
+    const run = r.state.items.find(i => i.id === 'night').run;
+    assert.equal(run.ms, 4000);
+    assert.ok(run.left > 3000 && run.left <= 4000, `left ${run.left}`);
+    assert.equal(r.state.items.find(i => i.id === 'day').run, undefined);
     assert.equal((await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'goal' }, headers: k })).body.message, 'NOT ON THIS KIOSK');
     // overlays toggle
     r = (await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'bg-red' }, headers: k })).body;
     assert.equal(r.ok, true);
     assert.equal(r.state.items.find(i => i.id === 'bg-red').on, true, 'on from the tap, during its fade-in');
+    assert.equal(r.state.items.find(i => i.id === 'bg-red').run.dir, 'in');
     r = (await req('/api/k/lobby/fire', { body: { kind: 'overlay', id: 'bg-red' }, headers: k })).body;
     assert.equal(r.state.items.find(i => i.id === 'bg-red').on, false, 'a second tap turns it off');
     // on air: locked

@@ -40,7 +40,33 @@
     pages: {},
   };
   window.QLX = Q;
+  // Tablets and phones (AC, Dec 6). touch: a finger, not a mouse (bigger targets in touch.css, no focus that pops
+  // the on-screen keyboard unasked). phone: a phone-size screen, which gets the small PLAYBACK view in phone.js
+  // instead of the full panel. Both follow the screen live (rotate a phone to landscape and it stays a phone).
+  const mqTouch = matchMedia('(pointer: coarse)'), mqPhone = matchMedia('(max-width: 599px), (max-height: 499px) and (pointer: coarse)');
+  Q.touch = mqTouch.matches; Q.phone = mqPhone.matches;
+  mqTouch.addEventListener?.('change', () => { Q.touch = mqTouch.matches; });
+  mqPhone.addEventListener?.('change', () => { if (Q.phone !== mqPhone.matches) { Q.phone = mqPhone.matches; built = false; Q.render(true); } });
+  // The on-screen keyboard: --kb is how much of the window it covers, so the command bar (position: fixed) sits on
+  // top of it and the page above shrinks to fit. iOS keeps the layout viewport full height and only shrinks the
+  // visual viewport, so this is where the keyboard shows up there; Android with interactive-widget=resizes-content
+  // shrinks the layout instead and --kb stays 0.
+  const vv = window.visualViewport;
+  if (vv) {
+    const kb = () => {
+      const covered = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--kb', `${covered > 80 ? covered : 0}px`);
+    };
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); kb();
+  }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
+  // One short, faint example per page in the empty command line (AC, Dec 6: no running suggestions; F1 for help).
+  const PAGE_HINT = {
+    playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
+    programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
+    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
+  };
+  Q.pageHint = () => `${PAGE_HINT[Q.page] ? PAGE_HINT[Q.page] + ' · ' : ''}F1 HELP`;
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK'], ['log', 'LOG']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE'], ['log', 'LOG']],
@@ -57,11 +83,75 @@
   };
   // Run typed commands (what every button does). The result and the line it stands for go on the bar.
   Q.send = async (cmds, { quiet = false } = {}) => {
-    const list = Array.isArray(cmds) ? cmds : [cmds];
+    const list = Array.isArray(cmds) ? cmds : [cmds], k = tapKey;
     const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel' });
+    if (k) mark(k, r.ok === false ? 'bad' : 'sent', r.ok === false ? 1200 : 600);
     if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
     return r;
   };
+
+  // ---- Button feedback (AC, Dec 6) ----
+  // Many touch screens give nothing back on a tap. Every playback button does: TAP the moment it's pressed, SENT
+  // when the engine took it (red with the reason when it refused), a fill across the button for as long as its
+  // fade runs (a 3 s fade fills over 3 s), then DONE. A button names what it shows with data-run="key key…":
+  // fade:<space>, via:take|back|release:<space>, ov:<space>:<overlay>, fx:<space>:<fx>.
+  Q.runs = new Map();                    // key -> { end (performance.now), ms, dir }
+  const marks = new Map();               // key -> { cls: sent | bad | done, until }
+  let tapKey = null, decoTimer = null;
+  const mark = (k, cls, ms) => { marks.set(k, { cls, until: performance.now() + ms }); decorate(); };
+  Q.trackRuns = state => {
+    const t = performance.now(), seen = new Set();
+    const put = (k, r) => {
+      if (!r) return;
+      seen.add(k);
+      const old = Q.runs.get(k), end = t + r.left;
+      // Keep the end it had unless it moved for real (a new fade), so the fill doesn't jitter with each update.
+      Q.runs.set(k, old && old.ms === r.ms && old.dir === r.dir && Math.abs(old.end - end) < 200 ? old : { end, ms: r.ms, dir: r.dir });
+    };
+    for (const [sid, st] of Object.entries(state?.spaces || {})) {
+      put(`fade:${sid}`, st.fade);
+      if (st.fade) put(`via:${st.fade.via}:${sid}`, st.fade);
+      for (const o of st.overlays || []) put(`ov:${sid}:${o.overlay}`, o.run);
+      for (const o of st.fx || []) put(`fx:${sid}:${o.fx}`, o.run);
+    }
+    // Gone before its end: cut short (another TAKE, toggled back): no DONE for it.
+    for (const [k, r] of Q.runs) if (!seen.has(k) && r.end - t > 250) Q.runs.delete(k);
+    decorate();
+  };
+  function decorate() {
+    const t = performance.now();
+    for (const [k, r] of Q.runs) if (r.end <= t) { Q.runs.delete(k); marks.set(k, { cls: 'done', until: t + 700 }); }
+    for (const [k, m] of marks) if (m.until <= t) marks.delete(k);
+    for (const el of document.querySelectorAll('[data-run]')) {
+      const keys = el.dataset.run.split(' ').filter(Boolean);
+      const rk = keys.find(k => Q.runs.has(k)), r = rk && Q.runs.get(rk), id = r ? `${rk}@${Math.round(r.end)}` : '';
+      if (el.dataset.runid !== id) {
+        el.dataset.runid = id;
+        el.classList.remove('running', 'runout');
+        if (r) {
+          el.style.setProperty('--run-ms', `${r.ms}ms`);
+          el.style.setProperty('--run-at', `${-Math.max(0, r.ms - (r.end - t))}ms`);
+          void el.offsetWidth;                 // restart the fill from where this fade is now
+          el.classList.add('running');
+          el.classList.toggle('runout', r.dir === 'out');
+        }
+      }
+      const m = keys.map(k => marks.get(k)).find(Boolean);
+      for (const c of ['sent', 'bad', 'done']) el.classList.toggle(c, m?.cls === c);
+    }
+    clearTimeout(decoTimer); decoTimer = null;
+    if (Q.runs.size || marks.size) decoTimer = setTimeout(decorate, 100);
+  }
+  Q.decorate = decorate;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('button'); if (!b || b.disabled) return;
+    b.classList.add('tap'); setTimeout(() => b.classList.remove('tap'), 180);
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-run]');
+    tapKey = b ? b.dataset.run.split(' ')[0] : null;
+    setTimeout(() => { tapKey = null; }, 0);
+  }, true);
   // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
   Q.line = async (line, extra = {}) => {
     const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
@@ -87,12 +177,68 @@
     d.onclose = () => { res(d.returnValue === 'yes'); d.remove(); };
     document.body.append(d); d.showModal();
   });
+  // Drag to adjust a number field (AC, Dec 6): press in it and drag up or down. The further from where the press
+  // started, the faster it runs; close to it, fine steps. A press with no drag is a normal click (type as before).
+  // Fires 'input' while dragging and 'change' on release. opts: p (a show parameter: its step and range),
+  // step, min, max, start (value when blank), done (called after a drag ends).
+  // Values stay inside the range (intensity 0-100, CCT 1000-20000 K…), and a drag of about 200 px covers it.
+  Q.dragNum = (inp, opts = {}) => {
+    const R = opts.p ? Q.paramRange(opts.p) : null;
+    opts = { ...opts, step: opts.step ?? (opts.p ? Q.paramStep(opts.p) : 1), min: opts.min ?? R?.[0], max: opts.max ?? R?.[1] };
+    const step = opts.step, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    const span = (opts.min != null && opts.max != null ? opts.max - opts.min : 100) / step;
+    let y0 = null, v0 = 0, dragging = false, pid = null, dragged = false;
+    inp.classList.add('dragnum');
+    inp.addEventListener('pointerdown', e => {
+      if (inp.disabled || e.button > 0) return;
+      y0 = e.clientY; dragging = false; pid = e.pointerId;
+      const cur = parseFloat(inp.value);
+      v0 = Number.isFinite(cur) ? cur : (opts.start ?? parseFloat(inp.placeholder) ?? 0);
+      if (!Number.isFinite(v0)) v0 = opts.min ?? 0;
+      if (opts.min != null) v0 = Math.max(opts.min, v0);
+      if (opts.max != null) v0 = Math.min(opts.max, v0);
+    });
+    inp.addEventListener('pointermove', e => {
+      if (y0 == null || e.pointerId !== pid) return;
+      const d = y0 - e.clientY;
+      if (!dragging) { if (Math.abs(d) < 5) return; dragging = true; inp.setPointerCapture?.(pid); inp.classList.add('dragging'); inp.blur(); window.getSelection?.()?.removeAllRanges(); }
+      e.preventDefault();
+      // steps: fine near the start (a step per 3 px), the whole range by about 200 px
+      const a = Math.abs(d) - 5, n = Math.sign(d) * Math.round(a / 3 + (a / 200) ** 2 * span);
+      let v = v0 + n * step;
+      if (opts.min != null) v = Math.max(opts.min, v);
+      if (opts.max != null) v = Math.min(opts.max, v);
+      const t = v.toFixed(dec);
+      if (inp.value !== t) { inp.value = t; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    const end = e => {
+      if (y0 == null || (e && e.pointerId !== pid)) return;
+      y0 = null;
+      if (!dragging) return;
+      dragging = false; dragged = true; inp.classList.remove('dragging');
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      opts.done?.();
+      setTimeout(() => { dragged = false; }, 400);
+    };
+    inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end);
+    // The end of a drag is not a tap: no focus, no on-screen keyboard.
+    inp.addEventListener('touchend', e => { if (dragged || dragging) e.preventDefault(); });
+    inp.addEventListener('mouseup', e => { if (dragged) { e.preventDefault(); inp.blur(); } });
+    return inp;
+  };
+  // The drag step for a show parameter.
+  Q.paramStep = p => ({ cct: 10, x: 0.001, y: 0.001 }[p] ?? 1);
+  // A show parameter's range (params.js RANGE; emitters, strobe and other parameters 0-100 %).
+  Q.paramRange = p => ({ intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100], x: [0, 0.8], y: [0, 0.9] }[p] ?? [0, 100]);
   // Selections post to the command line, as on Eos: after a tap selects something, the line holds the selection
   // ("GROUP 1 - CH 101 ") with the cursor at the end, ready for AT 50. Sending it re-selects the same thing first.
   Q.postSelection = () => {
     const i = $('#cmdline'); if (!i || !Q.bar?.selection) return;
     i.value = Q.posted = `${Q.bar.selection} `;
     i.dispatchEvent(new Event('input'));
+    // On a touch screen the line fills but doesn't take focus: focus would throw the on-screen keyboard over the
+    // page after every tap. A tap on the line opens it when wanted.
+    if (Q.touch) return;
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
@@ -146,6 +292,34 @@
     d.onclose = () => { res(d.returnValue === 'ok' ? inp.value.trim() : null); d.remove(); };
     document.body.append(d); d.showModal(); inp.focus(); inp.select();
   });
+  // Demo shows (examples/): a list to open as a copy. On a first start (no show given, nothing in it yet) the same
+  // dialog also offers an empty show, named here; the Setup PIN is not asked then.
+  Q.demos = async (first = false) => {
+    const r = await Q.call('GET', '/api/demos');
+    if (!r.ok) return Q.toast(r.message || 'NO DEMOS', true);
+    first = first && r.firstStart;
+    const done = async (res, d) => {
+      if (!res.ok) return Q.toast(res.message, true);
+      d.close(); Q.toast(res.message); Q.doc = null; Q.render(true);
+    };
+    const open = async (x, d) => {
+      if (!first && !await Q.confirm(`Open demo ${x.name.toUpperCase()}? Current show saved to HISTORY.`, 'OPEN', true)) return;
+      done(await Q.call('POST', '/api/show/demo', { id: x.id }), d);
+    };
+    const showName = h('input', { class: 'm', placeholder: 'SHOW NAME' }), spaceName = h('input', { class: 'm', placeholder: 'SPACE NAME (STUDIO, STAGE)' });
+    const d = h('dialog', { class: 'demos' },
+      h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
+      h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
+        h('td', {}, h('b', {}, x.name.toUpperCase()), h('div', { class: 'dim' }, x.description || '')),
+        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.looks} LK`),
+        h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
+        r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
+      first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
+        h('button', { class: 'on', onclick: async () => done(await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
+      h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
+    d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
+  };
   Q.name = (kind, id) => (id == null ? 'HOME' : ({ look: Q.show.looks, overlay: Q.show.overlays, fx: Q.show.fx, group: Q.show.groups, preset: Q.show.presets }[kind]?.[id]?.name || id));
   Q.spaceState = id => Q.state?.spaces[id] || {};
 
@@ -161,7 +335,7 @@
     ws.onopen = () => { Q.connected = true; if (wantLevels) Q.wantLevels(wantLevels.spaces, wantLevels.stage); load(); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.type === 'state') { Q.state = m.state; if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
+      if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
       else if (m.type === 'event') { Q.events.push(m.event); if (Q.events.length > 500) Q.events.shift(); Q.pages[Q.page]?.onEvent?.(m.event); }
       else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
@@ -170,11 +344,13 @@
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
-    Q.show = r.show; Q.state = r.state; Q.version = r.version;
+    Q.show = r.show; Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
+    Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     built = false; Q.syncBar(); Q.render(true);
+    if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
   }
   // The show document (setup pages and field forms); fetched when a page needs it, dropped on every show change.
   Q.loadDoc = async () => (Q.doc ||= await Q.call('GET', '/api/show'));
@@ -186,6 +362,39 @@
     built = false; Q.syncBar(); Q.render(true);
   };
   Q.go = id => { Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
+  // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
+  Q.full = store.get('qlx.full') === '1';
+  Q.setFull = on => {
+    Q.full = !!on; store.set('qlx.full', Q.full ? '1' : '0');
+    if (Q.full) { if (Q.mode !== 'run') { Q.mode = 'run'; session.set('qlx.mode', 'run'); built = false; } Q.page = 'playback'; session.set('qlx.page.run', 'playback'); document.documentElement.requestFullscreen?.().catch(() => {}); }
+    else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    Q.render(true);
+  };
+  // Leaving the browser's full screen (Escape, F11) leaves the mode too.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && Q.full) Q.setFull(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && Q.full && !document.querySelector('dialog[open]')) Q.setFull(false); });
+  // SAVE (AC, Dec 6: "if I'm a user, I kind of want a save button"): writes the show file now and keeps a copy in
+  // HISTORY. Every change is already saved as it is made; this is the one to press before walking away.
+  Q.saveShow = async () => {
+    const r = await Q.call('POST', '/api/show/save');
+    if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    Q.toast(`SAVED ${new Date(r.at).toLocaleTimeString()}`);
+    Q.pages[Q.page]?.saved?.();
+  };
+  // SAVE AS: save, and keep a named version (as Eos SAVE AS) in SETUP > SHOW > HISTORY; OPEN THIS VERSION brings it back.
+  Q.saveShowAs = async () => {
+    const name = await Q.prompt('Save as a named version. Name:', Q.show?.name || '');
+    if (!name) return;
+    const r = await Q.call('POST', '/api/show/saveas', { name });
+    if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    Q.toast(r.message);
+    Q.pages[Q.page]?.saved?.();
+  };
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault(); if (e.shiftKey) Q.saveShowAs(); else Q.saveShow();
+  });
   Q.lock = (msg) => {
     if (Q.setupKey) Q.call('POST', '/api/setup/lock', {}).catch(() => {});
     Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false;
@@ -203,18 +412,34 @@
   let built = false;
   function build() {
     document.title = `QLX · ${Q.show.name}`;
+    document.body.classList.toggle('phone', Q.phone);
+    if (Q.phone && Q.pages.phone) {
+      // Phone: no modes, no page list, no command line. Space picker, link light and a way to the full panel.
+      const spaces = Q.show.spaces;
+      document.body.replaceChildren(
+        h('div', { id: 'top' },
+          h('span', { class: 'appmark' }, 'QLX'),
+          spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
+            spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+          h('div', { id: 'stat' })),
+        h('div', { id: 'page' }));
+      built = true;
+      return;
+    }
     const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
     document.body.replaceChildren(
       h('div', { id: 'top' },
-        h('span', { class: 'appmark' }, 'QLX'),
+        h('span', { class: 'appmark', title: `QLX ${Q.version || ''}: about`, onclick: () => Q.go('about') }, 'QLX'),
         h('b', { class: 'showname m' }, Q.show.name.toUpperCase()),
         h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
-          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Run the show; typing goes into MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups and palettes; typing goes into the PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
+          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
           h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
+          h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
         h('div', { id: 'stat' }),
+        Q.mode !== 'run' ? h('button', { id: 'savebtn', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null,
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
       h('div', { id: 'page' }),
       cmdBar());
@@ -223,14 +448,22 @@
   function renderStat() {
     const el = $('#stat'); if (!el) return;
     const st = Q.state?.spaces || {};
-    const prog = Object.values(st).reduce((n, s) => n + (s.programmer || 0), 0), man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
+    const man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
+    const progSpaces = Object.entries(st).filter(([, s]) => s.programmer).map(([id]) => id);
+    const progFix = progSpaces.reduce((n, id) => n + (st[id].programmerFixtures ?? st[id].programmer), 0), live = progSpaces.some(id => st[id].onStage);
+    const tab = $('#nav button[data-p="programmer"]');
+    if (tab) tab.textContent = progFix ? `PROGRAMMER ${progFix}` : 'PROGRAMMER';
     const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
     const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
     // replaceChildren prints null as the text "null", so drop the chips that are off.
     el.replaceChildren(...[
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
-      safe.length ? h('span', { class: 'tag warn' }, `SAFE ${safe.join(' ')}`) : null,
-      prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
+      safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
+      Q.state?.saved && !Q.state.saved.ok ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
+      // The programmer keeps its values on every page until RECORD, CLEAR or RELEASE (AC, Dec 6): say so everywhere.
+      progFix ? h('span', { class: 'progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
+        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
+        h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×')) : null,
       man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
       h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
@@ -239,11 +472,14 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
-    if (!built) build();
+    if (Q.page !== 'about' && !NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
+    if (!built || document.body.classList.contains('phone') !== Q.phone) build();
+    document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
+    $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
+    const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -254,7 +490,7 @@
     // select on the page has focus, only forced renders draw; picking an option lets go of focus (below).
     else if (document.activeElement?.tagName === 'SELECT' && root.contains(document.activeElement)) { renderStat(); renderBar(); return; }
     pg.render?.(root, Q);
-    renderStat(); renderBar();
+    renderStat(); renderBar(); decorate();
   }
 
   // ---------- UNLOCK (Setup PIN) ----------
@@ -267,7 +503,7 @@
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
       root.append(h('div', { class: 'pad unlock' },
         h('div', { class: 'hd' }, 'SETUP'),
-        h('p', { class: 'dim' }, 'Config, triggers, TSL, universes and patch. Looks, overlays, FX, groups, palettes and playback never need the PIN.'),
+        h('p', { class: 'dim' }, 'Config, triggers, TSL, universes and patch.'),
         h('div', { class: 'row' }, inp, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg));
       Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
       setTimeout(() => inp.focus(), 50);
@@ -278,7 +514,7 @@
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
   function cmdBar() {
-    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: 'GROUP KEYS AT 70 · TAKE LOOK DAY · F1 HELP' });
+    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
     inp.addEventListener('keydown', async e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -296,7 +532,8 @@
     // last result) runs the full width above; the command line has the whole bottom row and never shrinks. No space
     // picker here: the space is the one the page works in (PLAYBACK and STAGE pick it, or type SPACE x).
     return h('div', { id: 'cmd' },
-      h('div', { class: 'cmdinfo' },
+      // No hover tooltips on a touch screen: a tap on the info row shows the whole of it.
+      h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
@@ -304,7 +541,7 @@
       h('div', { class: 'cmdrow' },
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
+        h('button', { title: 'Clear selection', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
   }
   function renderBar() {
     const el = $('#cmdlayer'); if (!el || !Q.bar) return;
@@ -320,7 +557,7 @@
     const sel = Q.bar?.selection || '', line = ($('#cmdline')?.value || '').trim().toUpperCase();
     const show = sel && !line.startsWith(sel.toUpperCase());
     s.textContent = show ? `· SELECTED ${sel}` : '';
-    s.title = show ? `Selected: ${sel}. CLR SEL lets it go.` : '';
+    s.title = show ? `Selected: ${sel}. CLR SEL clears.` : '';
   }
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {
@@ -349,8 +586,74 @@
     onEvent() { Q.render(); },
   });
 
+  // ---------- ABOUT ----------
+  // Version, build, where it runs, and the release check (AC, Dec 6). The check only reads the git remote.
+  Q.updateText = u => !u ? 'NOT CHECKED YET'
+    : !u.ok ? u.message
+    : u.newer ? `UPDATE AVAILABLE: ${u.latest} (RUNNING ${u.current})`
+    : u.branchBehind ? `NEWER COMMITS ON ORIGIN/${String(u.branch).toUpperCase()}`
+    : `UP TO DATE${u.latest ? ` (LATEST RELEASE ${u.latest})` : ' (NO RELEASES YET)'}`;
+  const ago = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}D ${hh}H` : hh ? `${hh}H ${m}M` : `${m}M`; };
+  const kv = rows => h('div', { class: 'kv' }, ...rows.filter(r => r && r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('span', {}, k), h('b', {}, String(v))]));
+  let abBusy = false;
+  Q.addPage('about', {
+    mount(root) {
+      root.append(h('div', { class: 'pad about' },
+        h('div', { class: 'aboutgrid' },
+          h('div', { class: 'panel', id: 'abver' }), h('div', { class: 'panel', id: 'abupd' }),
+          h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }),
+          h('div', { class: 'panel', id: 'abapp' }))));
+      Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
+    },
+    render() {
+      const a = Q.about; if (!a || !$('#abver')) return;
+      const b = a.build || {}, u = a.update;
+      $('#abver').replaceChildren(h('div', { class: 'hd' }, 'QLX'), h('div', { class: 'abbig' }, a.version), kv([
+        ['COMMIT', b.commit ? `${b.commit}${b.dirty ? ' + LOCAL CHANGES' : ''}` : 'UNKNOWN'],
+        ['BRANCH', b.branch], ['RELEASE', b.tag || (b.git ? 'NONE (UNTAGGED BUILD)' : null)],
+        ['COMMIT DATE', b.date ? new Date(b.date).toLocaleString() : null],
+        ['NODE', a.node], ['PLATFORM', a.platform], ['HOST', a.host],
+        ['STARTED', new Date(a.started).toLocaleString()], ['UPTIME', ago(a.uptime)]]));
+      $('#abupd').replaceChildren(h('div', { class: 'hd' }, 'UPDATES'),
+        h('div', { class: `abstat ${u?.newer || u?.branchBehind ? 'warn' : u?.ok ? 'ok' : 'dim'}` }, abBusy ? 'CHECKING…' : Q.updateText(u)),
+        kv([['LAST CHECK', u?.at ? new Date(u.at).toLocaleString() : 'NEVER'], ['SOURCE', b.git ? 'GIT REMOTE ORIGIN, TAGS vX.Y.Z' : null]]),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          h('button', { disabled: abBusy || !b.git, onclick: async () => {
+            abBusy = true; Q.render();
+            const r = await Q.call('POST', '/api/about/check');
+            abBusy = false; if (r.ok) Q.about = r; Q.render();
+          } }, 'CHECK NOW')),
+        h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
+        h('pre', { class: 'abcmd' }, b.singleFile ? 'download the new release zip\nquit QLX, replace the app, start it' : 'git pull\nthen restart the server'),
+        h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
+      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station], ['SAVED', Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null]]));
+      const p = a.ports || {}, on = v => (v ? v : 'OFF');
+      // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.
+      const t = a.https, base = t?.port ? `https://${location.hostname}:${t.port}/` : null;
+      $('#abapp').replaceChildren(h('div', { class: 'hd' }, 'HTTPS AND APP'),
+        kv([['THIS PAGE', location.protocol === 'https:' ? 'HTTPS' : 'HTTP'], ['APP', Q.installed ? 'INSTALLED' : window.isSecureContext ? 'NOT INSTALLED' : 'NEEDS HTTPS'],
+          ['HTTPS', t ? (t.port ? base : `OFF: ${String(t.error || '').toUpperCase()}`) : 'OFF (--no-https)'],
+          ['CERTIFICATE', t ? (t.own ? `OWN: ${t.ca}` : t.ca) : null], ['CA SHA-256', t?.fingerprint], ['NAMES', t?.names?.join(', ')],
+          ['RENEWS', t?.expires && !t.own ? `BY ${new Date(Date.parse(t.expires) - 30 * 864e5).toLocaleDateString()} (AUTOMATIC)` : null],
+          ['NOT COVERED', t?.outside?.length ? t.outside.join(', ') : null]]),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          t?.fingerprint && t.port ? h('a', { class: 'btn', href: '/qlx-ca.crt', download: 'qlx-ca.crt' }, 'CA CERTIFICATE') : null,
+          base && location.protocol !== 'https:' ? h('a', { class: 'btn', href: base }, 'OPEN HTTPS') : null,
+          Q.installPrompt ? h('button', { class: 'primary', onclick: async () => { const p = Q.installPrompt; Q.installPrompt = null; p.prompt(); await p.userChoice; Q.render(); } }, 'INSTALL APP') : null),
+        h('div', { class: 'dim m', style: { marginTop: '8px' } }, Q.ios && window.isSecureContext && !Q.installed ? 'IPAD: SHARE > ADD TO HOME SCREEN' : t?.fingerprint ? 'TRUST THE CA ONCE PER TABLET: docs/INSTALL.md' : ''));
+      $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['HTTPS', on(p.https)], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
+    },
+  });
+
   // Once an option is picked the select lets go of focus, so the page goes back to drawing on every tick.
   document.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && $('#page')?.contains(e.target)) { e.target.blur(); Q.render(); } });
   setInterval(renderStat, 10000);
+  // Installable app (PWA): the service worker needs a secure context (HTTPS or localhost). Chrome and Edge offer
+  // an install prompt, kept for ABOUT > INSTALL APP; iPad installs from Share > Add to Home Screen.
+  Q.ios = /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  Q.installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+  if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); Q.installPrompt = e; if (Q.page === 'about') Q.render(); });
+  addEventListener('appinstalled', () => { Q.installPrompt = null; Q.installed = true; if (Q.page === 'about') Q.render(); });
   connect();
 })();

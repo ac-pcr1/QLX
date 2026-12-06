@@ -26,6 +26,124 @@ test('panel pages and the show summary', async () => {
   assert.ok(body.show.looks.day && body.state.spaces.interview);
 });
 
+test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
+  for (const p of ['/look/touch.css', '/look/phone.js']) assert.equal((await get(p)).status, 200, p);
+  const html = (await get('/')).body;
+  assert.match(html, /interactive-widget=resizes-content/, 'Android shrinks the page for the on-screen keyboard');
+  assert.ok(html.indexOf('/look/touch.css') > html.indexOf('/look/look.css'), 'touch.css after look.css');
+  assert.ok(html.includes('/look/phone.js'));
+  const css = (await get('/look/touch.css')).body;
+  assert.match(css, /@media \(pointer:coarse\)\{\s*button,select,input[^{]*\{min-height:44px\}/, '44 px touch targets');
+  assert.match(css, /#cmd\{bottom:var\(--kb,0px\)\}/, 'the command bar rides above the keyboard');
+});
+
+test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the screen', async () => {
+  const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
+  assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
+  assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
+  assert.match(run, /FULL SCREEN/);
+  assert.match(app, /Q\.setFull = /);
+  // AC (Dec 6): a bigger screen fills with useful layout, not giant buttons.
+  assert.match(run, /class: 'bleft' }, parts\.lk, parts\.ov, parts\.fx/, 'looks, overlays and FX on the left');
+  assert.match(run, /class: 'bright' }, parts\.live, stats, parts\.go, parts\.gm/, 'LIVE / NEXT, stats, TAKE and GM on the right');
+  assert.match(css, /body\.full \.board \.go button\{[^}]*max-height:96px/, 'TAKE / BACK capped');
+  assert.doesNotMatch(css, /min-height:clamp\(56px,8cqi,150px\)/, 'old giant look buttons gone');
+  assert.match(css, /@container \(max-width:860px\)\{\s*body\.full \.board \.bbody\{grid-template-columns:minmax\(0,1fr\)/, 'narrow boards: one column');
+});
+
+test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
+  const css = (await get('/look/look.css')).body, setup = (await get('/look/setup.js')).body, deck = (await get('/look/deck.js')).body;
+  assert.match(setup, /'OPEN SHOW…'/);
+  assert.match(setup, /'DOWNLOAD A COPY'/);
+  assert.doesNotMatch(setup, /'DOWNLOAD SHOW'/, 'no button that reads like it loads a show');
+  assert.match(css, /\.actbar\{position:sticky;bottom:0/);
+  assert.match(setup, /impgo actbar/);
+  assert.equal((setup.match(/actbar/g) || []).length >= 5, true, 'CONFIG, OUTPUT, PATCH, KIOSK and IMPORT bars');
+  assert.match(deck, /row actbar/);
+  assert.match(css, /#prog\{[^}]*background:var\(--warn\);color:#000/, 'SETUP pill: dark text on amber');
+  assert.match(css, /#nav button,#nav \.navlink,#nav \.lock\{font:600 12px var\(--mono\)/, 'one font across the top bar');
+  assert.doesNotMatch(setup, /AT MOST ONE A MINUTE|for example/i, 'terse helper text');
+  const ex = await fetch(`${base}/api/show/export`);
+  assert.match(ex.headers.get('content-disposition'), /-\d{4}-\d{2}-\d{2}-\d{4}\.qlx\.json"/, 'the download name has the time, so it does not land on an older copy');
+  await ex.arrayBuffer();
+});
+
+test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in one dropdown, groups fold away', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.ok(edit.indexOf('recordBar(),') < edit.indexOf('levelBox(),') && edit.indexOf('levelBox(),') < edit.indexOf("class: 'pgroups'"), 'RECORD, then level, then the folded groups');
+  assert.match(edit, /AT \$\{d > 0 \? '\+' : '-'\}/, 'the wheel sends AT +n / AT -n');
+  assert.match(edit, /id: 'ppal'/);
+  assert.doesNotMatch(edit, /\[3200, 4300, 5600\]/, 'no row of CCT buttons');
+  assert.match(css, /\.precord\{[^}]*position:sticky/);
+});
+
+test('command line: one faint example per page, no running suggestions while typing', async () => {
+  const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
+  assert.match(app, /placeholder: Q\.pageHint\(\)/);
+  assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
+  assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
+});
+
+test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(edit, /class: `rowtap pk-\$\{/, 'each row carries its kind');
+  assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
+  assert.equal((edit.match(/'APPLY'/g) || []).length, 1, 'no APPLY button on every row: one, in the open palette');
+  assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
+  assert.match(edit, /`PRESET \$\{P\.number\}`/, 'presets show as PRESET n');
+  assert.match(edit, /'HOME PALETTE…'/, 'the home palette opens from the toolbar, not under the list');
+  assert.match(css, /\.paltab tr\[class\*=pk-\]:nth-child\(odd\) td/, 'alternating rows');
+  assert.doesNotMatch(css, /\.paltab td\.pref\{font:700 2/, 'no oversized REF');
+  const { body } = await get('/api/look');
+  assert.ok(Object.values(body.show.presets).every(P => !('colour' in P) || P.palette === 'color'), 'a dot only for colour palettes');
+});
+
+test('ABOUT: version, build, ports and the update check (off unless the command line turns it on)', async () => {
+  const { body } = await get('/api/about');
+  assert.equal(body.version, JSON.parse(fs.readFileSync('package.json', 'utf8')).version);
+  assert.equal(body.ports.http, s.port);
+  assert.equal(body.show.name, s.engine.show.name);
+  assert.equal(body.update.message, 'UPDATE CHECK OFF');
+  assert.equal((await post('/api/about/check', {})).body.update.message, 'UPDATE CHECK OFF');
+  const app = (await get('/look/app.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /Q\.addPage\('about'/);
+  assert.match(app, /id: 'aboutnav'/);
+  assert.match(css, /#aboutnav\.upd::after/);
+});
+
+test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light values', async () => {
+  const { body } = await get('/api/look');
+  assert.ok(body.show.spaces.every(S => typeof S.hasSafe === 'boolean'));
+  const run = (await get('/look/run.js')).body;
+  assert.match(run, /S\.hasSafe \|\| st\.safe \? h\('button', \{ class: 'safebtn'/);
+  assert.match(run, /'WORK LIGHTS'/);
+});
+
+test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps a copy, DOWNLOAD is separate', async () => {
+  const before = (await get('/api/show/saved')).body;
+  assert.equal(before.ok, true);
+  assert.equal(before.file, showFile);
+  const r = await post('/api/show/save', {});
+  assert.equal(r.body.ok, true);
+  assert.ok(Date.parse(r.body.at) >= Date.parse(before.at || 0));
+  assert.match(r.body.kept, /__saved\.qlx\.json$/, 'SAVE NOW keeps a copy in HISTORY');
+  assert.ok((await get('/api/look')).body.state.saved.ok, 'the live state carries the save time');
+  const v = await post('/api/show/saveas', { name: 'Before rehearsal' });
+  assert.equal(v.body.ok, true);
+  assert.match(v.body.kept, /__before-rehearsal\.named\.qlx\.json$/);
+  const hist = (await get('/api/show/history')).body.items;
+  assert.ok(hist.some(x => x.named && x.why === 'before rehearsal'), 'a SAVE AS version is listed by name');
+  assert.equal((await post('/api/show/saveas', { name: '  ' })).body.ok, false);
+  const setup = (await get('/look/setup.js')).body;
+  assert.match(setup, /'THIS SHOW'/);
+  assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
+  const app = (await get('/look/app.js')).body;
+  assert.match(app, /id: 'savebtn'/, 'a SAVE button in the top bar (EDIT and SETUP)');
+  assert.match(app, /if \(e\.shiftKey\) Q\.saveShowAs\(\); else Q\.saveShow\(\);/, 'Ctrl+S saves, Ctrl+Shift+S saves as');
+  assert.doesNotMatch(setup, /'SAVE A COPY'/, 'a copy is a download, not a save');
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

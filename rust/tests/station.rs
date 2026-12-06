@@ -13,7 +13,7 @@ fn ids_of(v: &Value, key: &str) -> Vec<String> { v.as_array().unwrap().iter().ma
 
 #[test]
 fn every_station_file_loads_with_no_errors() {
-    assert_eq!(ids(), vec!["kfsn", "kgo"]);
+    assert_eq!(ids(), vec!["kfsn", "kgo", "show"]);
     for id in ids() {
         let c = station(&id);
         assert_eq!(check(&c).errors, Vec::<String>::new(), "{}", id);

@@ -2,7 +2,9 @@
 // Pure JavaScript, no Node imports (loadShowFile/saveShowFile in showfile.js do the disk work).
 //
 // A show file is plain JSON, kept in git:
-//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150 },
+//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150, "strobe": "lock" },
+//     (output.strobe: "lock", the default, holds every strobe and shutter at open whatever asks for it; "allow" lets
+//      looks, presets, FX and the programmer strobe. SAFE always holds it open. AC, Dec 6.)
 //     "homePalette": "<preset id>",
 //     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
 //                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
@@ -10,7 +12,7 @@
 //                                  "homePalette": "<preset id>" (overrides the show's),
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
-//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "trim": { "intensity": 90 },
+//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 },
 //                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
@@ -29,7 +31,7 @@
 // leaves out rests at the profile's slot home. Nothing is a blanket setting: a CCT fixture with no setpoint
 // anywhere rests at 5600 K and the file says so in a warning.
 import { normMode, modeParams } from './profile.js';
-import { PARAMS, rangeOf } from './params.js';
+import { PARAMS, rangeOf, classOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
 import { deckProblems } from './deck.js';
@@ -94,8 +96,9 @@ export { checkCommand };
 export function compileShow(raw) {
   const errors = [], warnings = [];
   const err = m => errors.push(m), warn = m => warnings.push(m);
-  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, ...(raw.output || {}) },
+  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
     spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
 
   const each = (key, fn) => {
@@ -155,13 +158,27 @@ export function compileShow(raw) {
     const S = show.spaces[f.space];
     if (!S) { err(`Fixture ${id}: no space "${f.space}"`); return; }
     const u = Number(f.universe), a = Number(f.address);
-    if (!S.universes[u]) { err(`Fixture ${id}: universe ${f.universe} is not one of space ${f.space}'s universes (${Object.keys(S.universes).join(', ') || 'none'})`); return; }
-    if (!Number.isInteger(a) || a < 1 || a + mode.footprint - 1 > 512) { err(`Fixture ${id}: address ${f.address} with footprint ${mode.footprint} does not fit 1..512`); return; }
-    for (let i = a; i < a + mode.footprint; i++) {
-      const k = `${u}/${i}`, o = slotOwner.get(k);
-      if (o) { err(`Fixture ${id} (${u}/${a}) overlaps ${o} at ${k}`); return; }
+    // "also": more addresses the same fixture is patched to (an Eos multi-patch), each "u/a" or { universe, address }.
+    const patches = [{ universe: u, address: a, primary: true }];
+    if (f.also != null && !Array.isArray(f.also)) { err(`Fixture ${id}: also must be a list of addresses`); return; }
+    for (const x of f.also || []) {
+      const m = typeof x === 'string' ? /^(\d+)\/(\d+)$/.exec(x) : null;
+      const pu = m ? +m[1] : Number(x?.universe), pa = m ? +m[2] : Number(x?.address);
+      patches.push({ universe: pu, address: pa, raw: typeof x === 'string' ? x : `${x?.universe}/${x?.address}` });
     }
-    for (let i = a; i < a + mode.footprint; i++) slotOwner.set(`${u}/${i}`, id);
+    let bad = false;
+    for (const P of patches) {
+      const where = P.primary ? `universe ${f.universe}` : `also ${P.raw}: universe ${P.universe}`;
+      if (!S.universes[P.universe]) { err(`Fixture ${id}: ${where} is not one of space ${f.space}'s universes (${Object.keys(S.universes).join(', ') || 'none'})`); bad = true; break; }
+      if (!Number.isInteger(P.address) || P.address < 1 || P.address + mode.footprint - 1 > 512) { err(`Fixture ${id}: address ${P.primary ? f.address : P.raw} with footprint ${mode.footprint} does not fit 1..512`); bad = true; break; }
+      for (let i = P.address; i < P.address + mode.footprint; i++) {
+        const k = `${P.universe}/${i}`, o = slotOwner.get(k);
+        if (o) { err(`Fixture ${id} (${P.universe}/${P.address}) overlaps ${o === id ? 'its own other address' : o} at ${k}: a fixture can have several addresses, but each address belongs to one fixture`); bad = true; break; }
+        slotOwner.set(k, id);
+      }
+      if (bad) break;
+    }
+    if (bad) return;
     const trim = {};
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
@@ -170,7 +187,7 @@ export function compileShow(raw) {
     if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
     const curve = curveProblem(f.curve);
     if (curve) err(`Fixture ${id}: curve ${curve}`);
-    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim,
+    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim,
       curve: curve || f.curve == null ? 'linear' : (Array.isArray(f.curve) ? f.curve.map(pt => [...pt]) : f.curve), ...(map ? { map } : {}) };
     S.fixtures.push(id);
   });
@@ -243,10 +260,13 @@ export function compileShow(raw) {
       }
     }
     for (const o of Object.values(byFix)) for (const k of Object.keys(o)) if (k.startsWith('\u0000')) delete o[k];
+    // A colour picked as xy is the fixture's colour: other colour values from its type or a group don't mix in.
+    for (const o of Object.values(byFix)) if (o.x != null && o.y != null) for (const k of Object.keys(o)) if (k !== 'x' && k !== 'y' && classOf(k) === 'color') delete o[k];
     const number = p.number ?? null;
     if (number != null && !(Number.isInteger(number) && number > 0)) err(`Preset ${id}: number must be a whole number above 0`);
     if (p.palette != null && !['intensity', 'color', 'all'].includes(p.palette)) err(`Preset ${id}: palette must be intensity, color or all`);
-    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null };
+    if (p.gel != null && typeof p.gel !== 'string') err(`Preset ${id}: gel must be a label`);
+    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null, ...(typeof p.gel === 'string' ? { gel: p.gel.slice(0, 40) } : {}) };
   });
 
   dupes(Object.values(show.presets), P => P.palette ?? 'all', 'Palette number');
@@ -334,9 +354,12 @@ export function compileShow(raw) {
   each('looks', (id, L) => {
     if (!show.spaces[L.space]) { err(`Look ${id}: no space "${L.space}"`); return; }
     checkTiming(L.timing, `Look ${id}`);
-    show.looks[id] = { id, name: L.name || id, space: L.space, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
+    // Look numbers (LOOK 12, LK12) are optional and per space; decimals slot in between, as cue numbers do on Eos.
+    if (L.number != null && !(typeof L.number === 'number' && Number.isFinite(L.number) && L.number > 0)) err(`Look ${id}: number must be a number above 0`);
+    show.looks[id] = { id, name: L.name || id, space: L.space, number: L.number ?? null, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
       entries: compileSet(L.set, L.space, `Look ${id}`) };
   });
+  dupes(Object.values(show.looks), L => L.space, 'Look number');
 
   each('overlays', (id, O) => {
     if (!show.spaces[O.space]) { err(`Overlay ${id}: no space "${O.space}"`); return; }

@@ -23,6 +23,9 @@
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
+//   { op: 'palvalue', id, fixtures, param | '*', value | null }   a palette's values, fixture by fixture
+//   { op: 'copy', kind, id, to, number?, replace? }   { op: 'move', kind, id, number, replace? }   (a new number)
+//   { op: 'undo' }   { op: 'redo' }   show edits only, never playback
 // Setup (milestone 4, the web UI's config pages; always needs the Setup PIN, never in a trigger):
 //   { op: 'config', section, key?, value }   section: spaces | fixtures | profiles | triggers | output.
 //        key (a string, or [a, b] one level deeper, e.g. ['gpi', '3']) sets that entry, value null deletes it;
@@ -33,7 +36,7 @@ import { PARAMS, rangeOf } from './params.js';
 
 export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
 export const LAYER_OPS = new Set(['set', 'clear']);
-export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'label', 'fields', 'config', 'home']);
+export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'config', 'home', 'palvalue', 'undo', 'redo']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
 export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
@@ -49,6 +52,9 @@ export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'o
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = v => typeof v === 'number' && Number.isFinite(v);
+// What has a number (CP 5, GROUP 60.1, a look's number): what COPY ... TO n and MOVE ... TO n work on. Groups take decimals.
+export const NUMBERED = ['preset', 'group', 'look'];
+const numberOk = cmd => num(cmd.number) && cmd.number > 0 && (cmd.kind === 'group' || Number.isInteger(cmd.number));
 const timeOk = t => (num(t) && t >= 0) || (isObj(t) && (t.up == null || (num(t.up) && t.up >= 0)) && (t.down == null || (num(t.down) && t.down >= 0)));
 
 function checkSpace(show, sp, allowAll = true) {
@@ -110,7 +116,8 @@ export function checkCommand(show, cmd) {
       if (cmd.presets != null && !(Array.isArray(cmd.presets))) return 'presets must be a list';
       if (!Object.keys(cmd.values || {}).length && !(cmd.presets || []).length) return 'nothing to set';
       for (const [p, v] of Object.entries(cmd.values || {})) {
-        if (!PARAMS.includes(p)) return `no parameter "${p}"`;
+        // A profile's own parameter (zoom, gobo, fan…), as the OTHER section sets it, is fine where a fixture has it.
+        if (!PARAMS.includes(p) && !Object.values(show.fixtures).some(F => F.space === sp && F.params?.has(p))) return `no parameter "${p}"`;
         if (num(v)) { const [lo, hi] = rangeOf(p); if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`; }
         else if (isObj(v) && num(v.rel)) { /* relative */ }
         else if (isObj(v) && typeof v.preset === 'string') { if (!show.presets[v.preset]) return `no preset "${v.preset}"`; }
@@ -144,6 +151,8 @@ export function checkCommand(show, cmd) {
       if (!KINDS.includes(cmd.kind) || (cmd.op === 'fields' && !FIELD_KINDS.includes(cmd.kind))) return `can't ${cmd.op} a "${cmd.kind}"`;
       if (!show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       if (cmd.op === 'copy' && !(typeof cmd.to === 'string' && ID.test(cmd.to))) return `bad ${cmd.kind} id "${cmd.to}"`;
+      if (cmd.op === 'copy' && cmd.number != null && !NUMBERED.includes(cmd.kind)) return `a ${cmd.kind} has no number`;
+      if (cmd.op === 'copy' && cmd.number != null && !numberOk(cmd)) return 'number must be above 0';
       if (cmd.op === 'label' && !(typeof cmd.name === 'string' && cmd.name.trim())) return 'label needs a name';
       if (cmd.op === 'fields' && !isObj(cmd.set)) return 'fields needs set: { ... }';
       return null;
@@ -159,6 +168,46 @@ export function checkCommand(show, cmd) {
       if (typeof cmd.param !== 'string' || !fx.some(F => F.params.has(cmd.param))) return `no ${cmd.param} parameter there`;
       if (cmd.value !== null) {
         if (!num(cmd.value)) return 'home value must be a number, or null to clear it';
+        const [lo, hi] = rangeOf(cmd.param);
+        if (cmd.value < lo || cmd.value > hi) return `${cmd.param} ${cmd.value} is outside ${lo}..${hi}`;
+      }
+      return null;
+    }
+    // MOVE: a palette, group or look to another number. Its id stays, so nothing that points at it breaks.
+    case 'move': {
+      if (!NUMBERED.includes(cmd.kind)) return `can't move a "${cmd.kind}": MOVE changes a number (palettes, groups, looks)`;
+      if (!show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
+      return numberOk(cmd) ? null : 'number must be above 0';
+    }
+    // A palette's values edited fixture by fixture. { op: 'palvalue', id, fixtures: [ids], param | '*', value: n | null }.
+    case 'palvalue': {
+      if (!show.presets[cmd.id]) return `no preset "${cmd.id}"`;
+      if (cmd.gel !== undefined && cmd.gel !== null && !(typeof cmd.gel === 'string' && cmd.gel.length <= 40)) return 'gel must be a short label, or null';
+      // set: { fixture: { param: value | null } }, several fixtures and parameters in one edit (the colour picker)
+      if (cmd.set !== undefined) {
+        if (!cmd.set || typeof cmd.set !== 'object' || Array.isArray(cmd.set)) return 'set must be { fixture: { param: value } }';
+        const fs = Object.keys(cmd.set);
+        if (!fs.length || fs.length > 5000) return 'set needs fixtures';
+        for (const f of fs) {
+          if (!show.fixtures[f]) return `no fixture "${f}"`;
+          for (const [p, v] of Object.entries(cmd.set[f] || {})) {
+            if (!PARAMS.includes(p)) return `no parameter "${p}"`;
+            if (v === null) continue;
+            if (!num(v)) return 'value must be a number, or null to take it out';
+            const [lo, hi] = rangeOf(p);
+            if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`;
+          }
+        }
+        return null;
+      }
+      if (!Array.isArray(cmd.fixtures) || !cmd.fixtures.length || cmd.fixtures.length > 5000) return 'palvalue needs fixtures: [ids]';
+      const bad = cmd.fixtures.find(f => !show.fixtures[f]);
+      if (bad != null) return `no fixture "${bad}"`;
+      if (cmd.param === '*') return cmd.value === null ? null : "param '*' only takes value null (take the fixtures out)";
+      if (!PARAMS.includes(cmd.param)) return `no parameter "${cmd.param}"`;
+      if (!cmd.fixtures.some(f => show.fixtures[f].params.has(cmd.param))) return `none of those fixtures has ${cmd.param}`;
+      if (cmd.value !== null) {
+        if (!num(cmd.value)) return 'value must be a number, or null to take it out';
         const [lo, hi] = rangeOf(cmd.param);
         if (cmd.value < lo || cmd.value > hi) return `${cmd.param} ${cmd.value} is outside ${lo}..${hi}`;
       }

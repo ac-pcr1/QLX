@@ -3,9 +3,9 @@
 // The check runs the same parser as the server (src/look/cli/parse.js, served as an ES module) on a copy of the show
 // compiled with the same compiler, so the bar knows a line is wrong before it is sent (AC, Dec 6):
 //   - a wrong line (GROUP KEYS AT 120 -> BAD LEVEL 120) turns the bar red, marks the bad word and Enter won't send it;
-//   - an unfinished line (TAKE LOOK, COPY LOOK DAY, or a name still being typed) stays neutral, says what it needs,
-//     and Enter won't send it either;
-//   - a good line shows what it will do (the parser's echo) before Enter.
+//   - an unfinished line (TAKE LOOK, COPY LOOK DAY, or a name still being typed) stays neutral and Enter won't send
+//     it; what it still needs shows only when Enter is pressed (AC, Dec 6: no running suggestions while typing);
+//   - the empty line shows one faint example for the page (app.js), and F1 opens help.
 // The server parses again on Enter, so a stale copy of the show can never run a wrong command, only miss a warning.
 //
 // Help comes from src/look/cli/help.js, the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
@@ -56,6 +56,7 @@ function wire() {
   // The live check sits in the bar's info row (full width) when it has one, so it never squeezes the line.
   inp.before(mark);
   const slot = $('#cmdhintslot'); if (slot) slot.replaceWith(hint); else wrap.after(hint);
+  let held = false; // a blocked Enter: keep its message up until the line changes
   const paint = () => {
     const line = inp.value;
     const r = Q.check(line);
@@ -66,8 +67,8 @@ function wire() {
       mark.append(h('span', { class: 'pre' }, line.slice(0, r.at[0])), h('span', { class: 'bad' }, line.slice(r.at[0], r.at[1])));
     }
     hint.className = 'm ' + r.state;
-    hint.textContent = r.state === 'error' ? r.message : r.state === 'incomplete' ? `… ${r.message}` : r.state === 'ok' && r.echo && r.echo.toUpperCase() !== line.trim().toUpperCase() ? `= ${r.echo}` : '';
-    hint.title = r.message || r.echo || '';
+    hint.textContent = r.state === 'error' ? r.message : '';
+    hint.title = r.state === 'error' ? r.message : '';
     mark.scrollLeft = inp.scrollLeft;
   };
   inp.addEventListener('input', paint);
@@ -80,12 +81,14 @@ function wire() {
     if (r.state === 'error' || r.state === 'incomplete') {
       e.preventDefault(); e.stopImmediatePropagation();
       inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
+      held = true;
+      if (r.state === 'incomplete') { hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message; }
       return;
     }
     if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(inp.value.replace(/^\s*(HELP|\?)\s*/i, '')); inp.value = ''; paint(); }
   }, true);
   // After app.js clears or recalls the line.
-  inp.addEventListener('keyup', e => { if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });
+  inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });
   paint();
 }
 new MutationObserver(wire).observe(document.body, { childList: true });
@@ -94,9 +97,17 @@ wire();
 // Typing from anywhere on a page goes to the command line (v2 panel rule).
 document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+  if (e.defaultPrevented) return;
   const t = e.target;
-  if (t && (t.closest?.('input, textarea, select, [contenteditable], dialog'))) return;
+  const inField = t && t.closest?.('input, textarea, select, [contenteditable], dialog');
+  // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo (show edits only). Fields keep their own undo.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !inField) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); Q.send({ op: k === 'y' || e.shiftKey ? 'redo' : 'undo' }); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || inField) return;
+  if (e.key === 'Delete') { const pg = Q.pages[Q.page]; if (pg?.del) { e.preventDefault(); pg.del(); } return; }
   if (e.key === 'Escape') { closeHelp(); return; }
   if (e.key.length !== 1 || e.key === ' ') return;
   const inp = $('#cmdline');
@@ -120,7 +131,7 @@ function openHelp(word = '') {
     h('h3', {}, t.title.toUpperCase()),
     h('pre', { class: 'm' }, t.syntax.join('\n')),
     h('table', { class: 't' }, t.examples.map(([l, d]) => h('tr', {},
-      h('td', {}, h('button', { class: 'ex m', title: 'Put this line on the command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
+      h('td', {}, h('button', { class: 'ex m', title: 'Copy to command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
       h('td', { class: 'dim' }, d)))),
     t.notes ? h('p', { class: 'dim' }, t.notes) : null);
   const show = () => {
@@ -140,6 +151,6 @@ function openHelp(word = '') {
     body);
   show();
   if (!panel.open) panel.showModal();
-  find.focus();
+  if (!Q.touch) find.focus();   // on a tablet the keyboard would cover the help; tap the box to search
 }
 Q.help = openHelp;

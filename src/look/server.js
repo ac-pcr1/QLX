@@ -3,6 +3,8 @@
 // sACN and TSL tally out; the panel over HTTP and a WebSocket live feed.
 //
 //   node src/look/server.js --show=examples/sample-show.qlx.json [--port=8080]
+//   node src/look/server.js                      shows/show.qlx.json (empty the first time; the web UI offers the demos)
+//   node src/look/server.js --show=demo:film-set   a fresh copy of examples/film-set.qlx.json in shows/
 //   node src/look/server.js --station=<id>       stations/<id>/show.qlx.json, made from station.json the first time
 //   node src/look/server.js --data=/data/kgo     <dir>/show.qlx.json (Docker): the station is --station, else LX_STATION
 //
@@ -11,13 +13,16 @@
 // RossTalk verb and an OSC message all land as the same command in the same trigger log.
 //
 // Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
-// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes).
+// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
+// --https-port=8443, --no-https, --cert=file --key=file (own certificate), --tls-dir=dir (default ~/QLX/tls), --version.
 //
 // The Setup PIN guards the Setup pages only (AC, Dec 6): config, triggers, TSL, universes and patch. Looks,
 // overlays, FX, groups, palettes, playback and typing levels never ask for it. With no --setup-pin, the first
 // unlock sets one and it is kept hashed beside the show (<show>.access.json, not in the show file).
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
@@ -34,19 +39,26 @@ import { parse } from './cli/parse.js';
 import { cheatSheetHtml, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
 import { PLAYBACK_OPS } from './commands.js';
 import { needsSetup } from './commands.js';
-import { spaceSwatches } from './swatch.js';
+import { spaceSwatches, swatch } from './swatch.js';
+import { gamut } from './profile.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
+import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
 import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 import { keyCommand, companionSheet } from './deck.js';
+import { VERSION, buildInfo, updateWatcher } from '../version.js';
+import { rawValues } from './program.js';
+import { PARAMS, classOf } from './params.js';
+import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
-const VERSION = '0.4.0';
+// Download names carry the date and the time (this computer's clock), so a new copy doesn't land on an old one.
+const stamp = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 
 export function parseArgs(argv) {
   return Object.fromEntries(argv.map(a => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true]; }));
@@ -74,8 +86,17 @@ export async function startLookServer(opts = {}) {
   const log = opts.quiet ? () => {} : console.log;
   const warn = opts.quiet ? () => {} : console.warn;
   const station = opts.station ?? (opts.data ? defaultStation(ROOT) : null);
-  const showPath = opts.show || (station ? stationShow(String(station), { log, dir: opts.data || null }) : null);
-  if (!showPath) throw new Error('Say which show: --show=path/to/show.qlx.json, --station=<id>, or --data=<dir> with LX_STATION');
+  // --show=demo:<name> runs a fresh copy of a demo. With no show at all, QLX starts on shows/show.qlx.json, made empty
+  // the first time; the web UI then offers the demos or an empty show (firstStart).
+  const shows = opts.shows || path.join(ROOT, 'shows');
+  const demoArg = typeof opts.show === 'string' && /^demo:/i.test(opts.show) ? opts.show.slice(5) : null;
+  const noShowArg = !opts.show && station == null;
+  let showPath = demoArg != null ? prepareDemoShow(demoArg, { into: opts.data || shows, dir: opts.examples, log })
+    : opts.show || (station != null ? stationShow(String(station), { log, dir: opts.data || null }) : null);
+  if (noShowArg) {
+    showPath = path.join(shows, 'show.qlx.json');
+    if (!fs.existsSync(showPath)) { fs.mkdirSync(shows, { recursive: true }); writeJsonAtomic(showPath, emptyShow({ firstStart: true })); log(`No show given: started an empty show at ${showPath}`); }
+  }
   const loaded = loadShowFile(showPath);
   loaded.warnings.forEach(w => warn(`warning: ${w}`));
   let warnings = loaded.warnings;
@@ -85,18 +106,20 @@ export async function startLookServer(opts = {}) {
   const accessFile = `${base}.access.json`;
   const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
   let hub = null, showSeq = 1;
+  let tlsInfo = null, secure = null, tlsError = null;   // HTTPS (opts.https)
   // Show history: the show as it was before an edit (at most one copy a minute) and before every IMPORT and RESTORE,
   // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
   const histDir = `${base}.history`;
   let lastDoc = loaded.doc, lastSnap = 0;
-  const snapshot = (doc, why = 'auto') => {
+  // A named version (SAVE AS) ends .named.qlx.json and is never pruned; the rest keep the newest 100.
+  const snapshot = (doc, why = 'auto', named = false) => {
     if (!doc) return null;
     try {
       fs.mkdirSync(histDir, { recursive: true });
-      const f = `${new Date().toISOString().replace(/[:.]/g, '-')}__${String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'copy'}.qlx.json`;
+      const f = `${new Date().toISOString().replace(/[:.]/g, '-')}__${String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'copy'}${named ? '.named' : ''}.qlx.json`;
       writeJsonAtomic(path.join(histDir, f), doc);
       lastSnap = Date.now();
-      const all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort();
+      const all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json') && !x.endsWith('.named.qlx.json')).sort();
       for (const old of all.slice(0, Math.max(0, all.length - 100))) fs.unlinkSync(path.join(histDir, old));
       return f;
     } catch (e) { warn(`History copy not saved: ${e.message}`); return null; }
@@ -106,10 +129,11 @@ export async function startLookServer(opts = {}) {
     let all = [];
     try { all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort().reverse(); } catch {}
     return all.map(f => {
-      const [stamp, why = ''] = f.replace(/\.qlx\.json$/, '').split('__');
+      const named = f.endsWith('.named.qlx.json');
+      const [stamp, why = ''] = f.replace(/(\.named)?\.qlx\.json$/, '').split('__');
       const iso = stamp.replace(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, '$1T$2:$3:$4.$5Z');
       let size = 0; try { size = fs.statSync(path.join(histDir, f)).size; } catch {}
-      return { file: f, at: Date.parse(iso) || null, why: why.replace(/-/g, ' '), size };
+      return { file: f, at: Date.parse(iso) || null, why: why.replace(/-/g, ' '), size, ...(named ? { named: true } : {}) };
     });
   };
   // IMPORT: a file read and waiting for review (by id), kept 30 minutes, five at most.
@@ -117,6 +141,8 @@ export async function startLookServer(opts = {}) {
   // Stream Deck dials: where each one points (deck:dial -> look index), until it is turned again.
   const dialPos = new Map();
 
+  // Every change is written to the show file as it happens. ABOUT and SETUP > SHOW say when, and say so if it failed.
+  let saveInfo = { at: (() => { try { return fs.statSync(showPath).mtime.toISOString(); } catch { return null; } })(), ok: true, message: null };
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
     onLog: e => {
@@ -127,7 +153,8 @@ export async function startLookServer(opts = {}) {
       warnings = w;
       if (lastDoc && lastDoc !== d && Date.now() - lastSnap > 60_000) snapshot(lastDoc, 'auto');
       lastDoc = d;
-      try { writeJsonAtomic(showPath, d); } catch (e) { warn(`Show not saved: ${e.message}`); }
+      try { writeJsonAtomic(showPath, d); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { warn(`Show not saved: ${e.message}`); saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; }
       showChanged();
     },
   });
@@ -181,8 +208,13 @@ export async function startLookServer(opts = {}) {
     const rt = engine.runtime.spaces[K.space] || {}, now = Date.now(), live = i => i.rel == null || i.rel > now;
     const on = it => (it.kind === 'look' ? st.look === it.id : it.kind === 'overlay' ? !!rt.overlays?.some(i => i.overlay === it.id && live(i)) : !!rt.fx?.some(i => i.fx === it.id && live(i)));
     const label = it => K.style?.labels?.[`${it.kind}:${it.id}`];
+    // A fade still running ({ ms, left }), for the fill on the tile that started it.
+    const run = it => (it.kind === 'look' ? (st.fade && st.fade.look === it.id && st.fade.via !== 'release' ? st.fade : undefined)
+      : it.kind === 'overlay' ? st.overlays?.find(o => o.overlay === it.id)?.run : st.fx?.find(o => o.fx === it.id)?.run);
+    const pick = r => r && { ms: r.ms, left: r.left, ...(r.dir ? { dir: r.dir } : {}) };
     return { ok: true, id: K.id, name: K.name, space: { id: K.space, name: S.name || K.space }, onAir: !!st.onAir, release: K.release, style: K.style || {},
-      items: K.items.map(it => ({ ...it, name: label(it) || engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it) })) };
+      ...(K.release && st.fade?.via === 'release' ? { releaseRun: pick(st.fade) } : {}),
+      items: K.items.map(it => ({ ...it, name: label(it) || engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it), ...(run(it) ? { run: pick(run(it)) } : {}) })) };
   };
   // A kiosk fires only what is on its list, in its space, never on air (the lockout has no override here).
   const kioskFire = (K, b) => {
@@ -268,22 +300,28 @@ export async function startLookServer(opts = {}) {
 
   // ---- what the panel reads ----
   const order = {};
+  // First start: QLX was started with no show and the show is still the empty one. The web UI offers the demos.
+  const firstStart = () => noShowArg && !!engine.doc?._firstStart && isEmptyShow(engine.doc);
   const showSummary = () => {
     const s = engine.show;
     for (const S of Object.values(s.spaces)) order[S.id] = S.fixtures;
+    // A colour palette's display colour: the first fixture in it that has one (for the PALETTES list).
+    const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
     return {
-      name: s.name, seq: showSeq, warnings,
+      name: s.name, seq: showSeq, warnings, firstStart: firstStart(), strobe: s.output.strobe,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
-        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette })),
+        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0 })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
         profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
-      presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null })),
+      presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null, ...(P.gel ? { gel: P.gel } : {}), ...(presetColour(P) ? { colour: presetColour(P) } : {}) })),
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number ?? null })),
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
       triggers: s.triggers,
+      // What colour each fixture type can make (profile -> { kind: hs|cct|rgb|null, cct: [lo, hi], tint }): the colour picker.
+      gamuts: Object.fromEntries(Object.values(s.fixtures).map(F => [F.profile, F.mode]).filter(([, m]) => m).map(([p, m]) => [p, { ...gamut(m), name: engine.doc?.profiles?.[p]?.name || p }])),
     };
   };
   let summaryCache = null;
@@ -291,7 +329,7 @@ export async function startLookServer(opts = {}) {
   const runtimeState = () => {
     const st = engine.status();
     for (const [id, rt] of Object.entries(engine.runtime.spaces)) st[id].back = rt.prev ? rt.prev.look : undefined;
-    return { seq: engine.runtime.seq, showSeq, spaces: st };
+    return { seq: engine.runtime.seq, showSeq, spaces: st, saved: saveInfo };
   };
   function showChanged() {
     showSeq++; summaryCache = null;
@@ -324,8 +362,8 @@ export async function startLookServer(opts = {}) {
     req.on('data', d => { s += d; if (s.length > max) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
-  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'deck.js',
-    'cli/parse.js', 'cli/print.js', 'cli/help.js']);
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js',
+    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
     const file = path.normalize(path.join(PUBLIC, rel));
@@ -350,6 +388,34 @@ export async function startLookServer(opts = {}) {
     return { ...r, echo };
   };
 
+  // Release check: off unless asked for (the command line turns it on; --no-update-check turns it off).
+  const updates = updateWatcher({ enabled: !!opts.updateCheck, log });
+  const build = buildInfo();
+  const about = () => ({
+    product: 'QLX', version: VERSION, build, node: process.version, platform: `${os.platform()} ${os.arch()}`, host: os.hostname(),
+    started: new Date(health.started).toISOString(), uptime: Math.round((Date.now() - health.started) / 1000),
+    show: { name: engine.show.name, file: showPath || null, station: station ?? null },
+    ports: { http: server.address()?.port ?? null, https: secure?.address()?.port ?? null, rosstalk: rtPort || null, closures: ccPort || null, osc: oscPort || null },
+    sacn: !!out, tsl: !!tsl, update: updates.status(),
+    https: tlsInfo && { port: secure?.address()?.port ?? null, ca: tlsInfo.caName, fingerprint: tlsInfo.caFingerprint, own: !tlsInfo.caDer, expires: tlsInfo.expires,
+      names: [...tlsInfo.names.dns, ...tlsInfo.names.ips], outside: tlsInfo.outside, error: tlsError },
+  });
+  // The web app manifest. A kiosk's own (?kiosk=id&key=…) opens that kiosk, with its key in the start address
+  // only when the key is right, because an iPad home-screen app doesn't share Safari's storage.
+  const manifest = q => {
+    const id = q.get('kiosk'), K = id && kioskFor(id, q.get('key'));
+    const start = id && /^[a-z0-9_-]+$/i.test(id) ? `/kiosk/${id}${K ? `?key=${encodeURIComponent(q.get('key'))}` : ''}` : '/';
+    const label = id ? `QLX ${(engine.show.kiosks?.[id]?.name || id).toUpperCase()}` : 'QLX';
+    return {
+      name: label, short_name: label.slice(0, 12), id: id ? `/kiosk/${id}` : '/', start_url: start, scope: '/',
+      display: 'fullscreen', display_override: ['fullscreen', 'standalone'], orientation: 'any',
+      background_color: '#07090b', theme_color: '#07090b',
+      icons: [
+        { src: '/look/icons/qlx-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/look/icons/qlx-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+    };
+  };
   const routes = {
     'GET /api/look': () => ({ show: summary(), state: runtimeState(), version: VERSION }),
     'GET /api/show': () => engine.doc,
@@ -444,9 +510,67 @@ export async function startLookServer(opts = {}) {
       return runLine(bar, String(b.line).slice(0, 500));
     },
     // ---- show files: export, history, restore, import ----
-    'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${new Date().toISOString().slice(0, 10)}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
+    // What a palette holds, fixture by fixture (PALETTES > preset detail). Edits go back as { op: 'palvalue' }.
+    'GET /api/preset': q => {
+      const CLS = { intensity: 0, color: 1, other: 2 };
+      const id = q.get('id'), P = engine.doc?.presets?.[id];
+      if (!P || !engine.show.presets[id]) return { ok: false, message: 'NO SUCH PRESET' };
+      const per = {};
+      for (const [k, v] of rawValues(engine.show, P.values)) { const [f, p] = k.split('\u0000'); (per[f] ||= {})[p] = v; }
+      // By fixture type: values every fixture of that type gets unless it has its own (shown greyed, marked TYPE).
+      const byTypeOf = f => { const F = engine.show.fixtures[f], tv = P.profiles?.[F.profile]; return tv ? Object.fromEntries(Object.entries(tv).filter(([p]) => F.params.has(p))) : {}; };
+      for (const F of Object.values(engine.show.fixtures)) if (P.profiles?.[F.profile] && Object.keys(byTypeOf(F.id)).length) per[F.id] ||= {};
+      const order = new Map(Object.values(engine.show.spaces).flatMap(S => S.fixtures).map((f, i) => [f, i]));
+      const fixtures = Object.keys(per).filter(f => engine.show.fixtures[f]).sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
+      const used = new Set(fixtures.flatMap(f => [...Object.keys(per[f]), ...Object.keys(byTypeOf(f))]));
+      return { ok: true, id, name: P.name ?? id, number: P.number ?? null, palette: P.palette ?? 'all', gel: P.gel ?? null,
+        // Columns grouped INTENSITY, COLOUR, OTHER (zoom, strobe, raw slots…), each in a set order.
+        params: [...used].sort((a, b) => CLS[classOf(a)] - CLS[classOf(b)] || (PARAMS.indexOf(a) + 1 || 99) - (PARAMS.indexOf(b) + 1 || 99) || a.localeCompare(b)),
+        classes: Object.fromEntries([...used].map(p => [p, classOf(p)])),
+        rows: fixtures.map(f => { const F = engine.show.fixtures[f]; return { f, label: F.label, space: F.space, profile: F.profile, params: [...F.params], values: per[f], type: byTypeOf(f) }; }),
+        byType: Object.entries(P.profiles || {}).map(([profile, values]) => ({ profile, name: engine.doc.profiles?.[profile]?.name || profile, values })),
+        groups: Object.keys(P.values || {}).filter(t => engine.show.groups[t]).map(t => engine.show.groups[t].number != null ? `GROUP ${engine.show.groups[t].number}` : `GROUP ${engine.show.groups[t].name}`) };
+    },
+    'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${stamp()}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
     'GET /api/show/history': () => ({ ok: true, items: listHistory() }),
+    // SAVE: write the show file again and keep a copy in HISTORY. No PIN: it changes nothing.
+    'GET /api/show/saved': () => ({ ok: true, file: showPath, ...saveInfo }),
+    'POST /api/show/save': () => {
+      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
+      const kept = snapshot(engine.doc, 'saved');
+      lastState = -1;
+      return { ok: true, message: 'SAVED', file: showPath, ...saveInfo, kept };
+    },
+    // SAVE AS: save, then keep a named version in HISTORY (never pruned). OPEN THIS VERSION brings it back as the show.
+    'POST /api/show/saveas': (q, b) => {
+      const name = String(b.name ?? '').trim().slice(0, 48);
+      if (!/[a-z0-9]/i.test(name)) return { ok: false, message: 'NAME REQUIRED' };
+      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
+      const kept = snapshot(engine.doc, name, true);
+      lastState = -1;
+      return kept ? { ok: true, message: `SAVED AS ${name.toUpperCase()}`, ...saveInfo, kept } : { ok: false, message: 'VERSION NOT SAVED' };
+    },
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
+    // ---- demos (examples/), and a new empty show. Opening one replaces the show with a copy; the current show goes
+    // to HISTORY first. The Setup PIN is asked as for OPEN SHOW, except on a first start (nothing there to lose).
+    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
+    'POST /api/show/demo': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const r0 = readDemo(b.id, opts.examples); if (!r0) return { ok: false, message: 'NO SUCH DEMO' };
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, `before demo ${r0.demo.id}`);
+      const r = engine.replaceDoc(r0.doc, `OPENED DEMO ${r0.demo.name.toUpperCase()}`);
+      return r.ok ? { ...r, kept } : r;
+    },
+    'POST /api/show/new': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const space = String(b.space || '').trim().slice(0, 40), name = String(b.name || '').trim().slice(0, 80);
+      if (!space) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before new show');
+      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space }), 'NEW SHOW');
+      return r.ok ? { ...r, kept } : r;
+    },
     'POST /api/show/restore': (q, b, req) => {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const f = histFile(b.file); if (!f) return { ok: false, message: 'NO SUCH COPY' };
@@ -482,7 +606,7 @@ export async function startLookServer(opts = {}) {
       // A new show is named by the person: installs don't all call the room STUDIO.
       if (o.mode === 'new' && !o.spaceName) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
       const kept = snapshot(engine.doc, `before import ${imp.name}`);
-      const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`);
+      const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`, { keepUndo: o.mode === 'merge' || o.mode === 'sync' });
       if (r.ok) imports.delete(b.id);
       return r.ok ? { ...r, kept } : r;
     },
@@ -504,6 +628,9 @@ export async function startLookServer(opts = {}) {
       return { ok: true, message: `KIOSK ${String(b.id).toUpperCase()} LOCKED OUT` };
     },
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
+    // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
+    'GET /api/about': () => ({ ok: true, ...about() }),
+    'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
       const addr = req.socket.remoteAddress, now = Date.now();
@@ -522,14 +649,14 @@ export async function startLookServer(opts = {}) {
     'POST /api/setup/lock': (q, b, req) => { sessions.delete(req.headers['x-qlx-setup']); return { ok: true, message: 'LOCKED' }; },
   };
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const key = `${req.method} ${url.pathname}`;
     try {
       if (routes[key]) {
         // An import upload (a whole show, an MVR with its models) may be tens of MB as base64.
         const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/import/read' ? 80e6 : 2e6) : {};
-        const r = routes[key](url.searchParams, body, req);
+        const r = await routes[key](url.searchParams, body, req);
         if (r?.download) {
           res.writeHead(200, { 'content-type': r.download.type || 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${r.download.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' });
           return res.end(r.download.body);
@@ -552,6 +679,21 @@ export async function startLookServer(opts = {}) {
       if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
+      // Installable panel (PWA): the manifest, and a service worker that keeps the app files for a reload with
+      // the engine away. Live state, the API and the WebSocket are never cached.
+      if (url.pathname === '/manifest.webmanifest') return send(res, 200, JSON.stringify(manifest(url.searchParams)), 'application/manifest+json; charset=utf-8');
+      if (url.pathname === '/sw.js') return fs.readFile(path.join(PUBLIC, 'look/sw.js'), 'utf8', (e, data) => {
+        if (e) return send(res, 404, 'not found', 'text/plain');
+        res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-cache', 'service-worker-allowed': '/' });
+        res.end(data.replace('__QLX_VERSION__', `${VERSION}-${build.commit || ''}`));
+      });
+      // This box's CA certificate, for a tablet to trust once (docs/INSTALL.md). Served on HTTP too, since that's
+      // how a tablet gets it before it trusts HTTPS. The public certificate only: the key never leaves the box.
+      if (url.pathname === '/qlx-ca.crt') {
+        if (!tlsInfo?.caDer) return send(res, 404, 'not found', 'text/plain');
+        res.writeHead(200, { 'content-type': 'application/x-x509-ca-cert', 'content-disposition': 'attachment; filename="qlx-ca.crt"', 'cache-control': 'no-store' });
+        return res.end(tlsInfo.caDer);
+      }
       if (/^\/kiosk\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return serveFile(res, 'look/kiosk.html');
       if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
       if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
@@ -567,7 +709,8 @@ export async function startLookServer(opts = {}) {
       }
       return send(res, 404, 'not found', 'text/plain');
     } catch (e) { send(res, 400, { ok: false, message: String(e.message).toUpperCase() }); }
-  });
+  };
+  const server = http.createServer(handler);
   // WebSocket: state on every change, the show on every edit, the trigger log, and levels for the spaces a page
   // asks for ({ type: 'levels', spaces: [...], stage: true } to subscribe; stage = the stage map's view).
   hub = new WsHub({
@@ -607,28 +750,45 @@ export async function startLookServer(opts = {}) {
 
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(opts.port ?? 8080, opts.host || undefined, ok); });
   const port = server.address().port;
+  // HTTPS beside HTTP (opts.https): this box's own CA and engine certificate, or --cert/--key. A failure here
+  // (port taken, bad files) is logged and shown on ABOUT; plain HTTP keeps running.
+  if (opts.https) {
+    try {
+      tlsInfo = opts.cert && opts.key ? fileTls(opts.cert, opts.key) : boxTls(opts.tlsDir || path.join(opts.data || path.join(os.homedir(), 'QLX'), 'tls'), { log });
+      if (tlsInfo.outside.length) warn(`HTTPS: the CA can't vouch for ${tlsInfo.outside.join(', ')}. Delete ${tlsInfo.dir} to make a new CA, then trust it on each tablet again.`);
+      secure = https.createServer({ key: tlsInfo.key, cert: tlsInfo.cert }, handler);
+      hub.attach(secure);
+      await new Promise((ok, bad) => { secure.once('error', bad); secure.listen(opts.httpsPort ?? 8443, opts.host || undefined, ok); });
+    } catch (e) { tlsError = e.message; secure = null; warn(`HTTPS off: ${e.message}`); }
+  }
   const close = () => new Promise(ok => {
-    clearInterval(pump); clearInterval(housekeeping); saveState();
+    clearInterval(pump); clearInterval(housekeeping); updates.stop(); saveState();
     rt?.close(); cc?.close(); osc?.close(); out?.close(); tsl?.close(); logStream?.end();
     for (const c of hub.clients) c.socket.destroy();
+    secure?.closeAllConnections?.(); secure?.close();
     server.close(() => ok());
   });
-  log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/`);
+  log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  return { server, engine, port, close, reload, handleOsc, remoteLine };
+  return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 
-// ---- command line entry ----
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const a = parseArgs(process.argv.slice(2));
+// ---- command line entry (also the Windows / Mac single-file build: tools/sea/) ----
+export function main(argv) {
+  const a = parseArgs(argv);
+  if (a.version) { console.log(`QLX ${VERSION}`); return null; }
   const num = v => (v === undefined ? undefined : +v);
-  startLookServer({
-    show: a.show, station: a.station, data: a.data, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
+  return startLookServer({
+    show: a.show, station: a.station, data: a.data, shows: a.shows ?? process.env.QLX_SHOWS, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
     sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
-    setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'],
+    setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'], updateCheck: !a['no-update-check'],
+    // HTTPS on by default beside HTTP: --no-https, --https-port=8443, --cert=… --key=… (own certificate), --tls-dir=…
+    https: !a['no-https'] && process.env.QLX_HTTPS !== '0', httpsPort: num(a['https-port']), cert: a.cert, key: a.key, tlsDir: a['tls-dir'] ?? process.env.QLX_TLS_DIR,
   }).then(s => {
     process.on('SIGHUP', () => s.reload());
     const stop = () => s.close().then(() => process.exit(0));
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
+    return s;
   }).catch(e => { console.error(e.message); process.exit(2); });
 }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
