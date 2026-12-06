@@ -34,7 +34,7 @@
   }
 
   // opts: { title, profiles: { profileId: fixtureCount }, start: [x, y] | null, startValues: stored values (when no xy),
-  //        gel: code | null, apply: async ({ x, y, gel }) }
+  //        gel: code | null, apply: async ({ x, y, gel }), live: ({ x, y, gel }) sent while you drag (programmer) }
   Q.picker = async opts => {
     await load();
     const types = Object.entries(opts.profiles || {}).map(([p, n]) => ({ p, n, g: Q.show.gamuts?.[p] })).filter(t => t.g?.kind);
@@ -119,7 +119,12 @@
       if (!(x > 0 && y > 0) || !C.onChart(x, y)) return;
       t.x = x; t.y = y; if (from !== 'gel') t.gel = null;
       update(from);
+      if (opts.live) sendLive();
     };
+    // Live (opts.live): every change goes to the rig while you drag, at most ten times a second, the last one always.
+    let liveT = null, liveDirty = false;
+    const liveNow = () => opts.live({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel });
+    const sendLive = () => { if (liveT) { liveDirty = true; return; } liveNow(); liveT = setTimeout(function tick() { if (liveDirty) { liveDirty = false; liveNow(); liveT = setTimeout(tick, 100); } else liveT = null; }, 100); };
     const pickGel = code => { const e = gelBy.get(code); if (!e) return; t.gel = code; setXy(e[4], e[5], 'gel'); };
 
     // ---- side views ----
@@ -193,15 +198,35 @@
       similar.replaceChildren(h('div', { class: 'k' }, `NEAREST · ${U(book)}`), ...list.map(gelRow));
     }
 
+    // emitters: direct levels for the emitters these fixture types have (RGB, RGBW, RGBAL…). The mix shows live
+    // as a colour with its brightness; the stored colour is the xy that mix makes.
+    const emits = C.EMITTER_ORDER.filter(p => types.some(T => T.g.emitters?.includes(p)));
+    const lv = {}, emSw = h('div', { class: 'cpemsw' }), emRow = {};
+    const paintMix = () => { const m = C.emitMix(lv); emSw.style.background = m ? css(m.rgb) : '#000'; emSw.textContent = m ? '' : 'OFF'; };
+    const fromEmit = () => { paintMix(); const m = C.emitMix(lv); if (m) setXy(m.xy[0], m.xy[1], 'emit'); };
+    for (const p of emits) {
+      const sl = h('input', { type: 'range', min: 0, max: 100, step: 1, class: 'cpem', 'data-p': p });
+      const num = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal' }), { p });
+      const set = v => { lv[p] = Math.max(0, Math.min(100, +v || 0)); sl.value = String(Math.round(lv[p])); if (document.activeElement !== num) num.value = String(Math.round(lv[p])); };
+      sl.addEventListener('input', () => { set(sl.value); fromEmit(); });
+      for (const ev of ['input', 'change']) num.addEventListener(ev, () => { if (num.value.trim() === '') return; set(num.value); fromEmit(); });
+      emRow[p] = { set, sl, num };
+      lv[p] = 0;
+    }
+    const emitFromXy = () => { const v = C.xyToEmit(t.x, t.y, emits); for (const p of emits) emRow[p].set(v[p] ?? 0); paintMix(); };
     const panes = {
       xy: h('div', { class: 'cppane' }, h('label', {}, 'X', xIn), h('label', {}, 'Y', yIn)),
       hs: h('div', { class: 'cppane' }, wheel, h('div', { class: 'row' }, h('label', {}, 'HUE', hIn), h('label', {}, 'SAT', sIn))),
       cct: h('div', { class: 'cppane' }, h('div', { class: 'row' }, h('label', {}, 'CCT', kIn, h('span', { class: 'dim' }, 'K')), h('label', {}, 'TINT', tIn)),
         mired, h('div', { class: 'row cpmk' }, ...[2700, 3200, 4300, 5600, 6500].map(K => h('button', { class: 'mini', onclick: () => { kIn.value = String(K); tIn.value = '0'; fromCct(); } }, `${K}`)))),
       gel: h('div', { class: 'cppane' }, h('div', { class: 'row' }, bookSel, sortSeg), find, h('div', { class: 'dim m' }, 'XY UNDER TUNGSTEN (A)'), gelList),
+      ...(emits.length ? { emit: h('div', { class: 'cppane' }, emSw,
+        ...emits.map(p => h('label', { class: 'cpemrow' }, h('span', {}, U(p)), emRow[p].sl, emRow[p].num)),
+        h('div', { class: 'dim m' }, `STORED AS XY${emits.some(p => C.EMITTER_MODEL[p].estimated) ? ` · ${emits.filter(p => C.EMITTER_MODEL[p].estimated).map(U).join(', ')}: ESTIMATED` : ''}`)) } : {}),
     };
-    const tabs = h('div', { class: 'seg cptabs' }, ...[['xy', 'XY'], ['hs', 'HUE/SAT'], ['cct', 'CCT'], ['gel', 'GEL']].map(([k, l]) => h('button', { 'data-v': k, onclick: () => { view = k; Q.store.set('qlx.pickview', k); showView(); } }, l)));
+    const tabs = h('div', { class: 'seg cptabs' }, ...[['xy', 'XY'], ['hs', 'HUE/SAT'], ['cct', 'CCT'], ['gel', 'GEL'], ...(emits.length ? [['emit', emits.map(p => p[0].toUpperCase()).join('')]] : [])].map(([k, l]) => h('button', { 'data-v': k, onclick: () => { view = k; Q.store.set('qlx.pickview', k); showView(); } }, l)));
     const showView = () => {
+      if (!panes[view]) view = 'cct';
       for (const b of tabs.children) b.classList.toggle('sel', b.dataset.v === view);
       for (const [k, p] of Object.entries(panes)) p.hidden = k !== view;
       if (view === 'gel') { drawGels(); const s = gelList.querySelector('.sel'); s?.scrollIntoView({ block: 'nearest' }); }
@@ -215,6 +240,7 @@
       const cc = C.xyToCct(t.x, t.y);
       if (from !== 'xy' || document.activeElement !== xIn && document.activeElement !== yIn) { xIn.value = t.x.toFixed(4); yIn.value = t.y.toFixed(4); }
       if (from !== 'hs') { const hs = C.xyToHs(t.x, t.y); hIn.value = String(Math.round(hs.hue)); sIn.value = String(Math.round(hs.sat)); }
+      if (from !== 'emit' && emits.length) emitFromXy();
       if (from !== 'cct') { kIn.value = String(Math.round(cc.cct / 10) * 10); tIn.value = String(Math.round(cc.duv / C.TINT_DUV * 100)); }
       mired.value = String(Math.round(1e6 / Math.min(20000, Math.max(1000, +kIn.value || cc.cct))));
       read.replaceChildren(h('i', { class: 'cpsw', style: { background: xyCss(t.x, t.y) } }),
@@ -238,11 +264,12 @@
         h('div', { class: 'cpleft' }, chart, tip),
         h('div', { class: 'cpright' }, tabs, ...Object.values(panes), similar)),
       typeTab, read,
-      h('menu', {}, h('button', { onclick: () => d.close() }, 'CANCEL'),
+      h('menu', {}, opts.live ? h('span', { class: 'dim m' }, 'LIVE') : h('button', { onclick: () => d.close() }, 'CANCEL'),
         h('button', { class: 'on', onclick: async () => {
+          if (opts.live) { clearTimeout(liveT); liveT = null; }
           const r = await opts.apply({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel });
           if (r?.ok !== false) d.close();
-        } }, 'APPLY')));
+        } }, opts.live ? 'DONE' : 'APPLY')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
     showView(); update('init');

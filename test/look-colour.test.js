@@ -130,3 +130,32 @@ test('gel table: books, codes, sane xy, licence and attribution present', () => 
   assert.match(fs.readFileSync('third_party/color-filter-sds/LICENSE', 'utf8'), /MIT/);
   assert.ok(fs.existsSync('third_party/color-filter-sds/README.md'));
 });
+
+// Emitter sliders in the picker (AC, Dec 6: "RGB or RGBA or RGBAL ... the color sample should reflect ... if I'm
+// running the slider up, it should see that change").
+test('emitter levels mix to one colour, live, and round-trip from xy', async () => {
+  const C = await import('../src/look/colour.js');
+  assert.equal(C.emitMix({}), null, 'all at 0 is dark');
+  const red = C.emitMix({ red: 100 });
+  assert.ok(Math.abs(red.xy[0] - 0.64) < 1e-3 && Math.abs(red.xy[1] - 0.33) < 1e-3);
+  const half = C.emitMix({ red: 50 });
+  assert.ok(half.Y < red.Y && half.rgb[0] < red.rgb[0], 'a lower slider is a darker swatch');
+  const warm = C.emitMix({ red: 100, green: 100, blue: 100, amber: 100 });
+  assert.ok(warm.xy[0] > C.SRGB.w[0], 'amber warms white');
+  const v = C.xyToEmit(...C.cctToXy(3200), ['red', 'green', 'blue', 'white']);
+  const back = C.emitMix(v).xy, want = C.cctToXy(3200);
+  assert.ok(Math.hypot(back[0] - want[0], back[1] - want[1]) < 2e-3, 'xy -> levels -> xy');
+  assert.ok(v.white > 0 && Math.min(v.red, v.green, v.blue) < 1e-6, 'white takes the common part');
+  const g = C.gamutOf({ slots: ['intensity', 'red', 'green', 'blue', 'amber', 'lime'].map((param, i) => ({ param, ch: i + 1 })) });
+  assert.deepEqual(g.emitters, ['red', 'green', 'blue', 'amber', 'lime']);
+  assert.equal(g.kind, 'rgb');
+});
+
+test('the picker has emitter sliders, a live mix swatch, and sends live from the programmer', async () => {
+  const fs = await import('node:fs');
+  const pk = fs.readFileSync('public/look/picker.js', 'utf8'), ed = fs.readFileSync('public/look/edit.js', 'utf8');
+  assert.match(pk, /C\.emitMix\(lv\)/);
+  assert.match(pk, /if \(opts\.live\) sendLive\(\);/);
+  assert.match(ed, /live: \(\{ x, y \}\) => Q\.line\(`XY \$\{x\} \$\{y\}`\)/);
+  assert.match(ed, /preview: preview\(r, p\)/, 'preset table swatch follows a dragged value');
+});

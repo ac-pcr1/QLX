@@ -108,15 +108,19 @@
   }
   // Colour: the studio's CCT (remembered per browser, typed once) and the palettes as one dropdown.
   function colourRow() {
+    // While dragging, the CCT goes to the rig live (at most ten times a second); Enter or release sends the last.
+    let cctT = null;
     const cct = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', value: Q.store.get('qlx.prog.cct') || 5600,
-      onkeydown: e => { if (e.key === 'Enter') go(); } }), { step: 10, min: 1000, max: 20000, done: () => go() });
+      onkeydown: e => { if (e.key === 'Enter') go(); },
+      oninput: e => { if (e.target.classList.contains('dragging') && !cctT) cctT = setTimeout(() => { cctT = null; if (cct.classList.contains('dragging')) go(); }, 100); } }),
+      { p: 'cct', done: () => { clearTimeout(cctT); cctT = null; go(); } });
     const go = () => { const v = Math.round(Number(cct.value)); if (!(v >= 1000 && v <= 20000)) return Q.toast('CCT 1000-20000 K', true); Q.store.set('qlx.prog.cct', String(v)); Q.line(`CCT ${v}`); };
     const pal = h('select', { id: 'ppal', class: 'm', onchange: e => { const id = e.target.value; e.target.value = ''; if (id) Q.line(palRef(id)); } });
     // COLOUR…: the picker for the selection; APPLY types XY x y.
     const pickBtn = h('button', { title: 'Colour picker for the selected fixtures', onclick: async () => {
       const fs = [...selectedFixtures()]; if (!fs.length) return Q.toast('SELECT FIXTURES FIRST', true);
       const profiles = {}; for (const f of fs) { const p = Q.show.fixtures[f]?.profile; if (p) profiles[p] = (profiles[p] || 0) + 1; }
-      Q.picker({ title: `${fs.length} FIXTURE${fs.length > 1 ? 'S' : ''}`, profiles, apply: ({ x, y }) => Q.line(`XY ${x} ${y}`) });
+      Q.picker({ title: `${fs.length} FIXTURE${fs.length > 1 ? 'S' : ''}`, profiles, apply: ({ x, y }) => Q.line(`XY ${x} ${y}`), live: ({ x, y }) => Q.line(`XY ${x} ${y}`) });
     } }, 'COLOUR…');
     return h('div', { class: 'pcolour' }, h('button', { onclick: go }, 'CCT'), cct, h('span', { class: 'dim m' }, 'K'), pickBtn, pal);
   }
@@ -430,8 +434,12 @@
       };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } if (e.key === 'Escape') { inp.value = last; inp.blur(); } });
       inp.addEventListener('change', go);
+      if (opts.preview) inp.addEventListener('input', () => { const v = inp.value.trim(); if (/^-?\d+(\.\d+)?$/.test(v)) opts.preview(+v); });
       return inp;
     };
+    // While a colour value is dragged or typed, the row's swatch follows it; the value is saved on release or Enter.
+    const SW_PARAMS = new Set(['cct', 'tint', 'hue', 'sat', 'x', 'y', 'red', 'green', 'blue']);
+    const preview = (r, p) => SW_PARAMS.has(p) ? v => { const sw = box.querySelector(`.pdsw[data-f="${CSS.escape(r.f)}"]`); if (sw) sw.style.background = Q.valueSwatch({ ...r.values, [p]: v }) || 'transparent'; } : null;
     const tickAll = h('input', { type: 'checkbox', title: 'Tick all', checked: d.rows.length && detTicked.size === d.rows.length,
       onchange: e => { detTicked = e.target.checked ? new Set(d.rows.map(r => r.f)) : new Set(); palDetail(true); } });
     const nT = detTicked.size;
@@ -444,10 +452,10 @@
     const rows = d.rows.map(r => h('tr', { class: detTicked.has(r.f) ? 'sel' : '' },
       h('td', {}, h('input', { type: 'checkbox', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
       h('td', { class: 'pf' }, r.f), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
-      colourCol ? h('td', {}, Q.show.gamuts?.[r.profile]?.kind ? h('button', { class: 'pdsw', title: `Colour picker: ${U(r.label || r.f)}`, onclick: () => pick([r.f]),
+      colourCol ? h('td', {}, Q.show.gamuts?.[r.profile]?.kind ? h('button', { class: 'pdsw', 'data-f': r.f, title: `Colour picker: ${U(r.label || r.f)}`, onclick: () => pick([r.f]),
         style: { background: Q.valueSwatch(r.values) || 'transparent' } }, Q.valueSwatch(r.values) ? '' : '…') : null) : null,
       ...d.params.map(p => h('td', {}, r.params.includes(p)
-        ? num(r.values[p], v => send([r.f], p, v), { p, ph: r.type?.[p] != null ? fmtV(r.type[p]) : '—', start: r.type?.[p],
+        ? num(r.values[p], v => send([r.f], p, v), { p, preview: preview(r, p), ph: r.type?.[p] != null ? fmtV(r.type[p]) : '—', start: r.type?.[p],
             title: r.values[p] == null && r.type?.[p] != null ? `${U(r.label || r.f)} ${U(p)}: ${fmtV(r.type[p])} from its fixture type` : `${U(r.label || r.f)} ${U(p)}. Blank takes it out.` })
         : h('span', { class: 'dim' }, ''))),
       h('td', {}, Object.keys(r.values).length ? h('button', { class: 'mini', title: 'Remove this fixture from the palette', onclick: () => send([r.f], '*', null) }, '×') : null)));

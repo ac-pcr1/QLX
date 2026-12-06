@@ -488,6 +488,9 @@ dialog.cpick .hd{font-weight:600;margin-bottom:8px}
 .cpsw{display:inline-block;width:14px;height:11px;border-radius:2px;border:1px solid #0006;margin-right:6px;vertical-align:-1px}
 .cpout{color:var(--warn);font-weight:600}
 .cpread{margin-top:8px;font-size:12px}
+.cpemsw{height:44px;border-radius:6px;border:1px solid var(--ln);margin-bottom:8px;display:flex;align-items:center;justify-content:center;font:600 11px var(--mono);color:var(--dim)}
+.cpemrow{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;margin-bottom:6px;font:600 11px var(--mono)}
+.cpem{width:100%}
 .pdtab button.pdsw{width:30px;height:20px;padding:0;border:1px solid var(--ln);border-radius:3px;color:var(--dim);font:11px var(--mono)}
 .pdtab input::placeholder{color:var(--mut)}
 .pdtype-tag{margin-left:6px;padding:0 4px;border:1px solid var(--ln);border-radius:3px;font:600 9px var(--mono);color:var(--dim);vertical-align:1px}

@@ -286,6 +286,16 @@ entries whose xy no light can have were left out.
 Number fields drag: press and drag up or down, finer near where the press began and faster further away. Typing still
 works. On touch, a vertical drag adjusts and a horizontal one still scrolls.
 
+### Emitter sliders and live changes (AC, Dec 6)
+The picker has an emitter tab (RGB, RGBW, RGBAL… named by the emitters the selected fixture types have): a
+slider and a drag field per emitter, and a swatch that shows the mix and its brightness as you move them. The
+colour is stored as the xy that mix makes; each fixture remakes that xy at output with its own colour model, so
+amber and lime levels are not kept as levels (amber and lime chromaticity and output are estimated until a
+profile gives them). From PROGRAMMER the picker is live: every change goes to the rig while you drag, at most ten
+times a second, and DONE closes it. The programmer's CCT field is live the same way while dragged. In the preset
+table a dragged colour value moves the row's swatch live and is saved on release or Enter, so a drag is one edit
+and one UNDO step. Drag fields stay inside their parameter's range; about 200 px covers it.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

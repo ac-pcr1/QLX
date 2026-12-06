@@ -121,18 +121,55 @@ export function onChart(x, y) {
 }
 
 
+// ---- emitters ----
+// Direct emitter levels (0..100) as one colour. Red, green and blue are the sRGB primaries (the model RGB units
+// are driven with), white is D65 (= equal RGB). Amber and lime have no data in any profile yet: typical LED
+// chromaticity and output, ESTIMATED. Y is each emitter's light at full, relative to white = 1.
+export const EMITTER_MODEL = {
+  red: { xy: SRGB.r, Y: 0.2126 }, green: { xy: SRGB.g, Y: 0.7152 }, blue: { xy: SRGB.b, Y: 0.0722 },
+  white: { xy: SRGB.w, Y: 1 },
+  amber: { xy: [0.570, 0.425], Y: 0.5, estimated: true }, lime: { xy: [0.410, 0.560], Y: 0.8, estimated: true },
+};
+export const EMITTER_ORDER = ['red', 'green', 'blue', 'white', 'amber', 'lime'];
+// Levels { red: 0..100, ... } -> { xy, Y (light relative to white = 1), rgb (linear display colour, 0..1) } or null if dark.
+export function emitMix(levels) {
+  let X = 0, Y = 0, Z = 0;
+  for (const p of EMITTER_ORDER) {
+    const e = EMITTER_MODEL[p], k = clamp(+levels?.[p] || 0, 0, 100) / 100; if (!k) continue;
+    const [x, y] = e.xy, L = k * e.Y;
+    X += L * x / y; Y += L; Z += L * (1 - x - y) / y;
+  }
+  if (!(Y > 0)) return null;
+  const s = X + Y + Z, rgb = mul(M_XYZ_RGB, [X, Y, Z]).map(c => Math.max(0, c)), mx = Math.max(1, ...rgb);
+  return { xy: [X / s, Y / s], Y, rgb: rgb.map(c => c / mx) };
+}
+// A target xy as emitter levels for the given emitters (red/green/blue at least; white takes the common part),
+// brightest: the picker's starting point for its emitter sliders.
+export function xyToEmit(x, y, have) {
+  const { rgb } = xyToRgb(x, y), out = {};
+  let [r, g, b] = rgb;
+  if (have.includes('white')) { const w = Math.min(r, g, b); out.white = w * 100; r -= w; g -= w; b -= w; }
+  if (have.includes('red')) out.red = r * 100;
+  if (have.includes('green')) out.green = g * 100;
+  if (have.includes('blue')) out.blue = b * 100;
+  for (const p of have) out[p] ??= 0;
+  return out;
+}
+
 // ---- what a fixture can make ----
-// From a normalized mode (profile.js): { kind: 'hs' | 'cct' | 'rgb' | null, cct: [lo, hi] | null, tint: bool }.
+// From a normalized mode (profile.js): { kind: 'hs' | 'cct' | 'rgb' | null, cct: [lo, hi] | null, tint: bool,
+//   emitters: the emitter slots it has, in EMITTER_ORDER }.
 export function gamutOf(mode) {
-  if (!mode) return { kind: null, cct: null, tint: false };
+  if (!mode) return { kind: null, cct: null, tint: false, emitters: [] };
   const slot = p => mode.slots.find(s => s.param === p && s.fixed == null);
+  const emitters = EMITTER_ORDER.filter(p => slot(p));
   const cs = slot('cct');
   const cct = cs ? [Math.min(cs.min, cs.max), Math.max(cs.min, cs.max)] : mode.bicolour ? [Math.min(mode.bicolour.warm, mode.bicolour.cool), Math.max(mode.bicolour.warm, mode.bicolour.cool)] : null;
   const tint = !!slot('tint');
-  if (slot('hue')) return { kind: 'hs', cct, tint };
-  if (cct) return { kind: 'cct', cct, tint };
-  if (['red', 'green', 'blue'].every(p => slot(p))) return { kind: 'rgb', cct: null, tint: false };
-  return { kind: null, cct: null, tint: false };
+  if (slot('hue')) return { kind: 'hs', cct, tint, emitters };
+  if (cct) return { kind: 'cct', cct, tint, emitters };
+  if (['red', 'green', 'blue'].every(p => slot(p))) return { kind: 'rgb', cct: null, tint: false, emitters };
+  return { kind: null, cct: null, tint: false, emitters };
 }
 
 // A target xy as one fixture's own parameters, and the xy it really makes:
