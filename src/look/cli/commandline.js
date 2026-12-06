@@ -7,7 +7,7 @@
 //   - The selection stays until CLEAR, a new selection, or a line that starts with + or - edits it.
 //   - Enter on an empty line recalls the last line; it never runs it.
 //   - A question (REPLACE LOOK 2SHOT?, UPDATE PALETTE ... / THIS LOOK ONLY?) comes back with the lines that answer
-//     it; typing one of them, or answer(n), runs it.
+//     it; typing one of them, or answer(n), runs it. A line ending in ! takes the first answer without asking.
 import { parse } from './parse.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { programmerOnStage } from '../resolve.js';
@@ -60,7 +60,7 @@ export class CommandLine {
     if (p.open !== undefined && p.open) { this.open = p.open; if (p.space) this.space = p.space; }
     else if (p.space && !p.commands.length) this.space = p.space;
     if (!p.commands.length) { this._remember(p.echo); return { ok: true, echo: p.echo, message: p.echo }; }
-    return this._run(p.commands, p.echo);
+    return this._run(p.commands, p.echo, p.force);
   }
 
   answer(n) {
@@ -78,12 +78,20 @@ export class CommandLine {
     if (this.history.length > this.historySize) this.history.length = this.historySize;
   }
 
-  _run(cmds, echo) {
+  // force (a line ending in !): a question is answered with its first choice (REPLACE, PALETTE) and the line goes on.
+  _run(cmds, echo, force = false) {
     let r = { ok: true };
+    const answered = [];
     for (const cmd of cmds) {
       r = this.engine.exec(cmd, { input: `CLI "${echo}"`, by: this.by });
+      for (let n = 0; force && r.ask && n < 3; n++) {
+        const pick = r.ask.options[0];
+        answered.push(pick.label);
+        r = this.engine.exec(pick.cmd, { input: `CLI "${echo}" (${pick.label})`, by: this.by });
+      }
       if (!r.ok) break;
     }
+    if (answered.length && r.ok) r = { ...r, message: `${r.message || 'OK'} (! ${answered.join(', ')})` };
     this._remember(echo);
     if (r.ask) {
       const answers = r.ask.options.map(o => ({ label: o.label, cmd: o.cmd, line: printCommand(this.engine.show, o.cmd, this.ctx()) }));

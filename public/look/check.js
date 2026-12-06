@@ -53,12 +53,14 @@ function wire() {
   const wrap = inp.parentElement;
   const mark = h('div', { id: 'cmdmark', 'aria-hidden': 'true' });
   const hint = h('span', { id: 'cmdhint', class: 'm' });
-  inp.before(mark); wrap.after(hint);
+  // The live check sits in the bar's info row (full width) when it has one, so it never squeezes the line.
+  inp.before(mark);
+  const slot = $('#cmdhintslot'); if (slot) slot.replaceWith(hint); else wrap.after(hint);
   const paint = () => {
     const line = inp.value;
     const r = Q.check(line);
     inp.dataset.state = r.state;
-    wrap.parentElement.dataset.state = r.state;
+    (inp.closest('#cmd') || wrap.parentElement).dataset.state = r.state;
     mark.replaceChildren();
     if (r.at && r.state === 'error') {
       mark.append(h('span', { class: 'pre' }, line.slice(0, r.at[0])), h('span', { class: 'bad' }, line.slice(r.at[0], r.at[1])));

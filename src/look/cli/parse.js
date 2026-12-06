@@ -59,18 +59,35 @@ export function tokenize(line) {
   const t = text.trimEnd();
   if (t.endsWith('!')) { force = true; text = t.slice(0, -1); }
   const push = (tok, a, b) => { out.push(tok); spans.push([a, b]); };
+  let names = false; // after LABEL the rest is text: nothing is read as shorthand
   for (const m of text.matchAll(/\S+/g)) {
     let w = m[0];
     let a = m.index;
     const b = a + w.length;
-    // glued keypad strings: 101T110A80, 1@50
-    if (/^\d+(?:[TtAa@]\d+(?:\.\d+)?)+$/.test(w)) { for (const g of w.matchAll(/\d+(?:\.\d+)?|[TtAa@]/g)) push(g[0], a + g.index, a + g.index + g[0].length); continue; }
+    const prev = String(out[out.length - 1] ?? '').toUpperCase();
+    if (names || NAME_BEFORE.test(prev)) { if (/^LABEL$/i.test(w)) names = true; push(w, a, b); continue; }
+    if (/^LABEL$/i.test(w)) names = true;
+    // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
+    const parts = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@/g)];
+    if (parts.length > 1 && /\d/.test(w) && parts.map(p => p[0]).join('') === w && parts.every(p => /^[\d@]/.test(p[0]) || KEYPAD[p[0].toUpperCase()])) {
+      for (const p of parts) {
+        const k = KEYPAD[p[0].toUpperCase()], at = a + p.index, to = at + p[0].length;
+        if (Array.isArray(k)) for (const x of k) push(x, at, to); else push(k && k !== true ? k : p[0], at, to);
+      }
+      continue;
+    }
     if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
     push(w, a, b);
   }
+  // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
+  for (let k = 0; k < out.length - 1; k++) if (/^(@|A)$/i.test(out[k]) && /^\d$/.test(out[k + 1])) out[k + 1] = String(+out[k + 1] * 10);
   return { tokens: out, force, spans };
 }
+// The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
+const KEYPAD = { G: 'GROUP', GR: 'GROUP', C: 'CH', CH: 'CH', CHAN: 'CH', T: true, A: true, F: 'FULL', FL: 'FULL', O: 'OUT', AF: ['AT', 'FULL'], AFL: ['AT', 'FULL'], AO: ['AT', 'OUT'] };
+// A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
+const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE)$/;
 
 const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');

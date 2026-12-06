@@ -30,8 +30,9 @@ export const TOPICS = [
     syntax: ['RECORD LOOK name [STAGE] [REPLACE]', 'RECORD OVERLAY name | FX name [WAVE|CHASE|RANDOM] [param]', 'RECORD CP n | IP n | PR n | PALETTE name | GROUP n|name',
       'UPDATE [object] [PALETTE | ONLY]'],
     examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
-      ['RECORD GROUP keys', 'the selection as group KEYS'], ['UPDATE', 'the open look from the programmer'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
-    notes: 'Recording over an existing object asks first (REPLACE?) unless the line ends with ! or says REPLACE.',
+      ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
+      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
+    notes: 'Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
   },
   {
     id: 'take', title: 'Looks: take, back, release', words: ['TAKE', 'LOOK', 'BACK', 'RELEASE', 'HOME', 'GO'],
@@ -73,8 +74,8 @@ export const TOPICS = [
   {
     id: 'space', title: 'Spaces and layers', words: ['SPACE', 'PROGRAMMER', 'MANUAL'],
     syntax: ['SPACE name   (switch the bar)', 'SPACE name line   (one line in another space)', 'PROGRAMMER line | MANUAL line'],
-    examples: [['SPACE studio-b', 'the bar now types into STUDIO-B'], ['SPACE news TAKE LOOK day', 'take a look in NEWS without switching'], ['MANUAL GROUP keys AT 50', 'straight into MANUAL from EDIT']],
-    notes: 'A line ending in ! answers yes to any question it would ask.',
+    examples: [['SPACE interview', 'the bar now types into INTERVIEW'], ['SPACE greenscreen TAKE LOOK standard', 'take a look in GREEN SCREEN without switching'], ['MANUAL GROUP 1 AT 50', 'straight into MANUAL from EDIT']],
+    notes: 'The bar types into the space the page works in; PLAYBACK and STAGE change it, or SPACE name.',
   },
 ];
 

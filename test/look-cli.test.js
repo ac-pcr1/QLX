@@ -149,6 +149,28 @@ test('bar: REPLACE is asked once; typing the answer line or answer(n) runs it', 
   assert.equal(e.doc.looks.chat.set.keys.intensity, 40);
 });
 
+test('bar: a line ending in ! takes the first answer without asking (REPLACE, PALETTE)', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  assert.equal(cl.enter('RECORD LOOK chat').ok, true);
+  cl.enter('GROUP keys AT 40');
+  const r = cl.enter('RECORD LOOK chat!');
+  assert.equal(r.ok, true);
+  assert.equal(r.ask, undefined);
+  assert.match(r.message, /\(! REPLACE\)$/);
+  assert.equal(e.doc.looks.chat.set.keys.intensity, 40);
+  // UPDATE! over a palette reference changes the palette, as the first answer does
+  const b = bar();
+  b.cl.enter('LOOK day');
+  b.cl.enter('GROUP keys AT 50');
+  const u = b.cl.enter('UPDATE!');
+  assert.equal(u.ok, true);
+  assert.deepEqual(b.e.doc.looks.day.set.keys, { preset: 'key-day' });
+  assert.equal(b.e.show.presets['key-day'].values['key-l'].intensity, 50);
+  // without !, it still asks
+  assert.equal(b.cl.enter('RECORD LOOK day').ask.answers[0].label, 'REPLACE');
+});
+
 test('bar: UPDATE over a palette reference asks palette or this look only, and each answer does what it says', () => {
   for (const [answer, expectLook, expectPreset] of [[0, { preset: 'key-day' }, 50], [1, { intensity: 50, cct: { preset: 'key-day' } }, 75]]) {
     const { e, cl } = bar();

@@ -91,7 +91,7 @@
   // ("GROUP 1 - CH 101 ") with the cursor at the end, ready for AT 50. Sending it re-selects the same thing first.
   Q.postSelection = () => {
     const i = $('#cmdline'); if (!i || !Q.bar?.selection) return;
-    i.value = `${Q.bar.selection} `;
+    i.value = Q.posted = `${Q.bar.selection} `;
     i.dispatchEvent(new Event('input'));
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
   };
@@ -286,25 +286,33 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; }
       else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; }
     });
-    const sp = h('select', { id: 'cmdspace', title: 'The space this command line types into', onchange: e => Q.setSpace(e.target.value) },
-      Q.show.spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase())));
+    // Two fixed rows, one height whatever shows (AC, 12-06): the info row (layer and space, the live check, the
+    // last result) runs the full width above; the command line has the whole bottom row and never shrinks. No space
+    // picker here: the space is the one the page works in (PLAYBACK and STAGE pick it, or type SPACE x).
     return h('div', { id: 'cmd' },
-      h('span', { class: 'lbl', id: 'cmdlayer' }), sp, h('span', { class: 'cmdwrap' }, inp),
-      h('span', { class: 'res', id: 'cmdres' }),
-      h('span', { id: 'cmdask' }),
-      h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); }) }, 'CLR SEL'));
+      h('div', { class: 'cmdinfo' },
+        h('span', { class: 'lbl', id: 'cmdlayer' }),
+        h('span', { id: 'cmdhintslot' }),
+        h('span', { class: 'res', id: 'cmdres' })),
+      h('div', { class: 'cmdrow' },
+        h('span', { class: 'cmdwrap' }, inp),
+        h('span', { id: 'cmdask' }),
+        h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
   }
   function renderBar() {
     const el = $('#cmdlayer'); if (!el || !Q.bar) return;
-    el.textContent = Q.bar.text + (Q.bar.selection ? ` · ${Q.bar.selection}` : '');
+    // Layer and space only: the selection itself sits on the command line.
+    el.textContent = Q.bar.text;
+    el.title = Q.bar.selection ? `${Q.bar.text} · ${Q.bar.selection}` : Q.bar.text;
     el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
-    const sel = $('#cmdspace'); if (sel && sel.value !== Q.bar.space) sel.value = Q.bar.space;
   }
   Q.showResult = (echo, r) => {
     const res = $('#cmdres'); if (!res) return;
-    res.textContent = `${echo ? echo + '  →  ' : ''}${r.message || (r.ok === false ? 'REFUSED' : 'OK')}`.toUpperCase();
+    // "line → result", or the line once when the result only repeats it (a plain selection).
+    const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK'), same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
+    res.textContent = (same ? echo : `${echo ? echo + '  →  ' : ''}${msg}`).toUpperCase();
     res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
-    if (r.help) res.title = r.help;
+    res.title = r.help || res.textContent;
     const ask = $('#cmdask'); ask.replaceChildren();
     if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
       const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase())));

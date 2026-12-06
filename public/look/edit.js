@@ -37,25 +37,78 @@
       ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, Q.show.fixtures[e.f]?.label || e.f), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
         : [h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'EMPTY: SELECT, THEN AT 70 OR A PALETTE'))]));
   }
+  // Channel view, as on Eos: every channel a fixed-size tile in channel order (number big, label small, the level
+  // and colour on stage), groups as a short numbered list beside it. Tap a channel to add it or take it out; tap a
+  // group to select it (shift adds). The selection posts to the command line, ready for AT 50.
+  let chView = Q.store.get('qlx.prog.view') || 'all', chSig = '';
+  const CH_VIEWS = [['all', 'ALL'], ['sel', 'SELECTED'], ['prog', 'PROGRAMMER'], ['lit', 'LIT']];
+  const chOrder = ids => [...ids].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const progFix = () => new Set((layers?.programmer || []).map(e => e.f));
+  const manFix = () => new Set((layers?.manual || []).map(e => e.f));
+  function paintChannels() {
+    const S = Q.spaceOf(), grid = $('#chgrid'); if (!S || !grid) return;
+    const sw = Q.levels[S.id]; if (!sw) return;
+    const idx = new Map(S.fixtures.map((id, k) => [id, k]));
+    for (const el of grid.children) {
+      const k = idx.get(el.dataset.id); if (k == null) continue;
+      const i = sw.i[k] ?? 0;
+      el.style.setProperty('--c', sw.c[k] || '#e8e8e8'); el.style.setProperty('--a', String(i / 100));
+      el.querySelector('em').textContent = i > 0 ? (i >= 100 ? 'FL' : String(Math.round(i))) : '';
+    }
+  }
   Q.addPage('programmer', {
     mount(root) {
-      root.append(h('div', { class: 'edit3' },
-        h('div', { class: 'col', id: 'pgroups' }),
-        h('div', { class: 'col', id: 'pset' }),
-        h('div', { class: 'col' }, h('div', { class: 'hd' }, 'PROGRAMMER AND MANUAL', h('span', { class: 'r', id: 'pstage' })), h('table', { class: 't', id: 'ltab' }))));
-      layersSeq = -1;
+      root.append(h('div', { class: 'prog2' },
+        h('div', { class: 'col chcol' },
+          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('span', { class: 'dim m', id: 'chcount' })),
+          h('div', { class: 'chgrid', id: 'chgrid' })),
+        h('div', { class: 'col pside' },
+          h('div', { class: 'hd' }, 'GROUPS', h('span', { class: 'r' }, 'shift adds')),
+          h('div', { class: 'row findrow' }, Q.findBox('pgq', 'FIND A GROUP')),
+          h('div', { class: 'glist', id: 'pglist' }),
+          h('div', { id: 'pset' }),
+          h('details', { class: 'pvals' }, h('summary', { class: 'hd' }, 'PROGRAMMER AND MANUAL VALUES', h('span', { class: 'r', id: 'pstage' })), h('table', { class: 't', id: 'ltab' })))));
+      layersSeq = -1; chSig = '';
     },
+    onLevels() { paintChannels(); },
     render() {
       const S = Q.spaceOf(); if (!S) return;
       const st = Q.spaceState(S.id);
-      if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers(); }
-      $('#pstage').textContent = st.onAir ? 'ON AIR: PROGRAMMER HELD OFF STAGE' : st.programmer ? 'OFF AIR: PROGRAMMER ON STAGE' : '';
-      $('#pgroups').replaceChildren(
-        h('div', { class: 'hd' }, `GROUPS · ${U(S.name)}`, h('span', { class: 'r' }, 'shift adds')),
-        h('div', { class: 'btns' }, groupsOf(S).map(([id, G]) => h('button', { title: `${G.members.length} fixtures`, onclick: e => Q.line(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) },
-          G.number != null ? h('span', { class: 'num' }, G.number) : null, U(G.name)))),
-        h('div', { class: 'hd', style: { marginTop: '14px' } }, 'FIXTURES'),
-        h('div', { class: 'btns small' }, S.fixtures.slice(0, 400).map(id => h('button', { onclick: e => Q.line(`${e.shiftKey ? '+ ' : ''}FIX ${id}`) }, U(Q.show.fixtures[id].label)))));
+      Q.wantLevels([S.id], true);
+      if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }
+      $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';
+      const sel = selectedFixtures(), targets = Q.bar?.targets || [];
+      // Groups: numbered list, sorted by number, filtered by the find box.
+      const pickedGroups = new Set(targets.filter(t => t.startsWith('group:')).map(t => t.slice(6)));
+      const gq = Q.findText('pgq');
+      const groups = groupsOf(S).filter(([, G]) => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq))
+        .sort(([, a], [, b]) => (a.number ?? Infinity) - (b.number ?? Infinity));
+      $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''), title: `${G.name}: ${G.members.length} channels. Shift adds.`,
+        onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
+      // Channels: rebuilt only when what they show changes; levels paint in place.
+      $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', { class: chView === v ? 'sel' : '', onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); } }, l)));
+      const q = Q.findText('chq'), rng = q.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
+      const prog = progFix(), man = manFix(), sw = Q.levels[S.id], idx = new Map(S.fixtures.map((id, k) => [id, k]));
+      const sig = [S.id, Q.show.seq, chView, q, [...sel].join(','), [...prog].join(','), [...man].join(','), chView === 'lit' ? (sw?.i || []).map(v => (v > 0 ? 1 : 0)).join('') : ''].join('|');
+      if (sig !== chSig) {
+        chSig = sig;
+        const F = Q.show.fixtures;
+        const shown = chOrder(S.fixtures).filter(id => {
+          if (chView === 'sel' && !sel.has(id)) return false;
+          if (chView === 'prog' && !prog.has(id) && !man.has(id)) return false;
+          if (chView === 'lit' && !(sw?.i[idx.get(id)] > 0)) return false;
+          if (!q) return true;
+          if (rng) { const n = Number(id); return Number.isFinite(n) && n >= Math.min(+rng[1], +rng[2]) && n <= Math.max(+rng[1], +rng[2]); }
+          return id.toLowerCase() === q || id.toLowerCase().startsWith(q) || (F[id].label || '').toLowerCase().includes(q);
+        });
+        $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
+        $('#chgrid').replaceChildren(...shown.map(id => h('button', {
+          class: 'ch' + (sel.has(id) ? ' sel' : '') + (prog.has(id) ? ' prog' : '') + (man.has(id) ? ' man' : ''), 'data-id': id,
+          title: `${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}`,
+          onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
+          h('i'), h('b', {}, id), h('em'), h('span', {}, F[id].label))));
+        paintChannels();
+      }
       const lvl = [['FULL', 'FULL'], ['85', 'AT 85'], ['70', 'AT 70'], ['50', 'AT 50'], ['30', 'AT 30'], ['OUT', 'OUT'], ['+10', 'AT +10'], ['-10', 'AT -10']];
       const ccts = [3200, 4300, 5600];
       const pals = Object.entries(Q.show.presets);

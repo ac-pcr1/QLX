@@ -65,7 +65,7 @@
         map.replaceChildren(...S.fixtures.map(id => {
           const F = Q.show.fixtures[id];
           return h('button', { class: 'fx', style: { left: `${pos[id].x}%`, top: `${pos[id].y}%` }, title: `${F.label} · ${F.universe}/${F.address} · ${F.params.join(' ')}`,
-            onclick: e => Q.line(`${e.shiftKey ? '+ ' : ''}FIX ${id}`) }, h('i'), h('span', {}, F.label), h('em'));
+            onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}FIX ${id}`) }, h('i'), h('span', {}, F.label), h('em'));
         }));
       }
       paint();

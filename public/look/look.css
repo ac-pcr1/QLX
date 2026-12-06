@@ -13,7 +13,17 @@
 .tabs .hd{margin:0 8px 0 0}
 
 /* command bar: layer, live check, help */
-#cmd #cmdlayer{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Two fixed rows: info (layer · live check · last result) over the command line. One height always, so nothing
+   above it moves; the line keeps the full width; long info ends in … and shows whole on hover. */
+#cmd{height:86px;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px}
+#cmd .cmdinfo{display:flex;align-items:center;gap:16px;height:18px;min-width:0;font:11px var(--mono)}
+#cmd .cmdinfo > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#cmd .cmdinfo #cmdlayer{flex:0 0 auto;max-width:34%}
+#cmd .cmdinfo #cmdhint{flex:0 1 auto;max-width:40%}
+#cmd .cmdinfo .res{flex:1 1 0;max-width:none;text-align:right}
+#cmd .cmdrow{display:flex;align-items:center;gap:10px;min-width:0}
+#page{height:calc(100% - 48px - 86px)}
+#cmd #cmdlayer{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cmd #cmdlayer.onstage{color:var(--next)}
 #cmd #cmdlayer.manual{color:var(--hit)}
 #cmd select{height:40px;font:600 11px var(--mono)}
@@ -111,13 +121,43 @@
 .gsplit{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:12px;align-items:start}
 .gpick{position:sticky;top:0}
 .gpick #gfind{flex:1;text-transform:uppercase}
-.gchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;margin-top:8px;align-content:start}
+.gchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:calc(100vh - 290px);overflow:auto;margin-top:8px;align-content:start}
 .gchips .chip{height:44px;padding:4px 6px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;overflow:hidden;text-align:left;font:10px var(--mono)}
 .gchips .chip b{font:700 11px var(--mono)}
 .gchips .chip span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .gchips .chip.on{border-color:var(--sel);background:#12263d;box-shadow:inset 0 0 0 1px var(--sel)}
 .gchips .chip.on span{color:#cfe4ff}
 @media (max-width:1100px){.gsplit{grid-template-columns:1fr}}
+/* PROGRAMMER: channel view + group list. Tiles are fixed size: selecting, programming or lighting one never
+   moves anything. Level and colour show as the bottom bar and the number in the corner; blue tick = programmer,
+   red tick = MANUAL, blue outline = selected. */
+.prog2{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;padding:14px;align-items:start}
+.prog2 .col{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;min-width:0}
+.prog2 .findrow{flex-wrap:wrap;gap:8px}
+.prog2 .findrow .hd{margin:0}
+.prog2 #chq{max-width:300px}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;align-content:start}
+.chgrid .ch{position:relative;height:54px;padding:4px 5px 8px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:1px;overflow:hidden;text-align:left;font:10px var(--mono);background:var(--p2)}
+.chgrid .ch b{font:700 15px/1.1 var(--mono);color:var(--tx)}
+.chgrid .ch span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:9px}
+.chgrid .ch em{position:absolute;top:4px;right:5px;font:700 11px var(--mono);font-style:normal;color:var(--c,#e8e8e8);opacity:calc(.35 + .65 * var(--a,0))}
+.chgrid .ch i{position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--c,#e8e8e8);opacity:calc(.08 + .8 * var(--a,0))}
+.chgrid .ch.sel{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);background:#12263d}
+.chgrid .ch.sel span{color:#cfe4ff}
+.chgrid .ch.prog::before,.chgrid .ch.man::before{content:"";position:absolute;left:0;top:0;bottom:5px;width:3px;background:var(--sel)}
+.chgrid .ch.man::before{background:var(--air)}
+.pside{position:sticky;top:0;max-height:calc(100vh - 170px);overflow:auto}
+.glist{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto;margin:6px 0 12px}
+.glist .grp{display:grid;grid-template-columns:58px 1fr auto;align-items:center;gap:8px;padding:6px 8px;text-align:left;font:600 11px var(--mono);border-color:transparent;background:none}
+.glist .grp:hover{background:#141b23}
+.glist .grp b{font:700 16px var(--mono);color:var(--tx)}
+.glist .grp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glist .grp i{font-style:normal;color:var(--mut);font-weight:400}
+.glist .grp.sel{background:#12263d;border-color:var(--sel)}
+.pside #pset .btns{margin-bottom:10px}
+.pvals summary{cursor:pointer;list-style:revert;margin-top:6px}
+.pvals table{margin-top:6px}
+@media (max-width:1000px){.prog2{grid-template-columns:1fr}.pside{position:static;max-height:none}}
 /* every list: find box, sortable headers, tappable rows, big numbers, counts */
 .findrow{margin-bottom:8px}
 .findbox{flex:1;max-width:460px;text-transform:uppercase}
