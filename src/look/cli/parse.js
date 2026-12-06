@@ -1,0 +1,429 @@
+// QLX command line: one line of text to commands. Pure JavaScript, no Node or DOM imports, so the same file runs
+// in the panel (instant echo and errors), on the server and in tests.
+//
+// The grammar is a thin skin over the command set in ../commands.js (CLI plan §2.3, reference: "select, set,
+// record, run, housekeeping"). Every line becomes zero or more { op, ... } commands with explicit targets; the
+// sticky selection, the bar's space and the open look are context, never stored in a command.
+//
+//   line      := [SPACE name] [PROGRAMMER | MANUAL] body ['!']
+//   body      := selection [set] | [selection] set | [selection] record | run | house | object field*
+//   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
+//   item      := CH n [THRU n] | n [THRU n] | 101-110 | FIX id | GROUP n|name | u/a
+//   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
+//   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
+//   pal       := CP n | IP n | PR n | PALETTE name (PRESET = PALETTE); a param can take one too: HUE CP 3
+//   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY]
+//   object    := LOOK name | OVERLAY name | CP n | IP n | PR n | PALETTE name | GROUP n|name
+//   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name]
+//              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
+//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP
+//   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
+//                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
+//                         | RETRIGGER RESTART|IGNORE|STACK | LABEL text (last)
+//   t         := 3 | 3/5 (up/down) | 3/ | /5
+// Shorthand as on the keypad: @ or A = AT, T = THRU, F/FL = FULL, O = OUT, G/GR = GROUP, AF = AT FULL, EXCEPT = -,
+// glued keypad strings (101T110A80).
+//
+// parse(line, ctx, show) -> { ok, message?, echo, commands, selection?, open?, space?, force, help? }
+//   ctx = { space, mode: 'edit' | 'run', selection: [targets], open: { kind, id } | null }
+import { PARAMS, rangeOf } from '../params.js';
+import { printCommand, printTargets, objectText } from './print.js';
+import { expandTargets } from '../targets.js';
+
+const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', PRESET: 'PALETTE',
+  PANIC: 'SAFE', CHAN: 'CH', CHANNEL: 'CH', FIXTURE: 'FIX', EXCEPT: '-', INT: 'INTENSITY', COLOR: 'COLOUR' };
+const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity').map(p => p.toUpperCase()));
+const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
+const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
+const RANGE = /^(\d+)-(\d+)$/;
+const ADDR = /^(\d+)\/(\d+)$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
+  + 'TAKE RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | SPACE';
+
+// ---- tokens ----
+export function tokenize(line) {
+  const out = [];
+  let force = false;
+  let text = String(line).trim();
+  if (text.endsWith('!')) { force = true; text = text.slice(0, -1).trim(); }
+  for (let w of text.split(/\s+/).filter(Boolean)) {
+    // glued keypad strings: 101T110A80, 1@50
+    if (/^\d+(?:[TtAa@]\d+(?:\.\d+)?)+$/.test(w)) { out.push(...w.match(/\d+(?:\.\d+)?|[TtAa@]/g)); continue; }
+    if (/^@./.test(w)) { out.push('@'); w = w.slice(1); }
+    if (/^AF$/i.test(w)) { out.push('AT', 'FULL'); continue; }
+    out.push(w);
+  }
+  return { tokens: out, force };
+}
+
+const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+// ---- finding things by what was typed ----
+function findIn(section, ref, { byNumber, extra } = {}) {
+  if (ref == null) return null;
+  const list = Object.values(section || {});
+  if (byNumber && NUM.test(ref)) { const n = +ref; const hit = list.find(o => byNumber(o) && o.number === n); if (hit) return hit.id; }
+  if (section?.[ref]) return ref;
+  const lo = String(ref).toLowerCase();
+  const byId = list.find(o => o.id.toLowerCase() === lo);
+  if (byId) return byId.id;
+  const byName = list.find(o => norm(o.name) === norm(ref) || (extra && norm(extra(o)) === norm(ref)));
+  return byName ? byName.id : null;
+}
+const findSpace = (show, ref) => findIn(show.spaces, ref);
+const findLook = (show, ref) => findIn(show.looks, ref);
+const findOverlay = (show, ref) => findIn(show.overlays, ref);
+const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true });
+const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
+const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
+const PAL_KIND = { CP: 'color', IP: 'intensity', PR: 'all' };
+
+class Fail extends Error {}
+const fail = m => { throw new Fail(m); };
+
+// ---- the parser ----
+export function parse(line, ctx, show) {
+  const { tokens, force } = tokenize(line);
+  let i = 0;
+  const peek = (k = 0) => tokens[i + k];
+  const pw = (k = 0) => word(peek(k));
+  const next = () => tokens[i++];
+  const end = () => i >= tokens.length;
+  const rest = () => tokens.slice(i).join(' ');
+  let space = ctx.space;
+  let layer = ctx.mode === 'run' ? 'manual' : 'programmer';
+  const pctx = { ...ctx };
+
+  const out = c => ({ ok: true, force, commands: c, echo: c.map(x => printCommand(show, x, pctx)).join('; ') });
+  try {
+    if (!tokens.length) return { ok: true, force, commands: [], echo: '' };
+    if (pw() === 'HELP' || pw() === '?') return { ok: true, force, commands: [], echo: 'HELP', help: HELP };
+    if (pw() === 'SPACE') {
+      next();
+      const sp = findSpace(show, next());
+      if (!sp) fail(`NO SPACE ${(tokens[i - 1] ?? '').toUpperCase()}`);
+      if (end()) return { ok: true, force, commands: [], echo: `SPACE ${sp}`, space: sp };
+      space = sp;
+    }
+    pctx.space = ctx.space;
+    if (pw() === 'PROGRAMMER' || pw() === 'MANUAL') { layer = pw().toLowerCase(); next(); }
+    const S = show.spaces[space];
+    if (!S) fail(`NO SPACE ${String(space).toUpperCase()}`);
+
+    // ---- run and housekeeping words ----
+    const w = pw();
+    const level = (tok, allowRel = true) => {
+      const u = word(tok);
+      if (u === 'FULL') return 100;
+      if (u === 'OUT') return 0;
+      if (tok != null && NUM.test(tok)) { const v = +tok; if (v > 100) fail(`BAD LEVEL ${tok}`); return v; }
+      if (allowRel && tok != null && SIGNED.test(tok)) return { rel: +tok };
+      fail(`BAD LEVEL ${tok == null ? '' : tok.toUpperCase()}`.trim());
+    };
+    const time = tok => {
+      if (tok == null) fail('TIME NEEDS SECONDS');
+      if (NUM.test(tok)) return +tok;
+      const m = tok.match(/^((?:\d+(?:\.\d*)?|\.\d+)?)\/((?:\d+(?:\.\d*)?|\.\d+)?)$/);
+      if (!m || (m[1] === '' && m[2] === '')) fail(`BAD TIME ${tok.toUpperCase()}`);
+      return { ...(m[1] !== '' ? { up: +m[1] } : {}), ...(m[2] !== '' ? { down: +m[2] } : {}) };
+    };
+    const seconds = tok => { const t = time(tok); if (typeof t !== 'number') fail(`BAD TIME ${tok.toUpperCase()}`); return t; };
+    const allOr = () => (pw() === 'ALL' ? (next(), 'all') : space);
+    const onOff = () => { if (pw() === 'OFF') { next(); return false; } if (pw() === 'ON') next(); return true; };
+    const done = () => { if (!end()) fail(`BAD WORD ${peek().toUpperCase()}`); };
+
+    // An object: LOOK x, OVERLAY x, CP n, IP n, PR n, PALETTE x, GROUP n|x. `create` lets a new one through.
+    const object = (create = false) => {
+      const k = pw();
+      if (k === 'LOOK' || k === 'OVERLAY') {
+        next();
+        const ref = next();
+        if (ref == null) fail(`${k} NEEDS A NAME`);
+        const id = k === 'LOOK' ? findLook(show, ref) : findOverlay(show, ref);
+        if (id) return { kind: k.toLowerCase(), id };
+        if (!create) fail(`NO ${k} ${ref.toUpperCase()}`);
+        if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
+        return { kind: k.toLowerCase(), id: ref, isNew: true };
+      }
+      if (PAL_KIND[k]) {
+        next();
+        const n = next();
+        if (n == null || !/^\d+$/.test(n) || +n < 1) fail(`BAD ${k} ${(n ?? '').toUpperCase()}`.trim());
+        const id = findPalette(show, PAL_KIND[k], +n);
+        if (id) return { kind: 'preset', id };
+        if (!create) fail(`NO ${k} ${n}`);
+        return { kind: 'preset', id: `${k.toLowerCase()}${+n}`, number: +n, palette: PAL_KIND[k], isNew: true };
+      }
+      if (k === 'PALETTE') {
+        next();
+        const ref = next();
+        if (ref == null) fail('PALETTE NEEDS A NAME');
+        const id = findIn(show.presets, ref);
+        if (id) return { kind: 'preset', id };
+        if (!create) fail(`NO PALETTE ${ref.toUpperCase()}`);
+        if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
+        return { kind: 'preset', id: ref, isNew: true };
+      }
+      if (k === 'GROUP') {
+        next();
+        const ref = next();
+        if (ref == null) fail('GROUP NEEDS A NUMBER OR NAME');
+        const id = findGroup(show, ref);
+        if (id) return { kind: 'group', id };
+        if (!create) fail(`NO GROUP ${ref.toUpperCase()}`);
+        if (/^\d+$/.test(ref)) return { kind: 'group', id: `g${+ref}`, number: +ref, isNew: true };
+        if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
+        return { kind: 'group', id: ref, isNew: true };
+      }
+      return null;
+    };
+
+    if (w === 'TAKE') {
+      next();
+      if (pw() === 'OVERLAY') { const o = object(); done(); const O = show.overlays[o.id]; return out([{ op: 'overlay', space: O.space, overlay: o.id, on: true }]); }
+      if (pw() === 'LOOK') next();
+      const ref = next();
+      if (ref == null) fail('TAKE WHAT');
+      const id = findLook(show, ref);
+      if (!id) fail(`NO LOOK ${ref.toUpperCase()}`);
+      let fade;
+      if (pw() === 'TIME') { next(); fade = seconds(next()); }
+      done();
+      return out([{ op: 'fire', space: show.looks[id].space, look: id, ...(fade != null ? { fade } : {}) }]);
+    }
+    if (w === 'RELEASE') {
+      next();
+      if (pw() === 'OVERLAY') { const o = object(); done(); return out([{ op: 'overlay', space: show.overlays[o.id].space, overlay: o.id, on: false }]); }
+      const sp = allOr(); done();
+      return out([{ op: 'release', space: sp }]);
+    }
+    if (w === 'SAFE' || w === 'BLACKOUT' || w === 'ONAIR') {
+      next(); const sp = allOr(); const on = onOff(); done();
+      return out([{ op: { SAFE: 'panic', BLACKOUT: 'blackout', ONAIR: 'onair' }[w], space: sp, on }]);
+    }
+    if (w === 'GM') {
+      next(); const sp = allOr();
+      const lv = level(next(), false);
+      let t;
+      if (pw() === 'TIME') { next(); t = seconds(next()); }
+      done();
+      return out([{ op: 'gm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
+    }
+    if (w === 'CLEAR') {
+      next();
+      let l = layer;
+      if (pw() === 'MANUAL' || pw() === 'PROGRAMMER') l = next().toLowerCase();
+      done();
+      return out([{ op: 'clear', space, layer: l }]);
+    }
+    if (w === 'DELETE') {
+      next(); const o = object(); if (!o) fail('DELETE WHAT'); done();
+      return out([{ op: 'delete', kind: o.kind, id: o.id }]);
+    }
+    if (w === 'COPY') {
+      next(); const o = object(); if (!o) fail('COPY WHAT');
+      if (pw() !== 'TO') fail('COPY NEEDS TO');
+      next();
+      const to = next();
+      if (to == null || !ID.test(to)) fail(`BAD NAME ${(to ?? '').toUpperCase()}`.trim());
+      done();
+      return out([{ op: 'copy', kind: o.kind, id: o.id, to }]);
+    }
+    if (w === 'LABEL') {
+      next(); const o = object(); if (!o) fail('LABEL WHAT');
+      const name = rest();
+      if (!name) fail('LABEL NEEDS TEXT');
+      return out([{ op: 'label', kind: o.kind, id: o.id, name }]);
+    }
+    if (w === 'LOOK' || w === 'OVERLAY') {
+      const o = object();
+      if (end()) {
+        const sp = show[`${o.kind}s`][o.id].space;
+        return { ok: true, force, commands: [], echo: objectText(show, o.kind, o.id), open: { kind: o.kind, id: o.id }, ...(sp !== ctx.space ? { space: sp } : {}) };
+      }
+      const set = fields(o.kind);
+      return out([{ op: 'fields', kind: o.kind, id: o.id, set }]);
+    }
+
+    function fields(kind) {
+      const set = {};
+      const L = kind === 'look';
+      const isField = k => (L ? ['TIME', 'DELAY', 'TAG', 'LABEL'] : ['PRIORITY', 'LTP', 'HTP', 'IN', 'OUT', 'EXCLUSIVE', 'HIT', 'RETRIGGER', 'LABEL']).includes(k);
+      const opt = () => (!end() && !isField(pw()) ? next() : null);
+      while (!end()) {
+        const k = pw();
+        if (!isField(k)) fail(`BAD WORD ${peek().toUpperCase()}`);
+        next();
+        if (k === 'LABEL') { set.name = rest(); i = tokens.length; if (!set.name) fail('LABEL NEEDS TEXT'); break; }
+        if (k === 'TIME') {
+          const v = opt();
+          if (v == null) { set.timing = null; continue; }
+          const t = time(v);
+          const upT = typeof t === 'number' ? t : t.up ?? t.down;
+          set.timing = { ...(set.timing || {}), intensity: t, color: upT, other: upT };
+        } else if (k === 'DELAY') { const v = opt(); set.timing = { ...(set.timing || {}), delay: v == null ? 0 : seconds(v) }; }
+        else if (k === 'TAG') { const tags = []; while (!end() && !isField(pw())) tags.push(next().toLowerCase()); set.tags = tags; }
+        else if (k === 'PRIORITY') { const v = next(); if (v == null || !/^-?\d+$/.test(v)) fail(`BAD PRIORITY ${(v ?? '').toUpperCase()}`.trim()); set.priority = +v; }
+        else if (k === 'LTP' || k === 'HTP') set.merge = k.toLowerCase();
+        else if (k === 'IN' || k === 'OUT') set[k.toLowerCase()] = seconds(next());
+        else if (k === 'EXCLUSIVE') { const v = opt(); if (v != null && !ID.test(v)) fail(`BAD NAME ${v.toUpperCase()}`); set.exclusive = v; }
+        else if (k === 'HIT') { const v = opt(); set.hit = v == null ? null : { hold: seconds(v) }; }
+        else if (k === 'RETRIGGER') {
+          const v = word(next());
+          if (!['RESTART', 'IGNORE', 'STACK'].includes(v)) fail(`BAD RETRIGGER ${v ?? ''}`.trim());
+          set.retrigger = v.toLowerCase();
+        }
+      }
+      if (!Object.keys(set).length) fail('NOTHING TO SET');
+      return set;
+    }
+
+    // ---- selection ----
+    const items = [];
+    let edits = false;
+    let lastType = 'ch';
+    let sign = '';
+    const itemStart = () => {
+      const k = pw(), t = peek();
+      return k === 'CH' || k === 'FIX' || k === 'GROUP' || NUM.test(t) || RANGE.test(t) || ADDR.test(t) || SIGNED.test(t) || k === '+' || k === '-';
+    };
+    const chItem = (a, b) => {
+      if (!/^\d+$/.test(a)) fail(`BAD CH ${a.toUpperCase()}`);
+      if (b != null) { if (!/^\d+$/.test(b)) fail(`BAD CH ${b.toUpperCase()}`); return `range:${+a}-${+b}`; }
+      return `fix:${+a}`;
+    };
+    const numberItem = n => {
+      if (lastType === 'group') { const id = findGroup(show, n); if (!id) fail(`NO GROUP ${n}`); return `group:${id}`; }
+      if (pw() === 'THRU') { next(); return chItem(n, next()); }
+      return chItem(n);
+    };
+    if (pw() === '+' || pw() === '-' || SIGNED.test(peek() ?? '')) edits = true;
+    while (!end() && itemStart()) {
+      const k = pw(), t = peek();
+      if (k === '+' || k === '-') { next(); sign = k === '-' ? '-' : ''; if (end() || !itemStart()) fail(`${k} WHAT`); continue; }
+      let item;
+      if (SIGNED.test(t)) { next(); sign = t[0] === '-' ? '-' : ''; item = numberItem(t.slice(1)); }
+      else if (k === 'CH') { next(); lastType = 'ch'; const a = next(); if (a == null) fail('CH WHAT'); const r = a.match(RANGE); item = r ? chItem(r[1], r[2]) : numberItem(a); }
+      else if (k === 'FIX') {
+        next(); lastType = 'ch';
+        const a = next();
+        if (a == null) fail('FIX WHAT');
+        if (/^\d+$/.test(a)) item = numberItem(a);
+        else { const id = findFixture(show, a); if (!id) fail(`NO FIX ${a.toUpperCase()}`); item = `fix:${id}`; }
+      } else if (k === 'GROUP') {
+        next(); lastType = 'group';
+        const a = next();
+        if (a == null) fail('GROUP WHAT');
+        const id = findGroup(show, a);
+        if (!id) fail(`NO GROUP ${a.toUpperCase()}`);
+        item = `group:${id}`;
+      } else if (RANGE.test(t)) { next(); const r = t.match(RANGE); item = chItem(r[1], r[2]); }
+      else if (ADDR.test(t)) { next(); const r = t.match(ADDR); item = `addr:${+r[1]}/${+r[2]}`; }
+      else { next(); item = numberItem(t); }
+      items.push(sign + item);
+      sign = '';
+    }
+    let selection;
+    if (items.length) {
+      selection = edits ? [...(ctx.selection || []), ...items] : items;
+      if (edits && !(ctx.selection || []).length && items[0].startsWith('-')) fail('NOTHING SELECTED');
+      // Name what isn't there before anything runs: NO CH 999, CH 5 NOT IN MAIN.
+      const { errors } = expandTargets(show, space, items.map(x => x.replace(/^-/, '')));
+      if (errors.length) fail(errors[0]);
+    }
+    const lineTargets = selection; // what this line names, if anything
+    const targets = selection ?? ctx.selection ?? [];
+    const withSel = r => (selection ? { ...r, selection } : r);
+    if (end()) {
+      if (!selection) fail(`BAD WORD ${String(tokens[0]).toUpperCase()}`);
+      return { ok: true, force, commands: [], echo: printTargets(show, selection), selection };
+    }
+
+    // ---- record / update ----
+    if (pw() === 'RECORD' || pw() === 'UPDATE') {
+      const mode = word(next()) === 'UPDATE' ? 'update' : 'record';
+      let o = object(true);
+      if (!o) {
+        const op = ctx.open;
+        if (!op) fail(`${mode === 'update' ? 'UPDATE' : 'RECORD'} WHAT`);
+        o = { kind: op.kind, id: op.id };
+      }
+      if (mode === 'update' && o.isNew) fail(`NO ${objectText(show, o.kind, o.id, o).toUpperCase()}`);
+      const cmd = { op: 'record', space, kind: o.kind, id: o.id, mode };
+      if (o.number != null) cmd.number = o.number;
+      if (o.palette) cmd.palette = o.palette;
+      while (!end()) {
+        const k = word(next());
+        if (k === 'REPLACE') cmd.replace = true;
+        else if (k === 'STAGE') cmd.stage = true;
+        else if (k === 'PALETTE' && mode === 'update') cmd.presets = 'preset';
+        else if (k === 'ONLY' && mode === 'update') cmd.presets = 'look';
+        else fail(`BAD WORD ${k}`);
+      }
+      const T = o.kind === 'preset' || o.kind === 'group' ? targets : lineTargets;
+      if (T?.length) cmd.targets = T;
+      if (o.kind === 'group' && !T?.length) fail('NOTHING SELECTED');
+      // RECORD LOOK x while a look or overlay is open: the new one starts from it (CLI plan §2.6, open target).
+      if (mode === 'record' && !cmd.stage && (o.kind === 'look' || o.kind === 'overlay') && ctx.open
+        && (ctx.open.kind === 'look' || ctx.open.kind === 'overlay') && ctx.open.id !== o.id
+        && show[`${ctx.open.kind}s`][ctx.open.id]?.space === space) cmd.base = ctx.open.id;
+      if ((o.kind === 'look' || o.kind === 'overlay') && !o.isNew && show[`${o.kind}s`][o.id].space !== space) {
+        fail(`${objectText(show, o.kind, o.id).toUpperCase()} IS IN ${show[`${o.kind}s`][o.id].space.toUpperCase()}`);
+      }
+      return withSel(out([cmd]));
+    }
+
+    // ---- set ----
+    const values = {}, presets = [];
+    let t, outOf = false;
+    const pal = () => {
+      const k = pw();
+      if (PAL_KIND[k]) { const o = object(); return o.id; }
+      if (k === 'PALETTE') { const o = object(); return o.id; }
+      return null;
+    };
+    const isPal = () => !!PAL_KIND[pw()] || pw() === 'PALETTE';
+    let any = false;
+    while (!end()) {
+      const k = pw();
+      if (k === 'AT') {
+        next();
+        if (end()) { outOf = true; break; }
+        if (isPal()) { presets.push(pal()); any = true; continue; }
+        if (pw() === 'TIME') { outOf = true; break; }
+        values.intensity = level(next()); any = true;
+      } else if (k === 'FULL' || k === 'OUT') { next(); values.intensity = k === 'FULL' ? 100 : 0; any = true; }
+      else if (k === 'INTENSITY' || PARAM_WORDS.has(k)) {
+        next();
+        const p = k.toLowerCase();
+        if (isPal()) { values[p] = { preset: pal() }; any = true; continue; }
+        const v = next();
+        if (v == null) fail(`${k} NEEDS A VALUE`);
+        if (p === 'intensity') values[p] = level(v);
+        else if (SIGNED.test(v) && rangeOf(p)[0] >= 0) values[p] = { rel: +v }; // TINT -10 is a value, not a nudge
+        else if (NUM.test(v) || SIGNED.test(v)) { const [lo, hi] = rangeOf(p); if (+v < lo || +v > hi) fail(`BAD ${k} ${v}`); values[p] = +v; }
+        else fail(`BAD ${k} ${v.toUpperCase()}`);
+        any = true;
+      } else if (isPal()) { presets.push(pal()); any = true; }
+      else if (k === 'TIME') { next(); t = time(next()); }
+      else fail(`BAD WORD ${peek().toUpperCase()}`);
+    }
+    if (!targets.length) fail('NOTHING SELECTED');
+    if (outOf) {
+      if (any) fail('AT NEEDS A LEVEL');
+      return withSel(out([{ op: 'clear', space, layer, targets }]));
+    }
+    if (!any) fail('NOTHING TO SET');
+    const cmd = { op: 'set', space, layer, targets };
+    if (Object.keys(values).length) cmd.values = values;
+    if (presets.length) cmd.presets = presets;
+    if (t != null) cmd.time = t;
+    return withSel(out([cmd]));
+  } catch (e) {
+    if (e instanceof Fail) return { ok: false, force, commands: [], message: e.message, echo: tokens.join(' ').toUpperCase() };
+    throw e;
+  }
+}

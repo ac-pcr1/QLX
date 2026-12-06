@@ -27,11 +27,11 @@
 // anywhere rests at 5600 K and the file says so in a warning.
 import { normMode, modeParams } from './profile.js';
 import { PARAMS, rangeOf } from './params.js';
+import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-const OPS = new Set(['fire', 'overlay', 'release', 'panic', 'gm', 'blackout']);
-export const LOOK_OPS = OPS;
+export const LOOK_OPS = PLAYBACK_OPS;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = v => typeof v === 'number' && Number.isFinite(v);
 
@@ -51,28 +51,8 @@ export function migrateShow(raw) {
   return { doc, notes };
 }
 
-// Check a command (from a trigger, the CLI or OSC) against a compiled show. Returns an error string or null.
-export function checkCommand(show, cmd) {
-  if (!isObj(cmd)) return 'command is not an object';
-  if (!OPS.has(cmd.op)) return `unknown op "${cmd.op}"`;
-  const sp = cmd.space;
-  if (cmd.op === 'fire') {
-    const L = show.looks[cmd.look];
-    if (!L) return `no look "${cmd.look}"`;
-    if (sp && sp !== L.space) return `look "${cmd.look}" is in space ${L.space}, not ${sp}`;
-    if (cmd.fade != null && !(num(cmd.fade) && cmd.fade >= 0)) return 'fade must be seconds, 0 or more';
-    return null;
-  }
-  if (cmd.op === 'overlay') {
-    const O = show.overlays[cmd.overlay];
-    if (!O) return `no overlay "${cmd.overlay}"`;
-    if (sp && sp !== O.space) return `overlay "${cmd.overlay}" is in space ${O.space}, not ${sp}`;
-    return null;
-  }
-  if (sp !== 'all' && !show.spaces[sp]) return `no space "${sp}"`;
-  if (cmd.op === 'gm' && !(num(cmd.level) && cmd.level >= 0 && cmd.level <= 100)) return 'gm level must be 0..100';
-  return null;
-}
+// Commands (triggers, the CLI, OSC) are checked in commands.js; re-exported here for the engine and triggers.
+export { checkCommand };
 
 // Compile a raw show (already migrated) into { show, errors, warnings }. Errors mean "do not run this":
 // better a refused file at load than a dead button on air.
@@ -110,9 +90,10 @@ export function compileShow(raw) {
       unis[n] = { priority: pr };
     }
     if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
+    if (s.manualOnTake != null && !['clear', 'keep'].includes(s.manualOnTake)) err(`Space ${id}: manualOnTake must be "clear" or "keep"`);
     if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
-      fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
+      manualOnTake: s.manualOnTake ?? 'clear', fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
       _rawHome: s.home || {}, _rawSafe: s.safe || {} };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
@@ -167,7 +148,16 @@ export function compileShow(raw) {
     }
     return [...new Set(out)];
   };
-  for (const [id, g] of Object.entries(rawGroups)) show.groups[id] = { id, name: g.name || id, members: expand(id) };
+  for (const [id, g] of Object.entries(rawGroups)) {
+    if (g.number != null && !(Number.isInteger(g.number) && g.number > 0)) err(`Group ${id}: number must be a whole number above 0`);
+    show.groups[id] = { id, name: g.name || id, members: expand(id), number: g.number ?? null };
+  }
+  // Group numbers are what GROUP 3 types; palette numbers are per kind (CP 5, IP 5 and PR 5 are three palettes).
+  const dupes = (list, key, what) => {
+    const seen = new Map();
+    for (const o of list) { if (o.number == null) continue; const k = `${key(o)}#${o.number}`; if (seen.has(k)) err(`${what} ${o.number} is used by both ${seen.get(k)} and ${o.id}`); else seen.set(k, o.id); }
+  };
+  dupes(Object.values(show.groups), () => '', 'Group number');
 
   const targetFixtures = (t, where) => {
     if (show.fixtures[t]) return [t];
@@ -208,8 +198,13 @@ export function compileShow(raw) {
       }
     }
     for (const o of Object.values(byFix)) for (const k of Object.keys(o)) if (k.startsWith('\u0000')) delete o[k];
-    show.presets[id] = { id, name: p.name || id, values: byFix };
+    const number = p.number ?? null;
+    if (number != null && !(Number.isInteger(number) && number > 0)) err(`Preset ${id}: number must be a whole number above 0`);
+    if (p.palette != null && !['intensity', 'color', 'all'].includes(p.palette)) err(`Preset ${id}: palette must be intensity, color or all`);
+    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null };
   });
+
+  dupes(Object.values(show.presets), P => P.palette ?? 'all', 'Palette number');
 
   function checkValue(where, param, v) {
     if (!PARAMS.includes(param) && !/^[a-z][a-z0-9_]*$/.test(param)) err(`${where}: "${param}" is not a parameter name`);
@@ -321,7 +316,8 @@ export function compileShow(raw) {
     for (const [k, cmd] of Object.entries(t[sect] || {})) {
       if (k.startsWith('_')) continue;
       // A trigger is one command or a list run in order (a base look and its set overlay from one GPI).
-      const check = c => (Array.isArray(c) ? (c.length ? c.map(x => checkCommand(show, x)).find(Boolean) : 'empty command list') : checkCommand(show, c));
+      const one = x => (isObj(x) && ALL_OPS.has(x.op) && !PLAYBACK_OPS.has(x.op) ? `"${x.op}" is not a playback command` : checkCommand(show, x));
+      const check = c => (Array.isArray(c) ? (c.length ? c.map(one).find(Boolean) : 'empty command list') : one(c));
       const open = isObj(cmd) ? cmd.onOpen : null;
       const e = check(cmd) || (open != null && check(open) ? `onOpen: ${check(open)}` : null);
       if (e) err(`Trigger ${sect} "${k}": ${e}`);

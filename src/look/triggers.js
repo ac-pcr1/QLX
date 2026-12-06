@@ -11,6 +11,7 @@
 //   SAFE <space>|ALL [OFF]      PANIC <space>|ALL      work light
 //   GM <space>|ALL <0-100> [TIME t]
 //   BLACKOUT <space>|ALL [OFF]
+//   ONAIR <space>|ALL [OFF]                           tally: on air keeps the programmer off stage
 // RossTalk is case sensitive for mapped text (as the switcher sends it); the built-in verbs are not.
 
 const lc = s => s.toLowerCase();
@@ -43,6 +44,7 @@ export function rossTalkCommand(show, line) {
   if ((m = text.match(/^(?:SAFE|PANIC)\s+(\S+)(?:\s+(OFF|ON))?$/i))) return { cmd: { op: 'panic', space: spaceArg(m[1]), on: lc(m[2] || 'on') === 'on' }, input };
   if ((m = text.match(/^GM\s+(\S+)\s+(\d+(?:\.\d+)?)(?:\s+TIME\s+(\d+(?:\.\d+)?))?$/i))) return { cmd: { op: 'gm', space: spaceArg(m[1]), level: +m[2], ...(m[3] != null ? { time: +m[3] } : {}) }, input };
   if ((m = text.match(/^BLACKOUT\s+(\S+)(?:\s+(OFF|ON))?$/i))) return { cmd: { op: 'blackout', space: spaceArg(m[1]), on: lc(m[2] || 'on') === 'on' }, input };
+  if ((m = text.match(/^ONAIR\s+(\S+)(?:\s+(OFF|ON))?$/i))) return { cmd: { op: 'onair', space: spaceArg(m[1]), on: lc(m[2] || 'on') === 'on' }, input };
   return { error: 'UNMAPPED', input };
 }
 
