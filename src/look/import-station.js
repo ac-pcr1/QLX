@@ -1,0 +1,210 @@
+// QLX look engine: turn a station file's spaces (the existing engine's format) into a show file, so a space
+// can run headless on the look engine today. Pure JavaScript, no Node imports.
+//
+// How things map (AC 2026-12-06: base looks are absolute against home; Layer looks become overlays):
+//   fixtureTypes (Eos-style)            -> profiles (one mode, "std")
+//   fixtures [ch, type, u, addr, label] -> fixtures, id = the Eos channel number
+//   addresses no fixture covers         -> a one-channel dimmer each ("d<u>.<addr>"), so nothing is lost
+//   groups { u, ch: "1-3,6" }           -> groups of the fixtures those addresses belong to
+//   looks with layer "scenic" (any layer that is not the space's first look's layer, "work" aside)
+//                                       -> overlays, exclusive per layer, so one set look at a time
+//   other looks                         -> base looks; "then" becomes a trigger list (look, then its overlays)
+//   workLights group                    -> the space's safe values (intensity 100)
+//   CCT fixture types, a CCT master     -> a home palette per space ("<space>.home"), by type, to tune
+//   levels are DMX percent per address  -> parameters in physical units through each slot's range
+// Not carried yet: chases (FX is milestone 3), on-air triggers, Companion CC triggers, sensors, subs.
+import { normMode } from './profile.js';
+import { EMITTERS as EMIT } from './params.js';
+import { parseChannels } from '../engine.js';
+
+const fadeTiming = f => {
+  if (f == null) return null;
+  if (typeof f === 'number') return { intensity: f, color: f, other: f };
+  const m = String(f).match(/^\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?/);
+  if (!m) return null;
+  const up = +m[1], down = m[2] != null ? +m[2] : up;
+  return { intensity: up === down ? up : { up, down }, color: Math.max(up, down), other: Math.max(up, down) };
+};
+
+// Physical value for a slot from a DMX percentage (what the station files store).
+function fromPercent(slot, pct) {
+  return slot.min + (Math.max(0, Math.min(100, pct)) / 100) * (slot.max - slot.min);
+}
+
+export function showFromStation(config, { spaces: want = null, name = null } = {}) {
+  const report = [];
+  const show = { qlx: 1, name: name || `${config.station?.name || config.station?.id || 'Station'} (imported)`,
+    output: { rateHz: 40, sourceName: config.controller?.sacn?.sourceName || 'QLX', priority: 150 },
+    spaces: {}, profiles: { dimmer: { name: 'Dimmer', modes: { std: { footprint: 1, slots: [{ param: 'intensity', ch: 1 }] } } } },
+    fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  const kind = {}; // look id -> 'look' | 'overlay' | 'safe'
+  const thenOf = {};
+  const lid = (sid, n) => `${sid}.${n}`;
+
+  for (const s of config.spaces || []) {
+    if (want && !want.includes(s.id)) continue;
+    const universes = s.universes ? Object.keys(s.universes).map(Number) : [];
+    if (s.universe != null && !universes.includes(+s.universe)) universes.push(+s.universe);
+    for (const g of Object.values(s.groups || {})) if (g.u != null && !universes.includes(+g.u)) universes.push(+g.u);
+    universes.sort((a, b) => a - b);
+    const S = show.spaces[s.id] = { name: s.name || s.id, universes: Object.fromEntries(universes.map(u => [u, { priority: s.priority ?? 150 }])),
+      ...(universes.length > 1 ? { sync: universes[0] } : {}), fade: { intensity: 3, color: 3, other: 3 } };
+
+    // Profiles and fixtures
+    const byAddr = new Map(); // "u/a" -> { id, slot, coarse: bool }
+    for (const [tid, t] of Object.entries(s.fixtureTypes || {})) {
+      const pid = `${s.id}.${tid}`;
+      const r = normMode(t, `type ${tid}`);
+      if (r.errors.length) { report.push(`Space ${s.id}: type ${tid} (${t.model}) left out: ${r.errors[0]}`); continue; }
+      show.profiles[pid] = { name: t.model || tid, modes: { std: { footprint: t.footprint, params: t.params, ...(t.cct ? { cct: t.cct } : {}) } } };
+    }
+    const addFixture = (id, profile, u, a, label) => {
+      const mode = profile === 'dimmer' ? normMode(show.profiles.dimmer.modes.std).mode : normMode(show.profiles[profile].modes.std).mode;
+      for (let i = 0; i < mode.footprint; i++) if (byAddr.has(`${u}/${a + i}`)) { report.push(`Space ${s.id}: fixture ${id} at ${u}/${a} overlaps ${byAddr.get(`${u}/${a + i}`).id}; left out`); return false; }
+      show.fixtures[id] = { label: label || id, profile, mode: 'std', space: s.id, universe: u, address: a };
+      for (const sl of mode.slots) {
+        byAddr.set(`${u}/${a + sl.ch - 1}`, { id, slot: sl, coarse: true });
+        if (sl.bits === 16) byAddr.set(`${u}/${a + sl.fine - 1}`, { id, slot: sl, coarse: false });
+      }
+      for (let i = 0; i < mode.footprint; i++) if (!byAddr.has(`${u}/${a + i}`)) byAddr.set(`${u}/${a + i}`, { id, slot: null });
+      return true;
+    };
+    for (const [ch, type, u, a, label] of s.fixtures || []) {
+      const pid = `${s.id}.${type}`;
+      if (!show.profiles[pid]) { report.push(`Space ${s.id}: fixture ${ch} has no usable type ${type}; left out`); continue; }
+      if (!S.universes[u]) S.universes[u] = { priority: s.priority ?? 150 };
+      addFixture(String(ch), pid, +u, +a, label);
+    }
+    // Any address a group or look names that no fixture covers becomes a dimmer.
+    let dimmers = 0;
+    const ensure = key => {
+      if (byAddr.has(key)) return byAddr.get(key);
+      const [u, a] = key.split('/').map(Number);
+      if (!S.universes[u]) S.universes[u] = { priority: s.priority ?? 150 };
+      addFixture(`d${u}.${a}`, 'dimmer', u, a); dimmers++;
+      return byAddr.get(key);
+    };
+    const groupAddrs = g => parseChannels(g.ch).map(c => `${g.u ?? s.universe ?? universes[0]}/${c}`);
+    for (const [gid, g] of Object.entries(s.groups || {})) {
+      const members = [...new Set(groupAddrs(g).map(k => ensure(k)?.id).filter(Boolean))];
+      show.groups[`${s.id}.${gid}`] = { name: g.label || gid, members };
+    }
+    for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
+    if (dimmers) report.push(`Space ${s.id}: ${dimmers} address${dimmers > 1 ? 'es' : ''} with no fixture became one-channel dimmers`);
+
+    // Home palette, as in Eos: each variable-CCT fixture type rests at a white setpoint. The station files hold
+    // no measured setpoints, so every type starts at the space's CCT default (5600 K) for someone to tune in the
+    // palette, by type and then per fixture. A space-wide CCT master drives plain CCT channels: they rest at its
+    // default level the same way, lit or not.
+    {
+      const white = s.cct?.default ?? 5600, profiles = {}, values = {};
+      for (const pid of new Set(Object.values(show.fixtures).filter(F => F.space === s.id).map(F => F.profile))) {
+        const m = normMode(show.profiles[pid].modes.std).mode;
+        if (m && (m.bicolour || m.slots.some(x => x.param === 'cct'))) profiles[pid] = { cct: white };
+      }
+      if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
+        const c = s.cct, pct = (white - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
+        values[`${s.id}.${c.group}`] = { intensity: Math.round(pct * 100) / 100 };
+        report.push(`Space ${s.id}: CCT master channels rest at ${white} K through the home palette (no CCT master command yet)`);
+      }
+      if (Object.keys(profiles).length || Object.keys(values).length) {
+        show.presets[`${s.id}.home`] = { name: `${S.name} home`, ...(Object.keys(profiles).length ? { profiles } : {}), ...(Object.keys(values).length ? { values } : {}) };
+        S.homePalette = `${s.id}.home`;
+        if (Object.keys(profiles).length) report.push(`Space ${s.id}: home palette ${s.id}.home rests ${Object.keys(profiles).length} CCT fixture type(s) at ${white} K; put measured setpoints there`);
+      }
+    }
+
+    // Safe: the work lights group at full.
+    const wl = s.workLights?.group;
+    if (wl && show.groups[`${s.id}.${wl}`]) S.safe = { [`${s.id}.${wl}`]: { intensity: 100 } };
+
+    // Looks: the first look's layer holds base looks; other layers become overlays.
+    const looks = Object.entries(s.looks || {});
+    const baseLayer = looks.find(([, L]) => L.base)?.[1]?.layer ?? looks[0]?.[1]?.layer ?? null;
+    for (const [n, L] of looks) {
+      const set = {};
+      for (const [k, pct] of Object.entries(L.channels || {})) {
+        const at = byAddr.get(k);
+        if (!at?.slot || !at.coarse) continue;
+        let p = pct;
+        if (at.slot.bits === 16) { // coarse and fine together, as stored
+          const [u] = k.split('/'), fineKey = `${u}/${show.fixtures[at.id].address + at.slot.fine - 1}`;
+          const c = Math.round(pct * 2.55), f = Math.round((L.channels[fineKey] ?? 0) * 2.55);
+          p = ((c << 8) + f) / 655.35;
+        }
+        (set[at.id] ||= {})[at.slot.param] = Math.round(fromPercent(at.slot, p) * 1000) / 1000;
+      }
+      // Station levels are raw DMX: a unit with no dimmer channel shows its emitters as stored, so it sits at
+      // full virtual intensity in the show file.
+      for (const [id, ps] of Object.entries(set)) {
+        const slots = normMode(show.profiles[show.fixtures[id].profile].modes.std).mode.slots;
+        if (!slots.some(x => x.param === 'intensity') && EMIT.some(p => ps[p] != null) && ps.intensity == null) ps.intensity = 100;
+      }
+      for (const [g, pct] of Object.entries(L.groups || {})) {
+        if (!show.groups[`${s.id}.${g}`]) { report.push(`Space ${s.id}, look ${n}: group ${g} unknown; left out`); continue; }
+        if (g === wl) continue;
+        set[`${s.id}.${g}`] = { intensity: pct };
+      }
+      // Work lights held at 0 in every look (inLooks "off"): they come up only with SAFE.
+      if (s.workLights?.inLooks === 'off' && show.groups[`${s.id}.${wl}`]) {
+        for (const f of show.groups[`${s.id}.${wl}`].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
+        set[`${s.id}.${wl}`] = { intensity: 0 };
+      }
+      const isWork = L.layer === 'work' || n === 'work';
+      const timing = fadeTiming(L.fade);
+      if (isWork) {
+        // The work light is SAFE. With no work-lights group, the work look's levels become the space's safe
+        // values; SAFE puts them on top of whatever look is up (the existing engine showed the work look alone).
+        if (!S.safe && Object.keys(set).length) {
+          S.safe = set;
+          report.push(`Space ${s.id}: look ${n} became the SAFE (work light) values; SAFE now lifts them over the look that is up instead of replacing it`);
+        }
+        kind[lid(s.id, n)] = 'safe';
+        continue;
+      }
+      if (L.layer && baseLayer && L.layer !== baseLayer && !L.base) {
+        show.overlays[lid(s.id, n)] = { name: L.label || n, space: s.id, priority: 1, in: timing?.intensity?.up ?? timing?.intensity ?? 0,
+          out: timing?.intensity?.down ?? timing?.intensity ?? 0, exclusive: `${s.id}.${L.layer}`, set };
+        kind[lid(s.id, n)] = 'overlay';
+      } else {
+        show.looks[lid(s.id, n)] = { name: L.label || n, space: s.id, ...(timing ? { timing } : {}), set };
+        kind[lid(s.id, n)] = 'look';
+        if (L.layer && L.layer !== baseLayer) report.push(`Space ${s.id}: look ${n} (layer ${L.layer}) is a base look now; check it`);
+        if (!L.base && L.layer === baseLayer && n !== looks[0][0]) report.push(`Space ${s.id}: look ${n} was layered on top; as a base look it now sends what it does not set home`);
+      }
+      if (Array.isArray(L.then)) thenOf[lid(s.id, n)] = L.then.map(t => lid(s.id, t));
+    }
+    if ((s.chases && Object.keys(s.chases).length)) report.push(`Space ${s.id}: ${Object.keys(s.chases).length} chase(s) not carried (FX is milestone 3)`);
+  }
+
+  // Triggers
+  const cmdFor = (a, where) => {
+    if (!a || typeof a !== 'object') return null;
+    if (a.panic) return want && a.panic !== 'all' && !want.includes(a.panic) ? null : { op: 'panic', space: a.panic };
+    if (a.release) return want && a.release !== 'all' && !want.includes(a.release) ? null : { op: 'release', space: a.release };
+    if (a.space && want && !want.includes(a.space)) return null;
+    if (a.space && a.look) {
+      const id = lid(a.space, a.look);
+      const k = kind[id];
+      if (k === 'overlay') return { op: 'overlay', space: a.space, overlay: id, on: true };
+      if (k === 'safe') return { op: 'panic', space: a.space };
+      if (k !== 'look') { report.push(`${where}: look ${a.look} not imported`); return null; }
+      const then = (thenOf[id] || []).filter(t => kind[t] === 'overlay').map(t => ({ op: 'overlay', space: a.space, overlay: t, on: true }));
+      return then.length ? [{ op: 'fire', space: a.space, look: id }, ...then] : { op: 'fire', space: a.space, look: id };
+    }
+    report.push(`${where}: ${a.chase || a.stopChase ? 'chase' : 'onair' in a ? 'on-air flag' : 'action'} not carried yet`);
+    return null;
+  };
+  const t = config.triggers || {};
+  for (const sect of ['gpi', 'rosstalk', 'closures']) {
+    for (const [k, a] of Object.entries(t[sect] || {})) {
+      if (k.startsWith('_')) continue;
+      const c = cmdFor(a, `Trigger ${sect} "${k}"`);
+      if (!c) continue;
+      if (sect === 'closures' && a.onOpen) { const o = cmdFor(a.onOpen, `Trigger closures "${k}" (open)`); if (o) { show.triggers.closures[k] = Array.isArray(c) ? c : { ...c, onOpen: o }; continue; } }
+      show.triggers[sect][k] = c;
+    }
+  }
+  if (Object.keys(t.cc || {}).length) report.push(`${Object.keys(t.cc).length} Companion CC trigger(s) not carried (use RossTalk or GPI for now)`);
+  return { show, report };
+}
