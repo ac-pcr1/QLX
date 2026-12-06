@@ -15,10 +15,10 @@ export const TOPICS = [
     notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it.',
   },
   {
-    id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'PARAM', 'PARAMS'],
-    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100, +n, -n', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '... TIME t'],
+    id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
+    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100, +n, -n', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
     examples: [['GROUP keys AT 70', 'keys to 70%'], ['AT +10', 'selection up 10'], ['101 FULL', 'channel 101 to full'], ['CCT 5600', 'selection to 5600 K'],
-      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds']],
+      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy']],
     notes: 'EDIT types into the PROGRAMMER (reaches stage only while the space is off air). RUN types into MANUAL (live).',
   },
   {

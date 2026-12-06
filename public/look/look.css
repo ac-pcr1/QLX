@@ -456,3 +456,45 @@ dialog.demos table{width:100%;margin-top:8px}
 dialog.demos td .dim{font-size:12px;margin-top:2px}
 .demonew{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--ln)}
 @media (max-width:600px){.demonew{grid-template-columns:1fr}}
+/* drag-to-adjust number fields (Q.dragNum) */
+input.dragnum{cursor:ns-resize;touch-action:pan-x}
+input.dragnum:focus{cursor:text}
+input.dragnum.dragging{cursor:ns-resize;caret-color:transparent;user-select:none;outline:1px solid var(--sel)}
+/* colour picker (picker.js) */
+dialog.cpick{width:min(820px,96vw);max-height:94vh;overflow:auto}
+dialog.cpick .hd{font-weight:600;margin-bottom:8px}
+.cpbody{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.cpleft{flex:0 0 auto}
+.cpchart{display:block;background:var(--bg);border:1px solid var(--ln);border-radius:4px;cursor:crosshair;touch-action:none}
+.cptip{height:16px;margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.cpright{flex:1 1 300px;min-width:280px;display:flex;flex-direction:column;gap:8px}
+.cppane{display:flex;flex-direction:column;gap:8px}
+.cppane[hidden]{display:none}
+.cppane label{display:flex;align-items:center;gap:6px;font:600 11px var(--mono);color:var(--dim)}
+.cppane input.m{width:9ch;text-align:right}
+.cppane .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cpwheel{display:block;align-self:center;border-radius:50%;cursor:crosshair;touch-action:none}
+.cpmired{width:100%;direction:rtl}
+.cpmk button{font:11px var(--mono)}
+.cpgels{max-height:230px;overflow:auto;border:1px solid var(--ln);border-radius:4px}
+.cpgel{display:grid;grid-template-columns:18px 6ch 1fr auto;gap:6px;align-items:center;padding:3px 6px;font:12px var(--mono);cursor:pointer}
+.cpgel:nth-child(even){background:var(--p1)}
+.cpgel:hover{background:var(--p2)}
+.cpgel.sel{outline:1px solid var(--sel);background:#12263d}
+.cpgel i{width:16px;height:12px;border-radius:2px;border:1px solid #0006}
+.cpgel span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpsim .k{font:600 10px var(--mono);color:var(--dim);margin:4px 0}
+.cptypes{width:100%;margin-top:10px}
+.cpsw{display:inline-block;width:14px;height:11px;border-radius:2px;border:1px solid #0006;margin-right:6px;vertical-align:-1px}
+.cpout{color:var(--warn);font-weight:600}
+.cpread{margin-top:8px;font-size:12px}
+.pdtab button.pdsw{width:30px;height:20px;padding:0;border:1px solid var(--ln);border-radius:3px;color:var(--dim);font:11px var(--mono)}
+.pdtab input::placeholder{color:var(--mut)}
+.pdtype-tag{margin-left:6px;padding:0 4px;border:1px solid var(--ln);border-radius:3px;font:600 9px var(--mono);color:var(--dim);vertical-align:1px}
+/* programmer indicator (every page) */
+.progchip{display:inline-flex;align-items:stretch;border:1px solid var(--next);border-radius:4px;overflow:hidden}
+.progchip button{background:none;border:0;padding:2px 7px;font:700 11px var(--mono);letter-spacing:.06em;color:var(--next);cursor:pointer}
+.progchip .px{border-left:1px solid var(--next);padding:2px 6px}
+.progchip.live{background:var(--next)}
+.progchip.live button{color:#000}
+.progchip.live .px{border-left-color:#0006}

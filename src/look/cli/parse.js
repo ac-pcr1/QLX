@@ -40,7 +40,8 @@ import { helpFor } from './help.js';
 import { ALIAS, KEYPAD } from './aliases.js';
 
 // Short forms: one table, in aliases.js (also HELP, the cheat sheet and the live check).
-const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity').map(p => p.toUpperCase()));
+// x and y are typed together as XY x y (Y alone is REDO).
+const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity' && p !== 'x' && p !== 'y').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
 const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
 const RANGE = /^(\d+)-(\d+)$/;
@@ -619,6 +620,14 @@ export function parse(line, ctx, show) {
         if (pw() === 'TIME') { outOf = true; break; }
         values.intensity = level(next()); any = true;
       } else if (k === 'FULL' || k === 'OUT') { next(); values.intensity = k === 'FULL' ? 100 : 0; any = true; }
+      else if (k === 'XY') {
+        next();
+        const a = next(), b = next();
+        if (a == null || b == null) fail('XY NEEDS x AND y');
+        if (!NUM.test(a) || +a > 0.8) fail(`BAD XY ${a}`);
+        if (!NUM.test(b) || +b > 0.9) fail(`BAD XY ${b}`);
+        values.x = +a; values.y = +b; any = true;
+      }
       else if (k === 'INTENSITY' || PARAM_WORDS.has(k)) {
         next();
         const p = k.toLowerCase();
@@ -660,7 +669,7 @@ export function parse(line, ctx, show) {
 // Every command word, alias and parameter name: what a glued L-word must not be, or start (gluedLabel).
 let KNOWN = null;
 const known = () => (KNOWN ||= new Set([...KEYWORDS, ...Object.keys(ALIAS), ...PARAM_WORDS, 'INTENSITY', ...FX_TYPE_WORDS].map(s => s.toUpperCase())));
-const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
+const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'XY', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
   'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'MOVE', 'UNDO', 'REDO', 'TO', 'LABEL',
   'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
   'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',

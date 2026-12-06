@@ -150,5 +150,7 @@
   {"line":"FIX key-l = FIX fill","echo":"FIX key-l + FIX fill","commands":[],"selection":["fix:key-l","fix:fill"]},
   {"line":"Q day","echo":"LOOK day","commands":[],"open":{"kind":"look","id":"day"}},
   {"line":"TAKE Q day","echo":"TAKE LOOK day","commands":[{"op":"fire","space":"interview","look":"day"}]},
-  {"line":"= FIX fill","ctx":{"selection":["group:keys"]},"echo":"GROUP keys + FIX fill","commands":[],"selection":["group:keys","fix:fill"]}
+  {"line":"= FIX fill","ctx":{"selection":["group:keys"]},"echo":"GROUP keys + FIX fill","commands":[],"selection":["group:keys","fix:fill"]},
+  {"line":"GROUP keys XY 0.4476 0.4074","echo":"GROUP keys XY 0.4476 0.4074","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"x":0.4476,"y":0.4074}}],"selection":["group:keys"]},
+  {"line":"GROUP bg AT 50 XY 0.15 0.06","echo":"GROUP bg AT 50 XY 0.15 0.06","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:bg"],"values":{"intensity":50,"x":0.15,"y":0.06}}],"selection":["group:bg"]}
 ]

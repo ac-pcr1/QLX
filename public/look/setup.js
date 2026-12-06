@@ -453,7 +453,7 @@
         h('p', { class: 'dim m' }, 'EVERY CHANGE IS SAVED TO THIS FILE AS IT IS MADE.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DOWNLOAD A COPY'), h('span', { class: 'tbsp' }),
         h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Copy the show to this computer. The show file above is unchanged.' }, 'DOWNLOAD')),
-        h('p', { class: 'dim m' }, 'A COPY TO THIS COMPUTER, NAMED WITH DATE AND TIME. FOR BACKUP OR ANOTHER CONTROLLER.')),
+        h('p', { class: 'dim m' }, 'DATED COPY TO THIS COMPUTER.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
         h('p', { class: 'dim m' }, 'SAVE AS VERSIONS ARE KEPT. COPIES BEFORE EDITS, IMPORTS AND RESTORES: LAST 100.'),
         h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? [...hist.filter(x => x.named), ...hist.filter(x => !x.named)].map(x => h('tr', { class: x.named ? 'named' : '' },

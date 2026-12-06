@@ -113,6 +113,50 @@
     d.onclose = () => { res(d.returnValue === 'yes'); d.remove(); };
     document.body.append(d); d.showModal();
   });
+  // Drag to adjust a number field (AC, Dec 6): press in it and drag up or down. The further from where the press
+  // started, the faster it runs; close to it, fine steps. A press with no drag is a normal click (type as before).
+  // Fires 'input' while dragging and 'change' on release. opts: step, min, max, start (value when blank),
+  // done (called after a drag ends).
+  Q.dragNum = (inp, opts = {}) => {
+    const step = opts.step ?? 1, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    let y0 = null, v0 = 0, dragging = false, pid = null, dragged = false;
+    inp.classList.add('dragnum');
+    inp.addEventListener('pointerdown', e => {
+      if (inp.disabled || e.button > 0) return;
+      y0 = e.clientY; dragging = false; pid = e.pointerId;
+      const cur = parseFloat(inp.value);
+      v0 = Number.isFinite(cur) ? cur : (opts.start ?? parseFloat(inp.placeholder) ?? 0);
+      if (!Number.isFinite(v0)) v0 = opts.min ?? 0;
+    });
+    inp.addEventListener('pointermove', e => {
+      if (y0 == null || e.pointerId !== pid) return;
+      const d = y0 - e.clientY;
+      if (!dragging) { if (Math.abs(d) < 5) return; dragging = true; inp.setPointerCapture?.(pid); inp.classList.add('dragging'); inp.blur(); window.getSelection?.()?.removeAllRanges(); }
+      e.preventDefault();
+      const a = Math.abs(d) - 5, n = Math.sign(d) * Math.round(a / 3 * (1 + a / 80));   // steps: fine near the start, faster further out
+      let v = v0 + n * step;
+      if (opts.min != null) v = Math.max(opts.min, v);
+      if (opts.max != null) v = Math.min(opts.max, v);
+      const t = v.toFixed(dec);
+      if (inp.value !== t) { inp.value = t; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    const end = e => {
+      if (y0 == null || (e && e.pointerId !== pid)) return;
+      y0 = null;
+      if (!dragging) return;
+      dragging = false; dragged = true; inp.classList.remove('dragging');
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      opts.done?.();
+      setTimeout(() => { dragged = false; }, 400);
+    };
+    inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end);
+    // The end of a drag is not a tap: no focus, no on-screen keyboard.
+    inp.addEventListener('touchend', e => { if (dragged || dragging) e.preventDefault(); });
+    inp.addEventListener('mouseup', e => { if (dragged) { e.preventDefault(); inp.blur(); } });
+    return inp;
+  };
+  // The drag step for a show parameter.
+  Q.paramStep = p => ({ cct: 10, x: 0.001, y: 0.001 }[p] ?? 1);
   // Selections post to the command line, as on Eos: after a tap selects something, the line holds the selection
   // ("GROUP 1 - CH 101 ") with the cursor at the end, ready for AT 50. Sending it re-selects the same thing first.
   Q.postSelection = () => {
@@ -192,7 +236,6 @@
     const showName = h('input', { class: 'm', placeholder: 'SHOW NAME' }), spaceName = h('input', { class: 'm', placeholder: 'SPACE NAME (STUDIO, STAGE)' });
     const d = h('dialog', { class: 'demos' },
       h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
-      first ? h('div', { class: 'dim m' }, 'START FROM A DEMO OR AN EMPTY SHOW.') : null,
       h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
         h('td', {}, h('b', {}, x.name.toUpperCase()), h('div', { class: 'dim' }, x.description || '')),
         h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.looks} LK`),
@@ -332,7 +375,11 @@
   function renderStat() {
     const el = $('#stat'); if (!el) return;
     const st = Q.state?.spaces || {};
-    const prog = Object.values(st).reduce((n, s) => n + (s.programmer || 0), 0), man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
+    const man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
+    const progSpaces = Object.entries(st).filter(([, s]) => s.programmer).map(([id]) => id);
+    const progFix = progSpaces.reduce((n, id) => n + (st[id].programmerFixtures ?? st[id].programmer), 0), live = progSpaces.some(id => st[id].onStage);
+    const tab = $('#nav button[data-p="programmer"]');
+    if (tab) tab.textContent = progFix ? `PROGRAMMER ${progFix}` : 'PROGRAMMER';
     const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
     const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
     // replaceChildren prints null as the text "null", so drop the chips that are off.
@@ -340,7 +387,10 @@
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
       safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
       Q.state?.saved && !Q.state.saved.ok ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
-      prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
+      // The programmer keeps its values on every page until RECORD, CLEAR or RELEASE (AC, Dec 6): say so everywhere.
+      progFix ? h('span', { class: 'progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
+        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
+        h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×')) : null,
       man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
       h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));

@@ -3,17 +3,18 @@
 
 // Logical parameters a look, overlay, preset or programmer can set. Units:
 //   intensity 0..100 %, cct Kelvin, tint -100..100 (minus = magenta, plus = green), hue 0..360, sat 0..100 %,
-//   red/green/blue/white/amber/lime 0..100 % (raw emitters, for when no colour model fits), strobe 0..100 %.
+//   red/green/blue/white/amber/lime 0..100 % (raw emitters, for when no colour model fits), strobe 0..100 %,
+//   x/y CIE 1931 chromaticity (a colour any fixture turns into its own parameters at output; colour.js).
 // Anything else a profile names as a slot ("zoom", "fan", "raw7") is an "other" parameter, 0..100 % unless the
 // profile slot gives its own min and max.
-export const PARAMS = ['intensity', 'cct', 'tint', 'hue', 'sat', 'red', 'green', 'blue', 'white', 'amber', 'lime', 'strobe'];
+export const PARAMS = ['intensity', 'cct', 'tint', 'hue', 'sat', 'x', 'y', 'red', 'green', 'blue', 'white', 'amber', 'lime', 'strobe'];
 export const EMITTERS = ['red', 'green', 'blue', 'white', 'amber', 'lime'];
 
-const COLOR = new Set(['cct', 'tint', 'hue', 'sat', ...EMITTERS]);
+const COLOR = new Set(['cct', 'tint', 'hue', 'sat', 'x', 'y', ...EMITTERS]);
 export const classOf = p => (p === 'intensity' ? 'intensity' : COLOR.has(p) ? 'color' : 'other');
 
 // Default physical range per parameter (a profile slot can narrow it, e.g. a bicolour unit's 2700..6500 K).
-export const RANGE = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100] };
+export const RANGE = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100], x: [0, 0.8], y: [0, 0.9] };
 export const rangeOf = p => RANGE[p] || [0, 100];
 
 // Where a fixture sits when nothing sets a parameter and its profile slot gives no home.

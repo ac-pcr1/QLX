@@ -14,6 +14,7 @@
 // Eos-style types (station files and config/fixtures) are read too:
 //   { "footprint": 5, "params": [["Red", 1, 1], ["Color_Temperature", 4, 1]], "cct": { "min": 2700, "max": 6200 } }
 import { EMITTERS, rangeOf, clamp, HOME_DEFAULT } from './params.js';
+import { gamutOf, xyFor } from './colour.js';
 
 const EOS_NAMES = {
   intens: 'intensity', intensity: 'intensity', dimmer: 'intensity',
@@ -69,7 +70,14 @@ export function modeParams(mode) {
     ps.add(s.param);
   }
   if (mode.slots.some(s => EMITTERS.includes(s.param))) for (const p of ['cct', 'tint', 'hue', 'sat']) ps.add(p);
+  if (gamut(mode).kind) { ps.add('x'); ps.add('y'); }   // a colour as CIE xy (colour.js), for any unit that makes colour
   return ps;
+}
+const gamuts = new WeakMap();
+export function gamut(mode) {
+  let g = gamuts.get(mode);
+  if (!g) gamuts.set(mode, g = gamutOf(mode));
+  return g;
 }
 
 // Where a fixture rests when nothing sets a parameter.
@@ -145,6 +153,11 @@ function writeSlot(data, base, s, value) {
 // Write one fixture into a 512-slot universe buffer at a 1-based address.
 // values: resolved parameters (intensity 0..100, cct K, ...), after trim.
 export function renderFixture(mode, values, data, address) {
+  // A colour held as xy becomes this unit's own hue/sat or CCT/tint, clamped to what it can make.
+  if (values._cm === 'xy' && values.x != null && values.y != null) {
+    const c = xyFor(gamut(mode), values.x, values.y);
+    if (c) values = { ...values, ...c.values, _cm: c.cm };
+  }
   const base = address - 1;
   const I = clamp(values.intensity ?? 0, 0, 100);
   const hasI = mode.slots.some(s => s.param === 'intensity');

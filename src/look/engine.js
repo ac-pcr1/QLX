@@ -108,7 +108,7 @@ export class LookEngine {
         fx: (rt.fx || []).filter(i => this.show.fx[i.fx]).map(i => ({ fx: i.fx, level: Math.round(fxLevel(this.show.fx[i.fx], i, now) * 100),
           hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}) })).filter(o => o.level > 0),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
-        manual: rt.manual.length, programmer: rt.programmer.length, onStage: programmerOnStage(rt),
+        manual: rt.manual.length, programmer: rt.programmer.length, programmerFixtures: new Set(rt.programmer.map(e => e.f)).size, onStage: programmerOnStage(rt),
       };
     }
     return out;

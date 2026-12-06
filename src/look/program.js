@@ -26,7 +26,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const key = (f, p) => `${f}\u0000${p}`;
 const unkey = k => k.split('\u0000');
 const up = s => String(s).toUpperCase();
-const round = v => Math.round(v * 1000) / 1000;
+const round = v => (Math.abs(v) < 1 ? Math.round(v * 1e5) / 1e5 : Math.round(v * 1000) / 1000);   // xy keeps 5 places
 const fail = message => ({ ok: false, message });
 
 // Turn per-fixture values back into a readable "set" block: where every member of a group (two or more fixtures,
@@ -247,6 +247,18 @@ export function paletteValue(show, doc, cmd) {
   const name = label('preset', cmd.id, show);
   const all = rawValues(show, P.values);
   let n = 0;
+  if (cmd.gel !== undefined) { if (cmd.gel) P.gel = cmd.gel; else delete P.gel; n++; }
+  if (cmd.set) {
+    for (const [f, vals] of Object.entries(cmd.set)) for (const [p, v] of Object.entries(vals || {})) {
+      if (!show.fixtures[f]?.params.has(p)) continue;
+      const k = key(f, p);
+      if (v === null) { if (all.delete(k)) n++; } else { all.set(k, round(v)); n++; }
+    }
+    if (!n) return fail(`${name}: NOTHING TO CHANGE`);
+    P.values = compactSet(show, null, all);
+    const c = Object.keys(cmd.set).length;
+    return { ok: true, doc: next, message: `${name} ${c === 1 ? `FIX ${up(show.fixtures[Object.keys(cmd.set)[0]]?.label ?? '')}` : `${c} FIXTURES`} ${cmd.gel ? `GEL ${up(cmd.gel)}` : 'COLOUR'}` };
+  }
   for (const f of cmd.fixtures) {
     if (cmd.param === '*') { for (const k of [...all.keys()]) if (unkey(k)[0] === f) { all.delete(k); n++; } continue; }
     if (!show.fixtures[f]?.params.has(cmd.param)) continue;
@@ -256,7 +268,7 @@ export function paletteValue(show, doc, cmd) {
   if (!n) return fail(`${name}: NOTHING TO CHANGE`);
   P.values = compactSet(show, null, all);
   const who = cmd.fixtures.length === 1 ? `FIX ${up(show.fixtures[cmd.fixtures[0]]?.label ?? cmd.fixtures[0])}` : `${cmd.fixtures.length} FIXTURES`;
-  return { ok: true, doc: next, message: cmd.param === '*' ? `${name}: ${who} TAKEN OUT` : `${name} ${who} ${up(cmd.param)} ${cmd.value === null ? 'TAKEN OUT' : cmd.value}` };
+  return { ok: true, doc: next, message: cmd.param === '*' ? `${name}: ${who} REMOVED` : `${name} ${who} ${up(cmd.param)} ${cmd.value === null ? 'TAKEN OUT' : cmd.value}` };
 }
 
 // DELETE, COPY ... TO, LABEL. A delete that would leave a dangling reference (a trigger, a look using a palette)

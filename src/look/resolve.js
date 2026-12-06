@@ -17,6 +17,7 @@
 import { classOf, lerpParam, progress, classTime, delayOf } from './params.js';
 import { slotHome } from './profile.js';
 import { applyFx, cmOf } from './fx.js';
+import { nativeXy } from './colour.js';
 
 export function entryValue(show, e) {
   if (typeof e.v === 'number') return e.v;
@@ -42,7 +43,10 @@ export function homeState(show, S) {
   const pal = S.homePalette ? show.presets[S.homePalette]?.values : null;
   for (const id of S.fixtures) {
     const F = show.fixtures[id], o = st[id] = {}, hp = pal?.[id];
-    for (const p of F.params) o[p] = hp?.[p] ?? slotHome(F.mode, p);
+    for (const p of F.params) {
+      if (p === 'x' || p === 'y') { if (hp?.[p] != null) { o[p] = hp[p]; o._cm = 'xy'; } continue; }   // xy only where the home palette sets it
+      o[p] = hp?.[p] ?? slotHome(F.mode, p);
+    }
   }
   return applyEntries(show, st, S.home);
 }
@@ -71,7 +75,9 @@ export function baseState(show, S, base, now) {
     let moved = false;
     for (const [p, b] of Object.entries(tv)) {
       if (p === '_cm') continue;
-      const a = fv[p] ?? b;
+      let a = fv[p] ?? b;
+      // Into an xy colour from CCT or hue/sat: start from the xy the fixture showed.
+      if (fv[p] == null && (p === 'x' || p === 'y')) { const n = nativeXy(fv); if (n) a = n[p === 'x' ? 0 : 1]; }
       const t = classTime(timing, S.fade, classOf(p), b > a);
       const k = progress(now, base.at, t, delay);
       if (k > 0) moved = true;

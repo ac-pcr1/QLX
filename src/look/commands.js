@@ -181,6 +181,24 @@ export function checkCommand(show, cmd) {
     // A palette's values edited fixture by fixture. { op: 'palvalue', id, fixtures: [ids], param | '*', value: n | null }.
     case 'palvalue': {
       if (!show.presets[cmd.id]) return `no preset "${cmd.id}"`;
+      if (cmd.gel !== undefined && cmd.gel !== null && !(typeof cmd.gel === 'string' && cmd.gel.length <= 40)) return 'gel must be a short label, or null';
+      // set: { fixture: { param: value | null } }, several fixtures and parameters in one edit (the colour picker)
+      if (cmd.set !== undefined) {
+        if (!cmd.set || typeof cmd.set !== 'object' || Array.isArray(cmd.set)) return 'set must be { fixture: { param: value } }';
+        const fs = Object.keys(cmd.set);
+        if (!fs.length || fs.length > 5000) return 'set needs fixtures';
+        for (const f of fs) {
+          if (!show.fixtures[f]) return `no fixture "${f}"`;
+          for (const [p, v] of Object.entries(cmd.set[f] || {})) {
+            if (!PARAMS.includes(p)) return `no parameter "${p}"`;
+            if (v === null) continue;
+            if (!num(v)) return 'value must be a number, or null to take it out';
+            const [lo, hi] = rangeOf(p);
+            if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`;
+          }
+        }
+        return null;
+      }
       if (!Array.isArray(cmd.fixtures) || !cmd.fixtures.length || cmd.fixtures.length > 5000) return 'palvalue needs fixtures: [ids]';
       const bad = cmd.fixtures.find(f => !show.fixtures[f]);
       if (bad != null) return `no fixture "${bad}"`;

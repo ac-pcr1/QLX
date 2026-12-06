@@ -29,7 +29,7 @@
 // leaves out rests at the profile's slot home. Nothing is a blanket setting: a CCT fixture with no setpoint
 // anywhere rests at 5600 K and the file says so in a warning.
 import { normMode, modeParams } from './profile.js';
-import { PARAMS, rangeOf } from './params.js';
+import { PARAMS, rangeOf, classOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
 import { deckProblems } from './deck.js';
@@ -243,10 +243,13 @@ export function compileShow(raw) {
       }
     }
     for (const o of Object.values(byFix)) for (const k of Object.keys(o)) if (k.startsWith('\u0000')) delete o[k];
+    // A colour picked as xy is the fixture's colour: other colour values from its type or a group don't mix in.
+    for (const o of Object.values(byFix)) if (o.x != null && o.y != null) for (const k of Object.keys(o)) if (k !== 'x' && k !== 'y' && classOf(k) === 'color') delete o[k];
     const number = p.number ?? null;
     if (number != null && !(Number.isInteger(number) && number > 0)) err(`Preset ${id}: number must be a whole number above 0`);
     if (p.palette != null && !['intensity', 'color', 'all'].includes(p.palette)) err(`Preset ${id}: palette must be intensity, color or all`);
-    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null };
+    if (p.gel != null && typeof p.gel !== 'string') err(`Preset ${id}: gel must be a label`);
+    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null, ...(typeof p.gel === 'string' ? { gel: p.gel.slice(0, 40) } : {}) };
   });
 
   dupes(Object.values(show.presets), P => P.palette ?? 'all', 'Palette number');

@@ -49,8 +49,7 @@
         pages.length > 1 ? h('div', { class: 'seg' }, pages.map((p, n) => h('button', { class: n === runPage ? 'sel' : '', onclick: () => { runPage = n; Q.render(); } }, U(p.name || `PAGE ${n + 1}`)))) : null].filter(Boolean));
       const dials = (d.dials || []).map((sp, i) => ({ label: U(doc.spaces?.[sp]?.name || sp || ''), text: dialText[`${runDeck}:${i}`] || '',
         buttons: sp ? h('div', { class: 'turn' }, h('button', { onclick: () => turn(runDeck, i, '&step=-1') }, '◀'), h('button', { onclick: () => turn(runDeck, i, '&push=1') }, 'PUSH'), h('button', { onclick: () => turn(runDeck, i, '&step=1') }, '▶')) : null }));
-      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i), dials }),
-        h('p', { class: 'dim m dnote' }, 'KEYS SHOW LIVE STATE. TAP TO PRESS.'));
+      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i), dials }));
     },
   });
 
@@ -78,7 +77,7 @@
         Object.entries(decks).map(([id, d]) => h('tr', { class: 'rowtap' + (id === sDeck ? ' sel' : ''), onclick: () => { sDeck = id; sPage = 0; sKey = null; redraw(); } },
           h('td', { class: 'rowname' }, U(d.name || id)), h('td', { class: 'dim' }, U(L.MODELS[d.model]?.name || d.model)), h('td', { class: 'dim' }, String((d.pages || []).length)))),
         Object.keys(decks).length ? null : h('tr', {}, h('td', { colspan: 3, class: 'dim m' }, 'NO DECKS YET')));
-      let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NEW DECK… BUILDS A LAYOUT FROM A SPACE.'));
+      let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NO DECK SELECTED'));
       if (sDeck) {
         const d = (drafts[sDeck] ||= structuredClone(decks[sDeck]));
         d.pages ||= [{ name: 'PAGE 1', keys: {} }];

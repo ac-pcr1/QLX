@@ -260,6 +260,32 @@ UNDO / REDO (Z / Y, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) step through show edits, 50 
 undone (BACK undoes a TAKE). Opening another show clears the history; an import into this show is one step. A Setup
 edit needs the PIN to undo. The Delete key deletes the palette, group or look open on the page, after a confirm.
 
+## Colour picker (AC, Dec 6)
+
+A colour is held as CIE 1931 xy (`x`, `y` parameters), whichever view picked it. At output each fixture turns it into
+its own colour (`src/look/colour.js`, `profile.js`): a hue/sat or RGB unit into hue and saturation inside the sRGB
+triangle (emitter primaries are not in the profiles yet, so sRGB is assumed); a CCT unit into CCT and tint, clamped to
+its range (no tint slot: the nearest point on the blackbody line). The picker shows each fixture type's result and
+marks it OUT OF RANGE where it can't make the target. Older CCT, tint, hue and sat values still work; a new pick saves
+xy and takes the fixture's other colour values out, in one edit (one UNDO). Within a palette, a fixture's own xy wins
+over colour values its type or group gives it. Fades between xy and older colour values start from the colour the
+fixture was making.
+
+Views, linked to one target: XY chart (spectral locus, blackbody line, each type's gamut, the gel book's dots; hover
+for name and transmission), HUE/SAT wheel, CCT with tint (mired slider), and GEL (book, find by number or name, sort by
+hue or number, the nearest gels in the book). Opens from PALETTES > preset detail (a fixture's swatch, or PICK… on the
+TICKED row) and from the programmer (COLOUR…, which types `XY x y` for the selection). A gel pick keeps its code on the
+palette (`gel`), when every colour fixture in it got the gel.
+
+Gels: `src/look/gels.js`, built by `tools/gels-build.mjs` from color-filter-sds (MIT; `third_party/color-filter-sds/`):
+1,207 gels from Lee, Roscolux, E-Colour+, GamColor, Apollo, Roscolene, Cinegel, Permacolor and OPTI-FLECS. Their xy is
+the light through the gel from a tungsten source (illuminant A). GAM numbers missing from the dataset take their Lee
+match from AC's Lee to GAM crossover list (marked `= Lnnn`); Apollo's xy comes from its RGB swatch (marked ≈). Eleven
+entries whose xy no light can have were left out.
+
+Number fields drag: press and drag up or down, finer near where the press began and faster further away. Typing still
+works. On touch, a vertical drag adjusts and a horizontal one still scrolls.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.
@@ -280,7 +306,6 @@ AC OK'd all 8 on Dec 6.
 
 ## Not in this milestone
 
-- Undo (other than BACK).
 - The on-air TAKE rule.
 - Per-person logins (by design there are none).
 - Failover (milestone 5).

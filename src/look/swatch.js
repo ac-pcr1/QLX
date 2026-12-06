@@ -1,6 +1,8 @@
 // QLX look engine: a fixture's resolved parameters as one display colour and level, for the stage map and the
 // boards. Only for drawing; nothing here reaches DMX. Pure JavaScript, no Node imports.
 
+import { xyToRgb, encode } from './colour.js';
+
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0')).join('');
 
@@ -24,6 +26,7 @@ export function hsvRgb(h, s, v = 1) {
 // The colour a fixture shows at full, from whichever colour model it has. null: no colour parameters (a dimmer).
 export function fixtureRgb(v) {
   if (!v) return null;
+  if (v._cm === 'xy' && v.x != null && v.y != null) return xyToRgb(v.x, v.y).rgb.map(encode);
   const em = ['red', 'green', 'blue', 'white', 'amber', 'lime'].filter(p => v[p] != null);
   if (v.hue != null || v.sat != null) {
     const base = v.cct != null ? kelvinRgb(v.cct) : [1, 1, 1];
