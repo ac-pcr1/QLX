@@ -66,7 +66,7 @@ export function allFrames(show, resolvedAll) {
 // silence, not on a stale value). A space with "sync" tags its universes with that sync address and sends one
 // sync packet after them, so the main studio's four universes change on the same frame.
 export class SacnOutput {
-  constructor({ show, frame, sourceName, unicast = null, iface, socket = null, onError = () => {} }) {
+  constructor({ show, frame, sourceName, unicast = null, iface, socket = null, onError = () => {}, onPacket = null }) {
     this.show = show;
     this.frame = frame;            // () => allFrames(...) for "now"
     this.sourceName = sourceName || show.output.sourceName;
@@ -76,6 +76,7 @@ export class SacnOutput {
     this.syncSeq = {};
     this.stats = { frames: 0, packets: 0, errors: 0, lastError: null };
     this.onError = onError;
+    this.onPacket = onPacket;   // (buf) => {}: every packet as sent (the sACN monitor's view of this box's own output)
     this.last = null;
     if (socket) this.sock = socket;
     else {
@@ -86,6 +87,7 @@ export class SacnOutput {
   }
   _err(e) { this.stats.errors++; this.stats.lastError = e.message; this.onError(e); }
   _send(buf, u) {
+    if (this.onPacket) { try { this.onPacket(buf); } catch {} }
     this.sock.send(buf, SACN_PORT, this.unicast || multicastAddress(u), e => { if (e) this._err(e); else this.stats.packets++; });
   }
   // One output frame: every universe of every space, then sync packets.

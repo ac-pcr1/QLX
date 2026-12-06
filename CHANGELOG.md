@@ -2,6 +2,10 @@
 
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z` on `dev`. See docs/RELEASES.md.
 
+## Unreleased
+- VIEWER (`/viewer`): the rig in 3D on the live levels (LIVE or STAGE), fixture heads, lens glow, beams and light pools from the KGO 3D studios viewer. Room and rig from a local viewer pack (`--viewer-pack`, `tools/kgo3d-viewer-pack.js`), else from the show.
+- SACN (`/sacn`): sACN monitor on the look server. Sources (CID, name, IP), universes, 512-slot levels, priority and winning source per slot, per-address priority, packet rates, sequence errors, sync, universe discovery, this box's stream and whether it is heard on the network. `--no-sacn-monitor`, `--sacn-monitor`.
+
 ## 0.4.0 (milestone 4: web UI)
 - Web panel on the look server: RUN (PLAYBACK, STAGE, DECK, LOG), EDIT (PROGRAMMER, LIBRARY, GROUPS, PALETTES), SETUP (CONFIG, TRIGGERS, TSL, PATCH, KIOSKS, DECKS, SHOW).
 - Command line on every page with live checking, F1 help, cheat sheet. Tablet, phone and full-screen playback layouts.

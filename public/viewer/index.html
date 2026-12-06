@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QLX viewer</title>
+<meta name="theme-color" content="#07090b">
+<link rel="stylesheet" href="/v2/core.css">
+<link rel="stylesheet" href="/viewer/viewer.css">
+<script type="importmap">{ "imports": { "three": "/viewer/vendor/three/three.module.min.js", "three/addons/": "/viewer/vendor/three/addons/" } }</script>
+</head>
+<body>
+<div id="c"></div>
+<div id="hud">
+  <div class="row"><b>QLX</b><span class="ttl">VIEWER</span><span id="link" class="dim">…</span></div>
+  <div class="row"><select id="space" aria-label="Space"></select>
+    <div class="seg" id="src"><button data-v="live" title="What goes out">LIVE</button><button data-v="stage" title="With the programmer">STAGE</button></div></div>
+  <div class="row"><button id="beams" title="Beams (B)">BEAMS</button><button id="pools" title="Light pools on the set (P)">POOLS</button><button id="frame" title="Frame the rig (F)">FRAME</button></div>
+  <label class="row">AMB <input type="range" id="amb" min="0" max="100" value="35"></label>
+  <div id="info" class="m dim"></div>
+  <div class="row links"><a href="/sacn">SACN</a><a href="/status">STATUS</a><a href="/">PANEL</a></div>
+</div>
+<div id="tip" class="m" hidden></div>
+<script type="module" src="/viewer/viewer.js"></script>
+</body>
+</html>
