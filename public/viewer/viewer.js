@@ -139,6 +139,7 @@ function buildRig() {
     }
   }
   const box = new THREE.Box3(); for (const f of S.fx.values()) { box.expandByPoint(f.pos); box.expandByPoint(f.target); }
+  if (box.isEmpty() && S.rig?.clip) { const k = S.rig.units === 'm' ? 3.28084 : 1; box.set(new THREE.Vector3().fromArray(S.rig.clip.min).multiplyScalar(k), new THREE.Vector3().fromArray(S.rig.clip.max).multiplyScalar(k)); }
   if (box.isEmpty()) box.set(new THREE.Vector3(-20, 0, -15), new THREE.Vector3(20, TRIM, 15));
   floorFor(box);
   S.box = box;
@@ -240,8 +241,18 @@ async function start() {
     if (S.pack.model) {
       new GLTFLoader().load('/viewer/pack/model.glb', g => {
         const scale = S.rig?.units === 'm' ? 3.28084 : 1; g.scene.scale.setScalar(scale);
-        const hide = new Set(S.rig?.hide || []);
+        // show: name prefixes of the top-level nodes to keep (a building model holds far more than the studio);
+        // hide: node names to drop; clip: the box the model is cut to.
+        const keep = Array.isArray(S.rig?.show) && S.rig.show.length ? S.rig.show : null, hide = new Set(S.rig?.hide || []);
+        if (keep) for (const o of g.scene.children) if (!keep.some(p => o.name.startsWith(p))) o.visible = false;
         g.scene.traverse(o => { if (hide.has(o.name)) o.visible = false; });
+        const cl = S.rig?.clip;
+        if (cl) {
+          const mn = new THREE.Vector3().fromArray(cl.min).multiplyScalar(scale), mx = new THREE.Vector3().fromArray(cl.max).multiplyScalar(scale);
+          const planes = [[1, 0, 0, -mn.x], [-1, 0, 0, mx.x], [0, 1, 0, -mn.y], [0, -1, 0, mx.y], [0, 0, 1, -mn.z], [0, 0, -1, mx.z]].map(([x, y, z, c]) => new THREE.Plane(new THREE.Vector3(x, y, z), c));
+          renderer.localClippingEnabled = true;
+          g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = planes; m.clipShadows = true; } });
+        }
         S.model = g.scene; world.add(g.scene);
         for (const o of [...world.children]) if (o.userData.floor) world.remove(o);
       }, undefined, err => { S.pack.problems = [...(S.pack.problems || []), `model.glb: ${err.message || err}`]; info(); });

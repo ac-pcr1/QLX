@@ -5,6 +5,9 @@
 // rig.json:
 //   { "qlxViewerPack": 1, "name": "Studio 1", "units": "ft" | "m",
 //     "camera": { "pos": [x, y, z], "target": [x, y, z] },                       optional
+//     "show": ["Studio1_", "SET_"],   name prefixes of the model's top-level nodes to keep; the rest hidden  optional
+//     "hide": ["SET_fixtures"],       node names to hide                                                     optional
+//     "clip": { "min": [x, y, z], "max": [x, y, z] },   the model is cut to this box                          optional
 //     "fixtures": { "<fixture id>": { "pos": [x, y, z], "target": [x, y, z],     model coordinates, y up
 //                                     "kind": "spot" | "fresnel" | "panel",      optional (default spot)
 //                                     "type": "...", "label": "..." } } }        optional
@@ -38,6 +41,8 @@ export function rigProblems(rig) {
     if (f?.kind != null && !['spot', 'fresnel', 'panel'].includes(f.kind)) p.push(`fixture ${id}: kind spot, fresnel or panel`);
   }
   if (rig.camera != null && !(vec3(rig.camera.pos) && vec3(rig.camera.target))) p.push('rig.json: camera pos and target [x, y, z]');
+  for (const k of ['show', 'hide']) if (rig[k] != null && !(Array.isArray(rig[k]) && rig[k].every(n => typeof n === 'string'))) p.push(`rig.json: ${k} is a list of node names`);
+  if (rig.clip != null && !(vec3(rig.clip.min) && vec3(rig.clip.max) && rig.clip.min.every((v, i) => v < rig.clip.max[i]))) p.push('rig.json: clip min and max [x, y, z], min below max');
   return p;
 }
 
