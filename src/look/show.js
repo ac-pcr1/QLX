@@ -3,13 +3,16 @@
 //
 // A show file is plain JSON, kept in git:
 //   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150 },
+//     "homePalette": "<preset id>",
 //     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
 //                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
+//                                  "homePalette": "<preset id>" (overrides the show's),
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
 //     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "trim": { "intensity": 90 } } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
-//     "presets":  { "<id>": { "name", "values": { <target>: { <param>: number } } } },
+//     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
+//                             "values": { <target>: { <param>: number } } } },
 //     "looks":    { "<id>": { "name", "space", "set": { <target>: { <param>: value } }, "timing": {...}, "tags": [] } },
 //     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
 //                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
@@ -18,6 +21,10 @@
 // A <target> is a fixture id or a group id (one name space). A value is a number in physical units or
 // { "preset": "<id>" }; a target may also be { "preset": "<id>" } alone, meaning every parameter that preset holds.
 // Base looks are absolute: anything a look does not set goes to the space's home (AC, 2026-12-06).
+// Home, like an Eos home colour palette: each fixture rests at the home palette's value for it (by fixture type,
+// then by group, then by fixture, for measured tweaks), then the space's own "home" block. A parameter the palette
+// leaves out rests at the profile's slot home. Nothing is a blanket setting: a CCT fixture with no setpoint
+// anywhere rests at 5600 K and the file says so in a warning.
 import { normMode, modeParams } from './profile.js';
 import { PARAMS, rangeOf } from './params.js';
 
@@ -105,7 +112,8 @@ export function compileShow(raw) {
     if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
     if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
-      fixtures: [], home: [], safe: [], _rawHome: s.home || {}, _rawSafe: s.safe || {} };
+      fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
+      _rawHome: s.home || {}, _rawSafe: s.safe || {} };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
 
@@ -138,7 +146,7 @@ export function compileShow(raw) {
     const trim = {};
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
-    show.fixtures[id] = { id, label: f.label || id, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim };
+    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim };
     S.fixtures.push(id);
   });
 
@@ -171,8 +179,22 @@ export function compileShow(raw) {
   // Presets first (looks reference them). Values are literal numbers only.
   each('presets', (id, p) => {
     const byFix = {};
-    if (!isObj(p.values)) { err(`Preset ${id}: values must be { target: { param: number } }`); return; }
-    for (const [t, ps] of Object.entries(p.values)) {
+    if (p.values != null && !isObj(p.values)) { err(`Preset ${id}: values must be { target: { param: number } }`); return; }
+    if (p.profiles != null && !isObj(p.profiles)) { err(`Preset ${id}: profiles must be { profile: { param: number } }`); return; }
+    if (p.values == null && p.profiles == null) { err(`Preset ${id}: needs values or profiles`); return; }
+    // By fixture type first: every fixture of that profile. Groups and fixtures below override it.
+    for (const [pid, ps] of Object.entries(p.profiles || {})) {
+      if (!isObj(raw.profiles?.[pid])) { err(`Preset ${id}: no profile "${pid}"`); continue; }
+      if (!isObj(ps)) { err(`Preset ${id}, profile ${pid}: expected { param: number }`); continue; }
+      const fx = Object.values(show.fixtures).filter(F => F.profile === pid);
+      for (const [param, v] of Object.entries(ps)) {
+        if (!num(v)) { err(`Preset ${id}, profile ${pid}.${param}: preset values must be numbers`); continue; }
+        checkValue(`Preset ${id}, profile ${pid}.${param}`, param, v);
+        if (fx.length && !fx.some(F => F.params.has(param))) warn(`Preset ${id}, profile ${pid}: no ${param} parameter in that profile`);
+        for (const F of fx) if (F.params.has(param)) (byFix[F.id] ||= {})[param] = v;
+      }
+    }
+    for (const [t, ps] of Object.entries(p.values || {})) {
       const fx = targetFixtures(t, `Preset ${id}`);
       if (!fx || !isObj(ps)) continue;
       const specific = !!show.fixtures[t];
@@ -233,8 +255,25 @@ export function compileShow(raw) {
     return [...groupE, ...fixE];
   }
 
+  if (raw.homePalette != null && (typeof raw.homePalette !== 'string' || !show.presets[raw.homePalette])) err(`homePalette: no preset "${raw.homePalette}"`);
   for (const S of Object.values(show.spaces)) {
+    const hp = S._rawPalette;
+    delete S._rawPalette;
+    if (hp != null) {
+      if (typeof hp === 'string' && show.presets[hp]) S.homePalette = hp;
+      else if (hp !== raw.homePalette) err(`Space ${S.id} homePalette: no preset "${hp}"`);
+    }
     S.home = compileSet(S._rawHome, S.id, `Space ${S.id} home`);
+    const homed = new Set(S.home.filter(e => e.p === 'cct').map(e => e.f));
+    const pal = S.homePalette && show.presets[S.homePalette].values;
+    // Variable-CCT white sources: a CCT channel of their own, or warm and cool emitters (RGB colour mixing aside).
+    const varCct = F => !!F.mode.bicolour || F.mode.slots.some(x => x.param === 'cct');
+    const noSet = S.fixtures.filter(f => varCct(show.fixtures[f]) && pal?.[f]?.cct == null && !homed.has(f)
+      && !show.fixtures[f].mode.slots.some(x => x.param === 'cct' && x.home != null));
+    if (noSet.length) {
+      const types = [...new Set(noSet.map(f => show.fixtures[f].profile))];
+      warn(`Space ${S.id}: no home CCT setpoint for ${types.join(', ')} (${noSet.length} fixture${noSet.length > 1 ? 's' : ''}); resting at 5600 K. Set it in the home palette.`);
+    }
     S.safe = compileSet(S._rawSafe, S.id, `Space ${S.id} safe`);
     delete S._rawHome; delete S._rawSafe;
     if (!S.safe.length) warn(`Space ${S.id}: no safe (work light) values; SAFE will do nothing there`);

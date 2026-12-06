@@ -19,8 +19,7 @@ home -> base look (crossfade from what was showing) -> overlays (priority, then 
 ```
 
 - GM sits under SAFE, so nothing dims the work light (AC, Dec 6; KGO's work lights aren't on DMX anyway).
-- HOME: every variable-CCT fixture rests at the 5600 K studio whitepoint unless a look calls another
-  (`HOME_DEFAULT` in `params.js`; a profile slot's `home` or the space's `home` can change it per show).
+- HOME is a palette, as in Eos (AC, Dec 6). See "Home palette" below.
 - Overlays merge LTP (crossfade) or HTP (intensity). An overlay can belong to an exclusive group (one set
   overlay at a time) and can be a hit: `{hold, retrigger: restart | ignore | stack}`; a hit releases itself.
 - FX slots in above overlays in milestone 3.
@@ -37,6 +36,24 @@ home -> base look (crossfade from what was showing) -> overlays (priority, then 
 - Looks and overlays reference groups, fixtures and presets. Changing a preset changes every look that uses it.
 - Loading checks everything and lists every error: universe ownership, patch overlaps and footprints, group
   loops, dangling presets, triggers that point nowhere. `migrateShow` upgrades older versions (none yet).
+
+## Home palette
+
+What a fixture rests at when no look sets it. Like an Eos home colour palette, it is a preset the show names:
+
+```json
+"homePalette": "home-white",
+"presets": { "home-white": { "name": "Home: 5600 K white",
+  "profiles": { "bicolour-panel": { "cct": 5600 }, "bicolour-raw": { "cct": 5450 } },
+  "values":   { "key-r": { "cct": 5520 } } } }
+```
+
+- By fixture type first (`profiles`), then by group, then by fixture (`values`) for measured tweaks. The value is
+  whatever that unit needs to land on the studio white, so one type can sit at 5450 K to read as 5600 K.
+- A space can name its own palette (`spaces.<id>.homePalette`), and its `home` block goes on top of the palette.
+- Looks can call the palette like any preset, so "back to white" is just a reference to it.
+- A parameter the palette leaves out rests at the profile's slot `home`. A variable-CCT fixture with no setpoint
+  anywhere rests at 5600 K, and the show file gets a warning naming the types, so it never happens silently.
 
 ## Fades
 
@@ -76,13 +93,13 @@ older record. This is the base for failover (milestone 5).
   trigger list.
 - The work-lights group, or else the `work` look, becomes SAFE. For KFSN this is provisional: there is no
   KFSN lighting plan yet, so the work look comes up over the current look until someone says otherwise.
-- A space CCT master's channels rest at its default (the whitepoint) through home.
+- Each space gets a home palette (`<space>.home`): every variable-CCT type at the space's CCT default (5600 K),
+  ready for measured setpoints. A space CCT master's channels rest at its default level through the palette.
 - Not carried yet: chases (FX), the on-air flag, Companion CC triggers.
 
 Every base look in both station files renders the same DMX as the existing engine to within one step. The one
 intended difference (AC, Dec 6): an unlit fixture rests its other channels at home, so a variable-CCT fixture
-sits at 5600 K where the existing engine leaves 0. This is Eos's startup HOME preset with the non-intensity
-parameters at their resting state.
+sits at its home palette setpoint where the existing engine leaves 0, like Eos's home palette.
 
 ## KGO 3D
 

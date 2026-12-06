@@ -248,13 +248,33 @@ test('reloading the show keeps what is up, and drops what no longer exists', () 
   assert.equal(e.rt('interview').overlays.length, 0);
 });
 
-test('variable-CCT fixtures rest at the 5600 K whitepoint unless a look calls another', () => {
+test('home is a palette: by fixture type, then measured tweaks per fixture; looks call other values', () => {
   const { e, at } = rig();
-  for (const f of ['key-l', 'key-r', 'fill', 'flash1-key']) near(e.resolved()[show.fixtures[f].space][f].cct, 5600);
+  const want = { 'key-l': 5600, 'key-r': 5520, fill: 5450, 'flash1-key': 5600 }; // type setpoints, key-r tweaked
+  for (const [f, k] of Object.entries(want)) near(e.resolved()[show.fixtures[f].space][f].cct, k);
   e.exec({ op: 'fire', space: 'interview', look: 'night', fade: 0 });
   at(1);
   near(e.resolved().interview['key-l'].cct, 3600);
   e.exec({ op: 'release', space: 'interview' });
   at(120_000);
-  for (const f of ['key-l', 'key-r', 'fill']) { near(e.resolved().interview[f].cct, 5600); near(e.resolved().interview[f].intensity, 0); }
+  for (const f of ['key-l', 'key-r', 'fill']) { near(e.resolved().interview[f].cct, want[f]); near(e.resolved().interview[f].intensity, 0); }
+});
+
+test('home palette: a space can pick its own, its home block wins, and a missing setpoint is a warning', () => {
+  const raw = JSON.parse(fs.readFileSync('examples/sample-show.qlx.json', 'utf8'));
+  raw.presets['home-3200'] = { name: 'Home 3200', profiles: { 'bicolour-panel': { cct: 3200 } } };
+  raw.spaces.flash1.homePalette = 'home-3200';
+  raw.spaces.interview.home = { 'key-l': { cct: 4000 } };
+  let r = loadShow(raw);
+  assert.deepEqual(r.errors, []);
+  const e = new LookEngine(r.show, { now: () => 0 });
+  near(e.resolved().flash1['flash1-key'].cct, 3200);
+  near(e.resolved().interview['key-l'].cct, 4000);
+  near(e.resolved().interview['key-r'].cct, 5520);
+  delete raw.homePalette;
+  delete raw.spaces.flash1.homePalette;
+  r = loadShow(raw);
+  assert.ok(r.warnings.some(w => /no home CCT setpoint for bicolour-panel, bicolour-raw/.test(w)), r.warnings.join('\n'));
+  raw.spaces.flash1.homePalette = 'nope';
+  assert.ok(loadShow(raw).errors.some(x => /homePalette: no preset "nope"/.test(x)));
 });

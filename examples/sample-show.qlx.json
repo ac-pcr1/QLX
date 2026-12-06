@@ -3,6 +3,7 @@
   "qlx": 1,
   "name": "Sample studio",
   "output": { "rateHz": 40, "sourceName": "QLX sample", "priority": 150 },
+  "homePalette": "home-white",
 
   "spaces": {
     "interview": {
@@ -10,7 +11,6 @@
       "universes": { "6": { "priority": 150 } },
       "sync": 6,
       "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
-      "home": { "keys": { "intensity": 0, "cct": 5600 } },
       "safe": { "work": { "intensity": 100 } }
     },
     "flash1": {
@@ -31,7 +31,7 @@
       "modes": {
         "3ch": { "footprint": 3, "slots": [
           { "param": "intensity", "ch": 1, "bits": 16 },
-          { "param": "cct", "ch": 3, "min": 2700, "max": 6500, "home": 5600 }
+          { "param": "cct", "ch": 3, "min": 2700, "max": 6500 }
         ] }
       }
     },
@@ -75,6 +75,9 @@
   },
 
   "presets": {
+    "home-white": { "name": "Home: 5600 K white (measured setpoints)",
+                    "profiles": { "bicolour-panel": { "cct": 5600 }, "bicolour-raw": { "cct": 5450 } },
+                    "values": { "key-r": { "cct": 5520 } } },
     "key-day":   { "name": "Key day",   "values": { "keys": { "intensity": 75, "cct": 5600 } } },
     "key-night": { "name": "Key night", "values": { "keys": { "intensity": 65, "cct": 3600 } } },
     "bg-blue":   { "name": "BG blue",   "values": { "bg": { "hue": 220, "sat": 85 } } }

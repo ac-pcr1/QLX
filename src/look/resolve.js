@@ -4,7 +4,7 @@
 //
 // Order per space, bottom to top (reference design, AC 2026-12-06; GM under safe because nothing may dim the
 // work light):
-//   1. home          the space's rest state (profile homes, then the space's "home" block)
+//   1. home          the space's rest state (profile slot homes, the home palette, then the space's "home" block)
 //   2. base look     absolute against home, faded from the state it started from
 //   3. overlays      by priority, then start time; LTP crossfade or HTP intensity; hits run in, hold, out
 //   4. (FX)          milestone 3
@@ -39,9 +39,10 @@ function applyEntries(show, state, entries) {
 // Home: every parameter of every fixture in the space at its rest value.
 export function homeState(show, S) {
   const st = {};
+  const pal = S.homePalette ? show.presets[S.homePalette]?.values : null;
   for (const id of S.fixtures) {
-    const F = show.fixtures[id], o = st[id] = {};
-    for (const p of F.params) o[p] = slotHome(F.mode, p);
+    const F = show.fixtures[id], o = st[id] = {}, hp = pal?.[id];
+    for (const p of F.params) o[p] = hp?.[p] ?? slotHome(F.mode, p);
   }
   return applyEntries(show, st, S.home);
 }

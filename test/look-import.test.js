@@ -24,7 +24,7 @@ for (const station of ['kgo', 'kfsn']) {
       if (sl.bits === 16) slotOf.set(`${F.universe}/${F.address + sl.fine - 1}`, { f: F.id, p: sl.param });
     }
     const homeFixtures = new Set();
-    for (const S of Object.values(r.show.spaces)) for (const h of S.home || []) homeFixtures.add(h.f);
+    for (const S of Object.values(r.show.spaces)) for (const f of Object.keys(r.show.presets[S.homePalette]?.values || {})) homeFixtures.add(f);
     let compared = 0;
     for (const s of cfg.spaces) for (const [name, L] of Object.entries(s.looks)) {
       const id = `${s.id}.${name}`;

@@ -10,6 +10,7 @@
 //                                       -> overlays, exclusive per layer, so one set look at a time
 //   other looks                         -> base looks; "then" becomes a trigger list (look, then its overlays)
 //   workLights group                    -> the space's safe values (intensity 100)
+//   CCT fixture types, a CCT master     -> a home palette per space ("<space>.home"), by type, to tune
 //   levels are DMX percent per address  -> parameters in physical units through each slot's range
 // Not carried yet: chases (FX is milestone 3), on-air triggers, Companion CC triggers, sensors, subs.
 import { normMode } from './profile.js';
@@ -91,12 +92,26 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
     for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
     if (dimmers) report.push(`Space ${s.id}: ${dimmers} address${dimmers > 1 ? 'es' : ''} with no fixture became one-channel dimmers`);
 
-    // A space-wide CCT master drives plain CCT channels. They rest at the master's default (the studio
-    // whitepoint) through home, lit or not, so they never sit anywhere else unless a look calls it.
-    if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
-      const c = s.cct, pct = ((c.default ?? 5600) - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
-      S.home = { ...(S.home || {}), [`${s.id}.${c.group}`]: { intensity: Math.round(pct * 100) / 100 } };
-      report.push(`Space ${s.id}: CCT master channels rest at ${c.default ?? 5600} K through home (no CCT master command yet)`);
+    // Home palette, as in Eos: each variable-CCT fixture type rests at a white setpoint. The station files hold
+    // no measured setpoints, so every type starts at the space's CCT default (5600 K) for someone to tune in the
+    // palette, by type and then per fixture. A space-wide CCT master drives plain CCT channels: they rest at its
+    // default level the same way, lit or not.
+    {
+      const white = s.cct?.default ?? 5600, profiles = {}, values = {};
+      for (const pid of new Set(Object.values(show.fixtures).filter(F => F.space === s.id).map(F => F.profile))) {
+        const m = normMode(show.profiles[pid].modes.std).mode;
+        if (m && (m.bicolour || m.slots.some(x => x.param === 'cct'))) profiles[pid] = { cct: white };
+      }
+      if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
+        const c = s.cct, pct = (white - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
+        values[`${s.id}.${c.group}`] = { intensity: Math.round(pct * 100) / 100 };
+        report.push(`Space ${s.id}: CCT master channels rest at ${white} K through the home palette (no CCT master command yet)`);
+      }
+      if (Object.keys(profiles).length || Object.keys(values).length) {
+        show.presets[`${s.id}.home`] = { name: `${S.name} home`, ...(Object.keys(profiles).length ? { profiles } : {}), ...(Object.keys(values).length ? { values } : {}) };
+        S.homePalette = `${s.id}.home`;
+        if (Object.keys(profiles).length) report.push(`Space ${s.id}: home palette ${s.id}.home rests ${Object.keys(profiles).length} CCT fixture type(s) at ${white} K; put measured setpoints there`);
+      }
     }
 
     // Safe: the work lights group at full.
