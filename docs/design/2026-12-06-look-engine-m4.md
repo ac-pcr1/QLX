@@ -253,7 +253,7 @@ AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the t
 
 ## For AC to check
 
-1. A separate look server and panel beside the Dec 5 panel. The old one is untouched. (Open: keep both for now, or replace the Dec 5 panel. Left as built until AC says.)
+1. A separate look server and panel beside the Dec 5 panel. The old one is untouched. AC (Dec 6): keep both for now.
 2. Tap a look for NEXT, then TAKE (or double-tap). A single tap never goes live.
 3. OSC lines type into MANUAL unless sent to `/qlx/cmd/edit`.
 4. With no `--setup-pin`, the first PIN typed at SETUP becomes the PIN, stored hashed in `<show>.access.json`.
@@ -262,7 +262,7 @@ AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the t
 7. Home palette: a space with none gets `<space>.home` on its first setpoint. A shared one is edited for every space that uses it.
 8. A name still being typed counts as unfinished (amber). With a space after it, it counts as wrong (red).
 
-AC OK'd 2 to 8 on Dec 6.
+AC OK'd all 8 on Dec 6.
 
 ## Not in this milestone
 
