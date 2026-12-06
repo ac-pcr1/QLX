@@ -343,7 +343,7 @@
     const params = ids => HOME_PARAMS.filter(p => ids.some(f => Q.show.fixtures[f].params.includes(p)));
     const cell = (line, cur, dflt) => {
       const p = line.trim().split(/\s+/).slice(-1)[0].toLowerCase();
-      const inp = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', value: cur ?? '', placeholder: dflt != null ? String(dflt) : '', style: { width: '90px' } }), { step: Q.paramStep(p) });
+      const inp = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', value: cur ?? '', placeholder: dflt != null ? String(dflt) : '', style: { width: '90px' } }), { p });
       let last = String(cur ?? '');
       const go = () => { const v = inp.value.trim(); if (v === last) return; last = v; Q.line(`${line} ${v === '' ? 'DEFAULT' : v}`); };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
@@ -421,7 +421,7 @@
     };
     const num = (cur, onSet, opts = {}) => {
       const inp = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', value: fmtV(cur), placeholder: opts.ph ?? '', disabled: !!opts.disabled, title: opts.title || '' }),
-        { step: Q.paramStep(opts.p), start: opts.start });
+        { p: opts.p, start: opts.start });
       let last = inp.value;
       const go = () => {
         const v = inp.value.trim(); if (v === last) return;

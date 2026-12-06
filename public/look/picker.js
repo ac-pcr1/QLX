@@ -123,7 +123,7 @@
     const pickGel = code => { const e = gelBy.get(code); if (!e) return; t.gel = code; setXy(e[4], e[5], 'gel'); };
 
     // ---- side views ----
-    const numIn = (p, o = {}) => Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', title: o.title || '' }), { step: o.step ?? Q.paramStep(p), min: o.min, max: o.max });
+    const numIn = (p, o = {}) => Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', title: o.title || '' }), { p, step: o.step, min: o.min, max: o.max });
     const xIn = numIn('x', { min: 0.001, max: 0.8 }), yIn = numIn('y', { min: 0.001, max: 0.9 });
     const fromXy = () => setXy(+xIn.value, +yIn.value);
     for (const i of [xIn, yIn]) { i.addEventListener('input', fromXy); i.addEventListener('change', fromXy); }

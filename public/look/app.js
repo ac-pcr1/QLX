@@ -115,10 +115,14 @@
   });
   // Drag to adjust a number field (AC, Dec 6): press in it and drag up or down. The further from where the press
   // started, the faster it runs; close to it, fine steps. A press with no drag is a normal click (type as before).
-  // Fires 'input' while dragging and 'change' on release. opts: step, min, max, start (value when blank),
-  // done (called after a drag ends).
+  // Fires 'input' while dragging and 'change' on release. opts: p (a show parameter: its step and range),
+  // step, min, max, start (value when blank), done (called after a drag ends).
+  // Values stay inside the range (intensity 0-100, CCT 1000-20000 K…), and a drag of about 200 px covers it.
   Q.dragNum = (inp, opts = {}) => {
-    const step = opts.step ?? 1, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    const R = opts.p ? Q.paramRange(opts.p) : null;
+    opts = { ...opts, step: opts.step ?? (opts.p ? Q.paramStep(opts.p) : 1), min: opts.min ?? R?.[0], max: opts.max ?? R?.[1] };
+    const step = opts.step, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    const span = (opts.min != null && opts.max != null ? opts.max - opts.min : 100) / step;
     let y0 = null, v0 = 0, dragging = false, pid = null, dragged = false;
     inp.classList.add('dragnum');
     inp.addEventListener('pointerdown', e => {
@@ -127,13 +131,16 @@
       const cur = parseFloat(inp.value);
       v0 = Number.isFinite(cur) ? cur : (opts.start ?? parseFloat(inp.placeholder) ?? 0);
       if (!Number.isFinite(v0)) v0 = opts.min ?? 0;
+      if (opts.min != null) v0 = Math.max(opts.min, v0);
+      if (opts.max != null) v0 = Math.min(opts.max, v0);
     });
     inp.addEventListener('pointermove', e => {
       if (y0 == null || e.pointerId !== pid) return;
       const d = y0 - e.clientY;
       if (!dragging) { if (Math.abs(d) < 5) return; dragging = true; inp.setPointerCapture?.(pid); inp.classList.add('dragging'); inp.blur(); window.getSelection?.()?.removeAllRanges(); }
       e.preventDefault();
-      const a = Math.abs(d) - 5, n = Math.sign(d) * Math.round(a / 3 * (1 + a / 80));   // steps: fine near the start, faster further out
+      // steps: fine near the start (a step per 3 px), the whole range by about 200 px
+      const a = Math.abs(d) - 5, n = Math.sign(d) * Math.round(a / 3 + (a / 200) ** 2 * span);
       let v = v0 + n * step;
       if (opts.min != null) v = Math.max(opts.min, v);
       if (opts.max != null) v = Math.min(opts.max, v);
@@ -157,6 +164,8 @@
   };
   // The drag step for a show parameter.
   Q.paramStep = p => ({ cct: 10, x: 0.001, y: 0.001 }[p] ?? 1);
+  // A show parameter's range (params.js RANGE; emitters, strobe and other parameters 0-100 %).
+  Q.paramRange = p => ({ intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100], x: [0, 0.8], y: [0, 0.9] }[p] ?? [0, 100]);
   // Selections post to the command line, as on Eos: after a tap selects something, the line holds the selection
   // ("GROUP 1 - CH 101 ") with the cursor at the end, ready for AT 50. Sending it re-selects the same thing first.
   Q.postSelection = () => {
