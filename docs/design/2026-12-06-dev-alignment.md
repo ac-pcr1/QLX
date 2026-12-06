@@ -10,7 +10,8 @@ programmer tool, not the automation path. The Setup PIN guards Setup and config 
 
 ## The PR stack
 
-PRs 2, 3 and 4 all branch from `c1f1ee0`, dev's tip, so there was nothing to rebase or merge. PR 2 rewrites
+PRs 2, 3 and 4 all branched from `c1f1ee0`, dev's tip at the time, so there was nothing to rebase or merge.
+They and milestone 3 (FX) have since merged into dev. PR 2 rewrites
 `2026-12-06-cli-plan.md` in place. PRs 3 and 4 only add `src/look/`, its tests and docs, plus sACN sync in
 `src/sacn.js`; they leave the existing server, engine and panel alone, so nothing on dev collides with them.
 
@@ -62,8 +63,8 @@ The Setup PIN, to AC's rule (Dec 6: only config and Setup pages):
 
 ## Open for AC
 
-1. **Groups and palettes.** On dev they're EDIT pages with no PIN. PR 4 puts the PIN on group and palette edits
-   in the look engine. One of the two should change; going by "only config and Setup pages", PR 4 should drop it.
+1. **Groups and palettes:** settled (AC, Dec 6). They're EDIT pages with no PIN, on dev and in the look engine
+   (milestone 2 dropped its PIN on group and palette edits).
 2. **MANUAL, PARK, the KGO 3D cue save and capture** still ask for the PIN in both builds (set Dec 4 and 5). By the
    Dec 6 rule they'd open up; left as they are until AC says.
 3. **PARK** has no layer in the look engine. Proposal: between programmer and grand master, surviving TAKE.
