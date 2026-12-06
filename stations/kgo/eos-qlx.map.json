@@ -9,11 +9,11 @@
   "extraAddresses": { "3339": ["1/101"] },
   "_extraAddresses": "AC, Dec 6: channel 3339 is also patched to dimmer 1/101 since the export was recorded. A channel can have several dimmers, but each dimmer belongs to one channel, so 3100 (whose only dimmer was 1/101) is unpatched.",
   "layoutsFrom": [{ "station": "station.json", "space": "main", "note": "Feb 2024 ASCII export" }],
-  "_aisle": "AC, Dec 6: the work lights are HID overheads on facility switching, not DMX, so QLX doesn't control them. Group 69 \"Work Lights\" (dimmers 3016 SW Work Light, 3032 SE Work Light, 3329 Tungsten North Backstage) plays as the cues have it. The DMX aisle lights are the four Sola 6 units labelled SW/SE/NW/NE Aisle: low during the day, full after the show and at the end of the day. Their day levels are Eos sub 15 \"Backstage Lights\" (which the console's clock brings up at 04:00 and takes out at 00:05). SAFE with the aisle lights at full is a proposal AC hasn't confirmed.",
+  "_aisle": "AC, Dec 6: the work lights are HID overheads on facility switching, not DMX, so QLX doesn't control them. Group 69 \"Work Lights\" (dimmers 3016 SW Work Light, 3032 SE Work Light, 3329 Tungsten North Backstage) plays as the cues have it. The DMX aisle lights are the four Sola 6 units labelled SW/SE/NW/NE Aisle: low during the day, full after the show and at the end of the day. Their day levels are Eos sub 15 \"Backstage Lights\" (which the console's clock brings up at 04:00 and takes out at 00:05). SAFE is the aisle lights at full (AC confirmed, Dec 6).",
   "groups": { "aisle": { "name": "Aisle lights", "chans": [2504, 2506, 2507, 2509] } },
   "home": { "2504": { "intensity": 35.3 }, "2506": { "intensity": 100 }, "2507": { "intensity": 100 }, "2509": { "intensity": 30 } },
   "safe": { "aisle": { "intensity": 100 } },
-  "safeNote": "aisle lights at full, a proposal AC hasn't confirmed",
+  "safeNote": "aisle lights at full, confirmed by AC Dec 6",
   "white": 5600,
   "looks": {
     "am":         { "name": "Morning",           "cues": ["132/1"], "kind": "base" },

@@ -101,7 +101,7 @@ SAFE:
 - Group aisle "Aisle lights" added from the map file: channels 2504, 2506, 2507, 2509
 - 48 palette(s)/preset(s) hold nothing for a patched fixture and were left out: CP 1 "Lustr CP 5600", CP 5 "Green", CP 6 "Fuschia", CP 7 "LAV", CP 8 "Yellow", CP 9 "Drk Pnk", CP 10 "Lt Pink", CP 11 "3200k", CP 12 "4000k", CP 13 "4500k", CP 14 "5600k", CP 101 "CS Spot Set Wall Splash", CP 102 "Custom", CP 103 "Custom", CP 104 "Custom", CP 105, CP 106, CP 107, CP 108, CP 401 "Master Blue", CP 803 "Chromakey 2", CP 998, CP 999 "temp 1", CP 4001, CP 9000 "Native Color", FP 1 "DSC", FP 2 "USC", FP 3 "Wall", FP 4 "FOH", FP 5 "WALL", FP 10 "XBAR TOP", FP 15 "XBAR CENTER", FP 20 "XBAR DOWN", FP 40 "X4S FRONT", FP 41 "X4S BACK", FP 42 "X4S CENTER", BP 1 "ACTIVE", BP 2 "FLOOD", BP 3 "MEDIUM", BP 4 "SPOT", BP 5 "SPIN FACEBOOK", BP 6 "SPIN FACEBOOK WALL", BP 7 "WALL SPIN F", BP 10 "F LOGO FRONT", BP 40 "SPOT", BP 41 "MEDIUM", BP 42 "FLOOD", Preset 101 "All Background"
 - Space home (from the map file): 2504 intensity 35.3; 2506 intensity 100; 2507 intensity 100; 2509 intensity 30
-- SAFE (from the map file, aisle lights at full, a proposal AC hasn't confirmed): Aisle lights intensity 100
+- SAFE (from the map file, aisle lights at full, confirmed by AC Dec 6): Aisle lights intensity 100
 - 116 value(s) of Source_4_LED_Series_3_DLght_HDR_Studio Cooling_Fan are Eos special values (below 0); left at home
 - 116 value(s) of Source_4_LED_Series_3_DLght_HDR_Studio Color_Mix_Mode are Eos special values (below 0); left at home
 - 508 value(s) of ColorSource_Cyc_5ch Shutter_Strobe are Eos special values (below 0); left at home

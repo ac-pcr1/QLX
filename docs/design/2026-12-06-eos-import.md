@@ -82,7 +82,7 @@ the show and at the end of the day:
   which the console's clock brings up at 04:00 and takes out at 00:05. Any look that doesn't set them, Blackout
   included, leaves them there.
 - Look `end_of_day` "End of day": the aisle lights at full, everything else at home, 5 s.
-- SAFE: the aisle lights at full. A proposal AC hasn't confirmed.
+- SAFE: the aisle lights at full (AC confirmed). The show rig stays as it is under SAFE.
 
 **Patch amendment.** `extraAddresses` in the map adds 1/101 to channel 3339. In the export 1/101 is channel
 3100's only address, so 3100 is unpatched: a channel can have several dimmers, but each dimmer belongs to one
@@ -150,4 +150,4 @@ level, and on the big looks the three group 69 dimmers, which now play as the cu
 4. Macros 70 to 80: checked in the ASCII export; they match.
 5. CCT ranges: from the ASCII personalities.
 
-Still open: SAFE as the aisle lights at full is a proposal.
+6. SAFE: the aisle lights at full, confirmed.
