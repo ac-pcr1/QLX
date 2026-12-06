@@ -89,7 +89,10 @@ fn kfsn_server_tabs_companion_rosstalk_feed() {
     let p = 18580;
     let mut child = start(&["--station=kfsn".into(), format!("--port={}", p), format!("--rosstalk={}", p + 1), format!("--closures={}", p + 2), format!("--data={}", dir), "--no-sacn".into(), "--sim".into()]);
     let mut first = String::new();
-    BufReader::new(child.0.stdout.take().unwrap()).read_line(&mut first).unwrap();
+    let mut out = BufReader::new(child.0.stdout.take().unwrap());
+    out.read_line(&mut first).unwrap();
+    // keep draining stdout: the server panics on a later println if the pipe is closed (broken pipe)
+    std::thread::spawn(move || { let mut sink = String::new(); let _ = out.read_to_string(&mut sink); });
     assert!(first.starts_with("KFSN LX ") && first.contains("station KFSN ABC30 Fresno"), "{}", first);
     wait_up(p);
     let st = get(p, "/api/state");
