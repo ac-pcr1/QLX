@@ -1,5 +1,7 @@
 # Cue lists and tracking: spec
 
+> **2026-12-06:** the look engine (QLX as a non-tracking look server) supersedes cue lists and tracking as an automation layer; cue lists come back later as a programmer tool. See `2026-12-06-dev-alignment.md`.
+
 Status: draft for AC's review, 2026-12-05. Phase 2 work. Nothing here is built yet.
 Goes with `2026-12-05-control-model.md` (priority stack, look timing, cue lists board `Cues.dc.html`).
 
