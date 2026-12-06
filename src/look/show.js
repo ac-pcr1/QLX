@@ -1,0 +1,299 @@
+// QLX look engine: the show file. Load, migrate, check and compile it into the form the resolver reads.
+// Pure JavaScript, no Node imports (loadShowFile/saveShowFile in showfile.js do the disk work).
+//
+// A show file is plain JSON, kept in git:
+//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150 },
+//     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
+//                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
+//                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
+//     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
+//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "trim": { "intensity": 90 } } },
+//     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
+//     "presets":  { "<id>": { "name", "values": { <target>: { <param>: number } } } },
+//     "looks":    { "<id>": { "name", "space", "set": { <target>: { <param>: value } }, "timing": {...}, "tags": [] } },
+//     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
+//                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
+//     "triggers": { "gpi": { "1": <command> }, "rosstalk": { "<exact text>": <command> }, "closures": { "3": <command> } } }
+// A <target> is a fixture id or a group id (one name space). A value is a number in physical units or
+// { "preset": "<id>" }; a target may also be { "preset": "<id>" } alone, meaning every parameter that preset holds.
+// Base looks are absolute: anything a look does not set goes to the space's home (AC, 2026-12-06).
+import { normMode, modeParams } from './profile.js';
+import { PARAMS, rangeOf } from './params.js';
+
+export const SHOW_VERSION = 1;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const OPS = new Set(['fire', 'overlay', 'release', 'panic', 'gm', 'blackout']);
+export const LOOK_OPS = OPS;
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const num = v => typeof v === 'number' && Number.isFinite(v);
+
+// Schema changes go here, oldest first: MIGRATIONS[n] turns a version-n file into version n+1.
+const MIGRATIONS = {};
+export function migrateShow(raw) {
+  const notes = [];
+  let doc = structuredClone(raw);
+  let v = doc.qlx ?? SHOW_VERSION;
+  if (!Number.isInteger(v) || v < 0) throw new Error(`"qlx" must be a whole version number, got ${JSON.stringify(doc.qlx)}`);
+  if (v > SHOW_VERSION) throw new Error(`Show file is version ${v}; this build reads up to ${SHOW_VERSION}`);
+  while (v < SHOW_VERSION) {
+    if (!MIGRATIONS[v]) throw new Error(`No migration from show version ${v}`);
+    doc = MIGRATIONS[v](doc); notes.push(`Migrated show file from version ${v} to ${v + 1}`); v++;
+  }
+  doc.qlx = SHOW_VERSION;
+  return { doc, notes };
+}
+
+// Check a command (from a trigger, the CLI or OSC) against a compiled show. Returns an error string or null.
+export function checkCommand(show, cmd) {
+  if (!isObj(cmd)) return 'command is not an object';
+  if (!OPS.has(cmd.op)) return `unknown op "${cmd.op}"`;
+  const sp = cmd.space;
+  if (cmd.op === 'fire') {
+    const L = show.looks[cmd.look];
+    if (!L) return `no look "${cmd.look}"`;
+    if (sp && sp !== L.space) return `look "${cmd.look}" is in space ${L.space}, not ${sp}`;
+    if (cmd.fade != null && !(num(cmd.fade) && cmd.fade >= 0)) return 'fade must be seconds, 0 or more';
+    return null;
+  }
+  if (cmd.op === 'overlay') {
+    const O = show.overlays[cmd.overlay];
+    if (!O) return `no overlay "${cmd.overlay}"`;
+    if (sp && sp !== O.space) return `overlay "${cmd.overlay}" is in space ${O.space}, not ${sp}`;
+    return null;
+  }
+  if (sp !== 'all' && !show.spaces[sp]) return `no space "${sp}"`;
+  if (cmd.op === 'gm' && !(num(cmd.level) && cmd.level >= 0 && cmd.level <= 100)) return 'gm level must be 0..100';
+  return null;
+}
+
+// Compile a raw show (already migrated) into { show, errors, warnings }. Errors mean "do not run this":
+// better a refused file at load than a dead button on air.
+export function compileShow(raw) {
+  const errors = [], warnings = [];
+  const err = m => errors.push(m), warn = m => warnings.push(m);
+  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, ...(raw.output || {}) },
+    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
+
+  const each = (key, fn) => {
+    const sect = raw[key] ?? {};
+    if (!isObj(sect)) { err(`"${key}" must be an object keyed by id`); return; }
+    for (const [id, v] of Object.entries(sect)) {
+      if (id.startsWith('_')) continue;
+      if (!ID.test(id)) { err(`${key} id "${id}" must start with a letter or digit and use only letters, digits, _ . -`); continue; }
+      if (!isObj(v)) { err(`${key} "${id}" must be an object`); continue; }
+      fn(id, v);
+    }
+  };
+
+  // Spaces and the universes each one owns. A universe belongs to one space only, so one space's look can never
+  // reach another space's lights.
+  const uniOwner = new Map();
+  each('spaces', (id, s) => {
+    const unis = {};
+    const list = Array.isArray(s.universes) ? Object.fromEntries(s.universes.map(u => [u, {}])) : s.universes || {};
+    for (const [u, o] of Object.entries(list)) {
+      const n = Number(u);
+      if (!Number.isInteger(n) || n < 1 || n > 63999) { err(`Space ${id}: universe "${u}" must be 1..63999`); continue; }
+      if (uniOwner.has(n)) { err(`Universe ${n} is owned by both ${uniOwner.get(n)} and ${id}`); continue; }
+      uniOwner.set(n, id);
+      const pr = o?.priority ?? s.priority ?? show.output.priority;
+      if (!(Number.isInteger(pr) && pr >= 0 && pr <= 200)) err(`Space ${id}, universe ${n}: sACN priority must be 0..200`);
+      unis[n] = { priority: pr };
+    }
+    if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
+    if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
+    show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
+      fixtures: [], home: [], safe: [], _rawHome: s.home || {}, _rawSafe: s.safe || {} };
+  });
+  if (!Object.keys(show.spaces).length) err('No spaces');
+
+  // Profiles
+  const modes = {};
+  each('profiles', (id, p) => {
+    if (!isObj(p.modes) || !Object.keys(p.modes).length) { err(`Profile ${id}: no modes`); return; }
+    for (const [mid, m] of Object.entries(p.modes)) {
+      const r = normMode(m, `Profile ${id} mode ${mid}`);
+      r.errors.forEach(err);
+      if (r.mode) modes[`${id}\u0000${mid}`] = r.mode;
+    }
+  });
+
+  // Fixtures: profile, space, universe and address, with overlaps caught here and not on air.
+  const slotOwner = new Map();
+  each('fixtures', (id, f) => {
+    const mode = modes[`${f.profile}\u0000${f.mode}`];
+    if (!mode) { err(`Fixture ${id}: no profile "${f.profile}" mode "${f.mode}"`); return; }
+    const S = show.spaces[f.space];
+    if (!S) { err(`Fixture ${id}: no space "${f.space}"`); return; }
+    const u = Number(f.universe), a = Number(f.address);
+    if (!S.universes[u]) { err(`Fixture ${id}: universe ${f.universe} is not one of space ${f.space}'s universes (${Object.keys(S.universes).join(', ') || 'none'})`); return; }
+    if (!Number.isInteger(a) || a < 1 || a + mode.footprint - 1 > 512) { err(`Fixture ${id}: address ${f.address} with footprint ${mode.footprint} does not fit 1..512`); return; }
+    for (let i = a; i < a + mode.footprint; i++) {
+      const k = `${u}/${i}`, o = slotOwner.get(k);
+      if (o) { err(`Fixture ${id} (${u}/${a}) overlaps ${o} at ${k}`); return; }
+    }
+    for (let i = a; i < a + mode.footprint; i++) slotOwner.set(`${u}/${i}`, id);
+    const trim = {};
+    for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
+    if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
+    show.fixtures[id] = { id, label: f.label || id, space: f.space, universe: u, address: a, mode, params: modeParams(mode), trim };
+    S.fixtures.push(id);
+  });
+
+  // Groups: ordered members (order drives FX spread later); a group may name groups; no loops.
+  const rawGroups = {};
+  each('groups', (id, g) => {
+    if (show.fixtures[id] || raw.fixtures?.[id]) { err(`Group ${id}: id is also a fixture id; targets share one name space`); return; }
+    if (!Array.isArray(g.members)) { err(`Group ${id}: members must be a list`); return; }
+    rawGroups[id] = g;
+  });
+  const expand = (id, seen = []) => {
+    if (seen.includes(id)) { err(`Group loop: ${[...seen, id].join(' > ')}`); return []; }
+    const out = [];
+    for (const m of rawGroups[id].members) {
+      if (show.fixtures[m]) out.push(m);
+      else if (rawGroups[m]) out.push(...expand(m, [...seen, id]));
+      else if (!raw.fixtures?.[m]) err(`Group ${id}: no fixture or group "${m}"`);
+    }
+    return [...new Set(out)];
+  };
+  for (const [id, g] of Object.entries(rawGroups)) show.groups[id] = { id, name: g.name || id, members: expand(id) };
+
+  const targetFixtures = (t, where) => {
+    if (show.fixtures[t]) return [t];
+    if (show.groups[t]) return show.groups[t].members;
+    if (!raw.fixtures?.[t] && !rawGroups[t]) err(`${where}: no fixture or group "${t}"`);
+    return null;
+  };
+
+  // Presets first (looks reference them). Values are literal numbers only.
+  each('presets', (id, p) => {
+    const byFix = {};
+    if (!isObj(p.values)) { err(`Preset ${id}: values must be { target: { param: number } }`); return; }
+    for (const [t, ps] of Object.entries(p.values)) {
+      const fx = targetFixtures(t, `Preset ${id}`);
+      if (!fx || !isObj(ps)) continue;
+      const specific = !!show.fixtures[t];
+      for (const [param, v] of Object.entries(ps)) {
+        if (!num(v)) { err(`Preset ${id}, ${t}.${param}: preset values must be numbers`); continue; }
+        checkValue(`Preset ${id}, ${t}.${param}`, param, v);
+        for (const f of fx) {
+          const cur = byFix[f] ||= {};
+          if (specific || !cur['\u0000' + param]) { cur[param] = v; if (specific) cur['\u0000' + param] = 1; }
+        }
+      }
+    }
+    for (const o of Object.values(byFix)) for (const k of Object.keys(o)) if (k.startsWith('\u0000')) delete o[k];
+    show.presets[id] = { id, name: p.name || id, values: byFix };
+  });
+
+  function checkValue(where, param, v) {
+    if (!PARAMS.includes(param) && !/^[a-z][a-z0-9_]*$/.test(param)) err(`${where}: "${param}" is not a parameter name`);
+    const [lo, hi] = rangeOf(param);
+    if (num(v) && (v < lo || v > hi)) warn(`${where}: ${v} is outside ${lo}..${hi} and will be clamped`);
+  }
+
+  // Compile a "set" block into entries [{ f, p, v }] (v: number or { preset }), group entries first so a fixture
+  // named on its own wins over a group it is in.
+  function compileSet(set, spaceId, where) {
+    const groupE = [], fixE = [];
+    if (set == null) return [];
+    if (!isObj(set)) { err(`${where}: set must be { target: { param: value } }`); return []; }
+    for (const [t, ps] of Object.entries(set)) {
+      const fx = targetFixtures(t, where);
+      if (!fx) continue;
+      const out = show.fixtures[t] ? fixE : groupE;
+      const wrong = fx.filter(f => show.fixtures[f].space !== spaceId);
+      if (wrong.length) err(`${where}: ${t} includes ${wrong.join(', ')}, which ${wrong.length > 1 ? 'are' : 'is'} not in space ${spaceId}`);
+      const inSpace = fx.filter(f => show.fixtures[f].space === spaceId);
+      if (isObj(ps) && typeof ps.preset === 'string' && Object.keys(ps).length === 1) {
+        const P = show.presets[ps.preset];
+        if (!P) { err(`${where}, ${t}: no preset "${ps.preset}"`); continue; }
+        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset } });
+        if (!inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
+        continue;
+      }
+      if (!isObj(ps)) { err(`${where}, ${t}: expected { param: value }`); continue; }
+      for (const [p, v] of Object.entries(ps)) {
+        const w = `${where}, ${t}.${p}`;
+        if (isObj(v) && typeof v.preset === 'string') {
+          const P = show.presets[v.preset];
+          if (!P) { err(`${w}: no preset "${v.preset}"`); continue; }
+          const missing = inSpace.filter(f => P.values[f]?.[p] == null);
+          if (missing.length) warn(`${w}: preset ${v.preset} has no ${p} for ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' ...' : ''}; home is used`);
+        } else if (!num(v)) { err(`${w}: value must be a number or { "preset": id }`); continue; }
+        else checkValue(w, p, v);
+        const deaf = inSpace.filter(f => !show.fixtures[f].params.has(p));
+        if (deaf.length && deaf.length === inSpace.length) warn(`${w}: no fixture in ${t} has a ${p} parameter`);
+        for (const f of inSpace) out.push({ f, p, v });
+      }
+    }
+    return [...groupE, ...fixE];
+  }
+
+  for (const S of Object.values(show.spaces)) {
+    S.home = compileSet(S._rawHome, S.id, `Space ${S.id} home`);
+    S.safe = compileSet(S._rawSafe, S.id, `Space ${S.id} safe`);
+    delete S._rawHome; delete S._rawSafe;
+    if (!S.safe.length) warn(`Space ${S.id}: no safe (work light) values; SAFE will do nothing there`);
+  }
+
+  const checkTiming = (t, where) => {
+    if (t == null) return;
+    if (!isObj(t)) { err(`${where}: timing must be { intensity, color, other, delay }`); return; }
+    for (const [k, v] of Object.entries(t)) {
+      if (!['intensity', 'color', 'other', 'delay'].includes(k)) { err(`${where}: timing has unknown key "${k}"`); continue; }
+      const ok = x => num(x) && x >= 0;
+      if (k === 'intensity' && isObj(v)) { if (!(v.up == null || ok(v.up)) || !(v.down == null || ok(v.down))) err(`${where}: intensity up/down must be seconds`); }
+      else if (!ok(v)) err(`${where}: timing ${k} must be seconds, 0 or more`);
+    }
+  };
+  for (const S of Object.values(show.spaces)) checkTiming(S.fade, `Space ${S.id} fade`);
+
+  each('looks', (id, L) => {
+    if (!show.spaces[L.space]) { err(`Look ${id}: no space "${L.space}"`); return; }
+    checkTiming(L.timing, `Look ${id}`);
+    show.looks[id] = { id, name: L.name || id, space: L.space, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
+      entries: compileSet(L.set, L.space, `Look ${id}`) };
+  });
+
+  each('overlays', (id, O) => {
+    if (!show.spaces[O.space]) { err(`Overlay ${id}: no space "${O.space}"`); return; }
+    const merge = O.merge ?? 'ltp';
+    if (!['ltp', 'htp'].includes(merge)) err(`Overlay ${id}: merge must be "ltp" or "htp"`);
+    for (const k of ['in', 'out']) if (O[k] != null && !(num(O[k]) && O[k] >= 0)) err(`Overlay ${id}: ${k} must be seconds`);
+    if (O.priority != null && !Number.isInteger(O.priority)) err(`Overlay ${id}: priority must be a whole number`);
+    let hit = null;
+    if (O.hit != null) {
+      if (!isObj(O.hit) || !(num(O.hit.hold) && O.hit.hold >= 0)) err(`Overlay ${id}: hit must be { "hold": seconds, "retrigger": ... }`);
+      const rt = O.hit?.retrigger ?? 'restart';
+      if (!['restart', 'ignore', 'stack'].includes(rt)) err(`Overlay ${id}: retrigger must be restart, ignore or stack`);
+      hit = { hold: O.hit?.hold ?? 0, retrigger: rt };
+    }
+    show.overlays[id] = { id, name: O.name || id, space: O.space, priority: O.priority ?? 0, merge, in: O.in ?? 0, out: O.out ?? 0,
+      exclusive: O.exclusive ?? null, hit, entries: compileSet(O.set, O.space, `Overlay ${id}`) };
+  });
+
+  const t = raw.triggers ?? {};
+  if (!isObj(t)) err('"triggers" must be an object');
+  else for (const sect of ['gpi', 'rosstalk', 'closures']) {
+    for (const [k, cmd] of Object.entries(t[sect] || {})) {
+      if (k.startsWith('_')) continue;
+      const e = checkCommand(show, cmd) || (cmd?.onOpen != null ? checkCommand(show, cmd.onOpen) && `onOpen: ${checkCommand(show, cmd.onOpen)}` : null);
+      if (e) err(`Trigger ${sect} "${k}": ${e}`);
+      else show.triggers[sect][k] = cmd;
+    }
+  }
+
+  return { show, errors, warnings };
+}
+
+// Load from a parsed object: migrate, then compile. Throws on a file that cannot be run, with every error listed.
+export function loadShow(raw) {
+  const { doc, notes } = migrateShow(raw);
+  const r = compileShow(doc);
+  r.warnings.unshift(...notes);
+  r.doc = doc;
+  return r;
+}

@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "sim": "node src/server.js --sim",
     "test": "node --test test/*.test.js",
-    "demo": "node tools/build-demo.js"
+    "demo": "node tools/build-demo.js",
+    "headless": "node src/look/headless.js"
   }
 }
