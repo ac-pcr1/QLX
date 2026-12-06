@@ -280,7 +280,7 @@ export async function startLookServer(opts = {}) {
     return {
       name: s.name, seq: showSeq, warnings,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
-        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette })),
+        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0 })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
         profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),

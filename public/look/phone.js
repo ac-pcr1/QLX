@@ -27,7 +27,7 @@
           h('span', { class: 'k next' }, 'NEXT'), h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
           h('div', { class: 'tags' },
             st.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : null,
-            st.safe ? h('span', { class: 'tag warn' }, 'SAFE ON') : null,
+            st.safe ? h('span', { class: 'tag warn' }, 'WORK LIGHTS ON') : null,
             Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'))),
         h('div', { class: 'phlooks' },
           looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), onclick: () => pick(id) }, L.name.toUpperCase())),
@@ -35,7 +35,7 @@
         h('div', { class: 'phgo' },
           h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), onclick: take }, 'TAKE'),
           h('button', { disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
-          h('button', { class: 'safe' + (st.safe ? ' on' : ''), onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'SAFE ON' : 'SAFE')),
+          S.hasSafe || st.safe ? h('button', { class: 'safe' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
         h('div', { class: 'phnote' }, 'PHONE VIEW: PLAYBACK ONLY.'));
     },
   });

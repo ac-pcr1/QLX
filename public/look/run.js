@@ -44,7 +44,8 @@
         h('span', { class: 'sp1' }),
         st.programmer ? h('span', { class: 'tag ' + (st.onStage ? 'prev' : ''), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}`) : null,
         st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null,
-        h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work look, top priority', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'SAFE ON' : 'SAFE')),
+        // SAFE (AC, Dec 6): kept, but only where the space has work-light values, and named for what it does.
+        S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
       h('div', { class: 'live' },
         h('div', { class: 'lr' }, h('span', { class: 'k live' }, 'LIVE'), h('b', {}, Q.name('look', live).toUpperCase()), strip(Q.levels[sid], S.fixtures.length)),
         h('div', { class: 'lr' }, h('span', { class: 'k next' }, 'NEXT'),

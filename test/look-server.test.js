@@ -106,6 +106,14 @@ test('ABOUT: version, build, ports and the update check (off unless the command 
   assert.match(css, /#aboutnav\.upd::after/);
 });
 
+test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light values', async () => {
+  const { body } = await get('/api/look');
+  assert.ok(body.show.spaces.every(S => typeof S.hasSafe === 'boolean'));
+  const run = (await get('/look/run.js')).body;
+  assert.match(run, /S\.hasSafe \|\| st\.safe \? h\('button', \{ class: 'safebtn'/);
+  assert.match(run, /'WORK LIGHTS'/);
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

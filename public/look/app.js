@@ -286,7 +286,7 @@
     // replaceChildren prints null as the text "null", so drop the chips that are off.
     el.replaceChildren(...[
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
-      safe.length ? h('span', { class: 'tag warn' }, `SAFE ${safe.join(' ')}`) : null,
+      safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
       prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
       man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
       h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),

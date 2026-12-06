@@ -407,3 +407,6 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 .about .abstat.ok{color:var(--ok,#2ecc71)} .about .abstat.warn{color:var(--warn)}
 .about .kv b{font-weight:600;word-break:break-all}
 .about .abcmd{font:12px var(--mono);background:#0003;border:1px solid var(--ln);border-radius:6px;padding:8px 10px;margin:0 0 8px}
+/* SAFE kept but quiet (AC, Dec 6): WORK LIGHTS, only where the space has work-light values; loud only when on. */
+.board .safebtn:not(.on){color:var(--dim);border-color:var(--ln);background:transparent}
+.board .safebtn{min-width:0}
