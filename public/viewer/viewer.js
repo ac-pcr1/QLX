@@ -89,7 +89,7 @@ for (let n = 0; n < LIGHTS; n++) {
   scene.add(L, L.target); pools.push(L);
 }
 const HALF = { spot: 0.2, fresnel: 0.38, panel: 0.6 };   // beam half angle by kind, rad
-const LUX = 5;                                           // light on the target from one fixture at full
+const LUX = 15;                                          // light on the target from one fixture at full
 
 // ---- state ----
 const S = { show: null, space: null, pack: null, rig: null, fx: new Map(), order: [], unplaced: 0, linked: false, src: store.get('qlx.viewer.src') || 'live',
