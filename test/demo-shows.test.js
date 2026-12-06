@@ -7,7 +7,7 @@ import { loadShowFile } from '../src/look/showfile.js';
 import { LookEngine } from '../src/look/engine.js';
 import { allFrames } from '../src/look/output.js';
 
-const DEMOS = ['examples/sample-show.qlx.json', 'examples/remote-show.qlx.json', 'examples/film-set.qlx.json'];
+const DEMOS = ['examples/sample-show.qlx.json', 'examples/remote-show.qlx.json', 'examples/film-set.qlx.json', 'examples/news-studio.qlx.json'];
 
 function rig(file) {
   const { show } = loadShowFile(file);
@@ -101,4 +101,24 @@ test('film demo: lightning flashes the windows and lets go; police chases the ba
   const seen = new Set();
   for (let ms = 26_000; ms < 30_000; ms += 50) { r.at(ms); const b = bytes(r, 'bar-1'); if (b[3] === 255) seen.add(b[4] < 20 ? 'red' : b[4] > 140 ? 'blue' : 'mid'); }
   assert.ok(seen.has('red') && seen.has('blue'), `bar 1 hues seen: ${[...seen]}`);
+});
+
+test('news studio demo: the full studio rig, three universes, operator looks and hits on RossTalk', () => {
+  const r = rig('examples/news-studio.qlx.json');
+  assert.equal(Object.keys(r.show.fixtures).length, 716);
+  assert.deepEqual(Object.keys(r.show.spaces.studio.universes), ['1', '2', '3']);
+  assert.ok(!JSON.stringify(JSON.parse(fs.readFileSync('examples/news-studio.qlx.json', 'utf8'))).includes('"source"'), 'no import source notes');
+  // the morning macro brings up the base look and its set overlay
+  for (const c of r.show.triggers.rosstalk['macro on STUDIO-AM']) ok(r.e.exec(c));
+  r.at(10_000);
+  const st = r.e.status().studio;
+  assert.equal(st.look, 'morning');
+  assert.deepEqual(st.overlays.map(o => o.overlay ?? o.id ?? o), ['set-morning']);
+  const lit = [1, 2, 3].reduce((n, u) => n + r.dmx('studio', u).filter(v => v > 0).length, 0);
+  assert.ok(lit > 100, `${lit} slots up`);
+  // a hit runs over it and stops on HITSTOP
+  for (const c of r.show.triggers.rosstalk['macro on STUDIO-HIT3']) ok(r.e.exec(c));
+  r.at(11_000);
+  assert.equal(r.e.status().studio.fx.length, 1);
+  ok(r.e.exec(r.show.triggers.rosstalk['macro on STUDIO-HITSTOP']));
 });
