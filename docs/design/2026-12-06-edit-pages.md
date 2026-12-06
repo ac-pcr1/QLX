@@ -202,6 +202,31 @@ cue is a cue.
   RELEASE / TAKE change the stage, and on EDIT only TAKE leaves blind.
 - `CUE 201/4.5` keeps its 3D-editor fallback (look `q201-4_5`) until 3D-editor cues import as real lists.
 
+### 4.4 Setting cue fields on the line
+One word per field, any order, several on one line. No positional slashes beyond up/down. Fields you don't name
+stay as they are. A field word with no value clears it (same idea as `CH 101 AT` releasing).
+
+`CUE 2/5 TIME 3/5 DELAY 1 FOLLOW 2 LABEL Open`
+
+| Word | Sets | Forms |
+|---|---|---|
+| `TIME` | fade up / down | `TIME 3` both, `TIME 3/5` up 3 down 5, `TIME 3/` up only, `TIME /5` down only |
+| `DELAY` | delay before the fade, up / down | same forms as TIME |
+| `FOLLOW` | auto-GO the next cue n s after this one **starts** | `FOLLOW 2`, `FOLLOW` clears |
+| `HANG` | auto-GO the next cue n s after this one **completes** | `HANG 5`, `HANG` clears |
+| `LINK` | GO goes to this cue instead of the next number | `LINK 2/1`, `LINK 1`, `LINK` clears |
+| `LOOP` | times a LINK repeats | `LOOP 3`, `LOOP INF`, `LOOP` clears |
+| `LOOK` | the look the cue plays | `LOOK NIGHT`, `LOOK` clears (cue keeps its own moves) |
+| `BLOCK` / `ALLFADE` | flags | `BLOCK`, `BLOCK OFF` |
+| `LABEL` | label (rest of the line) | `LABEL Election open`; must come last |
+
+Per-channel or per-attribute times (approved Dec 5) use the same words after a selection, inside the open cue or look:
+`CH 101 THRU 105 COLOUR TIME 2`, `GROUP 3 DELAY 1`.
+
+- **DELAY, not WAIT.** Eos and the show file call the pre-fade wait DELAY. `WAIT n` is already reserved for the pause
+  between macro steps (control model, MACROS), so it is not a cue word.
+- The CUES inspector fields post exactly these words, so the history shows `CUE 2/5 FOLLOW 2`, not a form save.
+
 ## 5. Order of work (proposed, after decisions)
 1. Shared: P2 one space, P6 strip notes to F1, P8 tags, S10 header fixes. Small, UI only.
 2. Parser rebuild (CLI plan P0–P1). Everything below depends on it.
@@ -222,6 +247,7 @@ cue is a cue.
 2. Group membership through the selection: `GROUP 7 + CH 106 RECORD GROUP 7` (no ADD/REMOVE words). **Decided: yes (AC, 2026-12-06).**
 3. Objects resolve by **stored number** (D1) for GROUP and SUB, not list position.
 4. Object field setters: `CUE 2/5 TIME 3/5`, `CUE 2/5 FOLLOW 2`, `CUE 2/5 LOOK NIGHT`, `LIST 2 TRACK`, `SUB 4 PRIORITY 8`.
+   Cue field words and forms: §4.4 (one word per field, chainable, bare word clears, DELAY not WAIT).
 5. §4: `GO` = advance, takes no name; `TAKE <target>` = jump (`TAKE LOOK NIGHT`, `TAKE CUE 2/5`; GOTO and FIRE aliases).
    RECORD/UPDATE with no object write to the target open in EDIT (look or cue); `RECORD <object>` names one.
 6. One EDIT space per tab, shown on the bar with LIVE / BLIND.
