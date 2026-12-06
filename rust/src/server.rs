@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-pub const VERSION: &str = "0.3.0";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static STOP: AtomicBool = AtomicBool::new(false);
 extern "C" fn on_signal(_: i32) { STOP.store(true, Ordering::SeqCst); }

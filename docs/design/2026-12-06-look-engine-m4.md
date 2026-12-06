@@ -271,3 +271,7 @@ AC OK'd all 8 on Dec 6.
 - Per-person logins (by design there are none).
 - Failover (milestone 5).
 - Screenshots: there is no browser in this environment, so the pages were checked through their API and module loading, not drawn.
+
+## Version, releases and ABOUT (AC, Dec 6)
+
+One version (package.json, also Rust), 0.<milestone>.<patch> before 1.0. Releases are tags vX.Y.Z on dev; CHANGELOG.md. The look server checks origin's release tags at start and daily, read-only (`--no-update-check` off). ABOUT (top bar, or tap QLX) shows version, commit, branch, host, ports, show file and the check. See docs/RELEASES.md.

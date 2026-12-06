@@ -391,3 +391,13 @@ table.t tr.refused td{color:#ff8a80}
 .dedit .drack.studio{min-width:1240px}
 .dkey b{overflow-wrap:normal;word-break:normal}
 .dedit > .row button{height:34px;padding:0 14px;font:600 11px var(--mono);letter-spacing:.08em}
+
+/* ABOUT (AC, Dec 6) */
+#top .appmark{cursor:pointer}
+#nav #aboutnav.upd::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:1px}
+.aboutgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;max-width:1200px}
+.about .abbig{font:700 28px var(--mono);margin:0 0 10px}
+.about .abstat{font:700 13px var(--mono);letter-spacing:.06em;margin:0 0 10px}
+.about .abstat.ok{color:var(--ok,#2ecc71)} .about .abstat.warn{color:var(--warn)}
+.about .kv b{font-weight:600;word-break:break-all}
+.about .abcmd{font:12px var(--mono);background:#0003;border:1px solid var(--ln);border-radius:6px;padding:8px 10px;margin:0 0 8px}

@@ -89,6 +89,19 @@ test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the too
   assert.ok(Object.values(body.show.presets).every(P => !('colour' in P) || P.palette === 'color'), 'a dot only for colour palettes');
 });
 
+test('ABOUT: version, build, ports and the update check (off unless the command line turns it on)', async () => {
+  const { body } = await get('/api/about');
+  assert.equal(body.version, JSON.parse(fs.readFileSync('package.json', 'utf8')).version);
+  assert.equal(body.ports.http, s.port);
+  assert.equal(body.show.name, s.engine.show.name);
+  assert.equal(body.update.message, 'UPDATE CHECK OFF');
+  assert.equal((await post('/api/about/check', {})).body.update.message, 'UPDATE CHECK OFF');
+  const app = (await get('/look/app.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /Q\.addPage\('about'/);
+  assert.match(app, /id: 'aboutnav'/);
+  assert.match(css, /#aboutnav\.upd::after/);
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

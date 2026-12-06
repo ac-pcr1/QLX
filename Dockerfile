@@ -21,6 +21,11 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
  && mkdir -p /data && chown node:node /data
 VOLUME /data
 
+# The commit and build date shown on ABOUT (no git checkout inside the image): --build-arg QLX_COMMIT=... QLX_BUILD_DATE=...
+ARG QLX_COMMIT=
+ARG QLX_BUILD_DATE=
+ENV QLX_COMMIT=$QLX_COMMIT QLX_BUILD_DATE=$QLX_BUILD_DATE
+
 # QLX_SETUP_PIN: set it (in Launch's environment) to fix the Setup PIN; leave it unset and the first unlock sets one.
 ENV NODE_ENV=production \
     LX_STATION=kgo \

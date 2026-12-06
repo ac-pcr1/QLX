@@ -200,6 +200,7 @@
   async function load() {
     const r = await Q.call('GET', '/api/look');
     Q.show = r.show; Q.state = r.state; Q.version = r.version;
+    Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
@@ -261,13 +262,14 @@
     const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
     document.body.replaceChildren(
       h('div', { id: 'top' },
-        h('span', { class: 'appmark' }, 'QLX'),
+        h('span', { class: 'appmark', title: `QLX ${Q.version || ''}: about`, onclick: () => Q.go('about') }, 'QLX'),
         h('b', { class: 'showname m' }, Q.show.name.toUpperCase()),
         h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
           h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
           h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
+          h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
         h('div', { id: 'stat' }),
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
@@ -294,13 +296,14 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
+    if (Q.page !== 'about' && !NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
     if (!built || document.body.classList.contains('phone') !== Q.phone) build();
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
+    $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -405,6 +408,51 @@
           h('td', {}, new Date(e.at).toLocaleTimeString()), h('td', {}, e.input), h('td', { class: 'dim' }, e.by), h('td', {}, e.line), h('td', {}, e.message))));
     },
     onEvent() { Q.render(); },
+  });
+
+  // ---------- ABOUT ----------
+  // Version, build, where it runs, and the release check (AC, Dec 6). The check only reads the git remote.
+  Q.updateText = u => !u ? 'NOT CHECKED YET'
+    : !u.ok ? u.message
+    : u.newer ? `UPDATE AVAILABLE: ${u.latest} (RUNNING ${u.current})`
+    : u.branchBehind ? `NEWER COMMITS ON ORIGIN/${String(u.branch).toUpperCase()}`
+    : `UP TO DATE${u.latest ? ` (LATEST RELEASE ${u.latest})` : ' (NO RELEASES YET)'}`;
+  const ago = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}D ${hh}H` : hh ? `${hh}H ${m}M` : `${m}M`; };
+  const kv = rows => h('div', { class: 'kv' }, ...rows.filter(r => r && r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('span', {}, k), h('b', {}, String(v))]));
+  let abBusy = false;
+  Q.addPage('about', {
+    mount(root) {
+      root.append(h('div', { class: 'pad about' },
+        h('div', { class: 'aboutgrid' },
+          h('div', { class: 'panel', id: 'abver' }), h('div', { class: 'panel', id: 'abupd' }),
+          h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }))));
+      Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
+    },
+    render() {
+      const a = Q.about; if (!a || !$('#abver')) return;
+      const b = a.build || {}, u = a.update;
+      $('#abver').replaceChildren(h('div', { class: 'hd' }, 'QLX'), h('div', { class: 'abbig' }, a.version), kv([
+        ['COMMIT', b.commit ? `${b.commit}${b.dirty ? ' + LOCAL CHANGES' : ''}` : 'UNKNOWN'],
+        ['BRANCH', b.branch], ['RELEASE', b.tag || (b.git ? 'NONE (UNTAGGED BUILD)' : null)],
+        ['COMMIT DATE', b.date ? new Date(b.date).toLocaleString() : null],
+        ['NODE', a.node], ['PLATFORM', a.platform], ['HOST', a.host],
+        ['STARTED', new Date(a.started).toLocaleString()], ['UPTIME', ago(a.uptime)]]));
+      $('#abupd').replaceChildren(h('div', { class: 'hd' }, 'UPDATES'),
+        h('div', { class: `abstat ${u?.newer || u?.branchBehind ? 'warn' : u?.ok ? 'ok' : 'dim'}` }, abBusy ? 'CHECKING…' : Q.updateText(u)),
+        kv([['LAST CHECK', u?.at ? new Date(u.at).toLocaleString() : 'NEVER'], ['SOURCE', b.git ? 'GIT REMOTE ORIGIN, TAGS vX.Y.Z' : null]]),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          h('button', { disabled: abBusy || !b.git, onclick: async () => {
+            abBusy = true; Q.render();
+            const r = await Q.call('POST', '/api/about/check');
+            abBusy = false; if (r.ok) Q.about = r; Q.render();
+          } }, 'CHECK NOW')),
+        h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
+        h('pre', { class: 'abcmd' }, 'git pull\nthen restart the server'),
+        h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
+      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station]]));
+      const p = a.ports || {}, on = v => (v ? v : 'OFF');
+      $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
+    },
   });
 
   // Once an option is picked the select lets go of focus, so the page goes back to drawing on every tick.

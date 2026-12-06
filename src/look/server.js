@@ -18,6 +18,7 @@
 // unlock sets one and it is kept hashed beside the show (<show>.access.json, not in the show file).
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
@@ -42,11 +43,11 @@ import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
 import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 import { keyCommand, companionSheet } from './deck.js';
+import { VERSION, buildInfo, updateWatcher } from '../version.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
-const VERSION = '0.4.0';
 // Download names carry the date and the time (this computer's clock), so a new copy doesn't land on an old one.
 const stamp = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 
@@ -354,6 +355,16 @@ export async function startLookServer(opts = {}) {
     return { ...r, echo };
   };
 
+  // Release check: off unless asked for (the command line turns it on; --no-update-check turns it off).
+  const updates = updateWatcher({ enabled: !!opts.updateCheck, log });
+  const build = buildInfo();
+  const about = () => ({
+    product: 'QLX', version: VERSION, build, node: process.version, platform: `${os.platform()} ${os.arch()}`, host: os.hostname(),
+    started: new Date(health.started).toISOString(), uptime: Math.round((Date.now() - health.started) / 1000),
+    show: { name: engine.show.name, file: showPath || null, station: station ?? null },
+    ports: { http: server.address()?.port ?? null, rosstalk: rtPort || null, closures: ccPort || null, osc: oscPort || null },
+    sacn: !!out, tsl: !!tsl, update: updates.status(),
+  });
   const routes = {
     'GET /api/look': () => ({ show: summary(), state: runtimeState(), version: VERSION }),
     'GET /api/show': () => engine.doc,
@@ -508,6 +519,9 @@ export async function startLookServer(opts = {}) {
       return { ok: true, message: `KIOSK ${String(b.id).toUpperCase()} LOCKED OUT` };
     },
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
+    // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
+    'GET /api/about': () => ({ ok: true, ...about() }),
+    'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
       const addr = req.socket.remoteAddress, now = Date.now();
@@ -533,7 +547,7 @@ export async function startLookServer(opts = {}) {
       if (routes[key]) {
         // An import upload (a whole show, an MVR with its models) may be tens of MB as base64.
         const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/import/read' ? 80e6 : 2e6) : {};
-        const r = routes[key](url.searchParams, body, req);
+        const r = await routes[key](url.searchParams, body, req);
         if (r?.download) {
           res.writeHead(200, { 'content-type': r.download.type || 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${r.download.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' });
           return res.end(r.download.body);
@@ -612,7 +626,7 @@ export async function startLookServer(opts = {}) {
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(opts.port ?? 8080, opts.host || undefined, ok); });
   const port = server.address().port;
   const close = () => new Promise(ok => {
-    clearInterval(pump); clearInterval(housekeeping); saveState();
+    clearInterval(pump); clearInterval(housekeeping); updates.stop(); saveState();
     rt?.close(); cc?.close(); osc?.close(); out?.close(); tsl?.close(); logStream?.end();
     for (const c of hub.clients) c.socket.destroy();
     server.close(() => ok());
@@ -629,7 +643,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   startLookServer({
     show: a.show, station: a.station, data: a.data, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
     sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
-    setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'],
+    setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'], updateCheck: !a['no-update-check'],
   }).then(s => {
     process.on('SIGHUP', () => s.reload());
     const stop = () => s.close().then(() => process.exit(0));
