@@ -3,7 +3,7 @@
 // sACN and TSL tally out; the panel over HTTP and a WebSocket live feed.
 //
 //   node src/look/server.js --show=examples/sample-show.qlx.json [--port=8080]
-//   node src/look/server.js --station=kgo        stations/kgo/show.qlx.json, made from station.json the first time
+//   node src/look/server.js --station=<id>       stations/<id>/show.qlx.json, made from station.json the first time
 //
 // Every button on the panel sends one of the typed commands in commands.js (POST /api/command), and the command
 // line sends text through the same parser as the terminal CLI (POST /api/cmd), so a button, a typed line, a
@@ -29,6 +29,8 @@ import { handleRossTalkLine, handleClosureInput, execAll } from './triggers.js';
 import { startRossTalk, startClosureUdp } from '../inputs.js';
 import { CommandLine } from './cli/commandline.js';
 import { printCommand } from './cli/print.js';
+import { parse } from './cli/parse.js';
+import { PLAYBACK_OPS } from './commands.js';
 import { needsSetup } from './commands.js';
 import { spaceSwatches } from './swatch.js';
 import { decodeOsc, oscRequest } from './osc.js';
@@ -273,6 +275,23 @@ export async function startLookServer(opts = {}) {
       const r = engine.preview(sp, look);
       if (!r) return { ok: false, message: 'NO SUCH SPACE OR LOOK' };
       return { ok: true, space: sp, look, ...spaceSwatches(engine.show.spaces[sp].fixtures, r) };
+    },
+    // A space's PROGRAMMER and MANUAL, entry by entry, with the value each shows now (the PROGRAMMER page).
+    'GET /api/layers': (q) => {
+      const sp = q.get('space'), rt = engine.rt(sp);
+      if (!rt) return { ok: false, message: 'NO SUCH SPACE' };
+      const row = e => ({ f: e.f, p: e.p, v: Math.round(engine.layerValue(e) * 10) / 10, ...(typeof e.v === 'object' ? { preset: e.v.preset } : {}) });
+      return { ok: true, space: sp, programmer: rt.programmer.map(row), manual: rt.manual.map(row) };
+    },
+    // A line to commands without running it: the trigger editor types a trigger the way the command line does.
+    'POST /api/parse': (q, b) => {
+      const sp = engine.show.spaces[b.space] ? b.space : Object.keys(engine.show.spaces)[0];
+      const p = parse(String(b.line || ''), { space: sp, mode: 'run', selection: [], open: null }, engine.show);
+      if (!p.ok) return { ok: false, message: p.message, echo: p.echo };
+      const cmds = p.commands.map(c => ({ ...c, ...(c.space == null && ['release', 'back', 'panic', 'gm', 'blackout', 'onair'].includes(c.op) ? { space: sp } : {}) }));
+      if (b.playback && cmds.some(c => !PLAYBACK_OPS.has(c.op))) return { ok: false, message: 'TRIGGERS CARRY PLAYBACK COMMANDS ONLY', echo: p.echo };
+      if (!cmds.length) return { ok: false, message: 'NOTHING TO RUN', echo: p.echo };
+      return { ok: true, echo: p.echo, commands: cmds };
     },
     'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
       tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),

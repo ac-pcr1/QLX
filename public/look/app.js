@@ -1,0 +1,276 @@
+// QLX web UI (milestone 4): the shell for the look engine's panel. Top bar with RUN / EDIT / SETUP, the page, and
+// one command line at the bottom of every page. Built on the v2 panel's pieces (core.css, the command bar, boards)
+// but talks to the look server (src/look/server.js).
+//
+// One command set: every button sends a typed command (POST /api/command) and every typed line goes through the
+// same parser as the terminal CLI (POST /api/cmd). The server prints each command back as the line it stands for,
+// and the bar shows it, so a button reads the same as typing it.
+//
+// RUN: PLAYBACK, STAGE, LOG. Typing on RUN pages goes into MANUAL.
+// EDIT: PROGRAMMER, LIBRARY (looks, overlays, FX), GROUPS, PALETTES, STAGE, LOG. Typing goes into the PROGRAMMER.
+// SETUP (the shared Setup PIN): CONFIG, TRIGGERS, TSL, PATCH. Nothing else asks for the PIN.
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k === 'value') el.value = v;
+      else if (v === true) el.setAttribute(k, '');
+      else if (v !== false && v != null) el.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(k));
+    return el;
+  };
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  const session = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
+  // A tab keeps its own command line on the server (selection, open look, history), keyed by this id.
+  let client = session.get('qlx.client');
+  if (!client) { client = Math.random().toString(36).slice(2, 12); session.set('qlx.client', client); }
+
+  const Q = {
+    $, h, store, client,
+    show: null, state: null, connected: false, events: [], levels: {}, levelsStage: false,
+    mode: session.get('qlx.mode') || (/\/setup\/?$/.test(location.pathname) ? 'setup' : 'run'),
+    page: null, setupKey: session.get('qlx.setup'), setupOk: false,
+    space: store.get('qlx.space'),
+    bar: null,
+    pages: {},
+  };
+  window.QLX = Q;
+  Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
+  const NAV = {
+    run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['log', 'LOG']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE'], ['log', 'LOG']],
+    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH']],
+  };
+  Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
+
+  // ---------- server ----------
+  Q.call = async (method, path, body) => {
+    const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const out = await r.json().catch(() => ({ ok: false, message: `HTTP ${r.status}` }));
+    if (r.status === 403 && out.setup === false && Q.setupOk) Q.lock('SETUP LOCKED: UNLOCK AGAIN');
+    return out;
+  };
+  // Run typed commands (what every button does). The result and the line it stands for go on the bar.
+  Q.send = async (cmds, { quiet = false } = {}) => {
+    const list = Array.isArray(cmds) ? cmds : [cmds];
+    const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel' });
+    if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
+    return r;
+  };
+  // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
+  Q.line = async (line, extra = {}) => {
+    const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
+    if (r.bar) Q.bar = r.bar;
+    if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.focus(); } return r; }
+    Q.showResult(r.echo || line, r);
+    if (r.bar?.space && r.bar.space !== Q.space) Q.setSpace(r.bar.space, false);
+    Q.render();
+    return r;
+  };
+  Q.parse = (line, opts = {}) => Q.call('POST', '/api/parse', { line, space: Q.space, ...opts });
+  Q.syncBar = async () => { const r = await Q.call('POST', '/api/cmd', { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined }); if (r.bar) { Q.bar = r.bar; renderBar(); } };
+  Q.setSpace = (id, sync = true) => { Q.space = id; store.set('qlx.space', id); if (sync) Q.syncBar(); Q.render(true); };
+  Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
+  Q.toast = (msg, err = false) => {
+    let t = $('#toast'); if (!t) document.body.append(t = h('div', { id: 'toast', class: 'toast', hidden: true }));
+    t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+    clearTimeout(Q.toast.t); Q.toast.t = setTimeout(() => (t.hidden = true), 2600);
+  };
+  Q.confirm = (text, yes = 'OK', danger = false) => new Promise(res => {
+    const d = h('dialog', {}, h('div', { class: 'm' }, text),
+      h('menu', {}, h('button', { onclick: () => d.close('no') }, 'CANCEL'), h('button', { class: danger ? 'danger solid' : 'on', onclick: () => d.close('yes') }, yes)));
+    d.onclose = () => { res(d.returnValue === 'yes'); d.remove(); };
+    document.body.append(d); d.showModal();
+  });
+  Q.prompt = (text, value = '') => new Promise(res => {
+    const inp = h('input', { class: 'm', value, style: { width: '100%', marginTop: '10px' } });
+    const d = h('dialog', {}, h('div', { class: 'm' }, text), inp,
+      h('menu', {}, h('button', { onclick: () => d.close('') }, 'CANCEL'), h('button', { class: 'on', onclick: () => d.close('ok') }, 'OK')));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); d.close('ok'); } });
+    d.onclose = () => { res(d.returnValue === 'ok' ? inp.value.trim() : null); d.remove(); };
+    document.body.append(d); d.showModal(); inp.focus(); inp.select();
+  });
+  Q.name = (kind, id) => (id == null ? 'HOME' : ({ look: Q.show.looks, overlay: Q.show.overlays, fx: Q.show.fx, group: Q.show.groups, preset: Q.show.presets }[kind]?.[id]?.name || id));
+  Q.spaceState = id => Q.state?.spaces[id] || {};
+
+  // ---------- live feed ----------
+  let ws, wantLevels = null;
+  Q.wantLevels = (spaces, stage = false) => {
+    wantLevels = spaces?.length ? { spaces, stage } : null;
+    Q.levelsStage = stage;
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage }));
+  };
+  const connect = () => {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { Q.connected = true; if (wantLevels) Q.wantLevels(wantLevels.spaces, wantLevels.stage); load(); };
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'state') { Q.state = m.state; if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
+      else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
+      else if (m.type === 'event') { Q.events.push(m.event); if (Q.events.length > 500) Q.events.shift(); Q.pages[Q.page]?.onEvent?.(m.event); }
+      else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
+    };
+    ws.onclose = () => { Q.connected = false; renderStat(); setTimeout(connect, 1500); };
+  };
+  async function load() {
+    const r = await Q.call('GET', '/api/look');
+    Q.show = r.show; Q.state = r.state; Q.version = r.version;
+    if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
+    if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
+    if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
+    built = false; Q.syncBar(); Q.render(true);
+  }
+  // The show document (setup pages and field forms); fetched when a page needs it, dropped on every show change.
+  Q.loadDoc = async () => (Q.doc ||= await Q.call('GET', '/api/show'));
+
+  // ---------- modes and setup ----------
+  Q.setMode = async mode => {
+    Q.mode = mode; session.set('qlx.mode', mode);
+    Q.page = session.get(`qlx.page.${mode}`) || NAV[mode][0][0];
+    built = false; Q.syncBar(); Q.render(true);
+  };
+  Q.go = id => { Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  Q.lock = (msg) => {
+    if (Q.setupKey) Q.call('POST', '/api/setup/lock', {}).catch(() => {});
+    Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false;
+    if (msg) Q.toast(msg, true);
+    Q.render(true);
+  };
+  async function unlock(pin) {
+    const r = await Q.call('POST', '/api/setup/unlock', { pin });
+    if (!r.ok) return r;
+    Q.setupKey = r.key; Q.setupOk = true; session.set('qlx.setup', r.key); built = false; Q.render(true);
+    return r;
+  }
+
+  // ---------- shell ----------
+  let built = false;
+  function build() {
+    document.title = `QLX · ${Q.show.name}`;
+    const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
+    document.body.replaceChildren(
+      h('div', { id: 'top' },
+        h('span', { class: 'appmark' }, 'QLX'),
+        h('b', { class: 'showname m' }, Q.show.name.toUpperCase()),
+        h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
+          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Run the show; typing goes into MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups and palettes; typing goes into the PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
+        h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
+          h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
+          Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
+        h('div', { id: 'stat' }),
+        Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
+      h('div', { id: 'page' }),
+      cmdBar());
+    built = true;
+  }
+  function renderStat() {
+    const el = $('#stat'); if (!el) return;
+    const st = Q.state?.spaces || {};
+    const prog = Object.values(st).reduce((n, s) => n + (s.programmer || 0), 0), man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
+    const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
+    const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
+    el.replaceChildren(
+      air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
+      safe.length ? h('span', { class: 'tag warn' }, `SAFE ${safe.join(' ')}`) : null,
+      prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
+      man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
+      h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
+      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+  }
+  let pending = false, force = false;
+  Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
+  function render(f) {
+    if (!Q.show) return;
+    if (!NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
+    if (!built) build();
+    for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
+    const root = $('#page');
+    const pg = Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
+    if (f || root.dataset.p !== pg.id) {
+      Q.pages[root.dataset.p]?.leave?.();
+      root.dataset.p = pg.id; root.replaceChildren(); Q.wantLevels(null);
+      pg.mount?.(root, Q);
+    }
+    pg.render?.(root, Q);
+    renderStat(); renderBar();
+  }
+
+  // ---------- UNLOCK (Setup PIN) ----------
+  const unlockPage = {
+    id: 'unlock',
+    mount(root) {
+      const inp = h('input', { type: 'password', class: 'm', inputmode: 'numeric', autocomplete: 'off', style: { fontSize: '20px', width: '180px' } });
+      const msg = h('div', { class: 'm dim' });
+      const go = async () => { const r = await unlock(inp.value); if (!r.ok) { msg.textContent = r.message; inp.value = ''; inp.focus(); } };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      root.append(h('div', { class: 'pad unlock' },
+        h('div', { class: 'hd' }, 'SETUP'),
+        h('p', { class: 'dim' }, 'Config, triggers, TSL, universes and patch. Looks, overlays, FX, groups, palettes and playback never need the PIN.'),
+        h('div', { class: 'row' }, inp, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg));
+      Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
+      setTimeout(() => inp.focus(), 50);
+    },
+  };
+
+  // ---------- COMMAND BAR ----------
+  const hist = JSON.parse(store.get('qlx.hist') || '[]');
+  let hIdx = -1;
+  function cmdBar() {
+    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: 'GROUP KEYS AT 70 · TAKE LOOK DAY · HELP' });
+    inp.addEventListener('keydown', async e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const line = inp.value;
+        if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
+        hIdx = -1; inp.value = '';
+        await Q.line(line);
+      } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) inp.value = hist[++hIdx]; }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; }
+      else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; }
+    });
+    const sp = h('select', { id: 'cmdspace', title: 'The space this command line types into', onchange: e => Q.setSpace(e.target.value) },
+      Q.show.spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase())));
+    return h('div', { id: 'cmd' },
+      h('span', { class: 'lbl', id: 'cmdlayer' }), sp, inp,
+      h('span', { class: 'res', id: 'cmdres' }),
+      h('span', { id: 'cmdask' }),
+      h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); }) }, 'CLR SEL'));
+  }
+  function renderBar() {
+    const el = $('#cmdlayer'); if (!el || !Q.bar) return;
+    el.textContent = Q.bar.text + (Q.bar.selection ? ` · ${Q.bar.selection}` : '');
+    el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
+    const sel = $('#cmdspace'); if (sel && sel.value !== Q.bar.space) sel.value = Q.bar.space;
+  }
+  Q.showResult = (echo, r) => {
+    const res = $('#cmdres'); if (!res) return;
+    res.textContent = `${echo ? echo + '  →  ' : ''}${r.message || (r.ok === false ? 'REFUSED' : 'OK')}`.toUpperCase();
+    res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
+    if (r.help) res.title = r.help;
+    const ask = $('#cmdask'); ask.replaceChildren();
+    if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
+      const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase())));
+    if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
+  };
+
+  // ---------- LOG ----------
+  Q.addPage('log', {
+    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'hd' }, 'TRIGGER LOG', h('span', { class: 'r' }, 'every input, mapped or not')), h('table', { class: 't log', id: 'logt' }))); },
+    render() {
+      const t = $('#logt'); if (!t) return;
+      t.replaceChildren(h('tr', {}, ['TIME', 'INPUT', 'FROM', 'COMMAND', 'RESULT'].map(x => h('th', {}, x))),
+        ...Q.events.slice(-300).reverse().map(e => h('tr', { class: e.ok ? '' : 'refused' },
+          h('td', {}, new Date(e.at).toLocaleTimeString()), h('td', {}, e.input), h('td', { class: 'dim' }, e.by), h('td', {}, e.line), h('td', {}, e.message))));
+    },
+    onEvent() { Q.render(); },
+  });
+
+  setInterval(renderStat, 10000);
+  connect();
+})();
