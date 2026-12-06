@@ -188,6 +188,21 @@ test('bar: GROUP n LABEL text, and LABEL text for the one selected group or the 
   assert.match(cl.enter('GROUP keys + GROUP 999 LABEL x').message, /^LABEL NAMES ONE GROUP/);
 });
 
+test('parse: the Label key with no space after it (LTEST, G999LTEST); command words and their starts stay', () => {
+  const ctx = (selection = []) => ({ space: 'interview', mode: 'edit', selection, open: null });
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60'); cl.enter('RECORD GROUP 999');
+  const p = l => parse(l, ctx(['group:g999']), e.show);
+  assert.equal(p('LTEST GROUP').echo, 'LABEL GROUP 999 TEST GROUP');
+  assert.equal(p('ltest g5a5 keep').echo, 'LABEL GROUP 999 test g5a5 keep');
+  assert.equal(parse('G999LTEST GROUP', ctx(), e.show).echo, 'LABEL GROUP 999 TEST GROUP');
+  assert.equal(parse('g999l Test group', ctx(), e.show).echo, 'LABEL GROUP 999 Test group');
+  assert.equal(parse('GROUP keys RECORD GROUP 998 LNEW ONE', ctx(), e.show).commands[0].name, 'NEW ONE');
+  assert.equal(p('LO').ok, false);                 // on the way to LOOK: not a label
+  assert.equal(parse('LOOK day', ctx(), e.show).ok, true);
+  assert.equal(parse('g1a5', ctx(), e.show).message, 'NO GROUP 1');   // keypad shorthand unchanged
+});
+
 test('bar: a line ending in ! takes the first answer without asking (REPLACE, PALETTE)', () => {
   const { e, cl } = bar();
   cl.enter('GROUP keys AT 60');

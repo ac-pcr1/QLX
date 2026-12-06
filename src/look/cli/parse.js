@@ -69,12 +69,19 @@ export function tokenize(line) {
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
     // "+" joins items inside one (c143+c122, 101+105a5); a word that starts with + (AT +10) is a relative level.
-    const parts = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|[@+]/g)];
-    if (parts.length > 1 && /\d/.test(w) && !w.startsWith('+') && parts.map(p => p[0]).join('') === w && parts.every(p => /^[\d@+]/.test(p[0]) || KEYPAD[p[0].toUpperCase()])) {
+    // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
+    const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|[@+]/g)];
+    const last = all[all.length - 1]?.[0] ?? '';
+    const tail = all.length > 1 && /^l/i.test(last) && !KEYPAD[last.toUpperCase()] && /\d$/.test(all[all.length - 2][0]) ? all[all.length - 1] : null;
+    const parts = tail ? all.slice(0, -1) : all;
+    const glued = (parts.length > 1 || (tail && parts.length)) && /\d/.test(w) && !w.startsWith('+') && all.map(p => p[0]).join('') === w
+      && parts.every(p => /^[\d@+]/.test(p[0]) || KEYPAD[p[0].toUpperCase()]);
+    if (glued) {
       for (const p of parts) {
         const k = KEYPAD[p[0].toUpperCase()], at = a + p.index, to = at + p[0].length;
         if (Array.isArray(k)) for (const x of k) push(x, at, to); else push(k && k !== true ? k : p[0], at, to);
       }
+      if (tail) { push(tail[0], a + tail.index, b); if (/^l$/i.test(tail[0])) names = true; }
       continue;
     }
     if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
@@ -83,7 +90,7 @@ export function tokenize(line) {
   }
   // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
   for (let k = 0; k < out.length - 1; k++) if (/^(@|A)$/i.test(out[k]) && /^\d$/.test(out[k + 1])) out[k + 1] = String(+out[k + 1] * 10);
-  return { tokens: out, force, spans };
+  return { tokens: out, force, spans, text };
 }
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
 const KEYPAD = { G: 'GROUP', GR: 'GROUP', C: 'CH', CH: 'CH', CHAN: 'CH', T: true, A: true, F: 'FULL', FL: 'FULL', O: 'OUT', AF: ['AT', 'FULL'], AFL: ['AT', 'FULL'], AO: ['AT', 'OUT'] };
@@ -121,8 +128,21 @@ const fail = m => { throw new Fail(m); };
 
 // ---- the parser ----
 export function parse(line, ctx, show) {
-  const { tokens, force, spans } = tokenize(line);
+  const { tokens, force, spans, text } = tokenize(line);
   let i = 0;
+  // The Eos Label key with no space after it: LTEST GROUP is L TEST GROUP. Only where a label may come (line start,
+  // after a selection, among RECORD's words) and only for a word that is no command word or the start of one (LO on
+  // the way to LOOK stays). The label is the rest of the line as typed.
+  const gluedLabel = () => {
+    const t = peek();
+    if (!t || !/^l\S/i.test(t) || !spans[i]) return false;
+    const u = t.toUpperCase();
+    if (known().has(u) || [...known()].some(k => k.startsWith(u))) return false;
+    const at = spans[i][0] + 1, raw = text.slice(at).trim().split(/\s+/).filter(Boolean);
+    tokens.splice(i, tokens.length - i, 'LABEL', ...raw);
+    spans.splice(i, spans.length - i, [at - 1, at], ...raw.map(() => [at, text.length]));
+    return true;
+  };
   let pastEnd = false; // the parser asked for a token the line doesn't have yet
   const peek = (k = 0) => tokens[i + k];
   const pw = (k = 0) => word(peek(k));
@@ -156,6 +176,7 @@ export function parse(line, ctx, show) {
     if (!S) fail(`NO SPACE ${String(space).toUpperCase()}`);
 
     // ---- run and housekeeping words ----
+    gluedLabel();
     const w = pw();
     const level = (tok, allowRel = true) => {
       const u = word(tok);
@@ -501,6 +522,7 @@ export function parse(line, ctx, show) {
     }
 
     // GROUP 999 LABEL text (as on Eos): names the one group the line selects.
+    if (lineTargets) gluedLabel();
     if (pw() === 'LABEL' && lineTargets) {
       next();
       if (!(lineTargets.length === 1 && lineTargets[0].startsWith('group:'))) fail('LABEL NAMES ONE GROUP: GROUP n LABEL TEXT');
@@ -523,6 +545,7 @@ export function parse(line, ctx, show) {
       if (o.number != null) cmd.number = o.number;
       if (o.palette) cmd.palette = o.palette;
       while (!end()) {
+        gluedLabel();
         const k = word(next());
         if (k === 'REPLACE') cmd.replace = true;
         else if (k === 'LABEL') { const t = rest(); i = tokens.length; if (!t) fail('LABEL NEEDS TEXT'); cmd.name = t; }   // last: the rest is the label
@@ -607,6 +630,9 @@ export function parse(line, ctx, show) {
 //   incomplete: the line stops short (TAKE LOOK, COPY LOOK day, GROUP keys CCT) or its last word, still being
 //               typed, starts a word or a name the show knows (TAKE LOOK da). Enter still doesn't send it.
 //   at:         the typed word to mark: the token the error names, else the one the parser stopped on.
+// Every command word, alias and parameter name: what a glued L-word must not be, or start (gluedLabel).
+let KNOWN = null;
+const known = () => (KNOWN ||= new Set([...KEYWORDS, ...Object.keys(ALIAS), ...PARAM_WORDS, 'INTENSITY', ...FX_TYPE_WORDS].map(s => s.toUpperCase())));
 const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
   'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'TO', 'LABEL',
   'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
