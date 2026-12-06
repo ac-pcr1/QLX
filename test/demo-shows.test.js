@@ -7,7 +7,23 @@ import { loadShowFile } from '../src/look/showfile.js';
 import { LookEngine } from '../src/look/engine.js';
 import { allFrames } from '../src/look/output.js';
 
-const DEMOS = ['examples/sample-show.qlx.json', 'examples/remote-show.qlx.json', 'examples/film-set.qlx.json', 'examples/news-studio.qlx.json'];
+// examples/demos.json lists the demos (id, file, name, description) for the demo picker.
+const MANIFEST = JSON.parse(fs.readFileSync('examples/demos.json', 'utf8')).demos;
+const DEMOS = MANIFEST.map(d => `examples/${d.file}`);
+
+test('examples/demos.json: lists every demo file once, with counts that match', () => {
+  const files = fs.readdirSync('examples').filter(f => f.endsWith('.qlx.json')).sort();
+  assert.deepEqual(MANIFEST.map(d => d.file).sort(), files);
+  assert.equal(new Set(MANIFEST.map(d => d.id)).size, MANIFEST.length);
+  for (const d of MANIFEST) {
+    assert.match(d.id, /^[a-z0-9-]+$/);
+    assert.ok(d.name && d.description, d.id);
+    const { show } = loadShowFile(`examples/${d.file}`);
+    const fx = Object.values(show.fixtures);
+    assert.equal(fx.length, d.fixtures, d.id);
+    assert.deepEqual([...new Set(fx.map(f => f.universe))].sort((a, b) => a - b), d.universes, d.id);
+  }
+});
 
 function rig(file) {
   const { show } = loadShowFile(file);
