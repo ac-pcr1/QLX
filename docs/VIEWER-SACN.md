@@ -1,0 +1,30 @@
+# VIEWER and SACN pages
+
+Both run on the look server (`node src/look/server.js`), open from the panel's top bar (VIEWER, SACN) or directly, and are read only.
+
+## VIEWER: `/viewer`
+The rig in 3D, on the look server's live levels (`{ type: 'levels' }` on `/ws`, 10 per second).
+- LIVE: what goes out. STAGE: with the programmer.
+- BEAMS (B), POOLS (P): beams on lit fixtures; real spot lights from the 8 brightest. FRAME (F). AMB: room light.
+- Hover a fixture: id, label, level, universe/address.
+
+Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the 8 light pools, the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
+
+### Where the rig hangs
+1. A viewer pack, if the server has one: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
+2. No pack: the show's `fixtures.<id>.map` (x, y in % of the plan) at 15 ft trim, the rest in rows, aimed in toward the middle.
+
+### KGO Studio 1 pack
+The pack holds the station's building model, so it stays on the PC and never goes in this repo (`*.glb` is git-ignored).
+```
+node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout>
+```
+Writes `~/QLX/viewer/model.glb` and `rig.json` (Studio 1: 112 fixtures by Eos channel, the QLX fixture id in an Eos import). Restart the server.
+
+## SACN: `/sacn`
+sACN View style monitor. The look server listens on UDP 5568: the show's universes, any universe added with WATCH, and the discovery group (239.255.250.214). This box's own stream comes from the output tap, so it shows with unicast output too; ON WIRE says whether it is also heard on the network.
+- UNIVERSES: live sources, top priority, packets/s; MERGE (two or more sources at the top priority), PAP, SYNC, PREVIEW, DISC (announced, not heard).
+- Slot grid: LEVEL (%, DMX, HEX), PRIORITY (per slot, after per-address priority), SOURCE (winning source). Merge as a receiver: highest priority, HTP between equals, PAP 0 = not driven.
+- SOURCES ON UNIVERSE and ALL SOURCES: name, IP, CID, priority, packets/s, sequence errors (E1.31 6.7.2), sync address, slots, LIVE / LOST (2.5 s) / TERMINATED.
+- API: `GET /api/sacn?universe=n`, `POST /api/sacn/watch {universe, off}`, WebSocket `{ type: 'sacn', on: true, universe: n }` (4 per second).
+- Options: on with sACN out; `--no-sacn-monitor` off; `--sacn-monitor` on with `--no-sacn` (watching another console).

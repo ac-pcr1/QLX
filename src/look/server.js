@@ -13,7 +13,7 @@
 // RossTalk verb and an OSC message all land as the same command in the same trigger log.
 //
 // Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
-// --no-tsl, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
+// --no-tsl, --no-sacn-monitor (or --sacn-monitor with --no-sacn), --viewer-pack=dir, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
 // --https-port=8443, --no-https, --cert=file --key=file (own certificate), --tls-dir=dir (default ~/QLX/tls), --version.
 //
 // The Setup PIN guards the Setup pages only (AC, Dec 6): config, triggers, TSL, universes and patch. Looks,
@@ -43,6 +43,8 @@ import { spaceSwatches, swatch } from './swatch.js';
 import { gamut } from './profile.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
+import { SacnMonitor } from '../sacn-monitor.js';
+import { viewerPackDir, viewerPackInfo, VIEWER_PACK_FILES } from './viewer-pack.js';
 import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
@@ -165,9 +167,18 @@ export async function startLookServer(opts = {}) {
 
   // ---- sACN and TSL out ----
   const health = { started: Date.now(), version: VERSION };
+  // sACN monitor (the SACN page): listens on 5568 for every source on the show's universes, the discovery group
+  // and any universe a page asks to watch. On by default with sACN out; --no-sacn-monitor turns it off,
+  // --sacn-monitor turns it on with sACN out off (watching another console).
+  const showUniverses = () => [...new Set(Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)))];
+  const monOn = opts.sacnMonitor ?? (opts.sacn !== false);
+  const mon = monOn ? new SacnMonitor({ universes: showUniverses(), iface: opts.iface, onError: e => { health.sacnMonitor = { error: e.message }; } }) : null;
   const out = opts.sacn === false ? null : new SacnOutput({ show: engine.show, frame: () => { const now = engine.now(); engine.tick(now); return allFrames(engine.show, engine.resolved(now)); },
-    unicast: opts.unicast || null, iface: opts.iface, onError: e => { health.sacnError = e.message; } });
+    unicast: opts.unicast || null, iface: opts.iface, onError: e => { health.sacnError = e.message; }, onPacket: mon ? buf => mon.ingest(buf, {}, { tap: true }) : null });
+  if (mon && out) mon.ownCid = out.cid.toString('hex');
   out?.start();
+  // Viewer pack (the VIEWER page's 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
+  const packDir = viewerPackDir(opts);
   const tsl = opts.tsl === false ? null : new TslOut();
   let tslForce = 0;
   const tslTargets = () => {
@@ -334,6 +345,7 @@ export async function startLookServer(opts = {}) {
   function showChanged() {
     showSeq++; summaryCache = null;
     if (out) out.show = engine.show;
+    if (mon) for (const u of showUniverses()) mon.watch(u);
     hub?.broadcast({ type: 'show', show: summary() });
     lastState = -1;
   }
@@ -630,6 +642,16 @@ export async function startLookServer(opts = {}) {
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
     'GET /api/about': () => ({ ok: true, ...about() }),
+    // sACN monitor: sources, universes, sync, and one universe's merged slots (?universe=n). Read-only, no PIN.
+    'GET /api/sacn': q => (mon ? { ok: true, ...mon.snapshot({ universe: q.get('universe') ? +q.get('universe') : null }) } : { ok: false, message: 'SACN MONITOR OFF' }),
+    'POST /api/sacn/watch': (q, b) => {
+      if (!mon) return { ok: false, message: 'SACN MONITOR OFF' };
+      const u = +b.universe;
+      if (b.off) { if (showUniverses().includes(u)) return { ok: false, message: `UNIVERSE ${u} IS IN THE SHOW` }; mon.unwatch(u); return { ok: true }; }
+      if (mon.watched.size >= 64 && !mon.watched.has(u)) return { ok: false, message: 'WATCH LIMIT 64 UNIVERSES' };
+      return mon.watch(u) ? { ok: true } : { ok: false, message: 'UNIVERSE 1-63999' };
+    },
+    'GET /api/viewer': () => ({ ok: true, pack: viewerPackInfo(packDir) }),
     'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -679,6 +701,18 @@ export async function startLookServer(opts = {}) {
       if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
+      if (url.pathname === '/sacn' || url.pathname === '/sacn/') return serveFile(res, 'sacn/index.html');
+      if (url.pathname === '/viewer' || url.pathname === '/viewer/') return serveFile(res, 'viewer/index.html');
+      // The viewer pack: two fixed file names from the pack folder, nothing else from it.
+      const pk = url.pathname.match(/^\/viewer\/pack\/([a-z.]+)$/);
+      if (pk) {
+        const f = packDir && VIEWER_PACK_FILES[pk[1]];
+        if (!f) return send(res, 404, 'not found', 'text/plain');
+        return fs.readFile(path.join(packDir, pk[1]), (e, data) => {
+          if (e) return send(res, 404, 'not found', 'text/plain');
+          res.writeHead(200, { 'content-type': f, 'cache-control': 'no-cache' }); res.end(data);
+        });
+      }
       // Installable panel (PWA): the manifest, and a service worker that keeps the app files for a reload with
       // the engine away. Live state, the API and the WebSocket are never cached.
       if (url.pathname === '/manifest.webmanifest') return send(res, 200, JSON.stringify(manifest(url.searchParams)), 'application/manifest+json; charset=utf-8');
@@ -695,7 +729,7 @@ export async function startLookServer(opts = {}) {
         return res.end(tlsInfo.caDer);
       }
       if (/^\/kiosk\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return serveFile(res, 'look/kiosk.html');
-      if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
+      if (/^\/(look|v2|viewer|sacn)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
       if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
       // The panel runs the same parser and show compiler as the server (live check of the command line), so the
       // pure modules they need are served as ES modules. Nothing that touches Node, files or the network.
@@ -718,16 +752,24 @@ export async function startLookServer(opts = {}) {
     onOpen: c => { c.opts = { events: true, levels: null }; hub.send(c, { type: 'hello', version: VERSION }); },
     onMessage: (c, m) => {
       if (m?.type === 'levels') c.opts.levels = Array.isArray(m.spaces) && m.spaces.length ? { spaces: m.spaces.map(String).slice(0, 50), stage: !!m.stage } : null;
+      // { type: 'sacn', on: true, universe: n|null } to get the monitor's snapshot four times a second.
+      if (m?.type === 'sacn') c.opts.sacn = m.on === false || !mon ? null : { universe: Number.isInteger(+m.universe) && +m.universe > 0 ? +m.universe : null };
     },
   });
   hub.attach(server);
-  let lastState = -1, lastStateAt = 0, lastLevels = 0;
+  let lastState = -1, lastStateAt = 0, lastLevels = 0, lastSacn = 0;
   const pump = setInterval(() => {
     const now = Date.now();
     if (!out) engine.tick();
     if (engine.runtime.seq !== lastState || now - lastStateAt >= 500) {
       lastState = engine.runtime.seq; lastStateAt = now;
       hub.broadcast({ type: 'state', state: runtimeState() });
+    }
+    if (mon && now - lastSacn >= 250) {
+      lastSacn = now;
+      const subs = [...hub.clients].filter(c => c.opts?.sacn);
+      const snaps = new Map();
+      for (const c of subs) { const u = c.opts.sacn.universe; if (!snaps.has(u)) snaps.set(u, { type: 'sacn', ...mon.snapshot({ universe: u }) }); hub.send(c, snaps.get(u)); }
     }
     if (now - lastLevels >= 100) {
       lastLevels = now;
@@ -763,13 +805,14 @@ export async function startLookServer(opts = {}) {
   }
   const close = () => new Promise(ok => {
     clearInterval(pump); clearInterval(housekeeping); updates.stop(); saveState();
-    rt?.close(); cc?.close(); osc?.close(); out?.close(); tsl?.close(); logStream?.end();
+    rt?.close(); cc?.close(); osc?.close(); out?.close(); mon?.close(); tsl?.close(); logStream?.end();
     for (const c of hub.clients) c.socket.destroy();
     secure?.closeAllConnections?.(); secure?.close();
     server.close(() => ok());
   });
   log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
-  log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
+  log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, sACN monitor ${mon ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
+  log(`  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn`);
   return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 
@@ -780,7 +823,7 @@ export function main(argv) {
   const num = v => (v === undefined ? undefined : +v);
   return startLookServer({
     show: a.show, station: a.station, data: a.data, shows: a.shows ?? process.env.QLX_SHOWS, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
-    sacn: a['no-sacn'] ? false : undefined, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
+    sacn: a['no-sacn'] ? false : undefined, sacnMonitor: a['no-sacn-monitor'] ? false : a['sacn-monitor'] ? true : undefined, viewerPack: a['viewer-pack'] ?? process.env.QLX_VIEWER_PACK, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
     setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'], updateCheck: !a['no-update-check'],
     // HTTPS on by default beside HTTP: --no-https, --https-port=8443, --cert=… --key=… (own certificate), --tls-dir=…
     https: !a['no-https'] && process.env.QLX_HTTPS !== '0', httpsPort: num(a['https-port']), cert: a.cert, key: a.key, tlsDir: a['tls-dir'] ?? process.env.QLX_TLS_DIR,

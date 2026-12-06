@@ -3,7 +3,7 @@
 // panel (it then shows CONNECTING… until the engine is back). The API, the WebSocket and the CA certificate are
 // never cached: live state and commands always go to the engine.
 const CACHE = 'qlx-__QLX_VERSION__';
-const KEEP = /^\/($|setup\/?$|status$|kiosk\/|look\/|v2\/|qlx-src\/|manifest\.webmanifest)/;
+const KEEP = /^\/($|setup\/?$|status$|sacn\/?$|viewer\/?$|kiosk\/|look\/|v2\/|sacn\/|viewer\/(?!pack\/)|qlx-src\/|manifest\.webmanifest)/;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
