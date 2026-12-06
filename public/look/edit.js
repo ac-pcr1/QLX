@@ -142,7 +142,7 @@
       h('div', { class: 'pogrid' }, ps.map(p => {
         const lock = locked && isStrobeP(p);
         const inp = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', disabled: lock, placeholder: lock ? 'OPEN' : '',
-          title: lock ? `${U(p)} held open: strobe lock (SETUP > CONFIG)` : `${U(p)} on the selection` }), { step: Q.paramStep(p), done: () => go() });
+          title: lock ? `${U(p)} held open: strobe lock (SETUP > CONFIG)` : `${U(p)} on the selection` }), { p, done: () => go() });
         const go = () => { const v = inp.value.trim(); if (v === '') return; if (!/^-?\d+(\.\d+)?$/.test(v)) return Q.toast('A NUMBER', true); Q.line(`${U(p)} ${v}`); };
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
         return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, lock ? h('i', {}, 'LOCKED') : null);
