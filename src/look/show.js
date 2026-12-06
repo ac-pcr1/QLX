@@ -398,7 +398,21 @@ export function compileShow(raw) {
       items.push({ kind, id: ref });
     }
     if (!items.length) warn(`Kiosk ${id}: nothing to fire yet`);
-    show.kiosks[id] = { id, name: k.name || id, space: k.space, items, release: !!k.release };
+    // Layout and branding: "style": { title, subtitle, logo (data: URL, png/jpeg/svg), accent, bg (#rrggbb),
+    // tile "S" | "M" | "L", columns (0 = fit), headings (true), labels: { "look:day": "Daytime" } }
+    const st = isObj(k.style) ? k.style : {}, style = {};
+    const hex = (f, v) => { if (v == null || v === '') return; if (/^#[0-9a-f]{6}$/i.test(v)) style[f] = v; else err(`Kiosk ${id}: ${f} must be a colour like #2fd17c`); };
+    for (const f of ['title', 'subtitle']) if (st[f] != null) { if (typeof st[f] === 'string' && st[f].length <= 120) style[f] = st[f]; else err(`Kiosk ${id}: ${f} must be text (120 characters at most)`); }
+    if (st.logo != null && st.logo !== '') {
+      if (typeof st.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$/.test(st.logo) && st.logo.length <= 350_000) style.logo = st.logo;
+      else err(`Kiosk ${id}: logo must be a PNG, JPEG, SVG or WebP image, about 250 KB at most`);
+    }
+    hex('accent', st.accent); hex('bg', st.bg);
+    if (st.tile != null) { if (['S', 'M', 'L'].includes(st.tile)) style.tile = st.tile; else err(`Kiosk ${id}: tile must be S, M or L`); }
+    if (st.columns != null) { if (Number.isInteger(st.columns) && st.columns >= 0 && st.columns <= 8) style.columns = st.columns; else err(`Kiosk ${id}: columns must be 0 (fit) to 8`); }
+    style.headings = st.headings !== false;
+    if (isObj(st.labels)) style.labels = Object.fromEntries(Object.entries(st.labels).filter(([key, v]) => /^(look|overlay|fx):/.test(key) && typeof v === 'string' && v.trim()).map(([key, v]) => [key, v.slice(0, 60)]));
+    show.kiosks[id] = { id, name: k.name || id, space: k.space, items, release: !!k.release, style };
   }
 
   return { show, errors, warnings };

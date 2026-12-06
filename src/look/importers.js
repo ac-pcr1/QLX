@@ -145,7 +145,7 @@ function readCsv(buf, options, current) {
   const dflt = options.profile && profiles[options.profile] ? options.profile : profiles.dimmer ? 'dimmer' : null;
   const show = { spaces: {}, fixtures: {}, groups: {}, profiles: {} };
   if (!profiles.dimmer) show.profiles.dimmer = { name: 'Dimmer', modes: { std: { footprint: 1, slots: [{ param: 'intensity', ch: 1 }] } } };
-  const space = { ...(current?.spaces?.[sid] || { name: sid }), universes: { ...(current?.spaces?.[sid]?.universes || {}) } };
+  const space = { ...(current?.spaces?.[sid] || { name: options.spaceName || sid }), universes: { ...(current?.spaces?.[sid]?.universes || {}) } };
   const report = [], unknownTypes = new Map(), pos = [];
   rows.slice(1).forEach((r, k) => {
     const get = c => (col[c] >= 0 ? r[col[c]] ?? '' : '');
@@ -304,7 +304,7 @@ function readMvr(buf, options, current) {
     byFile.set(file, r);
     return r;
   };
-  const space = { ...(current?.spaces?.[sid] || { name: sid }), universes: { ...(current?.spaces?.[sid]?.universes || {}) } };
+  const space = { ...(current?.spaces?.[sid] || { name: options.spaceName || sid }), universes: { ...(current?.spaces?.[sid]?.universes || {}) } };
   let n = 0;
   for (const f of findAll(scene, 'Fixture')) {
     n++;
@@ -338,13 +338,18 @@ const spaceOf = (sect, id, o) => (['fixtures', 'looks', 'overlays', 'fx'].includ
 // mode: replace (the whole show is the import's), merge (add and update the sections picked), sync (merge, then remove
 // from the imported spaces whatever the import doesn't have, in the sections picked).
 // new: a new show made of the import alone (Eos, CSV, MVR): every section the file carries, nothing of the show now.
-export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, spaces = [] } = {}) {
+// showName / spaceName: what the person called them (NEW SHOW asks both; a new space asks its name), never assumed.
+export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, spaces = [], showName = '', spaceName = '' } = {}) {
   if (mode === 'replace') return structuredClone(imp.show);
+  const named = next => {
+    if (spaceName && spaces.length === 1 && next.spaces?.[spaces[0]] && (mode === 'new' || !cur.spaces?.[spaces[0]])) next.spaces[spaces[0]].name = spaceName;
+    return next;
+  };
   if (mode === 'new') {
-    const empty = { qlx: 1, name: imp.title || imp.show.name || 'New show', output: structuredClone(imp.show.output || cur.output || { rateHz: 40, sourceName: 'QLX', priority: 150 }),
+    const empty = { qlx: 1, name: showName || imp.title || imp.show.name || 'New show', output: structuredClone(imp.show.output || cur.output || { rateHz: 40, sourceName: 'QLX', priority: 150 }),
       spaces: {}, profiles: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
     if (!imp.show.profiles?.dimmer && cur.profiles?.dimmer) empty.profiles.dimmer = structuredClone(cur.profiles.dimmer);
-    return mergeShow(empty, imp, { mode: 'merge', sections: SECTIONS, spaces });
+    return named(mergeShow(empty, imp, { mode: 'merge', sections: SECTIONS, spaces }));
   }
   const next = structuredClone(cur);
   const src = imp.show;
@@ -363,7 +368,7 @@ export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, space
       }
     }
   }
-  return next;
+  return named(next);
 }
 
 // What applying would do: per section, new / changed / removed (ids, first 200 of each) and how many stay the same,

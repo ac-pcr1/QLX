@@ -177,8 +177,9 @@ export async function startLookServer(opts = {}) {
     // On: running and not released, from the tap on (a fade-in at 0 % is already on, so a second tap turns it off).
     const rt = engine.runtime.spaces[K.space] || {}, now = Date.now(), live = i => i.rel == null || i.rel > now;
     const on = it => (it.kind === 'look' ? st.look === it.id : it.kind === 'overlay' ? !!rt.overlays?.some(i => i.overlay === it.id && live(i)) : !!rt.fx?.some(i => i.fx === it.id && live(i)));
-    return { ok: true, id: K.id, name: K.name, space: { id: K.space, name: S.name || K.space }, onAir: !!st.onAir, release: K.release,
-      items: K.items.map(it => ({ ...it, name: engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it) })) };
+    const label = it => K.style?.labels?.[`${it.kind}:${it.id}`];
+    return { ok: true, id: K.id, name: K.name, space: { id: K.space, name: S.name || K.space }, onAir: !!st.onAir, release: K.release, style: K.style || {},
+      items: K.items.map(it => ({ ...it, name: label(it) || engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it) })) };
   };
   // A kiosk fires only what is on its list, in its space, never on air (the lockout has no override here).
   const kioskFire = (K, b) => {
@@ -313,6 +314,7 @@ export async function startLookServer(opts = {}) {
     mode: b.mode === 'replace' && imp.whole ? 'replace' : b.mode === 'new' && !imp.whole && (imp.spaces || []).length ? 'new' : b.mode === 'sync' ? 'sync' : 'merge',
     sections: Array.isArray(b.sections) ? b.sections.filter(s => SECTIONS.includes(s)) : SECTIONS,
     spaces: imp.spaces || [],
+    showName: String(b.showName || '').trim().slice(0, 80), spaceName: String(b.spaceName || '').trim().slice(0, 60),
   });
   const readBody = (req, max = 2e6) => new Promise((ok, bad) => {
     let s = '';
@@ -445,6 +447,8 @@ export async function startLookServer(opts = {}) {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const imp = imports.get(b.id); if (!imp) return { ok: false, message: 'IMPORT EXPIRED: READ THE FILE AGAIN' };
       const o = importOpts(imp, b);
+      // A new show is named by the person: installs don't all call the room STUDIO.
+      if (o.mode === 'new' && !o.spaceName) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
       const kept = snapshot(engine.doc, `before import ${imp.name}`);
       const r = engine.replaceDoc(mergeShow(engine.doc, imp, o), `IMPORTED ${imp.label.toUpperCase()}`);
       if (r.ok) imports.delete(b.id);
@@ -505,6 +509,9 @@ export async function startLookServer(opts = {}) {
       if (km) {
         const body = req.method === 'POST' ? await readBody(req) : {};
         const K = kioskFor(km[1], body.key ?? url.searchParams.get('key') ?? req.headers['x-qlx-kiosk']);
+        // SETUP > KIOSKS previews a kiosk with the Setup session: what it shows, never a fire.
+        const pv = url.searchParams.get('preview'), pvExp = pv && sessions.get(pv);
+        if (!K && pvExp && pvExp > Date.now() && engine.show.kiosks?.[km[1]] && !km[2]) return send(res, 200, { ...kioskState(engine.show.kiosks[km[1]]), preview: true });
         if (!K) return send(res, 403, { ok: false, message: 'THIS KIOSK IS NOT SET UP: ASK FOR A NEW LINK' });
         if (km[2]) return req.method === 'POST' ? send(res, 200, kioskFire(K, body)) : send(res, 405, { ok: false, message: 'POST' });
         return send(res, 200, kioskState(K));

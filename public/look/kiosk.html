@@ -8,7 +8,7 @@
 <!-- QLX kiosk: a locked-down playback page for one space (SETUP > KIOSKS). It fires only what its kiosk lists, with
      the kiosk's key; the server checks every tap. No menus, no command line, no other spaces. On air it locks. -->
 <style>
-  :root{--bg:#07090b;--p1:#11161c;--p2:#171e26;--ln:#26313d;--tx:#e8eef4;--dim:#8a97a6;--live:#2fd17c;--air:#ff3b30;--next:#ffb020;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+  :root{--accent:#2fd17c;--bg:#07090b;--p1:#11161c;--p2:#171e26;--ln:#26313d;--tx:#e8eef4;--dim:#8a97a6;--live:#2fd17c;--air:#ff3b30;--next:#ffb020;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
   #app{display:flex;flex-direction:column;height:100%}
@@ -27,8 +27,16 @@
   .tile span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .tile i{position:absolute;top:14px;right:16px;font:600 11px var(--mono);font-style:normal;letter-spacing:.12em;color:var(--dim)}
   .tile:active{transform:scale(.985)}
-  .tile.on{border-color:var(--live);box-shadow:inset 0 0 0 2px var(--live);background:#0f2a1c}
-  .tile.on i{color:var(--live)}
+  .tile.on{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--bg))}
+  .tile.on i{color:var(--accent)}
+  .tS .tile{height:84px;font-size:16px;padding:12px 14px} .tS .grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  .tL .tile{height:170px;font-size:26px;padding:20px 22px} .tL .grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+  .noheads h2{display:none}
+  header img{height:44px;max-width:220px;object-fit:contain}
+  header .titles{display:flex;flex-direction:column;min-width:0}
+  header .sub{font:13px system-ui,sans-serif;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pv{display:none;font:700 11px var(--mono);letter-spacing:.12em;color:var(--next);border:1px solid var(--next);border-radius:4px;padding:3px 8px}
+  .preview #pv{display:inline-block}
   .tile.busy{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
   .tile.off{border-style:dashed}
   .tile.alloff{background:#2a1513;border-color:#5a2a27;color:#ffb4ae}
@@ -44,7 +52,7 @@
 </head>
 <body oncontextmenu="return false">
 <div id="app">
-  <header><h1 id="name">KIOSK</h1><span class="sp" id="space"></span><span class="fill"></span><span class="link" id="link">LINK</span></header>
+  <header><img id="logo" alt="" hidden><div class="titles"><h1 id="name">KIOSK</h1><span class="sub" id="sub"></span></div><span class="sp" id="space"></span><span class="fill"></span><span id="pv">PREVIEW</span><span class="link" id="link">LINK</span></header>
   <main id="main">
     <div id="banner"></div>
     <div id="looks"></div>
@@ -58,10 +66,12 @@
   const id = decodeURIComponent(location.pathname.split('/')[2] || '');
   const store = `qlx.kiosk.${id}`;
   const params = new URLSearchParams(location.search);
+  const preview = params.get('preview');
   let key = params.get('key');
-  try { if (key) localStorage.setItem(store, key); else key = localStorage.getItem(store); } catch {}
+  if (!preview) try { if (key) localStorage.setItem(store, key); else key = localStorage.getItem(store); } catch {}
+  if (preview) document.body.classList.add('preview');
   // The key stays on the device, not in the address bar.
-  if (params.has('key')) history.replaceState(null, '', location.pathname);
+  if (params.has('key') && !preview) history.replaceState(null, '', location.pathname);
   const $ = s => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let state = null, sig = '', busy = null, lost = 0;
@@ -71,9 +81,15 @@
 
   function draw() {
     if (!state) return;
-    $('#name').textContent = state.name.toUpperCase();
+    const st = state.style || {}, root = document.documentElement.style;
+    $('#name').textContent = (st.title || state.name).toUpperCase();
+    $('#sub').textContent = st.subtitle || '';
     $('#space').textContent = state.space.name.toUpperCase();
-    document.title = `${state.name} · QLX`;
+    const logo = $('#logo'); if (st.logo) { if (logo.src !== st.logo) logo.src = st.logo; logo.hidden = false; } else logo.hidden = true;
+    root.setProperty('--accent', st.accent || '#2fd17c'); root.setProperty('--bg', st.bg || '#07090b');
+    const m = $('#main'); m.classList.toggle('tS', st.tile === 'S'); m.classList.toggle('tL', st.tile === 'L'); m.classList.toggle('noheads', st.headings === false);
+    for (const g of document.querySelectorAll('.grid')) g.style.gridTemplateColumns = st.columns ? `repeat(${st.columns},1fr)` : '';
+    document.title = `${st.title || state.name} · QLX`;
     const locked = state.onAir || lost > 2;
     $('#main').classList.toggle('locked', locked);
     const b = $('#banner');
@@ -104,12 +120,13 @@
       T.append(g);
     }
     if (!looks.length && !toggles.length && !state.release) message('NOTHING ON THIS KIOSK YET'); else message('');
+    for (const g of document.querySelectorAll('.grid')) g.style.gridTemplateColumns = state.style?.columns ? `repeat(${state.style.columns},1fr)` : '';
   }
 
   async function poll() {
-    if (!id || !key) { message('THIS SCREEN IS NOT SET UP AS A KIOSK · OPEN THE LINK FROM SETUP > KIOSKS'); return setTimeout(poll, 5000); }
+    if (!id || (!key && !preview)) { message('THIS SCREEN IS NOT SET UP AS A KIOSK · OPEN THE LINK FROM SETUP > KIOSKS'); return setTimeout(poll, 5000); }
     try {
-      const r = await fetch(`/api/k/${encodeURIComponent(id)}`, { headers: { 'x-qlx-kiosk': key }, cache: 'no-store' });
+      const r = await fetch(`/api/k/${encodeURIComponent(id)}${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`, { headers: key ? { 'x-qlx-kiosk': key } : {}, cache: 'no-store' });
       const j = await r.json();
       if (r.status === 403) { state = null; sig = ''; message(j.message || 'THIS KIOSK IS NOT SET UP'); $('#link').className = 'link bad'; return setTimeout(poll, 5000); }
       lost = 0; state = j; $('#link').className = 'link'; $('#link').textContent = 'LINK'; draw();
@@ -120,6 +137,7 @@
   }
 
   async function fire(b) {
+    if (preview) return toast('PREVIEW: TAPS DO NOTHING HERE');
     if (!state || state.onAir || busy) return;
     busy = b.release ? 'release' : `${b.kind}:${b.id}`; draw();
     try {

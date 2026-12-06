@@ -193,6 +193,20 @@
 .histlist{max-height:calc(100vh - 420px);overflow:auto;margin-top:8px}
 .histlist td{font-size:11px;padding:4px 6px}
 @media (max-width:1100px){.showpage{grid-template-columns:1fr}}
+/* SETUP > KIOSKS: list and preview (left), editor (right) */
+.kioskpage{display:grid;grid-template-columns:minmax(360px,520px) minmax(0,1fr);gap:12px;align-items:start}
+.kleft{display:flex;flex-direction:column;gap:12px;position:sticky;top:0}
+.kprev{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:#000}
+.kprev iframe{position:absolute;left:0;top:0;width:1280px;height:800px;border:0;transform-origin:0 0;transform:scale(var(--s,.3));pointer-events:none}
+.korder{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto;border:1px solid var(--ln);border-radius:6px;padding:6px 8px}
+.krow{display:grid;grid-template-columns:70px minmax(120px,1fr) minmax(160px,1.2fr) 34px 34px;gap:6px;align-items:center;font:11px var(--mono)}
+.krow .kk{color:var(--mut);font-size:10px;letter-spacing:.08em}
+.krow .kn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.krow input{height:28px;font:11px var(--mono)}
+.kedit .mini{height:28px;padding:0 8px}
+.kedit input[type=color]{width:48px;height:30px;padding:2px;border:1px solid var(--ln);border-radius:4px;background:var(--bg)}
+.klogo{height:34px;max-width:140px;object-fit:contain;background:#000;border:1px solid var(--ln);border-radius:4px;padding:2px}
+@media (max-width:1100px){.kioskpage{grid-template-columns:1fr}.kleft{position:static}}
 /* SETUP > KIOSKS */
 .setup2 table.t td{white-space:nowrap}
 .kedit .form{margin-top:4px}
@@ -269,3 +283,6 @@ table.t tr.refused td{color:#ff8a80}
 .homepal{margin-top:14px}
 .homepal label.hp{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font:600 10px var(--mono);color:var(--dim)}
 .homepal tr.sub td{background:var(--bg)}
+.impnames{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--next);border-radius:6px}
+.impnames .k{width:84px}
+.impnames input{width:360px;height:32px;font:600 12px var(--mono)}

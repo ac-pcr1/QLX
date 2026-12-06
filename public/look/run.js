@@ -102,11 +102,14 @@
     },
     leave() { clearInterval(timer); },
     render() {
+      // One space: no ALL SPACES button, the board is that space.
+      const single = Q.show.spaces.length === 1;
+      if (single) filter = Q.show.spaces[0].id;
       const spaces = Q.show.spaces.filter(S => filter === 'all' || S.id === filter);
       if (!spaces.length) filter = 'all';
       Q.wantLevels(spaces.map(S => S.id));
       $('#pfilter').replaceChildren(h('span', { class: 'hd' }, 'PLAYBACK'),
-        ...[['all', 'ALL SPACES'], ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
+        ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
           h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)));
       const box = $('#boards');
       // Don't redraw under a finger on the GM fader.
