@@ -30,7 +30,7 @@ export const TOPICS = [
     syntax: ['RECORD LOOK name [STAGE] [REPLACE]', 'RECORD OVERLAY name | FX name [WAVE|CHASE|RANDOM] [param]', 'RECORD CP n | IP n | PR n | PALETTE name | GROUP n|name',
       'UPDATE [object] [PALETTE | ONLY]'],
     examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
-      ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
+      ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 999 LABEL Test groups', 'record and name it in one line (LABEL goes last)'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
       ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
     notes: 'Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
   },

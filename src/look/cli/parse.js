@@ -68,8 +68,9 @@ export function tokenize(line) {
     if (names || NAME_BEFORE.test(prev)) { if (/^LABEL$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^LABEL$/i.test(w)) names = true;
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
-    const parts = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@/g)];
-    if (parts.length > 1 && /\d/.test(w) && parts.map(p => p[0]).join('') === w && parts.every(p => /^[\d@]/.test(p[0]) || KEYPAD[p[0].toUpperCase()])) {
+    // "+" joins items inside one (c143+c122, 101+105a5); a word that starts with + (AT +10) is a relative level.
+    const parts = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|[@+]/g)];
+    if (parts.length > 1 && /\d/.test(w) && !w.startsWith('+') && parts.map(p => p[0]).join('') === w && parts.every(p => /^[\d@+]/.test(p[0]) || KEYPAD[p[0].toUpperCase()])) {
       for (const p of parts) {
         const k = KEYPAD[p[0].toUpperCase()], at = a + p.index, to = at + p[0].length;
         if (Array.isArray(k)) for (const x of k) push(x, at, to); else push(k && k !== true ? k : p[0], at, to);
@@ -503,6 +504,7 @@ export function parse(line, ctx, show) {
       while (!end()) {
         const k = word(next());
         if (k === 'REPLACE') cmd.replace = true;
+        else if (k === 'LABEL') { const t = rest(); i = tokens.length; if (!t) fail('LABEL NEEDS TEXT'); cmd.name = t; }   // last: the rest is the label
         else if (k === 'STAGE') cmd.stage = true;
         else if (k === 'PALETTE' && mode === 'update') cmd.presets = 'preset';
         else if (k === 'ONLY' && mode === 'update') cmd.presets = 'look';

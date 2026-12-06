@@ -149,6 +149,24 @@ test('bar: REPLACE is asked once; typing the answer line or answer(n) runs it', 
   assert.equal(e.doc.looks.chat.set.keys.intensity, 40);
 });
 
+test('bar: RECORD ... LABEL text names what it records, also through REPLACE and !', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  const r = cl.enter('RECORD GROUP 999 LABEL Test groups');
+  assert.equal(r.ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test groups');
+  assert.equal(e.doc.groups.g999.number, 999);
+  assert.equal(cl.enter('RECORD LOOK chat LABEL Chat two shot').ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat two shot');
+  const q = cl.enter('RECORD LOOK chat LABEL Chat wide');
+  assert.equal(q.ask.answers[0].line, 'RECORD LOOK chat REPLACE LABEL Chat wide');
+  assert.equal(cl.answer(0).ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat wide');
+  assert.equal(cl.enter('RECORD LOOK chat LABEL Chat tight!').ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat tight');
+  assert.equal(parse('RECORD GROUP 5 LABEL', { space: 'interview', mode: 'edit', selection: ['fix:key-l'] }, show).message, 'LABEL NEEDS TEXT');
+});
+
 test('bar: a line ending in ! takes the first answer without asking (REPLACE, PALETTE)', () => {
   const { e, cl } = bar();
   cl.enter('GROUP keys AT 60');
