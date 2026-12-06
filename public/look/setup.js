@@ -1,0 +1,225 @@
+// QLX web UI: SETUP pages, behind the shared Setup PIN (AC, Dec 6: the PIN guards config, triggers, TSL,
+// universes and patch, nothing else). Every save is one { op: 'config', section, key, value } command; the server
+// reloads the whole show as if from disk and refuses the edit with the first error (a patch overlap, a trigger that
+// points nowhere), so a bad save never reaches the stage.
+//
+// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE) and sACN output.
+// TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
+// TSL:      the multiviewer tally (UMD) target per space.
+// PATCH:    a 512-address grid per universe and the fixtures on it.
+(() => {
+  const Q = window.QLX;
+  const { h, $ } = Q;
+  const U = s => String(s ?? '').toUpperCase();
+  const save = async (section, key, value, what) => {
+    const r = await Q.send({ op: 'config', section, key, value });
+    if (r.ok) Q.toast(r.message || `SAVED ${what || ''}`);
+    return r;
+  };
+  const num = v => (v === '' || v == null ? null : Number(v));
+  const field = (label, input) => [h('label', {}, label), input];
+  const inp = (value, attrs = {}) => h('input', { class: 'm', value: value ?? '', ...attrs });
+  const sel = (value, opts, attrs = {}) => h('select', attrs, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
+  // Setup pages draw when they open and when the show changes, never on the twice-a-second state tick, so a form
+  // being typed into is never redrawn under the cursor.
+  const page = (id, draw) => {
+    let el = null;
+    const redraw = () => el && draw(el);
+    Q.addPage(id, { mount(root) { el = root; draw(root); }, leave() { el = null; } });
+    return redraw;
+  };
+
+  // ---------- CONFIG ----------
+  let cfgSpace = null;
+  const redrawConfig = page('config', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const spaces = doc.spaces || {};
+      if (!spaces[cfgSpace]) cfgSpace = Object.keys(spaces)[0] || null;
+      const S = spaces[cfgSpace] || {};
+      const unis = Array.isArray(S.universes) ? S.universes.map(String) : Object.entries(S.universes || {}).map(([u, o]) => (o?.priority != null ? `${u}:${o.priority}` : u));
+      const f = {
+        name: inp(S.name), universes: inp(unis.join(', '), { placeholder: '1, 2:120  (universe[:priority])' }), priority: inp(S.priority, { type: 'number', min: 0, max: 200 }),
+        sync: inp(S.sync, { type: 'number', min: 1 }), fi: inp(S.fade?.intensity, { type: 'number', step: 0.1, min: 0 }), fc: inp(S.fade?.color, { type: 'number', step: 0.1, min: 0 }),
+        fo: inp(S.fade?.other, { type: 'number', step: 0.1, min: 0 }), mot: sel(S.manualOnTake || 'clear', [['clear', 'CLEAR (default)'], ['keep', 'KEEP']]),
+      };
+      const saveSpace = async () => {
+        const universes = {};
+        for (const part of f.universes.value.split(/[,\s]+/).filter(Boolean)) {
+          const [u, p] = part.split(':');
+          universes[u] = p != null && p !== '' ? { priority: Number(p) } : {};
+        }
+        const value = { ...S, name: f.name.value.trim() || cfgSpace, universes };
+        const set = (k, v) => { if (v == null || Number.isNaN(v)) delete value[k]; else value[k] = v; };
+        set('priority', num(f.priority.value)); set('sync', num(f.sync.value));
+        value.fade = { ...(S.fade || {}) };
+        for (const [k, el] of [['intensity', f.fi], ['color', f.fc], ['other', f.fo]]) { const v = num(el.value); if (v == null) delete value.fade[k]; else value.fade[k] = v; }
+        if (f.mot.value === 'keep') value.manualOnTake = 'keep'; else delete value.manualOnTake;
+        await save('spaces', cfgSpace, value, U(cfgSpace));
+      };
+      const O = doc.output || {};
+      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }) };
+      root.replaceChildren(h('div', { class: 'pad setup2' },
+        h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
+          Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => { cfgSpace = id; redrawConfig(); } }, U(x.name || id))),
+          h('button', { onclick: async () => {
+            const id = await Q.prompt('New space id (letters, digits, - _ .)'); if (!id) return;
+            const u = await Q.prompt('Universe number for it'); if (!u) return;
+            const r = await save('spaces', id, { name: id, universes: { [u]: {} } }, U(id)); if (r.ok) cfgSpace = id;
+          } }, '+ SPACE')),
+        h('div', {},
+          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'home, safe and home palette live in the show file')),
+            h('div', { class: 'form' },
+              field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
+              field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('MANUAL ON TAKE', f.mot),
+              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
+                h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Its fixtures, looks and triggers must go first or the show is refused.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
+          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
+            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr),
+              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: () => save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value) }, 'OUTPUT') }, 'SAVE OUTPUT')))))));
+    }
+  });
+
+  // ---------- TRIGGERS ----------
+  const KINDS = [['gpi', 'GPI', 'GPI number'], ['rosstalk', 'ROSSTALK', 'GPI n or a word (CC, LOOK name...)'], ['closures', 'CLOSURES', 'closure input name']];
+  // A trigger line: one or more command lines split by ';', each parsed by the server's parser (playback only).
+  async function parseTrigger(text, space) {
+    const parts = String(text).split(';').map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return { ok: false, message: 'EMPTY' };
+    const cmds = [], echo = [];
+    for (const p of parts) {
+      const r = await Q.parse(p, { playback: true, space });
+      if (!r.ok) return { ok: false, message: r.message, incomplete: r.incomplete };
+      cmds.push(...r.commands); echo.push(r.echo);
+    }
+    return { ok: true, cmds, echo: echo.join(' ; ') };
+  }
+  const redrawTriggers = page('triggers', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const T = doc.triggers || {};
+      const space = Q.space;
+      const rows = [];
+      for (const [kind] of KINDS) for (const [k, v] of Object.entries(T[kind] || {})) if (!k.startsWith('_')) rows.push({ kind, key: k, v });
+      const stored = rows.map(r => { const v = r.v; const open = v && !Array.isArray(v) ? v.onOpen : null; const main = open ? (({ onOpen, ...rest }) => rest)(v) : v; return [main, open]; });
+      const printed = rows.length ? (await Q.call('POST', '/api/print', { cmds: stored.flatMap(([a, b]) => [a ?? [], b ?? []]) })).lines : [];
+      const row = (kind, key, line, openLine, isNew = false) => {
+        const keyIn = inp(key, { style: { width: '120px' }, placeholder: KINDS.find(x => x[0] === kind)[2], disabled: !isNew });
+        const lineIn = inp(line, { class: 'cl m', placeholder: 'TAKE LOOK DAY ; TAKE OVERLAY BG-RED' });
+        const openIn = kind === 'closures' ? inp(openLine, { class: 'cl m', placeholder: 'ON OPEN (optional)' }) : null;
+        const echo = h('div', { class: 'echo' });
+        const check = async () => {
+          const r = await parseTrigger(lineIn.value, space);
+          lineIn.classList.toggle('bad', !r.ok && !r.incomplete);
+          echo.className = 'echo' + (r.ok ? '' : ' bad');
+          echo.textContent = r.ok ? `= ${r.echo}` : r.message;
+          return r;
+        };
+        let t; lineIn.addEventListener('input', () => { clearTimeout(t); t = setTimeout(check, 150); });
+        const go = async () => {
+          const k = keyIn.value.trim(); if (!k) return Q.toast('NEEDS AN INPUT NAME', true);
+          const r = await check(); if (!r.ok) return Q.toast(r.message, true);
+          let open = null;
+          if (openIn?.value.trim() && r.cmds.length > 1) return Q.toast('ON OPEN NEEDS ONE COMMAND ON CLOSE', true);
+          if (openIn?.value.trim()) { const o = await parseTrigger(openIn.value, space); if (!o.ok) return Q.toast(`ON OPEN: ${o.message}`, true); open = o.cmds; }
+          await save('triggers', [kind, k], open ? { ...r.cmds[0], onOpen: open.length === 1 ? open[0] : open } : (r.cmds.length === 1 ? r.cmds[0] : r.cmds), `${U(kind)} ${U(k)}`);
+        };
+        if (line) check();
+        return h('tr', { class: 'trow' }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
+          h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+            isNew ? null : h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete ${U(kind)} ${U(key)}?`, 'DELETE', true)) save('triggers', [kind, key], null); } }, 'DELETE')));
+      };
+      root.replaceChildren(h('div', { class: 'pad' },
+        h('p', { class: 'dim', style: { marginTop: 0 } }, `Type each trigger as the line you would type on the command line; lines with no SPACE run in ${U(space)}. Triggers carry playback commands only. A list with an ON OPEN line can't be saved: give the closure one command for close.`),
+        ...KINDS.map(([kind, label]) => h('div', { class: 'panel', style: { marginBottom: '12px' } },
+          h('div', { class: 'hd' }, label),
+          h('table', { class: 't' },
+            ...rows.map((r, i) => r.kind === kind ? row(kind, r.key, printed[2 * i], printed[2 * i + 1], false) : null).filter(Boolean),
+            row(kind, '', '', '', true))))));
+    }
+  });
+
+  // ---------- TSL ----------
+  const redrawTsl = page('tsl', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+      root.replaceChildren(h('div', { class: 'pad' },
+        h('p', { class: 'dim', style: { marginTop: 0 } }, 'Tally to the multiviewer (TSL UMD): each space sends its look name and ON AIR, SAFE and FX state to one display index.'),
+        h('table', { class: 't' }, h('tr', {}, ['SPACE', 'PROTOCOL', 'HOST', 'PORT', 'VERSION', 'INDEX', 'STATUS', ''].map(x => h('th', {}, x))),
+          spaces.map(([id, S]) => {
+            const t = S.tsl || {};
+            const f = { protocol: sel(t.protocol || 'udp', [['udp', 'UDP'], ['tcp', 'TCP']]), host: inp(t.host, { placeholder: '10.0.0.20' }), port: inp(t.port, { type: 'number', style: { width: '90px' } }),
+              version: sel(t.version ?? 5, [[5, '5.0'], [3.1, '3.1']]), index: inp(t.index ?? 0, { type: 'number', style: { width: '80px' } }) };
+            const go = () => save('spaces', [id, 'tsl'], { ...t, protocol: f.protocol.value, host: f.host.value.trim(), port: num(f.port.value), version: Number(f.version.value), index: num(f.index.value) }, `${U(id)} TSL`);
+            return h('tr', {}, h('td', {}, U(S.name || id)), h('td', {}, f.protocol), h('td', {}, f.host), h('td', {}, f.port), h('td', {}, f.version), h('td', {}, f.index),
+              h('td', { class: 'dim', id: `tslst-${id}` }, S.tsl ? '' : 'OFF'),
+              h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'), S.tsl ? h('button', { class: 'danger', onclick: () => save('spaces', [id, 'tsl'], null, `${U(id)} TSL`) }, 'OFF') : null));
+          }))));
+      const hl = await Q.call('GET', '/api/health');
+      for (const d of Object.values(hl.tsl?.destinations || {})) { const el = d.space && $(`#tslst-${CSS.escape(d.space)}`); if (el) el.textContent = d.ok ? `SENDING · ${U(d.text)}` : `ERR ${U(d.error)}`; }
+    }
+  });
+
+  // ---------- PATCH ----------
+  let uni = null, pick = null, newAt = null;
+  const redrawPatch = page('patch', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const owner = {};
+      for (const [id, S] of Object.entries(doc.spaces || {})) {
+        if (id.startsWith('_')) continue;
+        const list = Array.isArray(S.universes) ? S.universes : Object.keys(S.universes || {});
+        for (const u of list) owner[Number(u)] = id;
+      }
+      const unis = Object.keys(owner).map(Number).sort((a, b) => a - b);
+      if (!unis.includes(uni)) uni = unis[0] ?? null;
+      const profiles = doc.profiles || {};
+      const footprint = f => profiles[f.profile]?.modes?.[f.mode]?.footprint
+        ?? Math.max(1, ...(profiles[f.profile]?.modes?.[f.mode]?.slots || []).map(s => (s.bits === 16 ? s.fine ?? s.ch + 1 : s.ch)));
+      const fixtures = Object.entries(doc.fixtures || {}).filter(([id, f]) => !id.startsWith('_') && Number(f.universe) === uni).sort((a, b) => a[1].address - b[1].address);
+      const slots = Array(513).fill(null);
+      for (const [id, f] of fixtures) for (let a = f.address; a < f.address + footprint(f) && a <= 512; a++) slots[a] = slots[a] ? 'CLASH' : id;
+      const grid = h('div', { class: 'pgrid' }, Array.from({ length: 512 }, (_, k) => {
+        const a = k + 1, id = slots[a], F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
+        return h('div', { class: (id ? 'used' : '') + (F && F.address === a ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : ''),
+          title: id ? `${a}: ${id === 'CLASH' ? 'two fixtures' : `${F.label || id} (${F.profile} ${F.mode})`}` : `${a}: free`,
+          onclick: () => { if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; } redrawPatch(); } }, F && F.address === a ? U(F.label || id).slice(0, 6) : id ? '' : String(a));
+      }));
+      const form = h('div', { class: 'panel', id: 'pform' });
+      const edit = (id, address) => {
+        const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
+        const x = { id: inp(id || '', { disabled: !!id, placeholder: 'key-l' }), label: inp(f.label), profile: sel(f.profile, Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)])),
+          mode: h('select'), universe: sel(f.universe ?? uni, unis.map(u => [u, `${u} (${U(owner[u])})`])), address: inp(f.address, { type: 'number', min: 1, max: 512 }),
+          mx: inp(f.map?.x, { type: 'number', placeholder: 'x %' }), my: inp(f.map?.y, { type: 'number', placeholder: 'y %' }) };
+        const modes = () => x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`)));
+        x.profile.addEventListener('change', modes); modes();
+        const go = async () => {
+          const fid = x.id.value.trim(); if (!fid) return Q.toast('NEEDS AN ID', true);
+          const u = Number(x.universe.value);
+          const value = { ...(id ? doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
+          if (x.mx.value !== '' && x.my.value !== '') value.map = { x: Number(x.mx.value), y: Number(x.my.value) }; else delete value.map;
+          if (!value.label) delete value.label;
+          const r = await save('fixtures', fid, value, U(fid)); if (r.ok) pick = fid;
+        };
+        form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'the space follows the universe')),
+          h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
+            field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
+            h('div', { class: 'full row' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+              id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Looks and groups that use it must let go first or the show is refused.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
+              h('button', { onclick: () => { pick = null; newAt = null; redrawPatch(); } }, 'NEW'))));
+      };
+      root.replaceChildren(h('div', { class: 'pad' },
+        h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', { class: u === uni ? 'sel' : '', onclick: () => { uni = u; pick = null; newAt = null; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
+          h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} / 512 USED`)),
+        grid,
+        h('div', { class: 'setup2', style: { marginTop: '12px' } },
+          h('div', { class: 'panel' }, h('table', { class: 't' }, h('tr', {}, ['ADDR', 'FIXTURE', 'PROFILE', 'CH'].map(x => h('th', {}, x))),
+            fixtures.map(([id, f]) => h('tr', { class: id === pick ? 'sel' : '', style: { cursor: 'pointer' }, onclick: () => { pick = id; newAt = null; redrawPatch(); } },
+              h('td', { class: 'num' }, `${f.address}`), h('td', {}, U(f.label || id)), h('td', { class: 'dim' }, `${U(f.profile)} ${U(f.mode)}`), h('td', { class: 'dim' }, `${footprint(f)}`))))),
+          form)));
+      const firstFree = slots.findIndex((v, i) => i > 0 && !v);
+      edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
+    }
+  });
+})();

@@ -30,6 +30,7 @@ import { startRossTalk, startClosureUdp } from '../inputs.js';
 import { CommandLine } from './cli/commandline.js';
 import { printCommand } from './cli/print.js';
 import { parse } from './cli/parse.js';
+import { cheatSheetHtml, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
 import { PLAYBACK_OPS } from './commands.js';
 import { needsSetup } from './commands.js';
 import { spaceSwatches } from './swatch.js';
@@ -39,6 +40,7 @@ import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir } from '../stations.js';
 import { showFromStation } from './import-station.js';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
 const VERSION = '0.4.0';
@@ -240,6 +242,8 @@ export async function startLookServer(opts = {}) {
     req.on('data', d => { s += d; if (s.length > 2e6) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js',
+    'cli/parse.js', 'cli/print.js', 'cli/help.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
     const file = path.normalize(path.join(PUBLIC, rel));
@@ -287,12 +291,14 @@ export async function startLookServer(opts = {}) {
     'POST /api/parse': (q, b) => {
       const sp = engine.show.spaces[b.space] ? b.space : Object.keys(engine.show.spaces)[0];
       const p = parse(String(b.line || ''), { space: sp, mode: 'run', selection: [], open: null }, engine.show);
-      if (!p.ok) return { ok: false, message: p.message, echo: p.echo };
+      if (!p.ok) return { ok: false, message: p.message, echo: p.echo, incomplete: !!p.incomplete, at: p.at };
       const cmds = p.commands.map(c => ({ ...c, ...(c.space == null && ['release', 'back', 'panic', 'gm', 'blackout', 'onair'].includes(c.op) ? { space: sp } : {}) }));
       if (b.playback && cmds.some(c => !PLAYBACK_OPS.has(c.op))) return { ok: false, message: 'TRIGGERS CARRY PLAYBACK COMMANDS ONLY', echo: p.echo };
       if (!cmds.length) return { ok: false, message: 'NOTHING TO RUN', echo: p.echo };
       return { ok: true, echo: p.echo, commands: cmds };
     },
+    // A trigger's stored commands as the line that types them (the TRIGGERS page shows lines, not JSON).
+    'POST /api/print': (q, b) => ({ ok: true, lines: (Array.isArray(b.cmds) ? b.cmds.slice(0, 500) : []).map(c => (Array.isArray(c) ? c.map(safePrint).join(' ; ') : safePrint(c))) }),
     'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
       tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
     // Companion (generic HTTP / JSON): flat variables, one per thing a button wants to light up.
@@ -326,6 +332,7 @@ export async function startLookServer(opts = {}) {
       if (b.line == null) return { ok: true, bar: bar.bar(), mode: bar.mode, history: bar.history.slice(0, 20) };
       return runLine(bar, String(b.line).slice(0, 500));
     },
+    'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
       const addr = req.socket.remoteAddress, now = Date.now();
@@ -357,6 +364,17 @@ export async function startLookServer(opts = {}) {
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
       if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
+      if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
+      // The panel runs the same parser and show compiler as the server (live check of the command line), so the
+      // pure modules they need are served as ES modules. Nothing that touches Node, files or the network.
+      if (url.pathname.startsWith('/qlx-src/')) {
+        const rel = url.pathname.slice('/qlx-src/'.length);
+        if (!BROWSER_MODULES.has(rel)) return send(res, 404, 'not found', 'text/plain');
+        return fs.readFile(path.join(HERE, rel), (e, data) => {
+          if (e) return send(res, 404, 'not found', 'text/plain');
+          res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-cache' }); res.end(data);
+        });
+      }
       return send(res, 404, 'not found', 'text/plain');
     } catch (e) { send(res, 400, { ok: false, message: String(e.message).toUpperCase() }); }
   });

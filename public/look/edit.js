@@ -127,10 +127,60 @@
     },
   });
 
+  // ---------- HOME PALETTE (on PALETTES) ----------
+  // The colour every fixture rests at (AC, Dec 6): a measured setpoint per fixture type, entered by the operator,
+  // plus per-fixture tweaks, like Eos's home palette. A user setting, so no Setup PIN. Each change is one typed
+  // line: HOME PROFILE <type> CCT 5400, HOME FIX <id> CCT 5520, ... CCT DEFAULT to clear. Blank = the shipped
+  // default (5600 K), which the show warns about until a setpoint is entered.
+  const HOME_PARAMS = ['cct', 'tint', 'hue', 'sat'];
+  const HOME_DEFAULT = { cct: 5600, tint: 0, hue: 0, sat: 0 };
+  let homeOpen = null;
+  async function homePalette(force = false) {
+    const box = $('#phome'); if (!box) return;
+    const S = Q.spaceOf(); if (!S) return;
+    const key = `${S.id}:${Q.show.seq}:${homeOpen}`;
+    if (!force && box.dataset.s === key) return;
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && !force) return;
+    box.dataset.s = key;
+    const doc = await Q.loadDoc();
+    const palId = doc.spaces?.[S.id]?.homePalette ?? doc.homePalette ?? null;
+    const P = (palId && doc.presets?.[palId]) || {};
+    const types = {};
+    for (const f of S.fixtures) { const F = Q.show.fixtures[f]; (types[F.profile] ||= []).push(f); }
+    const params = ids => HOME_PARAMS.filter(p => ids.some(f => Q.show.fixtures[f].params.includes(p)));
+    const cell = (line, cur, dflt) => {
+      const inp = h('input', { class: 'm', type: 'number', value: cur ?? '', placeholder: dflt != null ? String(dflt) : '', style: { width: '90px' } });
+      let last = String(cur ?? '');
+      const go = () => { const v = inp.value.trim(); if (v === last) return; last = v; Q.line(`${line} ${v === '' ? 'DEFAULT' : v}`); };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
+      inp.addEventListener('change', go);
+      return inp;
+    };
+    const rows = [];
+    for (const [pid, ids] of Object.entries(types)) {
+      const ps = params(ids);
+      if (!ps.length) continue;
+      const tweaks = ids.filter(f => P.values?.[f] && ps.some(p => P.values[f][p] != null)).length;
+      rows.push(h('tr', {},
+        h('td', {}, h('b', {}, U(doc.profiles?.[pid]?.name || pid)), h('div', { class: 'dim' }, `${ids.length} FIXTURE${ids.length > 1 ? 'S' : ''}`)),
+        h('td', {}, ps.map(p => h('label', { class: 'hp' }, U(p), cell(`HOME PROFILE ${pid} ${U(p)}`, P.profiles?.[pid]?.[p], HOME_DEFAULT[p])))),
+        h('td', { class: 'acts' }, h('button', { class: homeOpen === pid ? 'on' : '', onclick: () => { homeOpen = homeOpen === pid ? null : pid; homePalette(true); } }, `PER FIXTURE${tweaks ? ` (${tweaks})` : ''}`))));
+      if (homeOpen === pid) for (const f of ids) rows.push(h('tr', { class: 'sub' },
+        h('td', { class: 'dim' }, `↳ ${U(Q.show.fixtures[f].label)}`),
+        h('td', {}, ps.filter(p => Q.show.fixtures[f].params.includes(p)).map(p => h('label', { class: 'hp' }, U(p), cell(`HOME FIX ${f} ${U(p)}`, P.values?.[f]?.[p], P.profiles?.[pid]?.[p] ?? HOME_DEFAULT[p])))),
+        h('td', {})));
+    }
+    box.replaceChildren(
+      h('div', { class: 'hd' }, `HOME PALETTE · ${U(S.name)}`, h('span', { class: 'r' }, palId ? `${U(doc.presets?.[palId]?.name || palId)}${Q.show.spaces.filter(x => x.homePalette === palId).length > 1 ? ' · SHARED BY ' + Q.show.spaces.filter(x => x.homePalette === palId).map(x => U(x.name)).join(', ') : ''}` : 'none yet: the first setpoint makes one')),
+      h('p', { class: 'dim', style: { margin: '0 0 8px' } }, 'Where each fixture rests when nothing calls for it. Measure each fixture type and enter its setpoint; tweak single fixtures under it. Blank = the default (5600 K). Enter or leaving the box saves.'),
+      rows.length ? h('table', { class: 't' }, h('tr', {}, ['FIXTURE TYPE', 'SETPOINT', ''].map(x => h('th', {}, x))), rows) : h('p', { class: 'dim m' }, 'NO COLOUR FIXTURES IN THIS SPACE'));
+  }
+
   // ---------- PALETTES ----------
   Q.addPage('palettes', {
-    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'pbar' }), h('table', { class: 't', id: 'ptab' }))); },
+    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'pbar' }), h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' }))); },
     render() {
+      homePalette();
       $('#pbar').replaceChildren(h('span', { class: 'hd' }, 'PALETTES'), h('span', { class: 'dim m' }, 'Set the programmer, then record: CP colour, IP intensity, PR everything'),
         ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, `RECORD ${k}…`)),
         h('button', { onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'RECORD NAMED…'));

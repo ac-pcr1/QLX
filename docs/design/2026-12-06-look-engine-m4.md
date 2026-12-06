@@ -1,0 +1,236 @@
+# Look engine, milestone 4: web UI
+
+Builds on milestones 1 to 3 (`src/look/`). Milestone 4 gives the look engine a server and a panel. Every button sends the same typed command as the CLI, OSC and RossTalk, and every typed line goes through the same parser.
+
+- Server: `src/look/server.js`.
+- Panel: `public/look/`.
+- Help: `src/look/cli/help.js`.
+
+## Run it
+
+```
+npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234
+npm run look -- --station=<id>        # imports stations/<id> into stations/<id>/show.qlx.json on first run
+```
+
+The server's addresses:
+
+- `/` is the panel.
+- `/status` is a read-only status page.
+- `/help` is the printable cheat sheet.
+- `/api/*` is the API.
+- `/ws` is the live feed.
+
+Ports:
+
+- RossTalk 7788.
+- Closures 7789.
+- OSC 8000 (`--osc=0` turns it off).
+- sACN and TSL as in the show file.
+
+`--no-sacn` and `--no-tsl` are for a desk test.
+
+## Why a second server
+
+The Dec 5 panel (`src/server.js`, `public/v2/`) runs the cue-list engine, and AC parked cue lists. The look panel is a separate server with a new page set. It reuses v2's `core.css`, the bottom command bar, the board layout and the v2 keys. Nothing in `src/server.js` or `public/v2/` changes. When the look engine replaces the old one, `npm start` can point here and the old panel can go.
+
+## Pages
+
+There are three modes: RUN, EDIT and SETUP. One command bar sits at the bottom of every page.
+
+### RUN
+
+Typing on RUN pages goes into MANUAL.
+
+PLAYBACK has one board per space, or a single space through the filter tabs. Each board has:
+
+- **Header:** ON AIR toggle, PROG and MANUAL counts, and a SAFE toggle.
+- **LIVE and NEXT strips:** a dot per fixture, coloured from the resolved output.
+  - Tap a look and it becomes NEXT, with the strip showing what the space would look like after TAKE. This is preview before take, with no Live/Blind.
+  - TAKE puts it up. A double tap takes at once.
+  - HOME previews a release.
+- **Playback buttons:** BACK undoes the last TAKE, and RELEASE asks before it goes home.
+- **Overlays:** a hit is momentary. A level shows while an overlay runs.
+- **FX:** on and off, with level and Hz showing. BPM opens a box; blank goes back to the show file's rate. ALL OFF.
+- **GM:** a fader, sent at most every 80 ms. BLACKOUT.
+
+STAGE is a map of the space with a light per fixture:
+
+- **LIVE:** what goes out now.
+- **STAGE:** live plus the programmer, even on air.
+- **NEXT:** a chosen look as it would be after TAKE, with a TAKE button.
+
+A fixture sits where its optional `map: {x, y}` (percent of the plan) puts it. Fixtures without one are laid out in a grid. Click sends `FIX id`; shift-click adds to the selection.
+
+LOG is the trigger log: every input, mapped or not, refused ones in red.
+
+### EDIT
+
+Typing on EDIT pages goes into the PROGRAMMER.
+
+- **PROGRAMMER:**
+  - Group and fixture buttons.
+  - Level buttons (FULL, 85, 70, 50, 30, OUT, +10, -10) and CCT buttons (3200, 4300, 5600).
+  - The space's palettes.
+  - RECORD LOOK, RECORD STAGE, RECORD OVERLAY, UPDATE, CLEAR and CLEAR MANUAL.
+  - The programmer and MANUAL entries as a table.
+- **LIBRARY:**
+  - Looks, overlays and FX, each with TAKE/RELEASE and OPEN.
+  - The open object has UPDATE, COPY, LABEL and DELETE.
+  - A fields box that types `LOOK x TIME 3/5`, `OVERLAY goal HIT 2` or `FX x BPM 90`.
+  - The raw JSON from the show file.
+- **GROUPS:** SELECT, UPDATE, LABEL, DELETE and RECORD GROUP.
+- **PALETTES:**
+  - APPLY, UPDATE, LABEL and DELETE, plus RECORD CP, IP, PR and NAMED.
+  - The **home palette** editor (below).
+
+None of this needs the Setup PIN (AC, Dec 6: groups and palettes too).
+
+### SETUP
+
+SETUP needs the shared Setup PIN.
+
+- **CONFIG:** each space's name, universes (`1, 2:120` is universe 1 and universe 2 at priority 120), sACN priority, sync universe, fades and MANUAL on TAKE. Also the sACN output: frames a second, source name and default priority. Home, safe and home palette stay in the show file.
+- **TRIGGERS:** GPI, RossTalk and closure inputs.
+  - Each trigger is typed as a command line, for example `TAKE LOOK day ; TAKE OVERLAY bg-red`.
+  - It is parsed live by the server's parser and shown back as the line it stands for.
+  - Playback commands only.
+  - A closure can have an ON OPEN line.
+- **TSL:** per space, the UMD target: protocol, host, port, version and index, with the send status.
+- **PATCH:** universe tabs and a 512-address grid.
+  - Starts are marked and clashes show red. A click picks a fixture or a free address.
+  - The fixture table and form: id, label, profile, mode, universe, address and map position.
+  - The space follows the universe.
+
+Every Setup save is one `{op: "config", section, key, value}` command (`src/look/config.js`). The engine reloads the whole show as if from disk and refuses the edit with the first error. A patch overlap or a trigger that points nowhere is never half-applied.
+
+### Status page
+
+`/status` is read only, with no PIN. It refreshes every 2 s and shows:
+
+- Each space: look, on air, SAFE, blackout, GM, overlays, FX, programmer and MANUAL.
+- sACN frames, packets and errors.
+- RossTalk, closures and OSC listening, with the last message.
+- TSL send status.
+- Show warnings.
+- The last 40 log lines.
+
+## The command bar
+
+### Live check
+
+AC, Dec 6: flag invalid input before the line is sent.
+
+The panel loads the same parser and show compiler the server uses (`src/look/cli/parse.js` and `src/look/show.js`, served as ES modules from `/qlx-src/`). It parses each keystroke against a copy of the show compiled in the browser.
+
+- **Wrong line**, for example `GROUP keys AT 120`: the bar goes red, the bad word (`120`) is underlined, and the parser's message (`BAD LEVEL 120`) shows beside it. Enter doesn't send.
+- **Unfinished line**, for example `TAKE LOOK`, `COPY LOOK day`, `GROUP keys CCT`, or a name still being typed (`TAKE LOOK da`): the bar turns amber, says what it needs, and Enter doesn't send. Once a space follows the word, a name that doesn't exist counts as wrong.
+- **Good line:** a line typed in short form shows what it will run (`= GROUP keys AT 70`).
+
+`GROUP keys AT` is a good line, not an unfinished one: `AT` on its own takes the selection out of the layer, like Eos's AT ENTER.
+
+The server parses again on Enter, so a stale copy of the show can only miss a warning; it can never run a wrong command.
+
+The parser now reports where a failed line went wrong: `{incomplete, at: [start, end]}`. The terminal CLI ignores it.
+
+### Help
+
+AC, Dec 6: one source.
+
+`src/look/cli/help.js` holds the topics, each with syntax, examples and notes, plus the short forms and the keys. It feeds:
+
+- `HELP` and `HELP <topic>` on every command line: terminal, panel, OSC and RossTalk `CMD`. The topic can be its name or any word in it, so `HELP AT` and `HELP PANIC` both work.
+- The web help panel: F1, `?` on an empty line, or the HELP button. It is searchable, and clicking an example puts it on the line.
+- The keyboard map.
+- The printable cheat sheet: `/help`, or `node src/look/cli/help.js > cheat.html`.
+- `GET /api/help?topic=`.
+
+A test runs every example in the help through the parser, so the help can't drift from the grammar.
+
+### Keys
+
+These are the v2 keys, kept:
+
+- F1: help.
+- Up and Down: history of the last 100 lines.
+- Escape: clears the line.
+- Enter on an empty line: recalls the last line.
+- Typing anywhere on a page goes to the command line.
+
+## Home palette
+
+AC, Dec 6: a user setting, like Eos's home palette.
+
+The colour each fixture rests at is the space's home palette. It holds a measured setpoint per fixture type and a tweak per fixture where one differs. The operator enters these; 5600 K is only the shipped default. It lives on PALETTES, so it needs no PIN.
+
+- **Typed:**
+  - `HOME PROFILE <type> CCT 5400` sets a fixture type.
+  - `HOME FIX <id> CCT 5520` sets one fixture.
+  - `... CCT DEFAULT` clears either.
+  - TINT, HUE and SAT work the same way.
+- **The command:** `{op: "home", space, profile | fixture, param, value | null}`. It is an edit op, checked like every other.
+- **On the page:** a row per fixture type in the bar's space, with a box per colour parameter. Blank shows the default. PER FIXTURE opens a row per fixture, showing the type's setpoint as the placeholder. Enter or leaving a box saves it as the typed line.
+- **A space with no home palette** gets one (`<space>.home`) on its first setpoint.
+- **A shared home palette** (the show's `homePalette`) is edited in place, and the page says which spaces share it. A fixture type's measured setpoint is the same everywhere.
+
+## Setup PIN
+
+The PIN guards config, triggers, TSL, universes and patch only (AC, Dec 6). It never guards looks, overlays, FX, groups, palettes, the home palette, playback or typing.
+
+- `--setup-pin=` (or `QLX_SETUP_PIN`) fixes the PIN.
+- With neither, the first unlock sets one, kept hashed (pbkdf2) beside the show in `<show>.access.json`, never in the show file.
+- An unlock lasts 30 minutes from the last Setup save (`--setup-timeout=`). LOCK ends it.
+- Five wrong PINs in a minute lock that address out for the minute.
+
+## Other inputs
+
+### OSC
+
+UDP 8000, for Companion or QLab.
+
+- `/qlx/cmd [space] "<line>"` types a line in run mode (MANUAL). `/qlx/cmd/edit` types into the PROGRAMMER.
+- `/qlx/fire look`, `/qlx/overlay id 1|0`, `/qlx/fx id 1|0`, `/qlx/release space|all`, `/qlx/back space`, `/qlx/safe space|all 1|0`, `/qlx/onair space 1|0` and `/qlx/gm space level` are the same typed commands.
+- Bundles are read.
+
+### RossTalk
+
+`CMD <line>` types a line, as well as the M1 verbs.
+
+### Companion
+
+`GET /api/companion` gives flat variables:
+
+- Per space: `<space>_look`, `_look_name`, `_onair`, `_safe`, `_blackout`, `_gm`, `_programmer`, `_manual`, `_overlays` and `_fx`.
+- Per object: `look_<id>`, `overlay_<id>` and `fx_<id>`, as 0 or 1 for button feedback.
+
+### TSL
+
+Each space with a `tsl` target sends its look name, ON AIR, SAFE and the running FX through the existing `src/tsl.js`.
+
+## SAFE
+
+SAFE already exists as a command:
+
+- Typed: `SAFE`, `SAFE ALL`, `SAFE OFF`, with `PANIC` as another word for it.
+- RossTalk: `SAFE <space>|ALL [OFF]`.
+- OSC: `/qlx/safe`.
+- Each board has a SAFE button.
+
+## For AC to check
+
+1. A separate look server and panel beside the Dec 5 panel. The old one is untouched.
+2. Tap a look for NEXT, then TAKE (or double-tap). A single tap never goes live.
+3. OSC lines type into MANUAL unless sent to `/qlx/cmd/edit`.
+4. With no `--setup-pin`, the first PIN typed at SETUP becomes the PIN, stored hashed in `<show>.access.json`.
+5. Stage map positions: optional `map: {x, y}` per fixture, set on PATCH. Without one, fixtures sit on a grid.
+6. The Companion variable names above.
+7. Home palette: a space with none gets `<space>.home` on its first setpoint. A shared one is edited for every space that uses it.
+8. A name still being typed counts as unfinished (amber). With a space after it, it counts as wrong (red).
+
+## Not in this milestone
+
+- Undo (other than BACK).
+- The on-air TAKE rule.
+- Per-person logins (by design there are none).
+- Failover (milestone 5).
+- Screenshots: there is no browser in this environment, so the pages were checked through their API and module loading, not drawn.

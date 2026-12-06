@@ -582,6 +582,20 @@ node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a sta
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
 
+## Look engine web UI (milestone 4)
+
+The look engine's own server and panel. RUN (playback boards with preview before TAKE, a stage map, the trigger
+log), EDIT (programmer, looks, overlays, FX, groups, palettes and the home palette) and SETUP behind the shared
+PIN (config, triggers, TSL, patch). One command bar on every page checks each line as it is typed with the same
+parser as the server; F1 opens the help. Design and choices: `docs/design/2026-12-06-look-engine-m4.md`.
+
+```
+npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel on http://localhost:8080/
+```
+
+`/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
+OSC on UDP 8000 (`/qlx/cmd "TAKE LOOK day"`), RossTalk `CMD <line>` on 7788.
+
 ## Not built yet
 
 - KFSN's real patch, looks, hits and switcher macro names: waiting on KFSN.

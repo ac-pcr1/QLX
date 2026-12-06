@@ -25,3 +25,34 @@ export function configEdit(doc, cmd) {
   o[last] = structuredClone(cmd.value);
   return { ok: true, doc: next, message: `SET ${up(what)}` };
 }
+
+// The home palette edit ({ op: 'home' }). The space's home palette is the preset its homePalette names (or the
+// show's homePalette); with none, one is made for the space ("<space>.home") and named on it. A profile value is
+// the measured setpoint for that fixture type; a fixture value is a tweak that wins over it. null clears either.
+// A shared home palette is shared on purpose: a fixture type's measured setpoint is the same in every space.
+export function homeEdit(doc, cmd) {
+  const next = structuredClone(doc);
+  const S = next.spaces?.[cmd.space];
+  if (!isObj(S)) return { ok: false, message: `NO SPACE ${up(cmd.space)}` };
+  let id = S.homePalette ?? next.homePalette ?? null;
+  next.presets ||= {};
+  if (!id || !isObj(next.presets[id])) {
+    if (cmd.value === null) return { ok: false, message: 'NO HOME PALETTE' };
+    id = `${cmd.space}.home`;
+    next.presets[id] = { name: `Home: ${S.name || cmd.space}`, profiles: {} };
+    S.homePalette = id;
+  }
+  const P = next.presets[id];
+  const [sect, key] = cmd.fixture != null ? ['values', cmd.fixture] : ['profiles', cmd.profile];
+  const what = `HOME ${cmd.fixture != null ? 'FIX' : 'PROFILE'} ${up(key)} ${up(cmd.param)}`;
+  if (cmd.value === null) {
+    if (P[sect]?.[key]?.[cmd.param] == null) return { ok: false, message: `${what} IS NOT SET` };
+    delete P[sect][key][cmd.param];
+    if (!Object.keys(P[sect][key]).length) delete P[sect][key];
+    if (!P.profiles && !P.values) P.profiles = {};
+    return { ok: true, doc: next, message: `${what} CLEARED` };
+  }
+  P[sect] ||= {};
+  P[sect][key] = { ...(P[sect][key] || {}), [cmd.param]: cmd.value };
+  return { ok: true, doc: next, message: `${what} ${cmd.value}` };
+}

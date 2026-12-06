@@ -161,6 +161,7 @@
           h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Run the show; typing goes into MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups and palettes; typing goes into the PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
           h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
+          h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
         h('div', { id: 'stat' }),
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
@@ -222,7 +223,7 @@
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
   function cmdBar() {
-    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: 'GROUP KEYS AT 70 · TAKE LOOK DAY · HELP' });
+    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: 'GROUP KEYS AT 70 · TAKE LOOK DAY · F1 HELP' });
     inp.addEventListener('keydown', async e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -237,7 +238,7 @@
     const sp = h('select', { id: 'cmdspace', title: 'The space this command line types into', onchange: e => Q.setSpace(e.target.value) },
       Q.show.spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase())));
     return h('div', { id: 'cmd' },
-      h('span', { class: 'lbl', id: 'cmdlayer' }), sp, inp,
+      h('span', { class: 'lbl', id: 'cmdlayer' }), sp, h('span', { class: 'cmdwrap' }, inp),
       h('span', { class: 'res', id: 'cmdres' }),
       h('span', { id: 'cmdask' }),
       h('button', { title: 'Clear the selection on this command line', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); }) }, 'CLR SEL'));

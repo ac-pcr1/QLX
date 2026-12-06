@@ -75,6 +75,7 @@ export function printCommand(show, cmd, ctx = {}) {
       const mods = [cmd.type ? cmd.type.toUpperCase() : '', cmd.param ? cmd.param.toUpperCase() : '', cmd.replace ? 'REPLACE' : '', cmd.stage ? 'STAGE' : '', cmd.presets === 'preset' ? 'PALETTE' : cmd.presets === 'look' ? 'ONLY' : ''].filter(Boolean);
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}`;
     }
+    case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
     case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;

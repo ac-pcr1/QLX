@@ -39,7 +39,7 @@ export class CommandLine {
     if (this.open && this.mode === 'edit') parts.push(objectText(this.engine.show, this.open.kind, this.open.id).toUpperCase());
     if (this.mode === 'edit' && rt?.onAir) parts.push('ON AIR');
     else if (onStage) parts.push('ON STAGE');
-    return { layer, space: this.space, open: this.open, onAir: !!rt?.onAir, onStage, selection: printTargets(this.engine.show, this.selection),
+    return { layer, space: this.space, open: this.open, onAir: !!rt?.onAir, onStage, selection: printTargets(this.engine.show, this.selection), targets: this.selection,
       text: parts.join(' · ') };
   }
 
@@ -48,8 +48,8 @@ export class CommandLine {
     if (!String(line ?? '').trim()) return { ok: true, recall: this.history[0] ?? '' };
     const show = this.engine.show;
     const p = parse(line, this.ctx(), show);
-    if (!p.ok) return { ok: false, message: p.message, echo: p.echo };
-    if (p.help) return { ok: true, echo: 'HELP', message: p.help };
+    if (!p.ok) return { ok: false, message: p.message, echo: p.echo, incomplete: p.incomplete, at: p.at };
+    if (p.help) return { ok: true, echo: p.echo, message: p.help, help: p.help };
     // A typed answer to the pending question.
     if (this.pending) {
       const hit = this.pending.answers.find(a => a.line === p.echo);

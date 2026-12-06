@@ -17,7 +17,8 @@
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
-//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP
+//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP [topic]
+//              | HOME (PROFILE type | FIX id) param (value | DEFAULT)      the home palette's setpoints
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
 //                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
 //                         | RETRIGGER RESTART|IGNORE|STACK | LABEL text (last)
@@ -35,6 +36,7 @@
 import { PARAMS, rangeOf } from '../params.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
+import { helpFor } from './help.js';
 
 const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', PRESET: 'PALETTE',
   PANIC: 'SAFE', CHAN: 'CH', CHANNEL: 'CH', FIXTURE: 'FIX', EXCEPT: '-', INT: 'INTENSITY', COLOR: 'COLOUR' };
@@ -51,17 +53,23 @@ export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP 
 // ---- tokens ----
 export function tokenize(line) {
   const out = [];
+  const spans = []; // [start, end) of the typed word each token came from, for pointing at a bad token
   let force = false;
-  let text = String(line).trim();
-  if (text.endsWith('!')) { force = true; text = text.slice(0, -1).trim(); }
-  for (let w of text.split(/\s+/).filter(Boolean)) {
+  let text = String(line);
+  const t = text.trimEnd();
+  if (t.endsWith('!')) { force = true; text = t.slice(0, -1); }
+  const push = (tok, a, b) => { out.push(tok); spans.push([a, b]); };
+  for (const m of text.matchAll(/\S+/g)) {
+    let w = m[0];
+    let a = m.index;
+    const b = a + w.length;
     // glued keypad strings: 101T110A80, 1@50
-    if (/^\d+(?:[TtAa@]\d+(?:\.\d+)?)+$/.test(w)) { out.push(...w.match(/\d+(?:\.\d+)?|[TtAa@]/g)); continue; }
-    if (/^@./.test(w)) { out.push('@'); w = w.slice(1); }
-    if (/^AF$/i.test(w)) { out.push('AT', 'FULL'); continue; }
-    out.push(w);
+    if (/^\d+(?:[TtAa@]\d+(?:\.\d+)?)+$/.test(w)) { for (const g of w.matchAll(/\d+(?:\.\d+)?|[TtAa@]/g)) push(g[0], a + g.index, a + g.index + g[0].length); continue; }
+    if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
+    if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
+    push(w, a, b);
   }
-  return { tokens: out, force };
+  return { tokens: out, force, spans };
 }
 
 const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
@@ -95,11 +103,12 @@ const fail = m => { throw new Fail(m); };
 
 // ---- the parser ----
 export function parse(line, ctx, show) {
-  const { tokens, force } = tokenize(line);
+  const { tokens, force, spans } = tokenize(line);
   let i = 0;
+  let pastEnd = false; // the parser asked for a token the line doesn't have yet
   const peek = (k = 0) => tokens[i + k];
   const pw = (k = 0) => word(peek(k));
-  const next = () => tokens[i++];
+  const next = () => { if (i >= tokens.length) pastEnd = true; return tokens[i++]; };
   const end = () => i >= tokens.length;
   const rest = () => tokens.slice(i).join(' ');
   let space = ctx.space;
@@ -109,7 +118,13 @@ export function parse(line, ctx, show) {
   const out = c => ({ ok: true, force, commands: c, echo: c.map(x => printCommand(show, x, pctx)).join('; ') });
   try {
     if (!tokens.length) return { ok: true, force, commands: [], echo: '' };
-    if (pw() === 'HELP' || pw() === '?') return { ok: true, force, commands: [], echo: 'HELP', help: HELP };
+    if (pw() === 'HELP' || pw() === '?') {
+      next();
+      const topic = rest();
+      const text = helpFor(topic);
+      if (text == null) fail(`NO HELP FOR ${topic.toUpperCase()}`);
+      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text };
+    }
     if (pw() === 'SPACE') {
       next();
       const sp = findSpace(show, next());
@@ -232,6 +247,35 @@ export function parse(line, ctx, show) {
       if (pw() === 'TIME') { next(); t = seconds(next()); }
       done();
       return out([{ op: 'gm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
+    }
+    // HOME PROFILE bicolour-panel CCT 5600 | HOME FIX key-r CCT 5520 | ... CCT DEFAULT (the home palette, AC Dec 6)
+    if (w === 'HOME') {
+      next();
+      const k = pw();
+      if (k !== 'PROFILE' && k !== 'FIX') fail('HOME PROFILE OR HOME FIX');
+      next();
+      const ref = next();
+      if (ref == null) fail(`HOME ${k} WHAT`);
+      const cmd = { op: 'home', space };
+      if (k === 'FIX') { const id = findFixture(show, ref); if (!id || show.fixtures[id].space !== space) fail(`NO FIX ${ref.toUpperCase()}`); cmd.fixture = id; }
+      else {
+        const lo = ref.toLowerCase();
+        const pid = S.fixtures.map(f => show.fixtures[f].profile).find(p => p.toLowerCase() === lo);
+        if (!pid) fail(`NO PROFILE ${ref.toUpperCase()}`);
+        cmd.profile = pid;
+      }
+      const pk = word(next());
+      if (pk == null) fail('HOME NEEDS A PARAMETER');
+      if (pk !== 'INTENSITY' && !PARAM_WORDS.has(pk)) fail(`BAD PARAM ${pk}`);
+      cmd.param = pk.toLowerCase();
+      const v = next();
+      if (v == null) fail(`${pk} NEEDS A VALUE`);
+      const vw = word(v);
+      if (vw === 'DEFAULT' || vw === 'OFF') cmd.value = null;
+      else if (NUM.test(v)) { const [lo, hi] = rangeOf(cmd.param); if (+v < lo || +v > hi) fail(`BAD ${pk} ${v}`); cmd.value = +v; }
+      else fail(`BAD ${pk} ${v.toUpperCase()}`);
+      done();
+      return out([cmd]);
     }
     if (w === 'CLEAR') {
       next();
@@ -511,7 +555,39 @@ export function parse(line, ctx, show) {
     if (t != null) cmd.time = t;
     return withSel(out([cmd]));
   } catch (e) {
-    if (e instanceof Fail) return { ok: false, force, commands: [], message: e.message, echo: tokens.join(' ').toUpperCase() };
-    throw e;
+    if (!(e instanceof Fail)) throw e;
+    return { ok: false, force, commands: [], message: e.message, echo: tokens.join(' ').toUpperCase(),
+      ...blame(line, tokens, spans, i, pastEnd, e.message, show) };
   }
+}
+
+// Where a failed line went wrong, for the bar (AC, Dec 6: flag a bad line before it is sent, but don't go red while
+// the operator is still typing). Returns { incomplete, at: [start, end) | null }.
+//   incomplete: the line stops short (TAKE LOOK, COPY LOOK day, GROUP keys CCT) or its last word, still being
+//               typed, starts a word or a name the show knows (TAKE LOOK da). Enter still doesn't send it.
+//   at:         the typed word to mark: the token the error names, else the one the parser stopped on.
+const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
+  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'TO', 'LABEL',
+  'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
+  'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',
+  'SIZE', 'SPREAD', 'ORDER', 'FORWARD', 'REVERSE', 'DIRECTION', 'BOUNCE', 'FADE', 'SMOOTH', 'SEED', 'DURATION', 'LOOP', 'ONTAKE', 'STOP', 'KEEP',
+  'STEPS', 'INTENSITY', 'HOME', 'PROFILE', 'DEFAULT', ...PARAM_WORDS];
+function blame(line, tokens, spans, i, pastEnd, message, show) {
+  const words = new Set(String(message).toUpperCase().split(/\s+/));
+  let k = -1;
+  for (let j = Math.min(i, tokens.length - 1); j >= 0; j--) if (words.has(String(tokens[j]).toUpperCase())) { k = j; break; }
+  const last = tokens.length - 1;
+  const typingLast = k === last && !/\s$/.test(String(line)) && startsKnown(tokens[k], show);
+  const incomplete = pastEnd || typingLast || (i >= tokens.length && k !== last);
+  if (k < 0 && !incomplete) k = Math.min(i, last);
+  return { incomplete, at: k >= 0 ? spans[k] : null };
+}
+function startsKnown(tok, show) {
+  const t = String(tok).toUpperCase();
+  if (!t) return false;
+  if (KEYWORDS.some(w => w.startsWith(t) && w !== t)) return true;
+  for (const sec of ['looks', 'overlays', 'fx', 'groups', 'fixtures', 'presets', 'spaces'])
+    for (const o of Object.values(show?.[sec] || {}))
+      if (String(o.id).toUpperCase().startsWith(t) && String(o.id).toUpperCase() !== t) return true;
+  return false;
 }
