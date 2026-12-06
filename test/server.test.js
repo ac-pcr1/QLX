@@ -257,37 +257,42 @@ test('two copies: the follower passes commands on, takes over when the leader di
   }
 });
 
-test('Setup is programmer only: the server refuses patch, look editing and config until the PIN unlocks it', async () => {
+test('Setup PIN guards Setup and config pages only: patch, universes and config wait for it; look edits do not', async () => {
   const who = await get('/api/setup/whoami', null);
   assert.equal(who.programmer, false); assert.equal(who.pinSet, true); assert.equal(who.timeoutMin, 30);
   assert.equal((await get('/api/setup/whoami')).programmer, true);
-  assert.equal(await status('/api/setup/main/rig'), 403);
   assert.equal(await status('/api/config'), 403);
+  assert.equal(await status('/api/setup/universes'), 403);
   assert.equal(await status('/api/setup/main/addFixture', 'POST'), 403);
-  assert.equal(await status('/api/spaces/interview/looks/standard/save', 'POST'), 403);
-  assert.equal(await status('/api/spaces/interview/preview', 'POST'), 403);
-  assert.equal(await status('/api/setup/main/rig', 'GET', 'made-up-session'), 403);
+  assert.equal(await status('/api/config', 'GET', 'made-up-session'), 403);
+  // EDIT pages need no PIN (AC, 2026-12-06): reading the rig, look editing and preview
+  assert.equal(await status('/api/setup/main/rig'), 200);
+  assert.equal(await status('/api/spaces/interview/looks/standard/save', 'POST'), 200);
+  assert.equal(await status('/api/spaces/interview/preview', 'POST'), 200);
+  // MANUAL, PARK, the KGO 3D cue save and capture still ask for it until AC decides
+  assert.equal(await status('/api/spaces/interview/manual', 'POST'), 403);
+  assert.equal(await status('/api/spaces/interview/park', 'POST'), 403);
   // operators keep the Studio: firing a look needs no PIN
   assert.equal((await post('/api/spaces/interview/fire', { look: 'standard' }, null)).ok, true);
   // a wrong PIN is refused and logged; LOCK ends a session
   assert.equal((await fetch(base + '/api/setup/unlock', { method: 'POST', body: JSON.stringify({ pin: '0000' }) })).status, 403);
   assert.ok((await get('/api/log?n=20', null)).some(e => e.type === 'refused' && /Wrong programmer PIN/.test(e.message)));
   const tmp = (await post('/api/setup/unlock', { pin: PIN }, null)).session;
-  assert.equal(await status('/api/setup/main/rig', 'GET', tmp), 200);
+  assert.equal(await status('/api/config', 'GET', tmp), 200);
   await post('/api/setup/lock', {}, tmp);
-  assert.equal(await status('/api/setup/main/rig', 'GET', tmp), 403);
+  assert.equal(await status('/api/config', 'GET', tmp), 403);
   // changing the PIN needs the current one
   assert.equal((await post('/api/setup/pin', { current: '9999', pin: '13579' })).ok, false);
   assert.equal((await post('/api/setup/pin', { pin: '13579' }, null)).ok, false);
   assert.equal((await post('/api/setup/pin', { current: PIN, pin: '13579' })).ok, true);
   assert.ok((await post('/api/setup/unlock', { pin: '13579' }, null)).session);
   assert.equal((await post('/api/setup/pin', { current: '13579', pin: PIN })).ok, true);
-  // edits made unlocked log as the programmer
+  // Setup edits log as the programmer; group edits are EDIT-page work and log who made them
   await post('/api/setup/main/createGroup', { label: 'Log test', by: 'someone' });
-  assert.ok((await get('/api/log?n=10', null)).some(e => e.type === 'rig' && e.by === 'Programmer'));
+  assert.ok((await get('/api/log?n=10', null)).some(e => e.type === 'rig' && e.by === 'someone'));
   await post('/api/setup/main/reset', {});
-  // look playback priority and per-universe sACN priority are programmer only too
-  assert.equal(await status('/api/spaces/interview/looks/standard/playback', 'POST'), 403);
+  assert.ok((await get('/api/log?n=10', null)).some(e => e.type === 'rig' && e.by === 'Programmer'));
+  // per-universe sACN priority is Setup; look playback priority is an EDIT-page setting (no PIN)
   assert.equal(await status('/api/setup/universe/1/priority', 'POST'), 403);
   const pb = await post('/api/spaces/interview/looks/standard/playback', { priority: 8, intensity: 'htp' });
   assert.equal(pb.ok, true); assert.equal(pb.priority, 8); assert.equal(pb.intensity, 'htp');

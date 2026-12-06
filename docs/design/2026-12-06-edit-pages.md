@@ -1,5 +1,7 @@
 # EDIT pages: CUES, GROUPS, PALETTES, SUBS, PLAYBACK
 
+> **2026-12-06:** the look engine (QLX as a non-tracking look server) supersedes the cue-list parts (CUES page, cue field words); the shared patterns P1 to P10 still stand. See `2026-12-06-dev-alignment.md`.
+
 Design review, 2026-12-06. Source: GitHub `UX1` @ 009cc04 (= main 4864279 + handoff), run with `--sim` at 1920x1080.
 Command forms follow the CLI plan (`2026-12-06-cli-plan.md`, other thread): target first, sticky selection, `+`/`-`,
 `LABEL object text`, `RECORD object`. Where this doc needs something from the parser it says so in §7.
