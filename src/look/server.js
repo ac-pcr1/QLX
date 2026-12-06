@@ -544,6 +544,7 @@ export async function startLookServer(opts = {}) {
         // SETUP > KIOSKS previews a kiosk with the Setup session: what it shows, never a fire.
         const pv = url.searchParams.get('preview'), pvExp = pv && sessions.get(pv);
         if (!K && pvExp && pvExp > Date.now() && engine.show.kiosks?.[km[1]] && !km[2]) return send(res, 200, { ...kioskState(engine.show.kiosks[km[1]]), preview: true });
+        if (!K && pv) return send(res, 403, { ok: false, message: 'PREVIEW: UNLOCK SETUP AGAIN (THE SETUP SESSION ENDED)' });
         if (!K) return send(res, 403, { ok: false, message: 'THIS KIOSK IS NOT SET UP: ASK FOR A NEW LINK' });
         if (km[2]) return req.method === 'POST' ? send(res, 200, kioskFire(K, body)) : send(res, 405, { ok: false, message: 'POST' });
         return send(res, 200, kioskState(K));
