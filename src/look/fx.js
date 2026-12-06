@@ -50,8 +50,8 @@ export function fxDefaults(type = 'wave', param = 'intensity') {
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const frac = x => x - Math.floor(x);
-const HS = new Set(['hue', 'sat']), CT = new Set(['cct', 'tint']), EM = new Set(EMITTERS);
-export const cmOf = p => (HS.has(p) ? 'hs' : CT.has(p) ? 'cct' : EM.has(p) ? 'emit' : null);
+const HS = new Set(['hue', 'sat']), CT = new Set(['cct', 'tint']), EM = new Set(EMITTERS), XY = new Set(['x', 'y']);
+export const cmOf = p => (HS.has(p) ? 'hs' : CT.has(p) ? 'cct' : EM.has(p) ? 'emit' : XY.has(p) ? 'xy' : null);
 
 // ---- deterministic noise ----
 export function hash32(...xs) {

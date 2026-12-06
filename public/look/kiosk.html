@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>QLX kiosk</title>
+<meta name="theme-color" content="#07090b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/look/icons/apple-touch-icon.png">
+<!-- QLX kiosk: a locked-down playback page for one space (SETUP > KIOSKS). It fires only what its kiosk lists, with
+     the kiosk's key; the server checks every tap. No menus, no command line, no other spaces. On air it locks. -->
+<style>
+  :root{--accent:#2fd17c;--bg:#07090b;--p1:#11161c;--p2:#171e26;--ln:#26313d;--tx:#e8eef4;--dim:#8a97a6;--live:#2fd17c;--air:#ff3b30;--next:#ffb020;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
+  #app{display:flex;flex-direction:column;height:100%}
+  header{display:flex;align-items:center;gap:16px;height:72px;padding:0 24px;border-bottom:1px solid var(--ln);flex:none}
+  header h1{margin:0;font:700 26px var(--mono);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .sp{font:600 13px var(--mono);letter-spacing:.12em;color:var(--dim);white-space:nowrap}
+  header .fill{flex:1}
+  header .link{font:600 12px var(--mono);letter-spacing:.1em;color:var(--dim);min-width:90px;text-align:right}
+  header .link::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--live);margin-right:8px}
+  header .link.bad{color:#ff8a80} header .link.bad::before{background:var(--air)}
+  main{flex:1;overflow:auto;padding:20px 24px 28px;position:relative}
+  h2{margin:0 0 10px;font:600 12px var(--mono);letter-spacing:.14em;color:var(--dim)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:22px}
+  .tile{position:relative;height:120px;padding:16px 18px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);color:var(--tx);text-align:left;
+    font:700 20px/1.2 var(--mono);letter-spacing:.04em;display:flex;align-items:flex-end;overflow:hidden;cursor:pointer}
+  .tile span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tile i{position:absolute;top:14px;right:16px;font:600 11px var(--mono);font-style:normal;letter-spacing:.12em;color:var(--dim)}
+  .tile:active{transform:scale(.985)}
+  .tile.on{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--bg))}
+  .tile.on i{color:var(--accent)}
+  .tS .tile{height:84px;font-size:16px;padding:12px 14px} .tS .grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  .tL .tile{height:170px;font-size:26px;padding:20px 22px} .tL .grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+  .noheads h2{display:none}
+  header img{height:44px;max-width:220px;object-fit:contain}
+  header .titles{display:flex;flex-direction:column;min-width:0}
+  header .sub{font:13px system-ui,sans-serif;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pv{display:none;font:700 11px var(--mono);letter-spacing:.12em;color:var(--next);border:1px solid var(--next);border-radius:4px;padding:3px 8px}
+  .preview #pv{display:inline-block}
+  .tile.busy{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+  .tile{overflow:hidden;isolation:isolate}
+  .tile .fill{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--accent) 30%,transparent);transform-origin:left center;transform:scaleX(0);animation:kfill 1s linear forwards;pointer-events:none}
+  .tile .fill::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent);opacity:1}
+  .tile .fill.out{background:color-mix(in srgb,var(--dim) 30%,transparent);animation-name:kfillout}
+  .tile .fill.out::after{background:var(--dim)}
+  .tile.done::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--accent);animation:kdone .7s ease-out forwards;pointer-events:none}
+  @keyframes kfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes kfillout{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+  @keyframes kdone{from{opacity:.55}to{opacity:0}}
+  .tile.off{border-style:dashed}
+  .tile.alloff{background:#2a1513;border-color:#5a2a27;color:#ffb4ae}
+  .locked .tile{opacity:.35;pointer-events:none}
+  #banner{display:none;position:sticky;top:0;z-index:2;margin:-4px 0 16px;padding:14px 18px;border-radius:10px;font:700 16px var(--mono);letter-spacing:.1em}
+  #banner.air{display:block;background:var(--air);color:#fff}
+  #banner.lost{display:block;background:#3a2a10;color:var(--next);border:1px solid var(--next)}
+  #msg{display:none;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;padding:40px;font:700 22px/1.5 var(--mono);letter-spacing:.06em;color:var(--dim)}
+  #msg.show{display:flex}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 20px;border-radius:10px;background:#3a1512;color:#ffb4ae;font:600 14px var(--mono);letter-spacing:.06em;opacity:0;transition:opacity .2s;pointer-events:none}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body oncontextmenu="return false">
+<div id="app">
+  <header><img id="logo" alt="" hidden><div class="titles"><h1 id="name">KIOSK</h1><span class="sub" id="sub"></span></div><span class="sp" id="space"></span><span class="fill"></span><span id="pv">PREVIEW</span><span class="link" id="link">LINK</span></header>
+  <main id="main">
+    <div id="banner"></div>
+    <div id="looks"></div>
+    <div id="toggles"></div>
+    <div id="msg"></div>
+  </main>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  const id = decodeURIComponent(location.pathname.split('/')[2] || '');
+  const store = `qlx.kiosk.${id}`;
+  const params = new URLSearchParams(location.search);
+  const preview = params.get('preview');
+  let key = params.get('key');
+  if (!preview) try { if (key) localStorage.setItem(store, key); else key = localStorage.getItem(store); } catch {}
+  if (preview) document.body.classList.add('preview');
+  // The key stays on the device, not in the address bar.
+  if (params.has('key') && !preview) history.replaceState(null, '', location.pathname);
+  // Installable as its own app: the manifest opens this kiosk. An iPad home-screen app has its own storage,
+  // so the key goes in the manifest's start address (the server checks it first).
+  if (id && !preview) {
+    const m = document.createElement('link'); m.rel = 'manifest';
+    m.href = `/manifest.webmanifest?kiosk=${encodeURIComponent(id)}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
+    document.head.append(m);
+    if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let state = null, sig = '', busy = null, lost = 0;
+  const runs = new Map(), done = new Map();   // fades running on tiles, and tiles just done
+
+  const toast = t => { const x = $('#toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('show'), 2200); };
+  const message = t => { const m = $('#msg'); m.textContent = t; m.classList.toggle('show', !!t); $('#looks').hidden = $('#toggles').hidden = !!t; };
+
+  function draw() {
+    if (!state) return;
+    const st = state.style || {}, root = document.documentElement.style;
+    $('#name').textContent = (st.title || state.name).toUpperCase();
+    $('#sub').textContent = st.subtitle || '';
+    $('#space').textContent = state.space.name.toUpperCase();
+    const logo = $('#logo'); if (st.logo) { if (logo.src !== st.logo) logo.src = st.logo; logo.hidden = false; } else logo.hidden = true;
+    root.setProperty('--accent', st.accent || '#2fd17c'); root.setProperty('--bg', st.bg || '#07090b');
+    const m = $('#main'); m.classList.toggle('tS', st.tile === 'S'); m.classList.toggle('tL', st.tile === 'L'); m.classList.toggle('noheads', st.headings === false);
+    for (const g of document.querySelectorAll('.grid')) g.style.gridTemplateColumns = st.columns ? `repeat(${st.columns},1fr)` : '';
+    document.title = `${st.title || state.name} · QLX`;
+    const locked = state.onAir || lost > 2;
+    $('#main').classList.toggle('locked', locked);
+    const b = $('#banner');
+    b.className = state.onAir ? 'air' : lost > 2 ? 'lost' : '';
+    b.textContent = state.onAir ? 'ON AIR · LOCKED' : lost > 2 ? 'NO LINK TO THE LIGHTING CONTROLLER · RETRYING' : '';
+    // Fades running (AC, Dec 6): a fill across the tile for as long as the fade runs, then DONE. The end is kept
+    // unless it moves for real, so the fill doesn't restart with every update.
+    const t = performance.now(), seen = new Set();
+    const put = (k, r) => { if (!r) return; seen.add(k); const o = runs.get(k), end = t + r.left; runs.set(k, o && o.ms === r.ms && o.dir === r.dir && Math.abs(o.end - end) < 300 ? o : { end, ms: r.ms, dir: r.dir }); };
+    for (const it of state.items) put(`${it.kind}:${it.id}`, it.run);
+    put('release', state.releaseRun);
+    for (const [k, r] of runs) {
+      if (r.end <= t + 30) { runs.delete(k); done.set(k, t + 700); }
+      else if (!seen.has(k)) runs.delete(k);
+      else { clearTimeout(r.timer); r.timer = setTimeout(draw, r.end - t + 20); }
+    }
+    for (const [k, u] of done) if (u <= t) done.delete(k); else setTimeout(draw, u - t + 20);
+    // Tiles are rebuilt only when the list, what is up or a fill changes; size never changes.
+    const s = JSON.stringify([state.items.map(({ run, ...it }) => it), state.release, busy, [...runs].map(([k, r]) => [k, Math.round(r.end)]), [...done.keys()]]);
+    if (s === sig) return;
+    sig = s;
+    const looks = state.items.filter(i => i.kind === 'look'), toggles = state.items.filter(i => i.kind !== 'look');
+    const fill = (b, k) => {
+      const r = runs.get(k), now = performance.now();
+      if (r) { const f = el('b', 'fill' + (r.dir === 'out' ? ' out' : '')); f.style.animationDuration = `${r.ms}ms`; f.style.animationDelay = `${-Math.max(0, r.ms - (r.end - now))}ms`; b.append(f); b.classList.add('running'); }
+      if (done.has(k)) b.classList.add('done');
+      return b;
+    };
+    const tile = (it, label) => {
+      const t = el('button', 'tile' + (it.on ? ' on' : '') + (it.kind !== 'look' && !it.on ? ' off' : '') + (busy === `${it.kind}:${it.id}` ? ' busy' : ''));
+      t.append(el('span', '', it.name.toUpperCase()), el('i', '', label));
+      t.onclick = () => fire({ kind: it.kind, id: it.id });
+      return fill(t, `${it.kind}:${it.id}`);
+    };
+    const L = $('#looks'); L.replaceChildren();
+    if (looks.length) {
+      L.append(el('h2', '', 'LOOKS'));
+      const g = el('div', 'grid'); for (const it of looks) g.append(tile(it, it.on ? 'UP' : '')); L.append(g);
+    }
+    const T = $('#toggles'); T.replaceChildren();
+    if (toggles.length || state.release) {
+      T.append(el('h2', '', toggles.length ? 'ON / OFF' : ''));
+      const g = el('div', 'grid');
+      for (const it of toggles) g.append(tile(it, it.on ? 'ON' : 'OFF'));
+      if (state.release) { const a = el('button', 'tile alloff' + (busy === 'release' ? ' busy' : '')); a.append(el('span', '', 'ALL OFF'), el('i', '', 'HOME')); a.onclick = () => fire({ release: true }); g.append(fill(a, 'release')); }
+      T.append(g);
+    }
+    if (!looks.length && !toggles.length && !state.release) message('NOTHING ON THIS KIOSK YET'); else message('');
+    for (const g of document.querySelectorAll('.grid')) g.style.gridTemplateColumns = state.style?.columns ? `repeat(${state.style.columns},1fr)` : '';
+  }
+
+  async function poll() {
+    if (!id || (!key && !preview)) { message('THIS SCREEN IS NOT SET UP AS A KIOSK · OPEN THE LINK FROM SETUP > KIOSKS'); return setTimeout(poll, 5000); }
+    try {
+      const r = await fetch(`/api/k/${encodeURIComponent(id)}${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`, { headers: key ? { 'x-qlx-kiosk': key } : {}, cache: 'no-store' });
+      const j = await r.json();
+      if (r.status === 403) { state = null; sig = ''; message(j.message || 'THIS KIOSK IS NOT SET UP'); $('#link').className = 'link bad'; return setTimeout(poll, 5000); }
+      lost = 0; state = j; $('#link').className = 'link'; $('#link').textContent = 'LINK'; draw();
+    } catch {
+      lost++; $('#link').className = 'link bad'; $('#link').textContent = 'NO LINK'; draw();
+    }
+    setTimeout(poll, 1000);
+  }
+
+  async function fire(b) {
+    if (preview) return toast('PREVIEW: TAPS DO NOTHING HERE');
+    if (!state || state.onAir || busy) return;
+    busy = b.release ? 'release' : `${b.kind}:${b.id}`; draw();
+    try {
+      const r = await fetch(`/api/k/${encodeURIComponent(id)}/fire`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-qlx-kiosk': key }, body: JSON.stringify(b) });
+      const j = await r.json();
+      if (!j.ok) toast(j.message || 'REFUSED');
+      if (j.state) state = j.state;
+    } catch { toast('NO LINK'); }
+    busy = null; sig = ''; draw();
+  }
+
+  // Keep a wall screen awake while the page is open (where the browser allows it).
+  const wake = async () => { try { await navigator.wakeLock?.request('screen'); } catch {} };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  wake();
+  poll();
+})();
+</script>
+</body>
+</html>

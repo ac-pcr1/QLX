@@ -20,7 +20,7 @@ import '../public/v2/deckmap.js';
 const { dialStep, dialText } = globalThis.LXDeckMap;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = '0.3.0';
+import { VERSION } from './version.js';
 
 // ---------- options ----------
 const args = Object.fromEntries(process.argv.slice(2).map(a => {

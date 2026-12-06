@@ -14,9 +14,10 @@
 //   7. grand master  intensity only
 //   8. safe          work light values, snap, nothing above them
 // Then output.js applies trim and the profile and writes DMX.
-import { classOf, lerpParam, progress, classTime, delayOf } from './params.js';
+import { classOf, lerpParam, progress, classTime, delayOf, isStrobe } from './params.js';
 import { slotHome } from './profile.js';
 import { applyFx, cmOf } from './fx.js';
+import { nativeXy } from './colour.js';
 
 export function entryValue(show, e) {
   if (typeof e.v === 'number') return e.v;
@@ -42,7 +43,10 @@ export function homeState(show, S) {
   const pal = S.homePalette ? show.presets[S.homePalette]?.values : null;
   for (const id of S.fixtures) {
     const F = show.fixtures[id], o = st[id] = {}, hp = pal?.[id];
-    for (const p of F.params) o[p] = hp?.[p] ?? slotHome(F.mode, p);
+    for (const p of F.params) {
+      if (p === 'x' || p === 'y') { if (hp?.[p] != null) { o[p] = hp[p]; o._cm = 'xy'; } continue; }   // xy only where the home palette sets it
+      o[p] = hp?.[p] ?? slotHome(F.mode, p);
+    }
   }
   return applyEntries(show, st, S.home);
 }
@@ -71,7 +75,9 @@ export function baseState(show, S, base, now) {
     let moved = false;
     for (const [p, b] of Object.entries(tv)) {
       if (p === '_cm') continue;
-      const a = fv[p] ?? b;
+      let a = fv[p] ?? b;
+      // Into an xy colour from CCT or hue/sat: start from the xy the fixture showed.
+      if (fv[p] == null && (p === 'x' || p === 'y')) { const n = nativeXy(fv); if (n) a = n[p === 'x' ? 0 : 1]; }
       const t = classTime(timing, S.fade, classOf(p), b > a);
       const k = progress(now, base.at, t, delay);
       if (k > 0) moved = true;
@@ -81,6 +87,17 @@ export function baseState(show, S, base, now) {
     if (cm) o._cm = cm;
   }
   return out;
+}
+
+// How long a base fade runs in all, delay included (seconds): the slowest class, up or down. For progress on
+// the buttons (AC, Dec 6), not for levels, which go parameter by parameter.
+export function baseDuration(show, S, base) {
+  if (!base || !base.from) return 0;
+  const L = base.look ? show.looks[base.look] : null;
+  const timing = base.fade != null ? { intensity: base.fade, color: base.fade, other: base.fade, delay: L?.timing?.delay ?? 0 } : L?.timing;
+  let t = 0;
+  for (const cls of ['intensity', 'color', 'other']) for (const up of [true, false]) t = Math.max(t, classTime(timing, S.fade, cls, up) || 0);
+  return (delayOf(timing, S.fade) || 0) + t;
 }
 
 // An overlay instance: { overlay, at, p0, rel }. p0 = level it started from (re-fired while still visible),
@@ -167,6 +184,9 @@ export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, maste
   const g = gmLevel(rt, now);
   if (g < 100) for (const o of Object.values(st)) if (o.intensity != null) o.intensity *= g / 100;
   if (rt.safe) applyEntries(show, st, S.safe);
+  // Strobe lock (AC, Dec 6: "the last thing I want to do is have a strobing light"): unless the show allows
+  // strobe, and always under SAFE, every strobe and shutter goes back to its profile home (open).
+  if (rt.safe || show.output?.strobe !== 'allow') for (const o of Object.values(st)) for (const p of Object.keys(o)) if (isStrobe(p)) delete o[p];
   return st;
 }
 

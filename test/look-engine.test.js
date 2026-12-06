@@ -278,3 +278,19 @@ test('home palette: a space can pick its own, its home block wins, and a missing
   raw.spaces.flash1.homePalette = 'nope';
   assert.ok(loadShow(raw).errors.some(x => /homePalette: no preset "nope"/.test(x)));
 });
+
+test('status: a running fade, overlay or hit says how long it runs and how long is left, for the button fill', () => {
+  const { e, at } = rig();
+  e.exec({ op: 'fire', look: 'night' });                       // intensity up 2 down 4, colour 4: 4 s in all
+  at(1000);
+  assert.deepEqual(e.status().interview.fade, { ms: 4000, left: 3000, look: 'night', via: 'take' });
+  at(4000); assert.equal(e.status().interview.fade, undefined, 'done');
+  e.exec({ op: 'back', space: 'interview' });                 // backFade unset: 2 s
+  at(4500); assert.deepEqual(e.status().interview.fade, { ms: 2000, left: 1500, look: null, via: 'back' });
+  e.exec({ op: 'overlay', overlay: 'bg-red', on: true });      // in 0.5
+  at(4600); assert.deepEqual(e.status().interview.overlays[0].run, { ms: 500, left: 400, dir: 'in' });
+  at(5000); e.exec({ op: 'overlay', overlay: 'bg-red', on: false });   // out 1
+  at(5250); assert.deepEqual(e.status().interview.overlays[0].run, { ms: 1000, left: 750, dir: 'out' });
+  e.exec({ op: 'overlay', overlay: 'goal', on: true });        // hit: in 0, hold 2, out 1.5
+  at(6250); assert.deepEqual(e.status().interview.overlays.find(o => o.overlay === 'goal').run, { ms: 3500, left: 2500, dir: 'hit' });
+});

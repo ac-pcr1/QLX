@@ -3,7 +3,7 @@
 // Pure JavaScript, no Node or DOM imports.
 import { parseTarget, targetText } from '../targets.js';
 
-const fmt = n => String(Math.round(n * 1000) / 1000);
+const fmt = n => String(Math.abs(n) < 1 ? Math.round(n * 1e5) / 1e5 : Math.round(n * 1000) / 1000);
 export const timeText = t => (typeof t === 'object' && t ? `${t.up != null ? fmt(t.up) : ''}/${t.down != null ? fmt(t.down) : ''}` : fmt(t));
 const PAL_WORD = { color: 'CP', intensity: 'IP', all: 'PR' };
 
@@ -62,7 +62,10 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'set': {
       const parts = [printTargets(show, cmd.targets)];
       const vals = Object.entries(cmd.values || {}).sort(([a], [b]) => (a === 'intensity' ? -1 : b === 'intensity' ? 1 : 0));
-      for (const [p, v] of vals) parts.push(valueText(show, p, v));
+      for (const [p, v] of vals) {
+        if (p === 'y' && typeof v === 'number' && typeof cmd.values.x === 'number') continue;
+        parts.push(p === 'x' && typeof v === 'number' && typeof cmd.values.y === 'number' ? `XY ${fmt(v)} ${fmt(cmd.values.y)}` : valueText(show, p, v));
+      }
       for (const id of cmd.presets || []) parts.push(presetRef(show, id));
       if (cmd.time != null) parts.push(`TIME ${timeText(cmd.time)}`);
       return pre + layerWord(cmd.layer, ctx) + parts.join(' ');
@@ -73,11 +76,19 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'record': {
       const sel = cmd.targets?.length ? `${printTargets(show, cmd.targets)} ` : '';
       const mods = [cmd.type ? cmd.type.toUpperCase() : '', cmd.param ? cmd.param.toUpperCase() : '', cmd.replace ? 'REPLACE' : '', cmd.stage ? 'STAGE' : '', cmd.presets === 'preset' ? 'PALETTE' : cmd.presets === 'look' ? 'ONLY' : ''].filter(Boolean);
-      return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}`;
+      return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}${cmd.name ? ` LABEL ${cmd.name}` : ''}`;
     }
+    case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
+    case 'palvalue': if (cmd.set) return `${objectText(show, 'preset', cmd.id)} ${Object.keys(cmd.set).length} FIXTURES ${cmd.gel ? `GEL ${cmd.gel}` : 'COLOUR'}`;
+      return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'REMOVED' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
-    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
+    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number ?? cmd.to}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'move': return `MOVE ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'undo': return 'UNDO';
+    case 'redo': return 'REDO';
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;
+    // Setup edits (CONFIG, TRIGGERS, PATCH, KIOSKS pages): what changed, not the command's JSON.
+    case 'config': return `SETUP ${String(cmd.section).toUpperCase()}${cmd.key != null ? ` ${[cmd.key].flat().join(' ').toUpperCase()}` : ''}${cmd.value === null ? ' DELETE' : ''}`;
     case 'fields': return `${objectText(show, cmd.kind, cmd.id)} ${cmd.kind === 'fx' ? fxFieldsText(show, cmd.set) : fieldsText(cmd.set)}`.trim();
   }
   return JSON.stringify(cmd);

@@ -11,13 +11,14 @@
 //   item      := CH n [THRU n] | n [THRU n] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
 //   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
-//   pal       := CP n | IP n | PR n | PALETTE name (PRESET = PALETTE); a param can take one too: HUE CP 3
+//   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
-//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP
+//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP [topic]
+//              | HOME (PROFILE type | FIX id) param (value | DEFAULT)      the home palette's setpoints
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
 //                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
 //                         | RETRIGGER RESTART|IGNORE|STACK | LABEL text (last)
@@ -35,10 +36,12 @@
 import { PARAMS, rangeOf } from '../params.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
+import { helpFor } from './help.js';
+import { ALIAS, KEYPAD } from './aliases.js';
 
-const ALIAS = { '@': 'AT', A: 'AT', T: 'THRU', F: 'FULL', FL: 'FULL', O: 'OUT', G: 'GROUP', GR: 'GROUP', PRESET: 'PALETTE',
-  PANIC: 'SAFE', CHAN: 'CH', CHANNEL: 'CH', FIXTURE: 'FIX', EXCEPT: '-', INT: 'INTENSITY', COLOR: 'COLOUR' };
-const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity').map(p => p.toUpperCase()));
+// Short forms: one table, in aliases.js (also HELP, the cheat sheet and the live check).
+// x and y are typed together as XY x y (Y alone is REDO).
+const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity' && p !== 'x' && p !== 'y').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
 const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
 const RANGE = /^(\d+)-(\d+)$/;
@@ -51,18 +54,51 @@ export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP 
 // ---- tokens ----
 export function tokenize(line) {
   const out = [];
+  const spans = []; // [start, end) of the typed word each token came from, for pointing at a bad token
   let force = false;
-  let text = String(line).trim();
-  if (text.endsWith('!')) { force = true; text = text.slice(0, -1).trim(); }
-  for (let w of text.split(/\s+/).filter(Boolean)) {
-    // glued keypad strings: 101T110A80, 1@50
-    if (/^\d+(?:[TtAa@]\d+(?:\.\d+)?)+$/.test(w)) { out.push(...w.match(/\d+(?:\.\d+)?|[TtAa@]/g)); continue; }
-    if (/^@./.test(w)) { out.push('@'); w = w.slice(1); }
-    if (/^AF$/i.test(w)) { out.push('AT', 'FULL'); continue; }
-    out.push(w);
+  let text = String(line);
+  const t = text.trimEnd();
+  if (t.endsWith('!')) { force = true; text = t.slice(0, -1); }
+  const push = (tok, a, b) => { out.push(tok); spans.push([a, b]); };
+  let names = false; // after LABEL the rest is text: nothing is read as shorthand
+  for (const m of text.matchAll(/\S+/g)) {
+    let w = m[0];
+    let a = m.index;
+    const b = a + w.length;
+    const prev = String(out[out.length - 1] ?? '').toUpperCase();
+    if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
+    if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
+    w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
+    // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
+    // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
+    // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.
+    // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
+    const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@|\+|-(?=[A-Za-z])/g)];
+    const last = all[all.length - 1]?.[0] ?? '';
+    const tail = all.length > 1 && /^l/i.test(last) && !KEYPAD[last.toUpperCase()] && /\d$/.test(all[all.length - 2][0]) ? all[all.length - 1] : null;
+    const parts = tail ? all.slice(0, -1) : all;
+    const glued = (parts.length > 1 || (tail && parts.length)) && /\d/.test(w) && !/^[+-]\d/.test(w) && all.map(p => p[0]).join('') === w
+      && parts.every(p => /^[\d@+-]/.test(p[0]) || KEYPAD[p[0].toUpperCase()]);
+    if (glued) {
+      for (const p of parts) {
+        const k = KEYPAD[p[0].toUpperCase()], at = a + p.index, to = at + p[0].length;
+        if (Array.isArray(k)) for (const x of k) push(x, at, to); else push(k && k !== true ? k : p[0], at, to);
+      }
+      if (tail) { push(tail[0], a + tail.index, b); if (/^l$/i.test(tail[0])) names = true; }
+      continue;
+    }
+    if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
+    if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
+    push(w, a, b);
   }
-  return { tokens: out, force };
+  // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
+  for (let k = 0; k < out.length - 1; k++) if (/^(@|A)$/i.test(out[k]) && /^\d$/.test(out[k + 1])) out[k + 1] = String(+out[k + 1] * 10);
+  return { tokens: out, force, spans, text };
 }
+// The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
+// The letters a glued keypad string may hold come from aliases.js (KEYPAD): G5, CP200, LK12, OV3, FX2, 101T110A80.
+// A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
+const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE)$/;
 
 const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -80,7 +116,9 @@ function findIn(section, ref, { byNumber, extra } = {}) {
   return byName ? byName.id : null;
 }
 const findSpace = (show, ref) => findIn(show.spaces, ref);
-const findLook = (show, ref) => findIn(show.looks, ref);
+// A new numbered palette or group gets id cp5, g5...; if one moved away still has that id, the next free one.
+const freeId = (sect, base) => { if (!sect?.[base]) return base; let n = 2; while (sect[`${base}-${n}`]) n++; return `${base}-${n}`; };
+const findLook = (show, ref) => findIn(show.looks, ref, { byNumber: L => L.number != null });
 const findOverlay = (show, ref) => findIn(show.overlays, ref);
 const findFx = (show, ref) => findIn(show.fx, ref);
 const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
@@ -95,11 +133,25 @@ const fail = m => { throw new Fail(m); };
 
 // ---- the parser ----
 export function parse(line, ctx, show) {
-  const { tokens, force } = tokenize(line);
+  const { tokens, force, spans, text } = tokenize(line);
   let i = 0;
+  // The Eos Label key with no space after it: LTEST GROUP is L TEST GROUP. Only where a label may come (line start,
+  // after a selection, among RECORD's words) and only for a word that is no command word or the start of one (LO on
+  // the way to LOOK stays). The label is the rest of the line as typed.
+  const gluedLabel = () => {
+    const t = peek();
+    if (!t || !/^l\S/i.test(t) || !spans[i]) return false;
+    const u = t.toUpperCase();
+    if (known().has(u) || [...known()].some(k => k.startsWith(u))) return false;
+    const at = spans[i][0] + 1, raw = text.slice(at).trim().split(/\s+/).filter(Boolean);
+    tokens.splice(i, tokens.length - i, 'LABEL', ...raw);
+    spans.splice(i, spans.length - i, [at - 1, at], ...raw.map(() => [at, text.length]));
+    return true;
+  };
+  let pastEnd = false; // the parser asked for a token the line doesn't have yet
   const peek = (k = 0) => tokens[i + k];
   const pw = (k = 0) => word(peek(k));
-  const next = () => tokens[i++];
+  const next = () => { if (i >= tokens.length) pastEnd = true; return tokens[i++]; };
   const end = () => i >= tokens.length;
   const rest = () => tokens.slice(i).join(' ');
   let space = ctx.space;
@@ -109,7 +161,13 @@ export function parse(line, ctx, show) {
   const out = c => ({ ok: true, force, commands: c, echo: c.map(x => printCommand(show, x, pctx)).join('; ') });
   try {
     if (!tokens.length) return { ok: true, force, commands: [], echo: '' };
-    if (pw() === 'HELP' || pw() === '?') return { ok: true, force, commands: [], echo: 'HELP', help: HELP };
+    if (pw() === 'HELP' || pw() === '?') {
+      next();
+      const topic = rest();
+      const text = helpFor(topic);
+      if (text == null) fail(`NO HELP FOR ${topic.toUpperCase()}`);
+      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text };
+    }
     if (pw() === 'SPACE') {
       next();
       const sp = findSpace(show, next());
@@ -123,6 +181,7 @@ export function parse(line, ctx, show) {
     if (!S) fail(`NO SPACE ${String(space).toUpperCase()}`);
 
     // ---- run and housekeeping words ----
+    gluedLabel();
     const w = pw();
     const level = (tok, allowRel = true) => {
       const u = word(tok);
@@ -164,12 +223,20 @@ export function parse(line, ctx, show) {
         const id = findPalette(show, PAL_KIND[k], +n);
         if (id) return { kind: 'preset', id };
         if (!create) fail(`NO ${k} ${n}`);
-        return { kind: 'preset', id: `${k.toLowerCase()}${+n}`, number: +n, palette: PAL_KIND[k], isNew: true };
+        return { kind: 'preset', id: freeId(show.presets, `${k.toLowerCase()}${+n}`), number: +n, palette: PAL_KIND[k], isNew: true };
       }
       if (k === 'PALETTE') {
         next();
         const ref = next();
         if (ref == null) fail('PALETTE NEEDS A NAME');
+        // PRESET 5 (as on Eos) is PR 5: a number after PRESET or PALETTE is a preset number, not a name.
+        if (/^\d+$/.test(ref)) {
+          if (+ref < 1) fail(`BAD PRESET ${ref}`);
+          const n = +ref, pid = findPalette(show, 'all', n);
+          if (pid) return { kind: 'preset', id: pid };
+          if (!create) fail(`NO PRESET ${n}`);
+          return { kind: 'preset', id: freeId(show.presets, `pr${n}`), number: n, palette: 'all', isNew: true };
+        }
         const id = findIn(show.presets, ref);
         if (id) return { kind: 'preset', id };
         if (!create) fail(`NO PALETTE ${ref.toUpperCase()}`);
@@ -183,7 +250,8 @@ export function parse(line, ctx, show) {
         const id = findGroup(show, ref);
         if (id) return { kind: 'group', id };
         if (!create) fail(`NO GROUP ${ref.toUpperCase()}`);
-        if (/^\d+$/.test(ref)) return { kind: 'group', id: `g${+ref}`, number: +ref, isNew: true };
+        // A new group by number; decimals (RECORD GROUP 60.1) slot into a sequence, as on Eos.
+        if (/^\d+(\.\d+)?$/.test(ref)) { if (!(+ref > 0)) fail(`BAD GROUP NUMBER ${ref}`); return { kind: 'group', id: freeId(show.groups, `g${+ref}`), number: +ref, isNew: true }; }
         if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
         return { kind: 'group', id: ref, isNew: true };
       }
@@ -233,6 +301,35 @@ export function parse(line, ctx, show) {
       done();
       return out([{ op: 'gm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
     }
+    // HOME PROFILE bicolour-panel CCT 5600 | HOME FIX key-r CCT 5520 | ... CCT DEFAULT (the home palette, AC Dec 6)
+    if (w === 'HOME') {
+      next();
+      const k = pw();
+      if (k !== 'PROFILE' && k !== 'FIX') fail('HOME PROFILE OR HOME FIX');
+      next();
+      const ref = next();
+      if (ref == null) fail(`HOME ${k} WHAT`);
+      const cmd = { op: 'home', space };
+      if (k === 'FIX') { const id = findFixture(show, ref); if (!id || show.fixtures[id].space !== space) fail(`NO FIX ${ref.toUpperCase()}`); cmd.fixture = id; }
+      else {
+        const lo = ref.toLowerCase();
+        const pid = S.fixtures.map(f => show.fixtures[f].profile).find(p => p.toLowerCase() === lo);
+        if (!pid) fail(`NO PROFILE ${ref.toUpperCase()}`);
+        cmd.profile = pid;
+      }
+      const pk = word(next());
+      if (pk == null) fail('HOME NEEDS A PARAMETER');
+      if (pk !== 'INTENSITY' && !PARAM_WORDS.has(pk)) fail(`BAD PARAM ${pk}`);
+      cmd.param = pk.toLowerCase();
+      const v = next();
+      if (v == null) fail(`${pk} NEEDS A VALUE`);
+      const vw = word(v);
+      if (vw === 'DEFAULT' || vw === 'OFF') cmd.value = null;
+      else if (NUM.test(v)) { const [lo, hi] = rangeOf(cmd.param); if (+v < lo || +v > hi) fail(`BAD ${pk} ${v}`); cmd.value = +v; }
+      else fail(`BAD ${pk} ${v.toUpperCase()}`);
+      done();
+      return out([cmd]);
+    }
     if (w === 'CLEAR') {
       next();
       let l = layer;
@@ -244,17 +341,44 @@ export function parse(line, ctx, show) {
       next(); const o = object(); if (!o) fail('DELETE WHAT'); done();
       return out([{ op: 'delete', kind: o.kind, id: o.id }]);
     }
-    if (w === 'COPY') {
-      next(); const o = object(); if (!o) fail('COPY WHAT');
-      if (pw() !== 'TO') fail('COPY NEEDS TO');
+    // COPY x TO name | n, MOVE x TO n (a palette, group or look to another number; REPLACE overwrites one there).
+    if (w === 'COPY' || w === 'MOVE') {
+      next(); const o = object(); if (!o) fail(`${w} WHAT`);
+      if (pw() !== 'TO') fail(`${w} NEEDS TO`);
       next();
       const to = next();
+      const numbered = ['preset', 'group', 'look'].includes(o.kind);
+      const isNum = to != null && /^\d+(\.\d+)?$/.test(to);
+      let replace = false;
+      while (!end()) { if (pw() === 'REPLACE') { next(); replace = true; } else fail(`BAD WORD ${peek().toUpperCase()}`); }
+      if (w === 'MOVE') {
+        if (!numbered) fail('MOVE CHANGES A NUMBER: PALETTES, GROUPS, LOOKS (LABEL RENAMES)');
+        if (!isNum || !(+to > 0)) fail(`MOVE ${objectText(show, o.kind, o.id).toUpperCase()} TO WHAT NUMBER`);
+        return out([{ op: 'move', kind: o.kind, id: o.id, number: +to, ...(replace ? { replace } : {}) }]);
+      }
+      if (isNum && numbered) {
+        const P = show.presets[o.id];
+        const prefix = o.kind === 'preset' ? ({ color: 'cp', intensity: 'ip' }[P?.palette] ?? 'pr') : o.kind === 'group' ? 'g' : 'look';
+        return out([{ op: 'copy', kind: o.kind, id: o.id, to: `${prefix}${+to}`, number: +to, ...(replace ? { replace } : {}) }]);
+      }
       if (to == null || !ID.test(to)) fail(`BAD NAME ${(to ?? '').toUpperCase()}`.trim());
-      done();
       return out([{ op: 'copy', kind: o.kind, id: o.id, to }]);
     }
+    if (w === 'UNDO' || w === 'REDO') { next(); done(); return out([{ op: w.toLowerCase() }]); }
     if (w === 'LABEL') {
-      next(); const o = object(); if (!o) fail('LABEL WHAT');
+      // LABEL object text, or (as on Eos) LABEL text for what the bar holds: the one selected group, else the open
+      // look or overlay.
+      next();
+      let o = object();
+      if (!o) {
+        const sel = ctx.selection || [];
+        const grp = sel.length === 1 && sel[0].startsWith('group:') ? { kind: 'group', id: sel[0].slice(6) } : null;
+        const opn = ctx.open ? { kind: ctx.open.kind, id: ctx.open.id } : null;
+        // One group selected and a look open: say which, rather than guess.
+        if (grp && opn) fail(`LABEL WHAT: LABEL ${objectText(show, grp.kind, grp.id).toUpperCase()} TEXT, OR LABEL ${objectText(show, opn.kind, opn.id).toUpperCase()} TEXT`);
+        if (grp || opn) o = grp || opn;
+        else fail(sel.length ? 'LABEL WHAT: SELECT ONE GROUP, OR SAY LABEL GROUP n TEXT' : 'LABEL WHAT: SELECT A GROUP OR OPEN A LOOK');
+      }
       const name = rest();
       if (!name) fail('LABEL NEEDS TEXT');
       return out([{ op: 'label', kind: o.kind, id: o.id, name }]);
@@ -425,6 +549,16 @@ export function parse(line, ctx, show) {
       return { ok: true, force, commands: [], echo: printTargets(show, selection), selection };
     }
 
+    // GROUP 999 LABEL text (as on Eos): names the one group the line selects.
+    if (lineTargets) gluedLabel();
+    if (pw() === 'LABEL' && lineTargets) {
+      next();
+      if (!(lineTargets.length === 1 && lineTargets[0].startsWith('group:'))) fail('LABEL NAMES ONE GROUP: GROUP n LABEL TEXT');
+      const name = rest(); i = tokens.length;
+      if (!name) fail('LABEL NEEDS TEXT');
+      return withSel(out([{ op: 'label', kind: 'group', id: lineTargets[0].slice(6), name }]));
+    }
+
     // ---- record / update ----
     if (pw() === 'RECORD' || pw() === 'UPDATE') {
       const mode = word(next()) === 'UPDATE' ? 'update' : 'record';
@@ -439,8 +573,10 @@ export function parse(line, ctx, show) {
       if (o.number != null) cmd.number = o.number;
       if (o.palette) cmd.palette = o.palette;
       while (!end()) {
+        gluedLabel();
         const k = word(next());
         if (k === 'REPLACE') cmd.replace = true;
+        else if (k === 'LABEL') { const t = rest(); i = tokens.length; if (!t) fail('LABEL NEEDS TEXT'); cmd.name = t; }   // last: the rest is the label
         else if (k === 'STAGE') cmd.stage = true;
         else if (k === 'PALETTE' && mode === 'update') cmd.presets = 'preset';
         else if (k === 'ONLY' && mode === 'update') cmd.presets = 'look';
@@ -465,6 +601,9 @@ export function parse(line, ctx, show) {
     }
 
     // ---- set ----
+    // A profile's own parameter (ZOOM 40, GOBO 3, FAN 20), where a fixture in this space has one and the word isn't
+    // a command word: the OTHER section types these.
+    const otherParam = k => { const p = k.toLowerCase(); return /^[a-z][a-z0-9_]*$/.test(p) && !known().has(k) && !!show?.spaces?.[space]?.fixtures?.some(f => show.fixtures[f]?.params?.has(p)); };
     const values = {}, presets = [];
     let t, outOf = false;
     const pal = () => {
@@ -484,7 +623,15 @@ export function parse(line, ctx, show) {
         if (pw() === 'TIME') { outOf = true; break; }
         values.intensity = level(next()); any = true;
       } else if (k === 'FULL' || k === 'OUT') { next(); values.intensity = k === 'FULL' ? 100 : 0; any = true; }
-      else if (k === 'INTENSITY' || PARAM_WORDS.has(k)) {
+      else if (k === 'XY') {
+        next();
+        const a = next(), b = next();
+        if (a == null || b == null) fail('XY NEEDS x AND y');
+        if (!NUM.test(a) || +a > 0.8) fail(`BAD XY ${a}`);
+        if (!NUM.test(b) || +b > 0.9) fail(`BAD XY ${b}`);
+        values.x = +a; values.y = +b; any = true;
+      }
+      else if (k === 'INTENSITY' || PARAM_WORDS.has(k) || otherParam(k)) {
         next();
         const p = k.toLowerCase();
         if (isPal()) { values[p] = { preset: pal() }; any = true; continue; }
@@ -511,7 +658,42 @@ export function parse(line, ctx, show) {
     if (t != null) cmd.time = t;
     return withSel(out([cmd]));
   } catch (e) {
-    if (e instanceof Fail) return { ok: false, force, commands: [], message: e.message, echo: tokens.join(' ').toUpperCase() };
-    throw e;
+    if (!(e instanceof Fail)) throw e;
+    return { ok: false, force, commands: [], message: e.message, echo: tokens.join(' ').toUpperCase(),
+      ...blame(line, tokens, spans, i, pastEnd, e.message, show) };
   }
+}
+
+// Where a failed line went wrong, for the bar (AC, Dec 6: flag a bad line before it is sent, but don't go red while
+// the operator is still typing). Returns { incomplete, at: [start, end) | null }.
+//   incomplete: the line stops short (TAKE LOOK, COPY LOOK day, GROUP keys CCT) or its last word, still being
+//               typed, starts a word or a name the show knows (TAKE LOOK da). Enter still doesn't send it.
+//   at:         the typed word to mark: the token the error names, else the one the parser stopped on.
+// Every command word, alias and parameter name: what a glued L-word must not be, or start (gluedLabel).
+let KNOWN = null;
+const known = () => (KNOWN ||= new Set([...KEYWORDS, ...Object.keys(ALIAS), ...PARAM_WORDS, 'INTENSITY', ...FX_TYPE_WORDS].map(s => s.toUpperCase())));
+const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'XY', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
+  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'MOVE', 'UNDO', 'REDO', 'TO', 'LABEL',
+  'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
+  'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',
+  'SIZE', 'SPREAD', 'ORDER', 'FORWARD', 'REVERSE', 'DIRECTION', 'BOUNCE', 'FADE', 'SMOOTH', 'SEED', 'DURATION', 'LOOP', 'ONTAKE', 'STOP', 'KEEP',
+  'STEPS', 'INTENSITY', 'HOME', 'PROFILE', 'DEFAULT', ...PARAM_WORDS];
+function blame(line, tokens, spans, i, pastEnd, message, show) {
+  const words = new Set(String(message).toUpperCase().split(/\s+/));
+  let k = -1;
+  for (let j = Math.min(i, tokens.length - 1); j >= 0; j--) if (words.has(String(tokens[j]).toUpperCase())) { k = j; break; }
+  const last = tokens.length - 1;
+  const typingLast = k === last && !/\s$/.test(String(line)) && startsKnown(tokens[k], show);
+  const incomplete = pastEnd || typingLast || (i >= tokens.length && k !== last);
+  if (k < 0 && !incomplete) k = Math.min(i, last);
+  return { incomplete, at: k >= 0 ? spans[k] : null };
+}
+function startsKnown(tok, show) {
+  const t = String(tok).toUpperCase();
+  if (!t) return false;
+  if (KEYWORDS.some(w => w.startsWith(t) && w !== t)) return true;
+  for (const sec of ['looks', 'overlays', 'fx', 'groups', 'fixtures', 'presets', 'spaces'])
+    for (const o of Object.values(show?.[sec] || {}))
+      if (String(o.id).toUpperCase().startsWith(t) && String(o.id).toUpperCase() !== t) return true;
+  return false;
 }
