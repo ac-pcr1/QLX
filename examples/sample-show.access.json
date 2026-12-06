@@ -1,0 +1,10 @@
+{
+  "salt": "fbe2ae97be8f75933e16069d9114409b",
+  "iter": 100000,
+  "hash": "ed28a7586cef9d8312bf0c1d093400892c7c31b3",
+  "kiosks": {
+    "kgo-kiosk": {
+      "hash": "e1be974ab0210a858a8e625f349f7dfd88928035737db94c3a809dd1b3f794a0"
+    }
+  }
+}
