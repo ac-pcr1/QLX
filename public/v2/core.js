@@ -256,13 +256,14 @@
     }
     const cnt = k => (lx.state?.spaces || []).reduce((n, S) => n + Object.keys(S[k] || {}).length, 0);
     const man = cnt('manual'), park = cnt('park');
-    el.replaceChildren(
+    // replaceChildren prints null as the text "null", so drop the chips that are off.
+    el.replaceChildren(...[
       man ? h('span', { class: 'chipm', title: 'Manual values over the looks. M = manual.' }, `M MANUAL ${man}`) : null,
       park ? h('span', { class: 'chipp', title: 'Parked addresses. They survive TAKE and CLEAR MANUAL. P = parked.' }, `P PARK ${park}`) : null,
       h('span', { class: lx.connected ? 'ok' : 'bad' }, lx.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: p.standalone ? 'idle' : (p.peer?.alive ? 'ok' : 'bad') }, p.standalone ? 'SINGLE' : `${(p.role || '').toUpperCase()} ${p.node || ''}${p.peer?.alive ? ' · PEER OK' : ' · NO PEER'}`),
       h('span', { class: out?.disabled ? 'idle' : 'ok' }, out?.disabled ? 'sACN OFF' : 'sACN OUT'),
-      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
   }
   let pending = false;
   function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }

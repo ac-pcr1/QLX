@@ -192,7 +192,8 @@ export function compileShow(raw) {
     return [...new Set(out)];
   };
   for (const [id, g] of Object.entries(rawGroups)) {
-    if (g.number != null && !(Number.isInteger(g.number) && g.number > 0)) err(`Group ${id}: number must be a whole number above 0`);
+    // Group numbers may be decimal, as on Eos (60.1, 60.2 slot in after 60 without renumbering the sequence).
+    if (g.number != null && !(typeof g.number === 'number' && Number.isFinite(g.number) && g.number > 0)) err(`Group ${id}: number must be a number above 0`);
     show.groups[id] = { id, name: g.name || id, members: expand(id), number: g.number ?? null };
   }
   // Group numbers are what GROUP 3 types; palette numbers are per kind (CP 5, IP 5 and PR 5 are three palettes).

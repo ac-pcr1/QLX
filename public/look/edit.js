@@ -9,7 +9,20 @@
   const groupRef = id => { const G = Q.show.groups[id]; return `GROUP ${G?.number ?? id}`; };
   const palRef = id => { const P = Q.show.presets[id]; const k = { color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette]; return k && P.number != null ? `${k} ${P.number}` : `PALETTE ${id}`; };
   const groupsOf = S => Object.entries(Q.show.groups).filter(([, G]) => G.members.some(f => Q.show.fixtures[f]?.space === S.id));
-  const ask = async (text, line) => { const v = await Q.prompt(text); if (v) Q.line(line(v)); };
+  const ask = async (text, line, value = '') => { const v = await Q.prompt(text, value); if (v) Q.line(line(v)); };
+  // The bar's selection as fixture ids (groups expanded, "-" items taken out), to light what's selected.
+  const selectedFixtures = () => {
+    const out = new Set();
+    for (const t of Q.bar?.targets || []) {
+      const minus = t.startsWith('-'), [kind, ref] = t.replace(/^-/, '').split(/:(.*)/s);
+      let ids = [];
+      if (kind === 'group') ids = Q.show.groups[ref]?.members || [];
+      else if (kind === 'fix') ids = [ref];
+      else if (kind === 'range') { const [a, b] = ref.split('-').map(Number); for (let n = Math.min(a, b); n <= Math.max(a, b); n++) ids.push(String(n)); }
+      for (const id of ids) minus ? out.delete(id) : out.add(id);
+    }
+    return out;
+  };
 
   // ---------- PROGRAMMER ----------
   let layers = null, layersSeq = -1;
@@ -69,8 +82,13 @@
     overlay: 'PRIORITY 3 · LTP | HTP · IN 0.5 · OUT 1 · EXCLUSIVE bg · HIT 2 · RETRIGGER RESTART|IGNORE|STACK · LABEL …',
     fx: 'SHAPE SINE · SIZE 20 · BPM 90 · SPREAD 50 · ORDER OUT · DURATION 10 · LOOP · ONTAKE STOP · STEPS CP 3 FULL OUT · LABEL …',
   };
+  const libSort = Q.sorter('library', { num: Q.byNum(([, o]) => o.number), name: Q.byText(([, o]) => o.name), id: Q.byText(([id]) => id) }, { key: 'num', dir: 1 });
   Q.addPage('library', {
-    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'libbar' }), h('div', { class: 'lib' }, h('div', { id: 'liblist' }), h('div', { id: 'libobj', class: 'panel' })))); },
+    mount(root) {
+      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'libbar' }),
+        h('div', { class: 'lib' }, h('div', {}, h('div', { class: 'row findrow' }, Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), h('span', { class: 'dim m', id: 'libqcount' }, '')), h('div', { id: 'liblist' })),
+          h('div', { id: 'libobj', class: 'panel' }))));
+    },
     async render() {
       const S = Q.spaceOf(); if (!S) return;
       const [sect, word] = KIND[tab];
@@ -78,18 +96,29 @@
       $('#libbar').replaceChildren(h('span', { class: 'hd' }, `LIBRARY · ${U(S.name)}`),
         h('div', { class: 'seg' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { class: tab === k ? 'sel' : '', onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX')))),
         h('button', { class: 'on', onclick: () => ask(`Record the programmer as a new ${word.toLowerCase()}. Name:`, v => `RECORD ${word} ${v}`) }, `RECORD ${word}…`));
-      const items = Object.entries(Q.show[sect]).filter(([, o]) => o.space === S.id);
+      const all = Object.entries(Q.show[sect]).filter(([, o]) => o.space === S.id);
       const live = id => tab === 'look' ? st.look === id : tab === 'overlay' ? st.overlays?.some(o => o.overlay === id) : st.fx?.some(o => o.fx === id);
+      const q = Q.findText('libq');
+      const items = libSort.apply(all.filter(([id, o]) => !q || String(o.number ?? '').startsWith(q) || o.name.toLowerCase().includes(q) || id.toLowerCase().includes(q) || (o.tags || []).some(t => t.toLowerCase().includes(q))));
+      $('#libqcount').textContent = q ? `${items.length} OF ${all.length}` : `${all.length} ${word}${all.length === 1 || word === 'FX' ? '' : 'S'}`;
+      const menu = (id, o) => [
+        { label: 'OPEN', run: () => { open = id; Q.line(`${word} ${id}`); } },
+        { label: 'UPDATE FROM PROGRAMMER', run: () => Q.line(`UPDATE ${word} ${id}`) },
+        { label: 'COPY…', run: () => ask('Copy to (new id):', v => `COPY ${word} ${id} TO ${v}`) },
+        { label: 'LABEL…', run: () => ask(`Label for ${word} ${U(id)}:`, v => `LABEL ${word} ${id} ${v}`, o.name) },
+        { label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE ${word} ${U(id)}?`, 'DELETE', true)) { if (open === id) open = null; Q.line(`DELETE ${word} ${id}`); } } },
+      ];
       $('#liblist').replaceChildren(h('table', { class: 't' },
-        h('tr', {}, ['', 'NAME', 'ID', ''].map(x => h('th', {}, x))),
-        items.map(([id, o]) => h('tr', { class: open === id ? 'sel' : '' },
+        h('tr', {}, libSort.head('num', '#', 'bignum'), h('th', {}, ''), libSort.head('name', 'NAME'), libSort.head('id', 'ID'), h('th', {})),
+        items.map(([id, o]) => h('tr', { class: 'rowtap' + (open === id ? ' sel' : ''), title: 'Tap to open', onclick: () => { open = id; Q.line(`${word} ${id}`); } },
+          h('td', { class: 'bignum' }, o.number ?? ''),
           h('td', {}, live(id) ? h('span', { class: 'tag live' }, 'UP') : ''),
-          h('td', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); open = id; Q.line(`${word} ${id}`); } }, U(o.name))),
+          h('td', { class: 'rowname' }, U(o.name)),
           h('td', { class: 'dim' }, id + (o.type ? ` · ${o.type}` : '') + (o.hit ? ' · hit' : '') + (o.tags?.length ? ` · ${o.tags.join(' ')}` : '')),
-          h('td', { class: 'acts' },
-            h('button', { onclick: () => Q.line(live(id) && tab !== 'look' ? `RELEASE ${word} ${id}` : `TAKE ${word} ${id}`) }, live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'),
-            h('button', { onclick: () => { open = id; Q.line(`${word} ${id}`); } }, 'OPEN')))),
-        items.length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim' }, `NO ${word}S IN ${U(S.name)}`))));
+          h('td', { class: 'acts', onclick: e => e.stopPropagation() },
+            h('button', { class: 'take', onclick: () => Q.line(live(id) && tab !== 'look' ? `RELEASE ${word} ${id}` : `TAKE ${word} ${id}`) }, live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'),
+            Q.more(o.name, () => menu(id, o))))),
+        items.length ? null : h('tr', {}, h('td', { colspan: 5, class: 'dim' }, q ? 'NOTHING MATCHES' : `NO ${word}S IN ${U(S.name)}`))));
       const box = $('#libobj');
       if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'OPEN ONE TO SEE AND EDIT ITS FIELDS')); return; }
       const doc = await Q.loadDoc();
@@ -102,7 +131,7 @@
         h('div', { class: 'btns' },
           h('button', { onclick: () => Q.line(`UPDATE ${word} ${id}`) }, 'UPDATE'),
           h('button', { onclick: () => ask('Copy to (new id):', v => `COPY ${word} ${id} TO ${v}`) }, 'COPY…'),
-          h('button', { onclick: () => ask('Label:', v => `LABEL ${word} ${id} ${v}`) }, 'LABEL…'),
+          h('button', { onclick: () => ask(`Label for ${word} ${U(id)}:`, v => `LABEL ${word} ${id} ${v}`, Q.show[sect][id].name) }, 'LABEL…'),
           h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`DELETE ${word} ${U(id)}?`, 'DELETE', true)) { open = null; Q.line(`DELETE ${word} ${id}`); } } }, 'DELETE')),
         h('div', { class: 'row', style: { margin: '10px 0' } }, h('span', { class: 'k' }, 'FIELDS'), fieldInp),
         h('pre', { class: 'json' }, JSON.stringify(raw, null, 1)));
@@ -110,20 +139,51 @@
   });
 
   // ---------- GROUPS ----------
+  const gsort = Q.sorter('groups', { num: Q.byNum(([, G]) => G.number), name: Q.byText(([, G]) => G.name), size: Q.byNum(([, G]) => G.members.length) }, { key: 'num', dir: 1 });
   Q.addPage('groups', {
-    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'gbar' }), h('table', { class: 't', id: 'gtab' }))); },
+    // Left: the space's groups; tap a row to select it (shift-tap adds). Right: the space's channels; tap one to add
+    // it to the selection or take it out (a group's members light up and can be taken out one by one). Then
+    // RECORD GROUP records exactly what is lit. Every tap is a typed line, shown in the bar.
+    mount(root) {
+      const find = h('input', { type: 'search', class: 'm', id: 'gfind', placeholder: 'FIND A CHANNEL', autocomplete: 'off', oninput: () => Q.render() });
+      // Built once (never redrawn by the live tick), so typing in it is never wiped.
+      const gq = Q.findBox('gq', 'FIND A GROUP: NUMBER, NAME OR CHANNEL');
+      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'gbar' }),
+        h('div', { class: 'gsplit' },
+          h('div', { class: 'gtabwrap' }, h('div', { class: 'row gfindrow' }, gq, h('span', { class: 'dim m', id: 'gqcount' }, '')), h('table', { class: 't', id: 'gtab' })),
+          h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')),
+            h('div', { class: 'row' }, find), h('div', { class: 'gchips', id: 'gchips' })))));
+    },
     render() {
       const S = Q.spaceOf(); if (!S) return;
-      $('#gbar').replaceChildren(h('span', { class: 'hd' }, 'GROUPS'), h('span', { class: 'dim m' }, 'Select fixtures first, then RECORD GROUP'),
-        h('button', { class: 'on', onclick: () => ask('Record the selection as a group. Number or name:', v => `RECORD GROUP ${v}`) }, 'RECORD GROUP…'));
-      $('#gtab').replaceChildren(h('tr', {}, ['#', 'NAME', 'MEMBERS', ''].map(x => h('th', {}, x))),
-        ...Object.entries(Q.show.groups).map(([id, G]) => h('tr', {},
-          h('td', {}, G.number ?? ''), h('td', {}, U(G.name)), h('td', { class: 'dim' }, G.members.map(f => Q.show.fixtures[f]?.label || f).join(', ').slice(0, 160)),
-          h('td', { class: 'acts' },
-            h('button', { onclick: e => Q.line(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, 'SELECT'),
-            h('button', { onclick: () => Q.line(`UPDATE ${groupRef(id)}`) }, 'UPDATE'),
-            h('button', { onclick: () => ask('Label:', v => `LABEL ${groupRef(id)} ${v}`) }, 'LABEL…'),
-            h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`DELETE GROUP ${U(G.name)}?`, 'DELETE', true)) Q.line(`DELETE ${groupRef(id)}`); } }, 'DELETE')))));
+      const sel = selectedFixtures(), targets = Q.bar?.targets || [];
+      const pickedGroups = new Set(targets.filter(t => t.startsWith('group:')).map(t => t.slice(6)));
+      $('#gbar').replaceChildren(h('span', { class: 'hd' }, `GROUPS · ${U(S.name)}`), h('span', { class: 'dim m' }, 'Tap a group or channels, then RECORD GROUP'),
+        h('button', { class: 'on', onclick: () => ask('Record the selection as a group. Number (60.1 is fine) or name:', v => `RECORD GROUP ${v}`) }, 'RECORD GROUP…'));
+      // Find: a number ("60" finds 60, 60.1, 60.2), a word of the name, or a channel number or label in it.
+      const gq = Q.findText('gq');
+      const hit = G => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq)
+        || G.members.some(f => f.toLowerCase() === gq || (gq.length > 2 && (Q.show.fixtures[f]?.label || '').toLowerCase().includes(gq)));
+      const all = groupsOf(S), groups = gsort.apply(all.filter(([, G]) => hit(G)));
+      $('#gqcount').textContent = gq ? `${groups.length} OF ${all.length}` : `${all.length} GROUPS`;
+      $('#gtab').replaceChildren(h('tr', {}, gsort.head('num', '#', 'bignum'), gsort.head('name', 'NAME'), gsort.head('size', 'MEMBERS'), h('th', {})),
+        ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Tap to select, shift-tap to add', onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) },
+          h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => Q.show.fixtures[f]?.label || f).join(', ').slice(0, 140)}`),
+          h('td', { class: 'acts', onclick: e => e.stopPropagation() }, Q.more(G.name, [
+            { label: 'UPDATE FROM SELECTION', run: () => Q.line(`UPDATE ${groupRef(id)}`) },
+            { label: 'LABEL…', run: () => ask(`Label for ${groupRef(id)}:`, v => `LABEL ${groupRef(id)} ${v}`, G.name) },
+            { label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE GROUP ${U(G.name)}?`, 'DELETE', true)) Q.line(`DELETE ${groupRef(id)}`); } },
+          ])))));
+      // Channel chips: rebuilt only when the space, show, selection or search changes.
+      const q = ($('#gfind')?.value || '').trim().toLowerCase();
+      const box = $('#gchips'), sig = `${S.id}|${Q.show.seq}|${[...sel].join(',')}|${q}`;
+      $('#gpcount').textContent = `${sel.size} SELECTED`;
+      if (box.dataset.sig === sig) return;
+      box.dataset.sig = sig;
+      const fx = S.fixtures.filter(id => !q || `${id} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
+      box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
+        onclick: () => Q.select(sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
+        h('b', {}, id), h('span', {}, Q.show.fixtures[id].label))));
     },
   });
 
@@ -177,22 +237,37 @@
   }
 
   // ---------- PALETTES ----------
+  const KORD = { color: 1, intensity: 2, all: 3 };
+  const palSort = Q.sorter('palettes', {
+    ref: (a, b) => (KORD[a[1].palette] ?? 9) - (KORD[b[1].palette] ?? 9) || (a[1].number ?? Infinity) - (b[1].number ?? Infinity),
+    name: Q.byText(([, P]) => P.name), kind: Q.byText(([, P]) => P.palette || 'zz'),
+  }, { key: 'ref', dir: 1 });
   Q.addPage('palettes', {
-    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'pbar' }), h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' }))); },
+    mount(root) {
+      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'pbar' }),
+        h('div', { class: 'row findrow' }, Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), h('span', { class: 'dim m', id: 'palqcount' }, '')),
+        h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));
+    },
     render() {
       homePalette();
       $('#pbar').replaceChildren(h('span', { class: 'hd' }, 'PALETTES'), h('span', { class: 'dim m' }, 'Set the programmer, then record: CP colour, IP intensity, PR everything'),
         ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, `RECORD ${k}…`)),
         h('button', { onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'RECORD NAMED…'));
       const home = new Set([...Q.show.spaces.map(S => S.homePalette)].filter(Boolean));
-      $('#ptab').replaceChildren(h('tr', {}, ['REF', 'NAME', 'KIND', ''].map(x => h('th', {}, x))),
-        ...Object.entries(Q.show.presets).map(([id, P]) => h('tr', {},
-          h('td', {}, palRef(id)), h('td', {}, U(P.name), home.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null), h('td', { class: 'dim' }, P.palette || '—'),
+      const q = Q.findText('palq');
+      const all = Object.entries(Q.show.presets);
+      const rows = palSort.apply(all.filter(([id, P]) => !q || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || (P.palette || '').includes(q)));
+      $('#palqcount').textContent = q ? `${rows.length} OF ${all.length}` : `${all.length} PALETTE${all.length === 1 ? '' : 'S'}`;
+      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'bignum'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND'), h('th', {})),
+        ...rows.map(([id, P]) => h('tr', {},
+          h('td', { class: 'bignum' }, P.number != null ? palRef(id) : ''), h('td', { class: 'rowname' }, U(P.name), home.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null), h('td', { class: 'dim' }, P.palette || '—'),
           h('td', { class: 'acts' },
-            h('button', { title: 'Apply to the selection', onclick: () => Q.line(palRef(id)) }, 'APPLY'),
-            h('button', { onclick: () => Q.line(`UPDATE ${palRef(id)}`) }, 'UPDATE'),
-            h('button', { onclick: () => ask('Label:', v => `LABEL ${palRef(id)} ${v}`) }, 'LABEL…'),
-            h('button', { class: 'danger', disabled: home.has(id), onclick: async () => { if (await Q.confirm(`DELETE ${palRef(id)}?`, 'DELETE', true)) Q.line(`DELETE ${palRef(id)}`); } }, 'DELETE')))));
+            h('button', { class: 'take', title: 'Apply to the selection', onclick: () => Q.line(palRef(id)) }, 'APPLY'),
+            Q.more(P.name, [
+              { label: 'UPDATE FROM PROGRAMMER', run: () => Q.line(`UPDATE ${palRef(id)}`) },
+              { label: 'LABEL…', run: () => ask(`Label for ${palRef(id)}:`, v => `LABEL ${palRef(id)} ${v}`, P.name) },
+              ...(home.has(id) ? [] : [{ label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE ${palRef(id)}?`, 'DELETE', true)) Q.line(`DELETE ${palRef(id)}`); } }]),
+            ])))));
     },
   });
 })();

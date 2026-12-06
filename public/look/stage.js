@@ -44,7 +44,12 @@
       Q.wantLevels(view === 'next' ? [] : [S.id], view === 'stage');
       const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === S.id);
       if (look && Q.show.looks[look]?.space !== S.id) look = null;
-      $('#sbar').replaceChildren(
+      // Only rebuild the bar when what it shows changes, never on a level tick (it holds two dropdowns).
+      const bar = $('#sbar'), sig = `${S.id}|${view}|${look}|${Q.show.seq}`;
+      if (bar.dataset.sig === sig) { paint(); return; }
+      bar.dataset.sig = sig;
+      // replaceChildren prints null as "null", so the hidden NEXT controls are filtered out.
+      bar.replaceChildren(...[
         h('span', { class: 'hd' }, 'STAGE'),
         h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
         h('div', { class: 'seg' }, [['live', 'LIVE', 'What goes out now'], ['stage', 'STAGE', 'Live plus the programmer, even on air'], ['next', 'NEXT', 'A look as it would be after TAKE']].map(([id, l, t]) =>
@@ -52,7 +57,7 @@
         view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
         view === 'next' && look ? h('button', { class: 'on', onclick: () => Q.send({ op: 'fire', look }) }, 'TAKE') : null,
-        h('span', { class: 'dim m' }, `${S.fixtures.length} FIXTURES`));
+        h('span', { class: 'dim m' }, `${S.fixtures.length} FIXTURES`)].filter(Boolean));
       const map = $('#smap');
       if (map.dataset.s !== `${S.id}:${Q.show.seq}`) {
         map.dataset.s = `${S.id}:${Q.show.seq}`;

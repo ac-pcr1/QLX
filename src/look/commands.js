@@ -130,7 +130,9 @@ export function checkCommand(show, cmd) {
       if (typeof cmd.id !== 'string' || !ID.test(cmd.id)) return `bad ${cmd.kind} id "${cmd.id}"`;
       if (cmd.mode === 'update' && !show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       if (cmd.kind === 'preset' && cmd.palette != null && !PALETTE_KINDS.includes(cmd.palette)) return 'palette must be intensity, color or all';
-      if (cmd.number != null && !(Number.isInteger(cmd.number) && cmd.number > 0)) return 'number must be a whole number above 0';
+      // Groups take decimal numbers (60.1, as on Eos); palette numbers stay whole.
+      if (cmd.number != null && cmd.kind === 'group' && !(typeof cmd.number === 'number' && Number.isFinite(cmd.number) && cmd.number > 0)) return 'number must be above 0';
+      if (cmd.number != null && cmd.kind !== 'group' && !(Number.isInteger(cmd.number) && cmd.number > 0)) return 'number must be a whole number above 0';
       if (cmd.base != null && !show.looks[cmd.base] && !show.overlays[cmd.base]) return `no look or overlay "${cmd.base}"`;
       if (cmd.presets != null && !['preset', 'look'].includes(cmd.presets)) return 'presets must be "preset" or "look"';
       if (cmd.type != null && (cmd.kind !== 'fx' || !['wave', 'chase', 'random'].includes(cmd.type))) return 'type must be wave, chase or random (FX only)';

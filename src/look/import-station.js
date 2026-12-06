@@ -86,9 +86,30 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       return byAddr.get(key);
     };
     const groupAddrs = g => parseChannels(g.ch).map(c => `${g.u ?? s.universe ?? universes[0]}/${c}`);
+    // Groups keep their Eos number (decimals too: 60.1). Station groups that share one Eos number are one Eos group
+    // the station file split per universe ("400s_u2", "400s_u3"); they come back together as one group of those
+    // channels, whatever universe each is on (AC, 12-06). gref maps every station group name to its show group id.
+    const gref = {};
+    const gidOf = g => gref[g] ?? `${s.id}.${g}`;
+    const byEos = new Map();
     for (const [gid, g] of Object.entries(s.groups || {})) {
-      const members = [...new Set(groupAddrs(g).map(k => ensure(k)?.id).filter(Boolean))];
-      show.groups[`${s.id}.${gid}`] = { name: g.label || gid, members };
+      const n = typeof g.eos === 'number' && g.eos > 0 ? g.eos : null;
+      if (n == null) byEos.set(`name:${gid}`, [gid]); else byEos.set(n, [...(byEos.get(n) || []), gid]);
+    }
+    const stem = s => String(s).replace(/_u\d+$/i, '').replace(/\s*\((universe|u)\s*\d+\)\s*$/i, '').trim();
+    for (const [n, gids] of byEos) {
+      const eos = typeof n === 'number' ? n : null;
+      const first = s.groups[gids[0]];
+      let gid = gids[0], name = first.label || gids[0];
+      if (gids.length > 1) {
+        const st = stem(gids[0]);
+        gid = st && !s.groups[st] && !show.groups[`${s.id}.${st}`] && gids.every(x => stem(x) === st) ? st : gids[0];
+        name = stem(first.label || gids[0]) || name;
+        report.push(`Space ${s.id}: groups ${gids.join(', ')} share Eos group ${eos}; merged as ${s.id}.${gid}`);
+      }
+      const members = [...new Set(gids.flatMap(x => groupAddrs(s.groups[x])).map(k => ensure(k)?.id).filter(Boolean))];
+      show.groups[`${s.id}.${gid}`] = { name, ...(eos != null ? { number: eos } : {}), members };
+      for (const x of gids) gref[x] = `${s.id}.${gid}`;
     }
     for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
     for (const c of Object.values(s.chases || {})) for (const st of c?.steps || []) for (const k of Object.keys(st.channels || {})) ensure(k);
@@ -104,9 +125,9 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         const m = normMode(show.profiles[pid].modes.std).mode;
         if (m && (m.bicolour || m.slots.some(x => x.param === 'cct'))) profiles[pid] = { cct: white };
       }
-      if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
+      if (s.cct && show.groups[gidOf(s.cct.group)]) {
         const c = s.cct, pct = (white - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
-        values[`${s.id}.${c.group}`] = { intensity: Math.round(pct * 100) / 100 };
+        values[gidOf(c.group)] = { intensity: Math.round(pct * 100) / 100 };
         report.push(`Space ${s.id}: CCT master channels rest at ${white} K through the home palette (no CCT master command yet)`);
       }
       if (Object.keys(profiles).length || Object.keys(values).length) {
@@ -118,7 +139,7 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
 
     // Safe: the work lights group at full.
     const wl = s.workLights?.group;
-    if (wl && show.groups[`${s.id}.${wl}`]) S.safe = { [`${s.id}.${wl}`]: { intensity: 100 } };
+    if (wl && show.groups[gidOf(wl)]) S.safe = { [gidOf(wl)]: { intensity: 100 } };
 
     // Looks: the first look's layer holds base looks; other layers become overlays.
     const looks = Object.entries(s.looks || {});
@@ -144,18 +165,20 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         if (!slots.some(x => x.param === 'intensity') && EMIT.some(p => ps[p] != null) && ps.intensity == null) ps.intensity = 100;
       }
       for (const [g, pct] of Object.entries(groups || {})) {
-        if (!show.groups[`${s.id}.${g}`]) { report.push(`Space ${s.id}, ${where}: group ${g} unknown; left out`); continue; }
+        if (!show.groups[gidOf(g)]) { report.push(`Space ${s.id}, ${where}: group ${g} unknown; left out`); continue; }
         if (g === wl) continue;
-        set[`${s.id}.${g}`] = { intensity: pct };
+        const k = gidOf(g);
+        if (set[k] && set[k].intensity !== pct) report.push(`Space ${s.id}, ${where}: merged group ${k} was at ${set[k].intensity} and ${pct} per universe; kept ${pct}`);
+        set[k] = { intensity: pct };
       }
       return set;
     };
     for (const [n, L] of looks) {
       const set = toSet(L.channels, L.groups, `look ${n}`);
       // Work lights held at 0 in every look (inLooks "off"): they come up only with SAFE.
-      if (s.workLights?.inLooks === 'off' && show.groups[`${s.id}.${wl}`]) {
-        for (const f of show.groups[`${s.id}.${wl}`].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
-        set[`${s.id}.${wl}`] = { intensity: 0 };
+      if (s.workLights?.inLooks === 'off' && show.groups[gidOf(wl)]) {
+        for (const f of show.groups[gidOf(wl)].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
+        set[gidOf(wl)] = { intensity: 0 };
       }
       const isWork = L.layer === 'work' || n === 'work';
       const timing = fadeTiming(L.fade);

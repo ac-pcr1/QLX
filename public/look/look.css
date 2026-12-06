@@ -57,9 +57,16 @@
 .board .lr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--mut)}
 .k.live{color:var(--live)} .k.next{color:var(--next)}
-.strip{display:flex;flex-wrap:wrap;gap:2px;min-height:10px;align-content:flex-start;max-height:34px;overflow:hidden}
+/* Stable frames: nothing on a board changes size when it's clicked. Strips are always four rows tall (filled or
+   empty), labels that toggle have room for their longer word, and level readouts keep their space when off. */
+.strip{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;height:38px;overflow:hidden;box-sizing:border-box}
 .strip i{width:8px;height:8px;border-radius:2px;background:var(--p3)}
-.strip.empty{border:1px dashed var(--ln);border-radius:3px;height:8px}
+.strip.empty{border:1px dashed var(--ln);border-radius:3px}
+.ghost{visibility:hidden}
+.board .airbtn{min-width:10ch}
+.board .safebtn{min-width:10ch}
+.board .gm .mini{min-width:15ch}
+#stat{white-space:nowrap}
 .board .lk{display:flex;flex-wrap:wrap;gap:6px}
 .board .lk button{min-width:86px;padding:10px 10px;font:600 12px var(--mono)}
 .board .lk button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
@@ -74,7 +81,8 @@
 .board .sub button{padding:7px 10px;font:600 11px var(--mono)}
 .board .sub button.hit{border-style:dashed}
 .board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
-.board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400}
+.board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
+.board .fxb .lv.fxlv{min-width:13ch}
 .fxb{display:inline-flex;gap:2px}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
@@ -86,7 +94,9 @@
 .stage #sbar{margin-bottom:10px}
 .smap{position:relative;width:100%;max-width:1400px;aspect-ratio:16/9;background:radial-gradient(ellipse at 50% 30%,#141a21,#090b0e);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
 .smap .fx{position:absolute;transform:translate(-50%,-50%);width:58px;padding:4px 2px;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 9px var(--mono);color:var(--dim)}
-.smap .fx i{width:22px;height:22px;border-radius:50%;background:var(--c,#e8e8e8);opacity:var(--a,.1);box-shadow:0 0 calc(18px * var(--a,0)) var(--c,#fff);border:1px solid #39424c}
+/* Full level reads as a lit lamp, not a blown-out sun: the dot tops out below full opacity and the glow is small
+   and half-transparent, so packed fixtures don't merge into one white blob. */
+.smap .fx i{width:22px;height:22px;border-radius:50%;background:var(--c,#e8e8e8);opacity:calc(.08 + .7 * var(--a,.1));box-shadow:0 0 calc(6px * var(--a,0)) color-mix(in srgb,var(--c,#fff) 40%,transparent);border:1px solid #39424c}
 .smap .fx span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smap .fx em{font-style:normal;color:var(--mut);font-size:9px;min-height:10px}
 .smap .fx:hover span{color:var(--tx)}
@@ -97,6 +107,40 @@
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .btns button{padding:8px 10px;font:600 11px var(--mono)}
 .btns.small button{padding:4px 6px;font-size:10px}
+/* groups: table and channel picker side by side; fixed-size chips so lighting one never reflows the panel */
+.gsplit{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:12px;align-items:start}
+.gpick{position:sticky;top:0}
+.gpick #gfind{flex:1;text-transform:uppercase}
+.gchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;margin-top:8px;align-content:start}
+.gchips .chip{height:44px;padding:4px 6px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;overflow:hidden;text-align:left;font:10px var(--mono)}
+.gchips .chip b{font:700 11px var(--mono)}
+.gchips .chip span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gchips .chip.on{border-color:var(--sel);background:#12263d;box-shadow:inset 0 0 0 1px var(--sel)}
+.gchips .chip.on span{color:#cfe4ff}
+@media (max-width:1100px){.gsplit{grid-template-columns:1fr}}
+/* every list: find box, sortable headers, tappable rows, big numbers, counts */
+.findrow{margin-bottom:8px}
+.findbox{flex:1;max-width:460px;text-transform:uppercase}
+.gfindrow{margin-bottom:8px}
+table.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}
+table.t th.sort:hover,table.t th.sort.on{color:var(--tx)}
+table.t th.sort i{font-style:normal;display:inline-block;width:1.4em}
+table.t th.bignum,table.t td.bignum{width:78px}
+table.t td.bignum{font:700 20px/1 var(--mono);color:var(--tx);letter-spacing:.02em;white-space:nowrap}
+table.t td.rowname{font-weight:600;white-space:nowrap}
+table.t .count{display:inline-block;min-width:3ch;color:var(--tx);font-weight:700}
+table.t tr.rowtap{cursor:pointer}
+table.t tr.rowtap:hover td{background:#141b23}
+table.t tr.rowtap.sel td,table.t tr.sel td{background:#12263d}
+table.t tr.rowtap.sel td:first-child{box-shadow:inset 3px 0 0 var(--sel)}
+td.acts .take{min-width:84px}
+/* row "⋯" menus */
+td.acts button.more{width:36px;height:30px;padding:0;font:700 16px/1 var(--mono);letter-spacing:.05em;color:var(--dim)}
+td.acts button.more:hover{color:var(--tx)}
+.rowmenu{position:fixed;z-index:50;min-width:200px;display:flex;flex-direction:column;padding:4px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rowmenu button{border:0;background:none;text-align:left;padding:9px 12px;font:600 11px var(--mono);letter-spacing:.06em;border-radius:5px}
+.rowmenu button:hover,.rowmenu button:focus-visible{background:#12263d;outline:0}
+.rowmenu button.danger{color:#ffb4ae}
 .lib{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1fr);gap:12px;align-items:start}
 .lib tr.sel td{background:#12263d}
 td.acts{white-space:nowrap;text-align:right}

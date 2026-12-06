@@ -96,6 +96,7 @@
     }
     return { ok: true, cmds, echo: echo.join(' ; ') };
   }
+  let trigQ = '';
   const redrawTriggers = page('triggers', async root => {
     {
       const doc = await Q.loadDoc();
@@ -127,17 +128,24 @@
           await save('triggers', [kind, k], open ? { ...r.cmds[0], onOpen: open.length === 1 ? open[0] : open } : (r.cmds.length === 1 ? r.cmds[0] : r.cmds), `${U(kind)} ${U(k)}`);
         };
         if (line) check();
-        return h('tr', { class: 'trow' }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
+        // New-input rows always show; saved ones carry their name and line for FIND.
+        return h('tr', { class: 'trow', ...(isNew ? {} : { 'data-q': `${kind} ${key} ${line || ''} ${openLine || ''}`.toLowerCase() }) }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
           h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
-            isNew ? null : h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete ${U(kind)} ${U(key)}?`, 'DELETE', true)) save('triggers', [kind, key], null); } }, 'DELETE')));
+            isNew ? null : Q.more(`${kind} ${key}`, [{ label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`Delete ${U(kind)} ${U(key)}?`, 'DELETE', true)) save('triggers', [kind, key], null); } }])));
       };
-      root.replaceChildren(h('div', { class: 'pad' },
+      const count = h('span', { class: 'dim m' }, '');
+      const runFind = () => { const [n, all] = filterRows('trigs', trigQ); count.textContent = trigQ ? `${n} OF ${all}` : `${all} TRIGGERS`; };
+      const find = Q.findBox('trigq', 'FIND: INPUT, LOOK, OVERLAY OR ANY WORD OF THE LINE', e => { trigQ = e.target.value.trim().toLowerCase(); runFind(); });
+      find.value = trigQ;
+      root.replaceChildren(h('div', { class: 'pad', id: 'trigs' },
         h('p', { class: 'dim', style: { marginTop: 0 } }, `Type each trigger as the line you would type on the command line; lines with no SPACE run in ${U(space)}. Triggers carry playback commands only. A list with an ON OPEN line can't be saved: give the closure one command for close.`),
+        h('div', { class: 'row findrow' }, find, count),
         ...KINDS.map(([kind, label]) => h('div', { class: 'panel', style: { marginBottom: '12px' } },
           h('div', { class: 'hd' }, label),
           h('table', { class: 't' },
             ...rows.map((r, i) => r.kind === kind ? row(kind, r.key, printed[2 * i], printed[2 * i + 1], false) : null).filter(Boolean),
             row(kind, '', '', '', true))))));
+      runFind();
     }
   });
 
@@ -165,6 +173,21 @@
 
   // ---------- PATCH ----------
   let uni = null, pick = null, newAt = null;
+  // Fixture list: find filters rows in place (no redraw, so typing keeps focus) and keeps its text across redraws.
+  let patchQ = '';
+  const filterRows = (table, q) => {
+    let n = 0, all = 0;
+    for (const tr of document.querySelectorAll(`#${table} tr[data-q]`)) { all++; const on = !q || tr.dataset.q.includes(q); tr.hidden = !on; if (on) n++; }
+    return [n, all];
+  };
+  const patchFind = () => {
+    const count = h('span', { class: 'dim m' }, '');
+    const box = Q.findBox('patchq', 'FIND: ADDRESS, NAME, ID OR PROFILE', e => { patchQ = e.target.value.trim().toLowerCase(); const [n, all] = filterRows('patchtab', patchQ); count.textContent = patchQ ? `${n} OF ${all}` : ''; });
+    box.value = patchQ;
+    requestAnimationFrame(() => { const [n, all] = filterRows('patchtab', patchQ); count.textContent = patchQ ? `${n} OF ${all}` : ''; });
+    return h('div', { class: 'row findrow' }, box, count);
+  };
+  const patchSort = Q.sorter('patch', { addr: Q.byNum(([, f]) => f.address), label: Q.byText(([id, f]) => f.label || id), profile: Q.byText(r => r[3]), ch: Q.byNum(r => r[2]) }, { key: 'addr', dir: 1 }, () => redrawPatch());
   const redrawPatch = page('patch', async root => {
     {
       const doc = await Q.loadDoc();
@@ -198,11 +221,48 @@
           points: inp(Array.isArray(f.curve) ? f.curve.map(([a, b]) => `${a}:${b}`).join(' ') : '', { placeholder: '0:0 100:0 100:100  (in:out %)' }) };
         const showPts = () => { x.points.style.display = x.curve.value === 'custom' ? '' : 'none'; };
         x.curve.addEventListener('change', () => { if (x.curve.value === 'custom' && !x.points.value) x.points.value = '0:0 100:0 100:100'; showPts(); }); showPts();
-        const modes = () => x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`)));
+        const modes = () => { x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`))); plan(); };
+        // Profile search: type part of a name, profile id or Eos type number; the list narrows to the matches.
+        const allProfiles = Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)]);
+        x.find = inp('', { type: 'search', placeholder: `FIND A PROFILE (${allProfiles.length})`, autocomplete: 'off' });
+        x.found = h('span', { class: 'dim m found' }, '');
+        const filterProfiles = () => {
+          const q = x.find.value.trim().toLowerCase(), keep = x.profile.value;
+          const hits = allProfiles.filter(([pid, l]) => !q || `${pid} ${l}`.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' ')));
+          x.profile.replaceChildren(...(hits.length ? hits : [['', 'NO MATCH']]).map(([v, l]) => h('option', { value: v, selected: v === keep }, l)));
+          x.profile.disabled = !hits.length;
+          x.found.textContent = q ? `${hits.length} MATCH${hits.length === 1 ? '' : 'ES'}` : '';
+          if (x.profile.value !== keep) modes();
+        };
+        x.find.addEventListener('input', filterProfiles);
+        x.find.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); x.profile.focus(); } });
+        // Range patch (new fixtures only): COUNT fixtures of this profile and mode, one after another from ADDRESS,
+        // GAP spare addresses between them. IDs and labels get -1, -2... and 1, 2...; one save, all or nothing.
+        x.count = inp(1, { type: 'number', min: 1, max: 512 });
+        x.gap = inp(0, { type: 'number', min: 0, max: 511 });
+        x.plan = h('div', { class: 'full dim m rangeplan' }, '');
+        const fp = () => footprint({ profile: x.profile.value, mode: x.mode.value });
+        const range = () => {
+          const n = Math.max(1, Math.floor(num(x.count.value) || 1)), gap = Math.max(0, Math.floor(num(x.gap.value) || 0));
+          const base = x.id.value.trim(), label = x.label.value.trim(), start = num(x.address.value) || 1, w = fp();
+          return Array.from({ length: n }, (_, k) => ({
+            id: n === 1 ? base : `${base}-${k + 1}`, label: n === 1 ? label : label ? `${label} ${k + 1}` : '', address: start + k * (w + gap), last: start + k * (w + gap) + w - 1 }));
+        };
+        function plan() {
+          if (id || !x.plan) return;
+          const r = range(), a = r[0], z = r[r.length - 1];
+          x.plan.textContent = r.length === 1 ? `1 FIXTURE · ${fp()} CH · ADDRESSES ${a.address}-${a.last}`
+            : `${r.length} × ${fp()} CH · ADDRESSES ${a.address}-${z.last} · IDS ${U(a.id || '?')} … ${U(z.id || '?')}`;
+          x.plan.classList.toggle('bad', z.last > 512);
+        }
+        for (const el of [x.count, x.gap, x.id, x.label, x.address]) el.addEventListener('input', plan);
+        x.mode.addEventListener('change', plan);
         x.profile.addEventListener('change', modes); modes();
         const go = async () => {
           const fid = x.id.value.trim(); if (!fid) return Q.toast('NEEDS AN ID', true);
+          if (!x.profile.value) return Q.toast('PICK A PROFILE', true);
           const u = Number(x.universe.value);
+          if (!id && range().length > 1) return goRange(u);
           const value = { ...(id ? doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
           if (x.curve.value === 'linear') delete value.curve;
           else if (x.curve.value !== 'custom') value.curve = x.curve.value;
@@ -215,9 +275,37 @@
           if (!value.label) delete value.label;
           const r = await save('fixtures', fid, value, U(fid)); if (r.ok) pick = fid;
         };
+        const curveOf = () => {
+          if (x.curve.value === 'linear') return undefined;
+          if (x.curve.value !== 'custom') return x.curve.value;
+          const pts = x.points.value.trim().split(/[\s,]+/).filter(Boolean).map(t => t.split(':').map(Number));
+          return pts.some(p => p.length !== 2 || p.some(Number.isNaN)) ? null : pts;
+        };
+        async function goRange(u) {
+          const list = range(), curve = curveOf();
+          if (curve === null) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+          const taken = list.filter(r => doc.fixtures?.[r.id]).map(r => U(r.id));
+          if (taken.length) return Q.toast(`ID${taken.length > 1 ? 'S' : ''} ALREADY USED: ${taken.slice(0, 4).join(', ')}${taken.length > 4 ? '…' : ''}`, true);
+          if (list[list.length - 1].last > 512) return Q.toast(`RANGE RUNS PAST 512 (ENDS AT ${list[list.length - 1].last})`, true);
+          const clash = list.find(r => slots.slice(r.address, r.last + 1).some(Boolean));
+          if (Number(u) === uni && clash) return Q.toast(`${U(clash.id)} AT ${clash.address} OVERLAPS ${U(slots.slice(clash.address, clash.last + 1).find(Boolean))}`, true);
+          if (!await Q.confirm(`Patch ${list.length} × ${U(profiles[x.profile.value]?.name || x.profile.value)} on universe ${u}, addresses ${list[0].address}-${list[list.length - 1].last}?`, 'PATCH')) return;
+          const all = { ...(doc.fixtures || {}) };
+          for (const r of list) {
+            all[r.id] = { label: r.label || r.id, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: r.address };
+            if (curve !== undefined) all[r.id].curve = curve;
+          }
+          // One save of the whole section: the server checks the lot and takes all of it or none.
+          const res = await save('fixtures', null, all, `${list.length} FIXTURES`);
+          if (res.ok) { pick = list[0].id; newAt = null; }
+        }
         form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'the space follows the universe')),
-          h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
+          h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label),
+            field('FIND', h('span', { class: 'row' }, x.find, x.found)), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
+            id ? null : field('COUNT / GAP', h('span', { class: 'row' }, x.count, x.gap)),
+            id ? null : x.plan,
             field('DIMMER CURVE', h('span', { class: 'row' }, x.curve, x.points)),
+            id ? null : field('', h('span', { class: 'dim m' }, 'MAP X / Y: SET PER FIXTURE AFTER PATCHING A RANGE')),
             field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
             h('div', { class: 'full row' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
               id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Looks and groups that use it must let go first or the show is refused.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
@@ -228,9 +316,11 @@
           h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} / 512 USED`)),
         grid,
         h('div', { class: 'setup2', style: { marginTop: '12px' } },
-          h('div', { class: 'panel' }, h('table', { class: 't' }, h('tr', {}, ['ADDR', 'FIXTURE', 'PROFILE', 'CH'].map(x => h('th', {}, x))),
-            fixtures.map(([id, f]) => h('tr', { class: id === pick ? 'sel' : '', style: { cursor: 'pointer' }, onclick: () => { pick = id; newAt = null; redrawPatch(); } },
-              h('td', { class: 'num' }, `${f.address}`), h('td', {}, U(f.label || id)), h('td', { class: 'dim' }, `${U(f.profile)} ${U(f.mode)}`), h('td', { class: 'dim' }, `${footprint(f)}`))))),
+          h('div', { class: 'panel' }, patchFind(), h('table', { class: 't', id: 'patchtab' },
+            h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'FIXTURE'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
+            patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
+              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; newAt = null; redrawPatch(); } },
+              h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(f.label || id)), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
           form)));
       const firstFree = slots.findIndex((v, i) => i > 0 && !v);
       edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));

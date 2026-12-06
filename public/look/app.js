@@ -87,6 +87,53 @@
     d.onclose = () => { res(d.returnValue === 'yes'); d.remove(); };
     document.body.append(d); d.showModal();
   });
+  // Selections post to the command line, as on Eos: after a tap selects something, the line holds the selection
+  // ("GROUP 1 - CH 101 ") with the cursor at the end, ready for AT 50. Sending it re-selects the same thing first.
+  Q.postSelection = () => {
+    const i = $('#cmdline'); if (!i || !Q.bar?.selection) return;
+    i.value = `${Q.bar.selection} `;
+    i.dispatchEvent(new Event('input'));
+    i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+  };
+  Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
+  // ---------- shared list tools (every table page: find, sort, row tap, "⋯" menu, big numbers) ----------
+  // Q.findBox: a search box made once in a page's mount, so live redraws never wipe what is typed.
+  Q.findBox = (id, placeholder, onInput = () => Q.render()) => h('input', { type: 'search', class: 'm findbox', id, placeholder, autocomplete: 'off', oninput: onInput });
+  Q.findText = id => ($(`#${id}`)?.value || '').trim().toLowerCase();
+  // Q.sorter: a remembered sort for one list. cols: { key: compare(a, b) }. head(key, label, cls) makes a header cell
+  // that sorts by it (again flips the order); apply(rows) sorts rows, ties keep their order.
+  Q.sorter = (name, cols, dflt, redraw = () => Q.render()) => {
+    let st; try { st = JSON.parse(store.get(`qlx.sort.${name}`)) || dflt; } catch { st = dflt; }
+    if (!cols[st.key]) st = dflt;
+    return {
+      head: (key, label, cls = '') => h('th', { class: `sort ${cls}` + (st.key === key ? ' on' : ''), title: `Sort by ${label.toLowerCase()}`,
+        onclick: () => { st = { key, dir: st.key === key ? -st.dir : 1 }; store.set(`qlx.sort.${name}`, JSON.stringify(st)); redraw(); } },
+        label, h('i', {}, st.key === key ? (st.dir > 0 ? ' ▲' : ' ▼') : '')),
+      apply: rows => rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => st.dir * cols[st.key](a, b) || i - j).map(([r]) => r),
+    };
+  };
+  Q.byNum = f => (a, b) => (f(a) ?? Infinity) - (f(b) ?? Infinity);
+  Q.byText = f => (a, b) => String(f(a) ?? '').localeCompare(String(f(b) ?? ''), undefined, { numeric: true });
+  // A row's "⋯" button.
+  Q.more = (label, items) => h('button', { class: 'more', title: 'More', 'aria-label': `${label}: more`, onclick: e => { e.stopPropagation(); Q.menu(e.currentTarget, typeof items === 'function' ? items() : items); } }, '⋯');
+  // A row's "⋯" menu: items [{ label, run, danger? }], opened under the button. It lives on <body>, so the page's
+  // live redraws don't close it; it closes on a pick, a click elsewhere, Escape or scrolling.
+  Q.menu = (anchor, items) => {
+    Q.menu.close?.();
+    const m = h('div', { class: 'rowmenu', role: 'menu' }, items.map(it => h('button', { role: 'menuitem', class: it.danger ? 'danger' : '',
+      onclick: e => { e.stopPropagation(); close(); it.run(); } }, it.label)));
+    const r = anchor.getBoundingClientRect();
+    document.body.append(m);
+    const w = m.offsetWidth, hgt = m.offsetHeight;
+    m.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+    m.style.top = `${r.bottom + 4 + hgt > innerHeight - 8 ? r.top - hgt - 4 : r.bottom + 4}px`;
+    const away = e => { if (!m.contains(e.target)) close(); };
+    const key = e => { if (e.key === 'Escape') close(); };
+    function close() { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', key, true); removeEventListener('scroll', close, true); Q.menu.close = null; }
+    setTimeout(() => { addEventListener('pointerdown', away, true); addEventListener('keydown', key, true); addEventListener('scroll', close, true); });
+    Q.menu.close = close;
+    m.querySelector('button')?.focus();
+  };
   Q.prompt = (text, value = '') => new Promise(res => {
     const inp = h('input', { class: 'm', value, style: { width: '100%', marginTop: '10px' } });
     const d = h('dialog', {}, h('div', { class: 'm' }, text), inp,
@@ -175,13 +222,14 @@
     const prog = Object.values(st).reduce((n, s) => n + (s.programmer || 0), 0), man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
     const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
     const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
-    el.replaceChildren(
+    // replaceChildren prints null as the text "null", so drop the chips that are off.
+    el.replaceChildren(...[
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
       safe.length ? h('span', { class: 'tag warn' }, `SAFE ${safe.join(' ')}`) : null,
       prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
       man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
       h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
-      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
   }
   let pending = false, force = false;
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
@@ -198,6 +246,9 @@
       root.dataset.p = pg.id; root.replaceChildren(); Q.wantLevels(null);
       pg.mount?.(root, Q);
     }
+    // A live-state tick must not rebuild a dropdown that is open under the pointer (it would snap shut). While a
+    // select on the page has focus, only forced renders draw; picking an option lets go of focus (below).
+    else if (document.activeElement?.tagName === 'SELECT' && root.contains(document.activeElement)) { renderStat(); renderBar(); return; }
     pg.render?.(root, Q);
     renderStat(); renderBar();
   }
@@ -272,6 +323,8 @@
     onEvent() { Q.render(); },
   });
 
+  // Once an option is picked the select lets go of focus, so the page goes back to drawing on every tick.
+  document.addEventListener('change', e => { if (e.target.tagName === 'SELECT' && $('#page')?.contains(e.target)) { e.target.blur(); Q.render(); } });
   setInterval(renderStat, 10000);
   connect();
 })();

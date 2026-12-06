@@ -198,7 +198,8 @@ export function parse(line, ctx, show) {
         const id = findGroup(show, ref);
         if (id) return { kind: 'group', id };
         if (!create) fail(`NO GROUP ${ref.toUpperCase()}`);
-        if (/^\d+$/.test(ref)) return { kind: 'group', id: `g${+ref}`, number: +ref, isNew: true };
+        // A new group by number; decimals (RECORD GROUP 60.1) slot into a sequence, as on Eos.
+        if (/^\d+(\.\d+)?$/.test(ref)) { if (!(+ref > 0)) fail(`BAD GROUP NUMBER ${ref}`); return { kind: 'group', id: `g${+ref}`, number: +ref, isNew: true }; }
         if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
         return { kind: 'group', id: ref, isNew: true };
       }

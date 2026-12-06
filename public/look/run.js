@@ -12,6 +12,8 @@
   const pct = v => `${Math.round(v)}%`;
   const dot = (i, c) => h('i', { style: { background: c || '#d8d8d8', opacity: String(0.12 + 0.88 * (i || 0) / 100) }, title: `${i}%` });
   const strip = (sw, n) => h('div', { class: 'strip' }, (sw ? sw.i : Array(n).fill(0)).map((i, k) => dot(i, sw?.c[k])));
+  // A level readout that keeps its width when off: the placeholder holds the space, hidden.
+  const lv = (text, room, cls = '') => h('span', { class: `lv ${cls}` + (text ? '' : ' ghost') }, text || room);
 
   async function refreshPreviews() {
     for (const [sp, look] of Object.entries(next)) {
@@ -62,21 +64,22 @@
           const on = st.overlays?.find(o => o.overlay === id);
           return h('button', { class: (on ? 'on ' : '') + (O.hit ? 'hit' : ''), title: O.hit ? 'Hit: runs in, holds, releases itself' : O.exclusive ? `Exclusive: ${O.exclusive}` : 'Overlay in / out',
             onclick: () => send({ op: 'overlay', overlay: id, on: O.hit ? true : !on }) },
-            O.name.toUpperCase(), on ? h('span', { class: 'lv' }, pct(on.level)) : null);
+            O.name.toUpperCase(), lv(on && pct(on.level), '100%'));
         })) : null,
       fxs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'FX'),
         fxs.map(([id, X]) => {
           const on = st.fx?.find(o => o.fx === id);
           return h('span', { class: 'fxb' },
             h('button', { class: on ? 'on' : '', title: `${X.type}${X.stopOnTake ? ', stops on TAKE' : ''}`, onclick: () => send({ op: 'fx', fx: id, on: !on }) },
-              X.name.toUpperCase(), on ? h('span', { class: 'lv' }, `${pct(on.level)} · ${on.hz} HZ`) : null),
-            on ? h('button', { class: 'mini', title: 'Rate in BPM (blank resets to the show file)', onclick: async () => {
+              X.name.toUpperCase(), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
+            // Always laid out, hidden while the FX is off, so turning it on doesn't reflow the row.
+            h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank resets to the show file)', onclick: async () => {
               const v = await Q.prompt(`${X.name}: rate in BPM (blank = show file rate)`, '');
               if (v === null) return;
               send({ op: 'fxrate', fx: id, rate: v === '' ? null : { bpm: Number(v) } });
-            } }, 'BPM') : null);
+            } }, 'BPM'));
         }),
-        st.fx?.length ? h('button', { class: 'mini', onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'ALL OFF') : null) : null,
+        h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'ALL OFF')) : null,
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
         h('input', { type: 'range', min: 0, max: 100, value: st.gm ?? 100, oninput: e => gm(sid, +e.target.value), onchange: e => gm(sid, +e.target.value, true) }),
