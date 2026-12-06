@@ -434,6 +434,8 @@
         h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
           h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
+          h('a', { class: 'navlink', href: '/viewer', target: '_blank', title: 'Studio viewer: the rig in 3D, live' }, 'VIEWER'),
+          h('a', { class: 'navlink', href: '/sacn', target: '_blank', title: 'sACN on the network: sources, universes, levels' }, 'SACN'),
           h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
           h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),

@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Makes a QLX viewer pack (src/look/viewer-pack.js) from a KGO 3D checkout: the studios model and the Studio 1 rig
+// (fixture positions and aims from the Eos plot), keyed by Eos channel, which is the QLX fixture id in a show
+// imported from Eos (tools/eos-to-qlx.js).
+//
+//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=%USERPROFILE%\QLX\viewer]
+//
+// Reads, in the KGO 3D checkout:
+//   src/studios/kgo-studios-model.glb                       copied to <out>/model.glb
+//   src/studios/kgo-studios-labels.json                     the Studio 1 label (plan origin of the rig)
+//   src/900-front/kgo-900front-studio1-fixtures.json        113 fixtures: plan x, y (ft), trim, aim, type, label
+// The placement is the KGO 3D studios viewer's own (src/studios/build/viewer_app.js): model x = plan x - CX,
+// model z = -(plan y - CY), heads 1 ft under the 14.9 ft pipe (1.1 ft for soft panels), aimed 8 ft along the plot
+// aim at 5.2 ft, or, where the plot has no aim, at the area its channel block serves (see areaTargets).
+//
+// The pack stays on this computer: it holds the station's building model, which does not go in the QLX repo.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PIPE = 14.9, TALENT = 5.2;
+const KIND = t => (/^(Cineo_Quantum|Area_48|Miro|_1X1)/.test(t || '') ? 'panel' : /^(PL_1|Force_V)/.test(t || '') ? 'fresnel' : 'spot');
+// The area a channel block serves (KGO 3D: 1xx anchor desk, 2xx/3xx weather, 5xx and up interview, 4-digit green
+// screen, 4xx the nearest area). Here each area is where the block's plot-aimed fixtures point, so a fixture with no
+// aim on the plot points there too.
+const blockOf = ch => (ch.length === 4 ? 'gs' : ch[0] === '1' ? 'ad' : ch[0] === '2' || ch[0] === '3' ? 'wx' : ch[0] >= '5' ? 'int' : null);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+function areaTargets(rows) {
+  const sum = {};
+  for (const r of rows) { const b = blockOf(r.ch); if (!b || !r.aimed) continue; const s = sum[b] ||= [0, 0, 0, 0]; s[0] += r.target[0]; s[2] += r.target[2]; s[3]++; }
+  return Object.fromEntries(Object.entries(sum).map(([b, s]) => [b, [s[0] / s[3], TALENT, s[2] / s[3]]]));
+}
+const r2 = n => Math.round(n * 100) / 100;
+
+export function rigFromKgo3d({ labels, fixtures }) {
+  const L1 = (labels.labels || []).find(l => l.name === 'Studio 1');
+  if (!L1) throw new Error('kgo-studios-labels.json has no "Studio 1" label');
+  const CX = L1.x - L1.px, CY = L1.y + L1.pz;
+  const rows = [], skipped = [];
+  for (const f of fixtures.fixtures || []) {
+    if (f.x == null || f.y == null) { skipped.push(f.n); continue; }
+    const ch = String(f.n), kind = KIND(f.type);
+    const p = [f.x - CX, 0, -(f.y - CY)];
+    const pos = [p[0], PIPE - (kind === 'panel' ? 1.1 : 1.0), p[2]];
+    const aimed = f.aim != null;
+    const target = aimed ? [p[0] + 8 * Math.cos(f.aim * Math.PI / 180), TALENT, p[2] - 8 * Math.sin(f.aim * Math.PI / 180)] : null;
+    rows.push({ f, ch, kind, p, pos, aimed, target });
+  }
+  const areas = areaTargets(rows), list = Object.values(areas);
+  const out = {};
+  for (const r of rows) {
+    let t = r.target;
+    if (!t) t = areas[blockOf(r.ch)] || (list.length ? list.reduce((best, a) => (dist(r.p, a) < dist(r.p, best) ? a : best)) : [r.p[0], TALENT, r.p[2] + 4]);
+    out[r.ch] = { pos: r.pos.map(r2), target: t.map(r2), kind: r.kind, ...(r.f.type ? { type: r.f.type } : {}), ...(r.f.label ? { label: r.f.label } : {}) };
+  }
+  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft', hide: ['SET_fixtures', 'SET_greenscreen'], fixtures: out }, skipped };
+}
+
+function main(argv) {
+  const a = Object.fromEntries(argv.map(s => { const m = s.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [s, true]; }));
+  if (!a.kgo3d || a.kgo3d === true) { console.error('usage: node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=<dir>]'); process.exit(2); }
+  const k = path.resolve(a.kgo3d), out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer'));
+  const glb = [path.join(k, 'src/studios/kgo-studios-model.glb'), path.join(k, 'studios/kgo-studios-model.glb')].find(f => fs.existsSync(f));
+  const read = f => JSON.parse(fs.readFileSync(path.join(k, f), 'utf8'));
+  const { rig, skipped } = rigFromKgo3d({ labels: read('src/studios/kgo-studios-labels.json'), fixtures: read('src/900-front/kgo-900front-studio1-fixtures.json') });
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'rig.json'), JSON.stringify(rig, null, 1));
+  if (glb) fs.copyFileSync(glb, path.join(out, 'model.glb'));
+  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
+  console.log(`Run the server with --viewer-pack="${out}" (or leave it at ~/QLX/viewer), then open /viewer.`);
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

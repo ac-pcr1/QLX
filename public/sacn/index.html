@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QLX sACN</title>
+<meta name="theme-color" content="#07090b">
+<link rel="stylesheet" href="/v2/core.css">
+<link rel="stylesheet" href="/look/look.css">
+<link rel="stylesheet" href="/sacn/sacn.css">
+</head>
+<body>
+<div id="hdr">
+  <b>QLX</b><span class="ttl">SACN</span>
+  <span id="link" class="dim">…</span>
+  <span id="tot" class="dim"></span>
+  <span class="sp"></span>
+  <a href="/viewer" class="dim">VIEWER</a><a href="/status" class="dim">STATUS</a><a href="/" class="dim">PANEL</a>
+</div>
+<div id="wrap">
+  <aside id="ulist">
+    <div class="hd">UNIVERSES</div>
+    <form id="watch"><input id="wu" inputmode="numeric" placeholder="1-63999" aria-label="Universe to watch"><button>WATCH</button></form>
+    <div id="us"></div>
+    <div class="hd" style="margin-top:14px">SYNC</div>
+    <div id="sync" class="dim">—</div>
+  </aside>
+  <main>
+    <div class="bar">
+      <b id="uh">—</b>
+      <div class="seg" id="fmt"><button data-f="pct">%</button><button data-f="dec">DMX</button><button data-f="hex">HEX</button></div>
+      <div class="seg" id="view"><button data-v="lvl">LEVEL</button><button data-v="pri">PRIORITY</button><button data-v="src">SOURCE</button></div>
+      <span id="slot" class="m dim"></span>
+    </div>
+    <div id="grid" role="grid" aria-label="Universe slots"></div>
+    <div class="hd" style="margin-top:12px">SOURCES ON UNIVERSE</div>
+    <table class="t" id="usrc"></table>
+    <div class="hd" style="margin-top:16px">ALL SOURCES</div>
+    <table class="t" id="src"></table>
+  </main>
+</div>
+<script src="/sacn/sacn.js"></script>
+</body>
+</html>
