@@ -138,17 +138,18 @@
   const libSort = Q.sorter('library', { num: Q.byNum(([, o]) => o.number), name: Q.byText(([, o]) => o.name), id: Q.byText(([id]) => id) }, { key: 'num', dir: 1 });
   Q.addPage('library', {
     mount(root) {
-      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'libbar' }),
-        h('div', { class: 'lib' }, h('div', {}, h('div', { class: 'row findrow' }, Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), h('span', { class: 'dim m', id: 'libqcount' }, '')), h('div', { id: 'liblist' })),
-          h('div', { id: 'libobj', class: 'panel' }))));
+      const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX'))));
+      root.append(h('div', { class: 'pad' },
+        Q.toolbar('libtitle', Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), 'libqcount',
+          h('button', { class: 'act', title: 'Record the programmer as a new one of the kind shown', onclick: () => { const w = KIND[tab][1]; ask(`Record the programmer as a new ${w.toLowerCase()}. Name:`, v => `RECORD ${w} ${v}`); } }, 'RECORD…'), tabs),
+        h('div', { class: 'lib' }, h('div', { id: 'liblist' }), h('div', { id: 'libobj', class: 'panel' }))));
     },
     async render() {
       const S = Q.spaceOf(); if (!S) return;
       const [sect, word] = KIND[tab];
       const st = Q.spaceState(S.id);
-      $('#libbar').replaceChildren(h('span', { class: 'hd' }, `LIBRARY · ${U(S.name)}`),
-        h('div', { class: 'seg' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { class: tab === k ? 'sel' : '', onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX')))),
-        h('button', { class: 'on', onclick: () => ask(`Record the programmer as a new ${word.toLowerCase()}. Name:`, v => `RECORD ${word} ${v}`) }, `RECORD ${word}…`));
+      $('#libtitle').textContent = `LIBRARY · ${U(S.name)}`;
+      for (const b of document.querySelectorAll('#libtabs button')) b.classList.toggle('sel', b.dataset.k === tab);
       const all = Object.entries(Q.show[sect]).filter(([, o]) => o.space === S.id);
       const live = id => tab === 'look' ? st.look === id : tab === 'overlay' ? st.overlays?.some(o => o.overlay === id) : st.fx?.some(o => o.fx === id);
       const q = Q.findText('libq');
@@ -201,9 +202,11 @@
       const find = h('input', { type: 'search', class: 'm', id: 'gfind', placeholder: 'FIND A CHANNEL', autocomplete: 'off', oninput: () => Q.render() });
       // Built once (never redrawn by the live tick), so typing in it is never wiped.
       const gq = Q.findBox('gq', 'FIND A GROUP: NUMBER, NAME OR CHANNEL');
-      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'gbar' }),
+      root.append(h('div', { class: 'pad' },
+        Q.toolbar('gtitle', gq, 'gqcount', h('button', { class: 'act', title: 'Record the selection as a group: tap groups or channels first. A number (60.1 is fine) or a name.',
+          onclick: () => ask('Record the selection as a group. Number (60.1 is fine) or name:', v => `RECORD GROUP ${v}`) }, 'RECORD…')),
         h('div', { class: 'gsplit' },
-          h('div', { class: 'gtabwrap' }, h('div', { class: 'row gfindrow' }, gq, h('span', { class: 'dim m', id: 'gqcount' }, '')), h('table', { class: 't', id: 'gtab' })),
+          h('div', { class: 'gtabwrap' }, h('table', { class: 't', id: 'gtab' })),
           h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')),
             h('div', { class: 'row' }, find), h('div', { class: 'gchips', id: 'gchips' })))));
     },
@@ -211,8 +214,7 @@
       const S = Q.spaceOf(); if (!S) return;
       const sel = selectedFixtures(), targets = Q.bar?.targets || [];
       const pickedGroups = new Set(targets.filter(t => t.startsWith('group:')).map(t => t.slice(6)));
-      $('#gbar').replaceChildren(h('span', { class: 'hd' }, `GROUPS · ${U(S.name)}`), h('span', { class: 'dim m' }, 'Tap a group or channels, then RECORD GROUP'),
-        h('button', { class: 'on', onclick: () => ask('Record the selection as a group. Number (60.1 is fine) or name:', v => `RECORD GROUP ${v}`) }, 'RECORD GROUP…'));
+      $('#gtitle').textContent = `GROUPS · ${U(S.name)}`;
       // Find: a number ("60" finds 60, 60.1, 60.2), a word of the name, or a channel number or label in it.
       const gq = Q.findText('gq');
       const hit = G => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq)
@@ -297,15 +299,18 @@
   }, { key: 'ref', dir: 1 });
   Q.addPage('palettes', {
     mount(root) {
-      root.append(h('div', { class: 'pad' }, h('div', { class: 'row', id: 'pbar' }),
-        h('div', { class: 'row findrow' }, Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), h('span', { class: 'dim m', id: 'palqcount' }, '')),
+      // One RECORD control: CP colour, IP intensity, PR everything, or a named palette.
+      const rec = h('span', { class: 'recseg', title: 'Set the programmer, then record: CP colour, IP intensity, PR everything' }, h('span', { class: 'ttl' }, 'RECORD'),
+        h('div', { class: 'seg' },
+          ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { title: `Record a ${w} palette (${k} n)`, onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, k)),
+          h('button', { title: 'Record a palette by name', onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'NAMED')));
+      root.append(h('div', { class: 'pad' },
+        Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), 'palqcount', rec),
         h('table', { class: 't', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));
+      $('#paltitle').textContent = 'PALETTES';
     },
     render() {
       homePalette();
-      $('#pbar').replaceChildren(h('span', { class: 'hd' }, 'PALETTES'), h('span', { class: 'dim m' }, 'Set the programmer, then record: CP colour, IP intensity, PR everything'),
-        ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, `RECORD ${k}…`)),
-        h('button', { onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'RECORD NAMED…'));
       const home = new Set([...Q.show.spaces.map(S => S.homePalette)].filter(Boolean));
       const q = Q.findText('palq');
       const all = Object.entries(Q.show.presets);

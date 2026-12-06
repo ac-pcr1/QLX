@@ -100,6 +100,10 @@
   // Q.findBox: a search box made once in a page's mount, so live redraws never wipe what is typed.
   Q.findBox = (id, placeholder, onInput = () => Q.render()) => h('input', { type: 'search', class: 'm findbox', id, placeholder, autocomplete: 'off', oninput: onInput });
   Q.findText = id => ($(`#${id}`)?.value || '').trim().toLowerCase();
+  // A list page's one toolbar row, built once in mount: TITLE · [tabs] · find · count ······ action. One type style;
+  // how-to text lives in the action's tooltip, not on the bar. Render fills the title and count by id.
+  Q.toolbar = (titleId, find, countId, action, tabs = null) => h('div', { class: 'toolbar' },
+    h('span', { class: 'ttl', id: titleId }), tabs, find, h('span', { class: 'count', id: countId }), h('span', { class: 'tbsp' }), action);
   // Q.sorter: a remembered sort for one list. cols: { key: compare(a, b) }. head(key, label, cls) makes a header cell
   // that sorts by it (again flips the order); apply(rows) sorts rows, ties keep their order.
   Q.sorter = (name, cols, dflt, redraw = () => Q.render()) => {

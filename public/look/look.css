@@ -158,6 +158,16 @@
 .pvals summary{cursor:pointer;list-style:revert;margin-top:6px}
 .pvals table{margin-top:6px}
 @media (max-width:1000px){.prog2{grid-template-columns:1fr}.pside{position:static;max-height:none}}
+/* a list page's toolbar: one row, one type style (11px mono caps), fixed height */
+.toolbar{display:flex;align-items:center;gap:12px;height:40px;margin-bottom:10px;min-width:0}
+.toolbar .ttl{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);white-space:nowrap}
+.toolbar .findbox{flex:1 1 320px;max-width:420px;height:34px;font:600 12px var(--mono);letter-spacing:.04em}
+.toolbar .count{font:11px var(--mono);letter-spacing:.06em;color:var(--mut);min-width:10ch;white-space:nowrap}
+.toolbar .tbsp{flex:1}
+.toolbar button{height:34px;padding:0 14px;font:600 11px var(--mono);letter-spacing:.08em}
+.toolbar button.act{border-color:var(--live);color:#c8f5dc}
+.toolbar .seg button{padding:0 12px}
+.toolbar .recseg{display:flex;align-items:center;gap:8px}
 /* every list: find box, sortable headers, tappable rows, big numbers, counts */
 .findrow{margin-bottom:8px}
 .findbox{flex:1;max-width:460px;text-transform:uppercase}
