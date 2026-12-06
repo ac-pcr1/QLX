@@ -5,10 +5,10 @@ Both run on the look server (`node src/look/server.js`), open from the panel's t
 ## VIEWER: `/viewer`
 The rig in 3D, on the look server's live levels (`{ type: 'levels' }` on `/ws`, 10 per second).
 - LIVE: what goes out. STAGE: with the programmer.
-- BEAMS (B), POOLS (P): beams on lit fixtures; real spot lights from the 8 brightest. FRAME (F). AMB: room light.
+- BEAMS (B): beams on lit fixtures. LIGHT (L): the fixtures light the set. Lit fixtures are banked by target (6 ft cells) and side (N/S/E/W/top); the 24 strongest banks become spot lights, the 4 strongest cast shadows, the rest add to the nearest bank. A fixture at full gives the same light on its target at any trim. FRAME (F). AMB: room light. EXP: exposure.
 - Hover a fixture: id, label, level, universe/address.
 
-Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the 8 light pools, the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
+Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
 
 ### Where the rig hangs
 1. A viewer pack, if the server has one: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
