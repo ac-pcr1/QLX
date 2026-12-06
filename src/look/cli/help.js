@@ -21,9 +21,9 @@ export const TOPICS = [
   },
   {
     id: 'palette', title: 'Palettes', words: ['PALETTE', 'PALETTES', 'CP', 'IP', 'PR', 'PRESET'],
-    syntax: ['[selection] CP n | IP n | PR n', '[selection] PALETTE name', 'param CP n   (just that parameter)'],
+    syntax: ['[selection] CP n | IP n | PRESET n (PR n)', '[selection] PALETTE name', 'param CP n   (just that parameter)'],
     examples: [['GROUP keys CP 5', 'colour palette 5 on the keys'], ['PALETTE key-day', 'a named palette'], ['HUE CP 3', 'only the hue from CP 3']],
-    notes: 'CP = colour, IP = intensity, PR = all parameters. Looks keep the reference, so updating a palette updates every look that uses it.',
+    notes: 'CP = colour, IP = intensity, PRESET (PR) = all parameters. Looks keep the reference, so updating a palette updates every look that uses it.',
   },
   {
     id: 'record', title: 'Record and update', words: ['RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY'],

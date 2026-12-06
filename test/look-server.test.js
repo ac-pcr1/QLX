@@ -85,6 +85,10 @@ test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the too
   assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
   assert.doesNotMatch(edit, /'APPLY'/, 'no APPLY button on every row');
   assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
+  assert.match(edit, /`PRESET \$\{P\.number\}`/, 'presets show as PRESET n');
+  assert.match(edit, /'HOME PALETTE…'/, 'the home palette opens from the toolbar, not under the list');
+  assert.match(css, /\.paltab tr\[class\*=pk-\]:nth-child\(odd\) td/, 'alternating rows');
+  assert.doesNotMatch(css, /\.paltab td\.pref\{font:700 2/, 'no oversized REF');
   const { body } = await get('/api/look');
   assert.ok(Object.values(body.show.presets).every(P => !('colour' in P) || P.palette === 'color'), 'a dot only for colour palettes');
 });

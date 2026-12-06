@@ -7,7 +7,9 @@
   const Q = window.QLX, { h, $ } = Q;
   const U = s => String(s).toUpperCase();
   const groupRef = id => { const G = Q.show.groups[id]; return `GROUP ${G?.number ?? id}`; };
-  const palRef = id => { const P = Q.show.presets[id]; const k = { color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette]; return k && P.number != null ? `${k} ${P.number}` : `PALETTE ${id}`; };
+  // A palette's typed form (CP 5, IP 5, PR 5, PALETTE name) and its label (CP 5, IP 5, PRESET 5, name). No kind = preset.
+  const palRef = id => { const P = Q.show.presets[id]; const k = { color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette ?? 'all']; return P && P.number != null ? `${k} ${P.number}` : `PALETTE ${id}`; };
+  const palLabel = id => { const P = Q.show.presets[id]; return P?.number != null && (P.palette ?? 'all') === 'all' ? `PRESET ${P.number}` : P?.number != null ? palRef(id) : U(P?.name ?? id); };
   const groupsOf = S => Object.entries(Q.show.groups).filter(([, G]) => G.members.some(f => Q.show.fixtures[f]?.space === S.id));
   const ask = async (text, line, value = '') => { const v = await Q.prompt(text, value); if (v) Q.line(line(v)); };
   // The bar's selection as fixture ids (groups expanded, "-" items taken out), to light what's selected.
@@ -172,10 +174,10 @@
       // Palettes: one dropdown, rebuilt only when the show changes.
       if (String(Q.show.seq) !== palSig) {
         palSig = String(Q.show.seq);
-        const KINDS = [['color', 'COLOUR'], ['intensity', 'INTENSITY'], ['all', 'ALL']];
+        const KINDS = [['color', 'COLOUR'], ['intensity', 'INTENSITY'], ['all', 'PRESETS']];
         const pals = Object.entries(Q.show.presets);
         $('#ppal').replaceChildren(h('option', { value: '' }, pals.length ? 'PALETTE…' : 'NO PALETTES'),
-          ...KINDS.map(([k, l]) => { const list = pals.filter(([, P]) => (P.palette || 'all') === k); return list.length ? h('optgroup', { label: l }, list.map(([id, P]) => h('option', { value: id }, `${palRef(id)} · ${U(P.name)}`))) : null; }).filter(Boolean));
+          ...KINDS.map(([k, l]) => { const list = pals.filter(([, P]) => (P.palette || 'all') === k); return list.length ? h('optgroup', { label: l }, list.map(([id, P]) => h('option', { value: id }, `${palLabel(id)} · ${U(P.name)}`))) : null; }).filter(Boolean));
       }
       wheelReadout();
     },
@@ -347,49 +349,55 @@
 
   // ---------- PALETTES ----------
   const KORD = { color: 1, intensity: 2, all: 3 };
+  const homeIds = () => new Set(Q.show.spaces.map(S => S.homePalette).filter(Boolean));
   const palSort = Q.sorter('palettes', {
-    ref: (a, b) => (KORD[a[1].palette] ?? 9) - (KORD[b[1].palette] ?? 9) || (a[1].number ?? Infinity) - (b[1].number ?? Infinity),
-    name: Q.byText(([, P]) => P.name), kind: Q.byText(([, P]) => P.palette || 'zz'),
+    ref: (a, b) => (KORD[a[1].palette ?? 'all'] ?? 9) - (KORD[b[1].palette ?? 'all'] ?? 9) || (a[1].number ?? Infinity) - (b[1].number ?? Infinity),
+    name: Q.byText(([, P]) => P.name), kind: Q.byText(([, P]) => P.palette || 'all'),
   }, { key: 'ref', dir: 1 });
   // PALETTES: tap a row to apply it to the selection; UPDATE, LABEL and DELETE act on the row last tapped.
-  // Rows are colour-coded by kind (CP colour, IP intensity, PR all), and a colour palette shows its colour.
-  let palPick = null;
-  const PAL_KIND = { color: ['CP', 'COLOUR'], intensity: ['IP', 'INTENSITY'], all: ['PR', 'ALL'] };
+  // The home palette is not in the list: HOME PALETTE… opens its editor in place of the list (AC, Dec 6).
+  let palPick = null, homeView = false;
+  const PAL_KIND = { color: 'COLOUR', intensity: 'INTENSITY', all: 'PRESET' };
   Q.addPage('palettes', {
     mount(root) {
-      // One RECORD control: CP colour, IP intensity, PR everything, or a named palette.
-      const rec = h('span', { class: 'recseg', title: 'Set the programmer, then record: CP colour, IP intensity, PR everything' }, h('span', { class: 'ttl' }, 'RECORD'),
+      // One RECORD control: CP colour, IP intensity, PRESET everything, or a named palette.
+      const rec = h('span', { class: 'recseg', title: 'Set the programmer, then record: CP colour, IP intensity, PRESET everything' }, h('span', { class: 'ttl' }, 'RECORD'),
         h('div', { class: 'seg' },
-          ...[['CP', 'colour'], ['IP', 'intensity'], ['PR', 'all']].map(([k, w]) => h('button', { title: `Record a ${w} palette (${k} n)`, onclick: () => ask(`Record a ${w} palette (${k}). Number:`, v => `RECORD ${k} ${v}`) }, k)),
+          ...[['CP', 'CP', 'colour palette'], ['IP', 'IP', 'intensity palette'], ['PR', 'PRESET', 'preset']].map(([k, l, w]) => h('button', { title: `Record a ${w} (${l} n)`, onclick: () => ask(`Record a ${w} (${l}). Number:`, v => `RECORD ${k} ${v}`) }, l)),
           h('button', { title: 'Record palette by name', onclick: () => ask('Record a named palette. Name:', v => `RECORD PALETTE ${v}`) }, 'NAMED')));
       const acts = h('span', { class: 'palacts', id: 'palacts' });
       root.append(h('div', { class: 'pad' },
-        Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, NUMBER, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
-        h('table', { class: 't paltab', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome' })));
+        Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, PRESET 5, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
+        h('table', { class: 't paltab', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
       $('#paltitle').textContent = 'PALETTES';
     },
     render() {
-      homePalette();
-      const home = new Set([...Q.show.spaces.map(S => S.homePalette)].filter(Boolean));
+      const home = homeIds();
       const q = Q.findText('palq');
-      const all = Object.entries(Q.show.presets);
+      if (q && homeView) homeView = false;
+      $('#ptab').hidden = homeView; $('#phome').hidden = !homeView;
+      if (homeView) homePalette();
+      const all = Object.entries(Q.show.presets).filter(([id]) => !home.has(id));
       if (palPick && !Q.show.presets[palPick]) palPick = null;
-      const rows = palSort.apply(all.filter(([id, P]) => !q || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || (P.palette || '').includes(q)));
+      const kindOf = P => P.palette || 'all';
+      const rows = palSort.apply(all.filter(([id, P]) => !q || palLabel(id).toLowerCase().includes(q) || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || PAL_KIND[kindOf(P)].toLowerCase().includes(q)));
       $('#palqcount').textContent = q ? `${rows.length} OF ${all.length}` : `${all.length} PALETTE${all.length === 1 ? '' : 'S'}`;
-      const P0 = palPick && Q.show.presets[palPick], ref0 = palPick && palRef(palPick);
+      const P0 = !homeView && palPick && Q.show.presets[palPick], ref0 = P0 && palRef(palPick);
       $('#palacts').replaceChildren(
-        h('span', { class: 'dim m' }, P0 ? ref0 : ''),
+        h('button', { class: homeView ? 'on' : '', title: 'Resting colour per fixture type for this space', onclick: () => { homeView = !homeView; Q.render(); } }, homeView ? '← ALL PALETTES' : 'HOME PALETTE…'),
+        h('span', { class: 'dim m' }, P0 ? palLabel(palPick) : ''),
         h('button', { disabled: !P0, onclick: () => Q.line(`UPDATE ${ref0}`) }, 'UPDATE'),
-        h('button', { disabled: !P0, onclick: () => ask(`Label for ${ref0}:`, v => `LABEL ${ref0} ${v}`, P0.name) }, 'LABEL…'),
-        h('button', { class: 'danger', disabled: !P0 || home.has(palPick), onclick: async () => { if (await Q.confirm(`DELETE ${ref0}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
-      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'bignum'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND')),
-        ...rows.map(([id, P]) => { const k = P.palette || 'all';
-          return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palRef(id)} to the selection`,
+        h('button', { disabled: !P0, onclick: () => ask(`Label for ${palLabel(palPick)}:`, v => `LABEL ${ref0} ${v}`, P0.name) }, 'LABEL…'),
+        h('button', { class: 'danger', disabled: !P0, onclick: async () => { if (await Q.confirm(`DELETE ${palLabel(palPick)}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
+      if (homeView) return;
+      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'pref'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND')),
+        ...rows.map(([id, P]) => { const k = kindOf(P);
+          return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palLabel(id)} to the selection`,
             onclick: () => { palPick = id; Q.line(palRef(id)); },
             oncontextmenu: e => { e.preventDefault(); palPick = id; Q.render(); } },
-            h('td', { class: 'bignum pref' }, P.number != null ? palRef(id) : ''),
-            h('td', { class: 'rowname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name), home.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null),
-            h('td', { class: 'pkind' }, (PAL_KIND[k] || [k, U(k)])[1])); }));
+            h('td', { class: 'pref' }, P.number != null ? palLabel(id) : ''),
+            h('td', { class: 'pname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name)),
+            h('td', { class: 'pkind' }, PAL_KIND[k] || U(k))); }));
     },
   });
 })();

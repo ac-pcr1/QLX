@@ -65,6 +65,8 @@
   {"line":"GROUP bg RECORD CP 5","echo":"GROUP bg RECORD CP 5","commands":[{"op":"record","space":"interview","kind":"preset","id":"cp5","mode":"record","number":5,"palette":"color","targets":["group:bg"]}],"selection":["group:bg"]},
   {"line":"RECORD IP 2","ctx":{"selection":["group:keys"]},"echo":"GROUP keys RECORD IP 2","commands":[{"op":"record","space":"interview","kind":"preset","id":"ip2","mode":"record","number":2,"palette":"intensity","targets":["group:keys"]}]},
   {"line":"RECORD PR 1","ctx":{"selection":["group:keys"]},"echo":"GROUP keys RECORD PR 1","commands":[{"op":"record","space":"interview","kind":"preset","id":"pr1","mode":"record","number":1,"palette":"all","targets":["group:keys"]}]},
+  {"line":"RECORD PRESET 1","ctx":{"selection":["group:keys"]},"echo":"GROUP keys RECORD PR 1","commands":[{"op":"record","space":"interview","kind":"preset","id":"pr1","mode":"record","number":1,"palette":"all","targets":["group:keys"]}]},
+  {"line":"PRESET 4","error":"NO PRESET 4"},
   {"line":"RECORD PALETTE warm-key","ctx":{"selection":["group:keys"]},"echo":"GROUP keys RECORD PALETTE warm-key","commands":[{"op":"record","space":"interview","kind":"preset","id":"warm-key","mode":"record","targets":["group:keys"]}]},
   {"line":"UPDATE PALETTE key-day","ctx":{"selection":["group:keys"]},"echo":"GROUP keys UPDATE PALETTE key-day","commands":[{"op":"record","space":"interview","kind":"preset","id":"key-day","mode":"update","targets":["group:keys"]}]},
   {"line":"CH 101 THRU 110 RECORD GROUP 5","error":"NO CH 101 THRU 110"},

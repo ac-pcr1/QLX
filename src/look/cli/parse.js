@@ -11,7 +11,7 @@
 //   item      := CH n [THRU n] | n [THRU n] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
 //   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
-//   pal       := CP n | IP n | PR n | PALETTE name (PRESET = PALETTE); a param can take one too: HUE CP 3
+//   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
@@ -225,6 +225,14 @@ export function parse(line, ctx, show) {
         next();
         const ref = next();
         if (ref == null) fail('PALETTE NEEDS A NAME');
+        // PRESET 5 (as on Eos) is PR 5: a number after PRESET or PALETTE is a preset number, not a name.
+        if (/^\d+$/.test(ref)) {
+          if (+ref < 1) fail(`BAD PRESET ${ref}`);
+          const n = +ref, pid = findPalette(show, 'all', n);
+          if (pid) return { kind: 'preset', id: pid };
+          if (!create) fail(`NO PRESET ${n}`);
+          return { kind: 'preset', id: `pr${n}`, number: n, palette: 'all', isNew: true };
+        }
         const id = findIn(show.presets, ref);
         if (id) return { kind: 'preset', id };
         if (!create) fail(`NO PALETTE ${ref.toUpperCase()}`);

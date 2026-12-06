@@ -64,7 +64,7 @@
   const PAGE_HINT = {
     playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
     programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
-    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PR n · RECORD CP n',
+    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
   };
   Q.pageHint = () => `${PAGE_HINT[Q.page] ? PAGE_HINT[Q.page] + ' · ' : ''}F1 HELP`;
   const NAV = {

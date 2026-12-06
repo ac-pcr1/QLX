@@ -343,11 +343,17 @@ table.t tr.refused td{color:#ff8a80}
 .homepal{margin-top:14px}
 /* PALETTES: colour-coded by kind; the reference and kind in the kind's colour, the row lightly tinted. */
 .paltab tr.pk-color{--pk:#c77dff} .paltab tr.pk-intensity{--pk:#f0b429} .paltab tr.pk-all{--pk:#4ea3ff}
-.paltab tr[class*=pk-] td{background:color-mix(in srgb,var(--pk) 7%,transparent)}
-.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 20%,transparent)}
-.paltab td.pref,.paltab td.pkind{color:var(--pk);font-weight:700}
-.paltab td.pkind{font-size:11px;letter-spacing:.08em}
-.paltab .pdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;border:1px solid #0006}
+/* Alternating light tint by kind, so rows scan at a glance (AC, Dec 6). */
+.paltab tr[class*=pk-] td{background:color-mix(in srgb,var(--pk) 5%,transparent);padding:7px 10px}
+.paltab tr[class*=pk-]:nth-child(odd) td{background:color-mix(in srgb,var(--pk) 10%,transparent)}
+.paltab tr[class*=pk-]:hover td{background:color-mix(in srgb,var(--pk) 16%,transparent)}
+table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,transparent)}
+.paltab th.pref,.paltab td.pref{width:130px;white-space:nowrap}
+.paltab td.pref{font:600 15px/1.2 var(--mono);letter-spacing:.03em;color:var(--pk)}
+.paltab td.pname{font:500 13px/1.2 var(--mono);color:var(--tx);white-space:nowrap}
+.paltab td.pkind{font:600 11px var(--mono);letter-spacing:.08em;color:var(--pk);width:110px}
+.paltab .pdot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px;border:1px solid #0006}
+.paltab[hidden],.homepal[hidden]{display:none}
 .palacts{display:inline-flex;gap:6px;align-items:center}
 .palacts button{height:34px;padding:0 12px;font:600 11px var(--mono)}
 .homepal label.hp{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font:600 10px var(--mono);color:var(--dim)}
