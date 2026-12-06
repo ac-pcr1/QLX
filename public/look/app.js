@@ -228,6 +228,27 @@
   // Leaving the browser's full screen (Escape, F11) leaves the mode too.
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && Q.full) Q.setFull(false); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && Q.full && !document.querySelector('dialog[open]')) Q.setFull(false); });
+  // SAVE (AC, Dec 6: "if I'm a user, I kind of want a save button"): writes the show file now and keeps a copy in
+  // HISTORY. Every change is already saved as it is made; this is the one to press before walking away.
+  Q.saveShow = async () => {
+    const r = await Q.call('POST', '/api/show/save');
+    if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    Q.toast(`SAVED ${new Date(r.at).toLocaleTimeString()}`);
+    Q.pages[Q.page]?.saved?.();
+  };
+  // SAVE AS: save, and keep a named version (as Eos SAVE AS) in SETUP > SHOW > HISTORY; OPEN THIS VERSION brings it back.
+  Q.saveShowAs = async () => {
+    const name = await Q.prompt('Save as a named version. Name:', Q.show?.name || '');
+    if (!name) return;
+    const r = await Q.call('POST', '/api/show/saveas', { name });
+    if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    Q.toast(r.message);
+    Q.pages[Q.page]?.saved?.();
+  };
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault(); if (e.shiftKey) Q.saveShowAs(); else Q.saveShow();
+  });
   Q.lock = (msg) => {
     if (Q.setupKey) Q.call('POST', '/api/setup/lock', {}).catch(() => {});
     Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false;
@@ -272,6 +293,7 @@
           h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
         h('div', { id: 'stat' }),
+        Q.mode !== 'run' ? h('button', { id: 'savebtn', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null,
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
       h('div', { id: 'page' }),
       cmdBar());
@@ -287,6 +309,7 @@
     el.replaceChildren(...[
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
       safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
+      Q.state?.saved && !Q.state.saved.ok ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
       prog ? h('span', { class: 'chipm' }, `PROG ${prog}`) : null,
       man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
       h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
@@ -449,7 +472,7 @@
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
         h('pre', { class: 'abcmd' }, 'git pull\nthen restart the server'),
         h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
-      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station]]));
+      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station], ['SAVED', Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null]]));
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
       $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
     },

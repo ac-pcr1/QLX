@@ -357,6 +357,7 @@
   const redrawShow = page('show', async root => {
     const doc = await Q.loadDoc();
     const hist = (await Q.call('GET', '/api/show/history')).items || [];
+    const sv = await Q.call('GET', '/api/show/saved');
     const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
     // ---- IMPORT ----
     const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr', style: { display: 'none' }, onchange: async e => {
@@ -441,26 +442,43 @@
         h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; impOpen = false; redrawShow(); } }, 'CANCEL'),
         h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : R.errorCount ? 'ERRORS ABOVE' : impMode === 'new' && !String(impNames.space || '').trim() ? 'SPACE NAME REQUIRED' : '')));
     }
-    // ---- EXPORT and HISTORY ----
+    // ---- THIS SHOW (saved?), DOWNLOAD and HISTORY (AC, Dec 6: "I just want to make sure that the show I'm in is saved") ----
     const side = h('div', { class: 'showside' },
-      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SAVE A COPY'), h('span', { class: 'tbsp' }),
-        h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Save the show to this computer. The running show is unchanged.' }, 'DOWNLOAD A COPY')),
-        h('p', { class: 'dim m' }, '.QLX.JSON WITH DATE AND TIME. NO SETUP PIN.')),
+      h('div', { class: 'panel thisshow' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'THIS SHOW'), h('span', { class: 'tbsp' }),
+        h('button', { title: 'Save, and keep a named version in HISTORY (Ctrl+Shift+S)', onclick: () => Q.saveShowAs() }, 'SAVE AS…'),
+        h('button', { class: 'act', title: 'Write the show file now and keep a copy in HISTORY (Ctrl+S)', onclick: () => Q.saveShow() }, 'SAVE')),
+        h('div', { id: 'savedline', class: 'savedline m' }),
+        h('div', { class: 'kv' }, h('span', {}, 'NAME'), h('b', {}, U(doc.name || '')), h('span', {}, 'FILE'), h('b', { class: 'm' }, sv.file || '')),
+        h('p', { class: 'dim m' }, 'EVERY CHANGE IS SAVED TO THIS FILE AS IT IS MADE.')),
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DOWNLOAD A COPY'), h('span', { class: 'tbsp' }),
+        h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Copy the show to this computer. The show file above is unchanged.' }, 'DOWNLOAD')),
+        h('p', { class: 'dim m' }, 'A COPY TO THIS COMPUTER, NAMED WITH DATE AND TIME. FOR BACKUP OR ANOTHER CONTROLLER.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
-        h('p', { class: 'dim m' }, 'SAVED BEFORE EDITS, IMPORTS AND RESTORES. LAST 100 KEPT.'),
-        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? hist.map(x => h('tr', {},
+        h('p', { class: 'dim m' }, 'SAVE AS VERSIONS ARE KEPT. COPIES BEFORE EDITS, IMPORTS AND RESTORES: LAST 100.'),
+        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? [...hist.filter(x => x.named), ...hist.filter(x => !x.named)].map(x => h('tr', { class: x.named ? 'named' : '' },
           h('td', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
-          h('td', { class: 'dim' }, String(x.why || '').toUpperCase()), h('td', { class: 'dim m' }, fmtSize(x.size)),
+          h('td', { class: x.named ? '' : 'dim' }, x.named ? h('b', {}, String(x.why || '').toUpperCase()) : String(x.why || '').toUpperCase(), x.named ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'VERSION') : null), h('td', { class: 'dim m' }, fmtSize(x.size)),
           h('td', { class: 'acts' }, Q.more(x.file, [
             { label: 'DOWNLOAD', run: () => { location.href = `/api/show/copy?file=${encodeURIComponent(x.file)}`; } },
-            { label: 'RESTORE…', danger: true, run: async () => {
-              if (!await Q.confirm(`Restore the show from ${x.at ? new Date(x.at).toLocaleString() : 'this copy'}? Current show saved to HISTORY.`, 'RESTORE', true)) return;
+            { label: x.named ? 'OPEN THIS VERSION…' : 'RESTORE…', danger: true, run: async () => {
+              if (!await Q.confirm(x.named ? `Open version ${String(x.why).toUpperCase()} as the show? Current show saved to HISTORY.` : `Restore the show from ${x.at ? new Date(x.at).toLocaleString() : 'this copy'}? Current show saved to HISTORY.`, x.named ? 'OPEN' : 'RESTORE', true)) return;
               const r = await Q.call('POST', '/api/show/restore', { file: x.file });
               if (!r.ok) return Q.toast(r.message, true);
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
     root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+    savedLine(true);
   });
+  // The saved line follows the live state: SAVED 10:46:12 AM, or NOT SAVED with the reason, in red.
+  let savedKey = '';
+  const savedLine = (force = false) => {
+    const el = document.getElementById('savedline'), s = Q.state?.saved; if (!el || !s) return;
+    const key = `${s.at}|${s.ok}|${s.message}`; if (!force && key === savedKey) return; savedKey = key;
+    el.className = `savedline m ${s.ok ? 'ok' : 'bad'}`;
+    el.textContent = s.ok ? (s.at ? `SAVED ${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'SAVED') : s.message;
+  };
+  Q.pages.show.render = () => savedLine();
+  Q.pages.show.saved = () => redrawShow();
 
   // ---------- KIOSKS: locked-down playback pages for installs (/kiosk/<id>) ----------
   // A kiosk is one space and a short list of looks, overlays and FX it may fire (and optionally ALL OFF). Its key is

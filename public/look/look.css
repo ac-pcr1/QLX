@@ -410,3 +410,9 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 /* SAFE kept but quiet (AC, Dec 6): WORK LIGHTS, only where the space has work-light values; loud only when on. */
 .board .safebtn:not(.on){color:var(--dim);border-color:var(--ln);background:transparent}
 .board .safebtn{min-width:0}
+/* SETUP > SHOW: is the show saved (AC, Dec 6) */
+.thisshow .savedline{font:700 14px var(--mono);letter-spacing:.05em;margin:2px 0 10px}
+.thisshow .savedline.ok{color:var(--ok,#2ecc71)} .thisshow .savedline.bad{color:var(--bad,#ff5a5a)}
+.thisshow .kv b{word-break:break-all}
+#top #savebtn{height:30px;padding:0 14px;font:700 11px var(--mono);letter-spacing:.08em;margin-left:8px}
+.histlist tr.named td{background:#12263d55}

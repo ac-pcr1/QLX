@@ -114,6 +114,30 @@ test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light valu
   assert.match(run, /'WORK LIGHTS'/);
 });
 
+test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps a copy, DOWNLOAD is separate', async () => {
+  const before = (await get('/api/show/saved')).body;
+  assert.equal(before.ok, true);
+  assert.equal(before.file, showFile);
+  const r = await post('/api/show/save', {});
+  assert.equal(r.body.ok, true);
+  assert.ok(Date.parse(r.body.at) >= Date.parse(before.at || 0));
+  assert.match(r.body.kept, /__saved\.qlx\.json$/, 'SAVE NOW keeps a copy in HISTORY');
+  assert.ok((await get('/api/look')).body.state.saved.ok, 'the live state carries the save time');
+  const v = await post('/api/show/saveas', { name: 'Before rehearsal' });
+  assert.equal(v.body.ok, true);
+  assert.match(v.body.kept, /__before-rehearsal\.named\.qlx\.json$/);
+  const hist = (await get('/api/show/history')).body.items;
+  assert.ok(hist.some(x => x.named && x.why === 'before rehearsal'), 'a SAVE AS version is listed by name');
+  assert.equal((await post('/api/show/saveas', { name: '  ' })).body.ok, false);
+  const setup = (await get('/look/setup.js')).body;
+  assert.match(setup, /'THIS SHOW'/);
+  assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
+  const app = (await get('/look/app.js')).body;
+  assert.match(app, /id: 'savebtn'/, 'a SAVE button in the top bar (EDIT and SETUP)');
+  assert.match(app, /if \(e\.shiftKey\) Q\.saveShowAs\(\); else Q\.saveShow\(\);/, 'Ctrl+S saves, Ctrl+Shift+S saves as');
+  assert.doesNotMatch(setup, /'SAVE A COPY'/, 'a copy is a download, not a save');
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

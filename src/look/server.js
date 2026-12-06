@@ -92,14 +92,15 @@ export async function startLookServer(opts = {}) {
   // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
   const histDir = `${base}.history`;
   let lastDoc = loaded.doc, lastSnap = 0;
-  const snapshot = (doc, why = 'auto') => {
+  // A named version (SAVE AS) ends .named.qlx.json and is never pruned; the rest keep the newest 100.
+  const snapshot = (doc, why = 'auto', named = false) => {
     if (!doc) return null;
     try {
       fs.mkdirSync(histDir, { recursive: true });
-      const f = `${new Date().toISOString().replace(/[:.]/g, '-')}__${String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'copy'}.qlx.json`;
+      const f = `${new Date().toISOString().replace(/[:.]/g, '-')}__${String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'copy'}${named ? '.named' : ''}.qlx.json`;
       writeJsonAtomic(path.join(histDir, f), doc);
       lastSnap = Date.now();
-      const all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort();
+      const all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json') && !x.endsWith('.named.qlx.json')).sort();
       for (const old of all.slice(0, Math.max(0, all.length - 100))) fs.unlinkSync(path.join(histDir, old));
       return f;
     } catch (e) { warn(`History copy not saved: ${e.message}`); return null; }
@@ -109,10 +110,11 @@ export async function startLookServer(opts = {}) {
     let all = [];
     try { all = fs.readdirSync(histDir).filter(x => x.endsWith('.qlx.json')).sort().reverse(); } catch {}
     return all.map(f => {
-      const [stamp, why = ''] = f.replace(/\.qlx\.json$/, '').split('__');
+      const named = f.endsWith('.named.qlx.json');
+      const [stamp, why = ''] = f.replace(/(\.named)?\.qlx\.json$/, '').split('__');
       const iso = stamp.replace(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, '$1T$2:$3:$4.$5Z');
       let size = 0; try { size = fs.statSync(path.join(histDir, f)).size; } catch {}
-      return { file: f, at: Date.parse(iso) || null, why: why.replace(/-/g, ' '), size };
+      return { file: f, at: Date.parse(iso) || null, why: why.replace(/-/g, ' '), size, ...(named ? { named: true } : {}) };
     });
   };
   // IMPORT: a file read and waiting for review (by id), kept 30 minutes, five at most.
@@ -120,6 +122,8 @@ export async function startLookServer(opts = {}) {
   // Stream Deck dials: where each one points (deck:dial -> look index), until it is turned again.
   const dialPos = new Map();
 
+  // Every change is written to the show file as it happens. ABOUT and SETUP > SHOW say when, and say so if it failed.
+  let saveInfo = { at: (() => { try { return fs.statSync(showPath).mtime.toISOString(); } catch { return null; } })(), ok: true, message: null };
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
     onLog: e => {
@@ -130,7 +134,8 @@ export async function startLookServer(opts = {}) {
       warnings = w;
       if (lastDoc && lastDoc !== d && Date.now() - lastSnap > 60_000) snapshot(lastDoc, 'auto');
       lastDoc = d;
-      try { writeJsonAtomic(showPath, d); } catch (e) { warn(`Show not saved: ${e.message}`); }
+      try { writeJsonAtomic(showPath, d); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { warn(`Show not saved: ${e.message}`); saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; }
       showChanged();
     },
   });
@@ -296,7 +301,7 @@ export async function startLookServer(opts = {}) {
   const runtimeState = () => {
     const st = engine.status();
     for (const [id, rt] of Object.entries(engine.runtime.spaces)) st[id].back = rt.prev ? rt.prev.look : undefined;
-    return { seq: engine.runtime.seq, showSeq, spaces: st };
+    return { seq: engine.runtime.seq, showSeq, spaces: st, saved: saveInfo };
   };
   function showChanged() {
     showSeq++; summaryCache = null;
@@ -461,6 +466,25 @@ export async function startLookServer(opts = {}) {
     // ---- show files: export, history, restore, import ----
     'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${stamp()}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
     'GET /api/show/history': () => ({ ok: true, items: listHistory() }),
+    // SAVE: write the show file again and keep a copy in HISTORY. No PIN: it changes nothing.
+    'GET /api/show/saved': () => ({ ok: true, file: showPath, ...saveInfo }),
+    'POST /api/show/save': () => {
+      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
+      const kept = snapshot(engine.doc, 'saved');
+      lastState = -1;
+      return { ok: true, message: 'SAVED', file: showPath, ...saveInfo, kept };
+    },
+    // SAVE AS: save, then keep a named version in HISTORY (never pruned). OPEN THIS VERSION brings it back as the show.
+    'POST /api/show/saveas': (q, b) => {
+      const name = String(b.name ?? '').trim().slice(0, 48);
+      if (!/[a-z0-9]/i.test(name)) return { ok: false, message: 'NAME REQUIRED' };
+      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
+      const kept = snapshot(engine.doc, name, true);
+      lastState = -1;
+      return kept ? { ok: true, message: `SAVED AS ${name.toUpperCase()}`, ...saveInfo, kept } : { ok: false, message: 'VERSION NOT SAVED' };
+    },
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
     'POST /api/show/restore': (q, b, req) => {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
