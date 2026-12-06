@@ -601,6 +601,14 @@ node src/look/headless.js --show=examples/sample-show.qlx.json           # run i
 node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
 ```
 
+Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
+
+| File | Rig |
+|---|---|
+| `sample-show.qlx.json` | Two spaces: interview (universe 6), flash camera (universe 8) |
+| `remote-show.qlx.json` | Remote production: 9 fixtures on universe 1 (LED panels, fresnels, RGBW tubes, a dimmer) |
+| `film-set.qlx.json` | Film set: 15 Aputure fixtures and a dimmer on universe 1 (Sidus One, `stations/show`) |
+
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
 

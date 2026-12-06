@@ -1,0 +1,104 @@
+// Demo shows in examples/: each loads clean, every look, overlay, FX and trigger runs, and the DMX they make is
+// the rig they describe. The film set's Aputure profiles stay in step with config/fixtures/aputure.json.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { loadShowFile } from '../src/look/showfile.js';
+import { LookEngine } from '../src/look/engine.js';
+import { allFrames } from '../src/look/output.js';
+
+const DEMOS = ['examples/sample-show.qlx.json', 'examples/remote-show.qlx.json', 'examples/film-set.qlx.json'];
+
+function rig(file) {
+  const { show } = loadShowFile(file);
+  let t = 1_000_000;
+  const e = new LookEngine(show, { now: () => t });
+  return { show, e, at: ms => { t = 1_000_000 + ms; e.tick(t); }, dmx: (space, u) => allFrames(e.show, e.resolved())[space][u] };
+}
+const ok = r => assert.ok(r.ok, r.message);
+// DMX bytes of one fixture's footprint.
+const bytes = (r, id) => { const F = r.show.fixtures[id]; return [...r.dmx(F.space, F.universe).slice(F.address - 1, F.address - 1 + F.mode.footprint)]; };
+const w16 = (b, ch) => (b[ch - 1] << 8) | b[ch];
+
+for (const file of DEMOS) {
+  test(`${file}: loads with no errors or warnings`, () => {
+    const r = loadShowFile(file);
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual(r.warnings, []);
+  });
+
+  test(`${file}: every look, overlay, FX and trigger runs`, () => {
+    const { show, e, at } = rig(file);
+    let ms = 0;
+    for (const L of Object.values(show.looks)) { ok(e.exec({ op: 'fire', look: L.id })); at(ms += 20_000); }
+    for (const O of Object.values(show.overlays)) { ok(e.exec({ op: 'overlay', overlay: O.id, on: true })); at(ms += 5_000); if (!O.hit) ok(e.exec({ op: 'overlay', overlay: O.id, on: false })); }
+    for (const X of Object.values(show.fx)) { ok(e.exec({ op: 'fx', fx: X.id, on: true })); at(ms += 3_000); }
+    for (const [sect, list] of Object.entries(show.triggers)) for (const [k, cmd] of Object.entries(list)) {
+      for (const c of [cmd].flat()) ok(e.exec(c, { input: `${sect} ${k}` }));
+      at(ms += 1_000);
+    }
+  });
+}
+
+test('remote demo: stand-up is a daylight key at 80 % on a 16-bit dimmer, brand blue on the tubes', () => {
+  const r = rig('examples/remote-show.qlx.json');
+  ok(r.e.exec({ op: 'fire', look: 'standup' })); r.at(10_000);
+  const key = bytes(r, 'key');
+  assert.ok(Math.abs(w16(key, 1) - Math.round(0.8 * 65535)) <= 1);
+  assert.equal(key[2], Math.round((5600 - 2700) / 3800 * 255));
+  const [dim, red, , blue] = bytes(r, 'tube-1');
+  assert.equal(dim, Math.round(0.4 * 255));
+  assert.ok(blue > red, `tube blue ${blue} over red ${red}`);
+  // the breaking hit takes the tubes to full and lets go by itself
+  ok(r.e.exec({ op: 'overlay', overlay: 'breaking', on: true })); r.at(10_100);
+  assert.equal(bytes(r, 'tube-1')[0], 255);
+  r.at(20_000);
+  assert.equal(bytes(r, 'tube-1')[0], Math.round(0.4 * 255));
+  // SAFE: talent to full at 5600 K
+  ok(r.e.exec({ op: 'panic', space: 'remote' })); r.at(21_000);
+  assert.equal(w16(bytes(r, 'fill'), 1), 65535);
+});
+
+test('film demo: Aputure profiles match config/fixtures/aputure.json', () => {
+  const lib = JSON.parse(fs.readFileSync('config/fixtures/aputure.json', 'utf8')).types;
+  const doc = JSON.parse(fs.readFileSync('examples/film-set.qlx.json', 'utf8'));
+  const ids = Object.keys(doc.profiles).filter(id => id.startsWith('aputure_'));
+  assert.ok(ids.length >= 6);
+  for (const id of ids) {
+    const t = lib[id], m = Object.values(doc.profiles[id].modes)[0];
+    assert.ok(t, `${id} is in the library`);
+    assert.equal(doc.profiles[id].name, t.model, id);
+    assert.deepEqual({ footprint: m.footprint, params: m.params, cct: m.cct, ranges: m.ranges }, { footprint: t.footprint, params: t.params, cct: t.cct, ranges: t.ranges }, id);
+  }
+  const aputure = Object.values(doc.fixtures).filter(f => f.profile.startsWith('aputure_'));
+  assert.equal(aputure.length, 15);
+});
+
+test('film demo: night EXT puts the 600c on its HSI side and the key on neutral-minus G/M', () => {
+  const r = rig('examples/film-set.qlx.json');
+  ok(r.e.exec({ op: 'fire', look: 'night-ext' })); r.at(20_000);
+  const moon = bytes(r, 'moon'); // LS 600c CCT & HSI 16-bit: crossfade on ch 7
+  assert.equal(moon[6], 255, 'crossfade 100 = HSI');
+  const key = bytes(r, 'key');   // STORM 700x CCT+ 16-bit: G/M on ch 5-6
+  const gm = w16(key, 5);
+  assert.ok(gm < 30146 && gm > 5244, `tint -10 sits on the minus-green ramp (${gm})`);
+  // day INT: windows full, moon off, everything on the CCT side
+  ok(r.e.exec({ op: 'fire', look: 'day-int' })); r.at(40_000);
+  assert.deepEqual(bytes(r, 'win-1'), [255, 0, 0, 0, 0]);
+  assert.equal(w16(bytes(r, 'moon'), 1), 0);
+  assert.equal(bytes(r, 'soft-1')[3], 0, 'Nova crossfade 0 = CCT');
+});
+
+test('film demo: lightning flashes the windows and lets go; police chases the bars red and blue', () => {
+  const r = rig('examples/film-set.qlx.json');
+  ok(r.e.exec({ op: 'fire', look: 'night-int' })); r.at(20_000);
+  assert.equal(bytes(r, 'win-1')[0], 0);
+  ok(r.e.exec({ op: 'overlay', overlay: 'lightning', on: true })); r.at(20_050);
+  assert.equal(bytes(r, 'win-1')[0], 255);
+  r.at(25_000);
+  assert.equal(bytes(r, 'win-1')[0], 0);
+  ok(r.e.exec({ op: 'fx', fx: 'police', on: true }));
+  const seen = new Set();
+  for (let ms = 26_000; ms < 30_000; ms += 50) { r.at(ms); const b = bytes(r, 'bar-1'); if (b[3] === 255) seen.add(b[4] < 20 ? 'red' : b[4] > 140 ? 'blue' : 'mid'); }
+  assert.ok(seen.has('red') && seen.has('blue'), `bar 1 hues seen: ${[...seen]}`);
+});
