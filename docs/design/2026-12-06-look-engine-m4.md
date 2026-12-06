@@ -222,6 +222,16 @@ SAFE already exists as a command:
 - **Dimmer curves:** set per fixture on PATCH (`curve` in the show file). LINEAR is the default; S, SQUARE and LOG are built in. CUSTOM takes `in:out` points in %, and two points at the same `in` make a step, so `0:0 100:0 100:100` stays dark until full and then snaps on (a dimmer used as a switched circuit).
 - The curve is the last step before DMX: after the grand master, SAFE and trim. Levels, the stage map and Companion still show the uncurved level.
 
+## Tablets and phones (AC, Dec 6)
+
+AC: usable on a tablet, "blocked or minimally usable on a phone screen".
+
+- **Tablet (touch):** on a touch screen every button, field and list row is at least 44 px. Inputs use 16 px text, so iOS doesn't zoom when one is focused, and hover colours don't stick after a tap. No control is shown only on hover. Long info in the command bar's top row shows whole when that row is tapped, since there are no tooltips.
+- **Portrait:** under 900 px wide, the two- and three-column pages stack and the top bar's page list scrolls sideways. Under 1100 px the show name and clock leave the top bar.
+- **On-screen keyboard:** the command bar sits on top of the keyboard and the page shrinks above it (`visualViewport` on iOS, `interactive-widget=resizes-content` on Android). Tapping a channel or group fills the command line without focusing it, so the keyboard only opens when the line is tapped. The help search doesn't grab focus on touch either.
+- **Phone:** a screen under 600 px wide, or a touch screen under 500 px tall (a phone on its side), gets a phone view instead of the panel. It shows one space (picker at the top), LIVE and NEXT, that space's looks and HOME to pick NEXT from, and TAKE, BACK and SAFE. There are no modes, programming, command line or setup. Each button sends the same command as the PLAYBACK board's button.
+- Not checked on real devices or in a browser here (no browser in this environment); checked through the served files and tests only.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

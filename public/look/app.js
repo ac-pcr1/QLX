@@ -40,6 +40,25 @@
     pages: {},
   };
   window.QLX = Q;
+  // Tablets and phones (AC, Dec 6). touch: a finger, not a mouse (bigger targets in touch.css, no focus that pops
+  // the on-screen keyboard unasked). phone: a phone-size screen, which gets the small PLAYBACK view in phone.js
+  // instead of the full panel. Both follow the screen live (rotate a phone to landscape and it stays a phone).
+  const mqTouch = matchMedia('(pointer: coarse)'), mqPhone = matchMedia('(max-width: 599px), (max-height: 499px) and (pointer: coarse)');
+  Q.touch = mqTouch.matches; Q.phone = mqPhone.matches;
+  mqTouch.addEventListener?.('change', () => { Q.touch = mqTouch.matches; });
+  mqPhone.addEventListener?.('change', () => { if (Q.phone !== mqPhone.matches) { Q.phone = mqPhone.matches; built = false; Q.render(true); } });
+  // The on-screen keyboard: --kb is how much of the window it covers, so the command bar (position: fixed) sits on
+  // top of it and the page above shrinks to fit. iOS keeps the layout viewport full height and only shrinks the
+  // visual viewport, so this is where the keyboard shows up there; Android with interactive-widget=resizes-content
+  // shrinks the layout instead and --kb stays 0.
+  const vv = window.visualViewport;
+  if (vv) {
+    const kb = () => {
+      const covered = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--kb', `${covered > 80 ? covered : 0}px`);
+    };
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); kb();
+  }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK'], ['log', 'LOG']],
@@ -93,6 +112,9 @@
     const i = $('#cmdline'); if (!i || !Q.bar?.selection) return;
     i.value = Q.posted = `${Q.bar.selection} `;
     i.dispatchEvent(new Event('input'));
+    // On a touch screen the line fills but doesn't take focus: focus would throw the on-screen keyboard over the
+    // page after every tap. A tap on the line opens it when wanted.
+    if (Q.touch) return;
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
@@ -203,6 +225,20 @@
   let built = false;
   function build() {
     document.title = `QLX · ${Q.show.name}`;
+    document.body.classList.toggle('phone', Q.phone);
+    if (Q.phone && Q.pages.phone) {
+      // Phone: no modes, no page list, no command line. Space picker, link light and a way to the full panel.
+      const spaces = Q.show.spaces;
+      document.body.replaceChildren(
+        h('div', { id: 'top' },
+          h('span', { class: 'appmark' }, 'QLX'),
+          spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
+            spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+          h('div', { id: 'stat' })),
+        h('div', { id: 'page' }));
+      built = true;
+      return;
+    }
     const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
     document.body.replaceChildren(
       h('div', { id: 'top' },
@@ -240,10 +276,10 @@
   function render(f) {
     if (!Q.show) return;
     if (!NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
-    if (!built) build();
+    if (!built || document.body.classList.contains('phone') !== Q.phone) build();
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     const root = $('#page');
-    const pg = Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -296,7 +332,8 @@
     // last result) runs the full width above; the command line has the whole bottom row and never shrinks. No space
     // picker here: the space is the one the page works in (PLAYBACK and STAGE pick it, or type SPACE x).
     return h('div', { id: 'cmd' },
-      h('div', { class: 'cmdinfo' },
+      // No hover tooltips on a touch screen: a tap on the info row shows the whole of it.
+      h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),

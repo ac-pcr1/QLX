@@ -140,6 +140,6 @@ function openHelp(word = '') {
     body);
   show();
   if (!panel.open) panel.showModal();
-  find.focus();
+  if (!Q.touch) find.focus();   // on a tablet the keyboard would cover the help; tap the box to search
 }
 Q.help = openHelp;

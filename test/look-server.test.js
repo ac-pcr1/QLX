@@ -26,6 +26,17 @@ test('panel pages and the show summary', async () => {
   assert.ok(body.show.looks.day && body.state.spaces.interview);
 });
 
+test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
+  for (const p of ['/look/touch.css', '/look/phone.js']) assert.equal((await get(p)).status, 200, p);
+  const html = (await get('/')).body;
+  assert.match(html, /interactive-widget=resizes-content/, 'Android shrinks the page for the on-screen keyboard');
+  assert.ok(html.indexOf('/look/touch.css') > html.indexOf('/look/look.css'), 'touch.css after look.css');
+  assert.ok(html.includes('/look/phone.js'));
+  const css = (await get('/look/touch.css')).body;
+  assert.match(css, /@media \(pointer:coarse\)\{\s*button,select,input[^{]*\{min-height:44px\}/, '44 px touch targets');
+  assert.match(css, /#cmd\{bottom:var\(--kb,0px\)\}/, 'the command bar rides above the keyboard');
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

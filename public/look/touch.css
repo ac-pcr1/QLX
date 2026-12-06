@@ -1,0 +1,96 @@
+/* QLX look panel on tablets and phones (AC, Dec 6: "usable on a tablet ... blocked or minimally usable on a phone").
+   Loaded after look.css. Three parts:
+   1. Touch screens (pointer: coarse): every control at least 44 px, inputs at 16 px so iOS doesn't zoom on focus,
+      no sticky hover colours.
+   2. Narrow screens (a tablet in portrait): the top bar's page list scrolls sideways instead of pushing the bar
+      off the screen, and the remaining two- and three-column pages stack.
+   3. The on-screen keyboard: app.js sets --kb to the keyboard's height, and the command bar sits on top of it.
+   The phone view itself (body.phone) is drawn by phone.js; its styles are at the end. */
+
+/* ---------- 3. the command bar rides above the on-screen keyboard ---------- */
+#cmd{bottom:var(--kb,0px)}
+#page{height:calc(100% - 48px - 86px - var(--kb,0px))}
+
+/* ---------- 1. touch ---------- */
+@media (pointer:coarse){
+  button,select,input:not([type=range]):not([type=checkbox]):not([type=radio]){min-height:44px}
+  input,select,textarea{font-size:16px}
+  #cmd input#cmdline,#cmdmark{font-size:16px}
+  #cmd button{min-width:44px}
+  input[type=range]{height:44px}
+  input[type=checkbox],input[type=radio]{width:24px;height:24px}
+  /* the small buttons */
+  .mini,.btns.small button,.board .airbtn,.board .safebtn,.board .sub button,.toolbar button,.showpage button,.setup2 .list button{min-height:44px}
+  .mini{padding:0 12px}
+  .board .lk button{min-height:52px}
+  .board .go button{min-height:56px}
+  td.acts button.more{width:44px;height:44px}
+  .rowmenu button{min-height:48px}
+  .toolbar{height:auto;min-height:44px;flex-wrap:wrap}
+  .toolbar .findbox{height:44px}
+  #nav button,#nav .navlink{min-height:44px;padding-left:14px;padding-right:14px}
+  .modes button{min-height:40px}
+  #help button.ex{min-height:40px;padding:4px 10px}
+  table.t tr.rowtap td{padding-top:12px;padding-bottom:12px}
+  .glist .grp{min-height:48px}
+  .chgrid{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}
+  .chgrid .ch{height:60px}
+  .gchips .chip{height:52px}
+  /* the long info row has no hover tooltip on a touch screen: a tap on it shows it whole (app.js) */
+  #cmd .cmdinfo{cursor:pointer}
+  /* drag-select of text by accident while tapping */
+  #top,#cmd .cmdinfo,.board,.chgrid,.gchips,.glist{-webkit-user-select:none;user-select:none}
+  body{-webkit-tap-highlight-color:transparent}
+}
+@media (hover:none){
+  button:hover{border-color:var(--ln)}
+  button.on:hover,button.live:hover{border-color:var(--live)}
+  #nav .navlink:hover{color:var(--mut)}
+  table.t tr.rowtap:hover td,.glist .grp:hover{background:none}
+  table.t tr.rowtap.sel:hover td,.glist .grp.sel:hover{background:#12263d}
+}
+
+/* ---------- 2. narrow (tablet portrait and small laptops) ---------- */
+#top{min-width:0;overflow:hidden}
+#nav{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#nav::-webkit-scrollbar{display:none}
+#nav > *{flex:0 0 auto}
+#stat{flex:0 0 auto}
+@media (max-width:1100px){
+  #top .showname{display:none}
+  #stat .m{display:none}           /* the clock */
+}
+@media (max-width:900px){
+  #top{gap:8px;padding:0 8px}
+  #nav{margin-left:4px}
+  .gsplit,.prog2,.showpage,.kioskpage,.deckpage,.dlower{grid-template-columns:1fr}
+  .gpick,.pside,.kleft{position:static;max-height:none}
+  .form{grid-template-columns:120px 1fr}
+  #cmd{padding:6px 8px}
+  #cmd .cmdinfo{gap:10px}
+  #help .helpbody{columns:1}
+  #help .helphd{flex-wrap:wrap}
+  .smap .fx{width:52px}
+}
+
+/* ---------- phone view (phone.js) ---------- */
+body.phone{overflow:hidden}
+body.phone #page{height:calc(100% - 52px)}
+body.phone #top{height:52px;gap:10px}
+body.phone #top select{flex:1;min-width:0;height:40px;font:600 13px var(--mono)}
+.ph{display:flex;flex-direction:column;gap:12px;padding:12px;min-height:100%}
+.ph .phst{display:grid;grid-template-columns:52px 1fr;gap:6px 10px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:12px}
+.ph .phst.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
+.ph .phst.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
+.ph .phst b{font:700 18px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .phst .tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ph .phlooks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;overflow:auto;align-content:start;flex:1 1 auto}
+.ph .phlooks button{min-height:56px;font:600 14px var(--mono);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .phlooks button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
+.ph .phlooks button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+.ph .phlooks button.home{color:var(--dim)}
+.ph .phgo{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;position:sticky;bottom:0;background:var(--bg);padding-top:4px}
+.ph .phgo button{min-height:64px;font:700 15px var(--mono);letter-spacing:.08em}
+.ph .phgo .take.armed{background:var(--next);border-color:var(--next);color:#111}
+.ph .phgo .safe.on{background:var(--warn);border-color:var(--warn);color:#111}
+.ph .phnote{font:11px var(--mono);color:var(--mut);text-align:center}
