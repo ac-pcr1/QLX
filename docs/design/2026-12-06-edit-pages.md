@@ -182,6 +182,9 @@ cue is a cue.
   `RECORD` / `UPDATE` means (EDIT: the open look or cue; CUES: the selected cue, from stage). Same line, same result
   everywhere, so macros and RossTalk (which have no page) behave the same. The answer says what was written
   (`GROUP 7 RECORDED · 12 CH`); with nothing selected it refuses (`NOTHING SELECTED`).
+  **Decided (AC, 2026-12-06):** valid on any page when the selection has channels. A free number records a new
+  group. A number already in use asks `REPLACE GROUP 7?` once. Re-recording a group from its own edited selection
+  (`GROUP 7 + CH 106 RECORD GROUP 7`) is that same replace. The same rule applies to SUB, CP/IP/PR and CUE.
 - EDIT opens one target at a time. Today it can be a **look**; proposed: it can also be a **cue**.
   Selecting `LOOK NIGHT` or `CUE 2/5` on the line (or clicking it in the LOOKS / LISTS column on EDIT) opens it blind.
   The editor header names the target: `EDITING · CUE 2/5 · LIST 2 TRACK` or `EDITING · LOOK NIGHT v7`.
