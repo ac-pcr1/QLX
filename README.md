@@ -597,6 +597,19 @@ npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel 
 
 `/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
 
+### Kiosks: locked-down playback screens (SETUP > KIOSKS)
+
+A kiosk is a full-screen touch page for one space, for a lobby screen or a B-studio wall panel: big tiles for the
+looks, overlays and FX it lists (and optionally ALL OFF), nothing else. No menus, no command line, no other spaces.
+- **SETUP > KIOSKS**: NEW KIOSK, pick the space and what it may fire, SAVE, then **MAKE LINK**. The link
+  (`/kiosk/<id>?key=…`) is shown once; open it on the kiosk screen. The screen keeps the key and drops it from the
+  address bar. **NEW LINK** replaces it, **REVOKE LINK** locks the screen out at once.
+- The server checks the key on every tap and fires only what that kiosk lists, in its space. On air the kiosk locks
+  (ON AIR · LOCKED); with no link to the controller it shows NO LINK and retries.
+- Keys live with the Setup PIN in `<show>.access.json`, never in the show file, so exporting a show doesn't give
+  them away. Kiosk fires are ordinary playback (as PLAYBACK's buttons), logged as `kiosk <id>`.
+- For a dedicated screen, run the browser in its own kiosk mode (Chrome `--kiosk <link>`, iPad Guided Access).
+
 ### Show files: export, import, history (SETUP > SHOW)
 
 - **Export**: DOWNLOAD SHOW saves the whole show as a QLX show file (`.qlx.json`), everything but the Setup PIN.

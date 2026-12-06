@@ -434,4 +434,82 @@
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
     root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
   });
+
+  // ---------- KIOSKS: locked-down playback pages for installs (/kiosk/<id>) ----------
+  // A kiosk is one space and a short list of looks, overlays and FX it may fire (and optionally ALL OFF). Its key is
+  // made here and shown once as a link; the server checks it on every tap. On air the kiosk locks.
+  let kPick = null, kLink = null;
+  const redrawKiosks = page('kiosks', async root => {
+    const doc = await Q.loadDoc();
+    const K = doc.kiosks || {};
+    const keys = (await Q.call('GET', '/api/kiosk/keys')).keys || {};
+    const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+    if (kPick && !K[kPick]) kPick = null;
+    if (!kPick) kPick = Object.keys(K)[0] || null;
+    const newKiosk = async () => {
+      const name = await Q.prompt('Name for the new kiosk (for example: Lobby, Studio B wall):', '');
+      if (!name) return;
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kiosk';
+      if (K[id]) return Q.toast(`KIOSK ${id.toUpperCase()} EXISTS`, true);
+      const r = await save('kiosks', id, { name, space: Q.space && doc.spaces[Q.space] ? Q.space : spaces[0]?.[0], items: [], release: false }, `KIOSK ${id.toUpperCase()}`);
+      if (r.ok) { kPick = id; kLink = null; Q.doc = null; redrawKiosks(); }
+    };
+    const list = h('table', { class: 't' }, h('tr', {}, ['KIOSK', 'SPACE', 'ITEMS', 'LINK'].map(x => h('th', {}, x))),
+      Object.entries(K).map(([id, k]) => h('tr', { class: 'rowtap' + (id === kPick ? ' sel' : ''), onclick: () => { kPick = id; kLink = null; redrawKiosks(); } },
+        h('td', { class: 'rowname' }, U(k.name || id)), h('td', { class: 'dim' }, U(doc.spaces?.[k.space]?.name || k.space)),
+        h('td', { class: 'dim' }, `${(k.items || []).length}${k.release ? ' + ALL OFF' : ''}`), h('td', { class: keys[id] ? '' : 'dim' }, keys[id] ? 'SET' : 'NONE'))),
+      Object.keys(K).length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim m' }, 'NO KIOSKS YET')));
+    let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'MAKE A KIOSK, THEN PICK WHAT IT MAY FIRE'));
+    if (kPick) {
+      const k = K[kPick];
+      const f = { name: inp(k.name || kPick), space: sel(k.space, spaces.map(([id, S]) => [id, `${U(S.name || id)} (${id})`])), release: h('input', { type: 'checkbox', checked: !!k.release }) };
+      const has = (kind, id) => (k.items || []).some(it => it[kind] === id);
+      const box = h('div', { class: 'kitems' });
+      const fill = () => {
+        const sp = f.space.value;
+        const group = (title, kind, sect) => {
+          const objs = Object.entries(doc[sect] || {}).filter(([, o]) => o.space === sp);
+          return objs.length ? h('div', {}, h('div', { class: 'k' }, title), h('div', { class: 'kgrid' }, objs.map(([id, o]) =>
+            h('label', { class: 'chk' }, h('input', { type: 'checkbox', 'data-kind': kind, value: id, checked: sp === k.space && has(kind, id) }), ` ${U(o.name || id)}`)))) : null;
+        };
+        box.replaceChildren(...[group('LOOKS', 'look', 'looks'), group('OVERLAYS', 'overlay', 'overlays'), group('FX', 'fx', 'fx')].filter(Boolean));
+        if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE YET'));
+      };
+      f.space.addEventListener('change', fill); fill();
+      const go = async () => {
+        const items = [...box.querySelectorAll('input:checked')].map(c => ({ [c.dataset.kind]: c.value }));
+        const r = await save('kiosks', kPick, { ...k, name: f.name.value.trim() || kPick, space: f.space.value, items, release: f.release.checked }, `KIOSK ${kPick.toUpperCase()}`);
+        if (r.ok) { Q.doc = null; redrawKiosks(); }
+      };
+      const makeLink = async () => {
+        if (keys[kPick] && !await Q.confirm(`Make a new link for ${U(k.name || kPick)}? The link it has now stops working.`, 'NEW LINK', true)) return;
+        const r = await Q.call('POST', '/api/kiosk/key', { id: kPick });
+        if (!r.ok) return Q.toast(r.message, true);
+        kLink = location.origin + r.path; Q.toast(r.message); redrawKiosks();
+      };
+      const linkBox = kLink ? h('div', { class: 'klink' },
+        h('div', { class: 'k' }, 'KIOSK LINK (SHOWN ONCE: OPEN IT ON THE KIOSK SCREEN)'),
+        h('input', { class: 'm', value: kLink, readonly: true, onfocus: e => e.target.select() }),
+        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(kLink); Q.toast('LINK COPIED'); } catch { Q.toast('SELECT THE LINK AND COPY IT', true); } } }, 'COPY'),
+          h('a', { class: 'btn', href: kLink, target: '_blank', rel: 'noopener' }, 'OPEN'))) : null;
+      editor = h('div', { class: 'panel kedit' },
+        h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `KIOSK · ${U(k.name || kPick)}`), h('span', { class: 'count' }, `/kiosk/${kPick}`), h('span', { class: 'tbsp' }),
+          Q.more(k.name || kPick, [{ label: 'DELETE KIOSK…', danger: true, run: async () => {
+            if (!await Q.confirm(`Delete kiosk ${U(k.name || kPick)}? Its screen stops working.`, 'DELETE', true)) return;
+            if (keys[kPick]) await Q.call('POST', '/api/kiosk/revoke', { id: kPick });
+            const r = await save('kiosks', kPick, null, `KIOSK ${kPick.toUpperCase()}`); if (r.ok) { kPick = null; kLink = null; Q.doc = null; redrawKiosks(); }
+          } }])),
+        h('div', { class: 'form' }, field('NAME', f.name), field('SPACE', f.space), field('ALL OFF KEY', h('label', { class: 'chk' }, f.release, ' RELEASE THE SPACE TO HOME'))),
+        h('div', { class: 'hd', style: { marginTop: '12px' } }, 'WHAT IT MAY FIRE'), box,
+        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+          h('button', { onclick: makeLink }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
+          keys[kPick] ? h('button', { class: 'danger', onclick: async () => { const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick }); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks(); } }, 'REVOKE LINK') : null,
+          h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · ON AIR THE KIOSK LOCKS' : 'NO LINK YET: MAKE ONE FOR THE KIOSK SCREEN')),
+        linkBox);
+    }
+    root.replaceChildren(h('div', { class: 'pad' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'KIOSKS'), h('span', { class: 'count' }, `${Object.keys(K).length} KIOSK${Object.keys(K).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
+        h('button', { class: 'act', title: 'A locked-down playback page for one space: a lobby screen, a B-studio wall panel', onclick: newKiosk }, 'NEW KIOSK…')),
+      h('div', { class: 'setup2' }, h('div', { class: 'panel' }, list), editor)));
+  });
 })();

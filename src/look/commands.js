@@ -44,7 +44,7 @@ export const FIELD_KINDS = ['look', 'overlay', 'fx'];
 // Palette kinds: which parameters a palette records (AC: intensity, colour and presets; no beam/focus yet).
 export const PALETTE_KINDS = ['intensity', 'color', 'all'];
 // Show-file sections the Setup pages edit with { op: 'config' }.
-export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output'];
+export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output', 'kiosks'];
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);

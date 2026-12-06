@@ -17,7 +17,7 @@ import { showFromStation } from './import-station.js';
 import { loadShow } from './show.js';
 import { unzip, zipEntry, parseXml, kid, kids, find, findAll } from './zipxml.js';
 
-export const SECTIONS = ['spaces', 'profiles', 'fixtures', 'groups', 'presets', 'looks', 'overlays', 'fx', 'triggers'];
+export const SECTIONS = ['spaces', 'profiles', 'fixtures', 'groups', 'presets', 'looks', 'overlays', 'fx', 'triggers', 'kiosks'];
 export const FORMATS = { qlx: 'QLX show', station: 'Station file', eos: 'Eos ASCII', csv: 'CSV patch', gdtf: 'GDTF fixture type', mvr: 'MVR scene', ofl: 'Open Fixture Library' };
 const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);

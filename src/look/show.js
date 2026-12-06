@@ -374,6 +374,33 @@ export function compileShow(raw) {
     }
   }
 
+  // Kiosks: a locked-down playback page for one space (/kiosk/<id>), firing only the looks, overlays and FX listed.
+  //   "kiosks": { "<id>": { "name", "space", "items": [{ "look" | "overlay" | "fx": id }], "release": true } }   (release: an ALL OFF key)
+  // On air the kiosk is locked (the lockout has no override from a kiosk).
+  // Their keys are not in the show (it is downloadable): they sit with the Setup PIN in <show>.access.json.
+  show.kiosks = {};
+  const K = raw.kiosks ?? {};
+  if (!isObj(K)) err('"kiosks" must be an object');
+  else for (const [id, k] of Object.entries(K)) {
+    if (id.startsWith('_')) continue;
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) { err(`Kiosk "${id}": id must be letters, digits, _ or -`); continue; }
+    if (!isObj(k)) { err(`Kiosk ${id}: must be an object`); continue; }
+    const S = show.spaces[k.space];
+    if (!S) { err(`Kiosk ${id}: no space "${k.space}"`); continue; }
+    const items = [];
+    for (const it of Array.isArray(k.items) ? k.items : []) {
+      const kind = ['look', 'overlay', 'fx'].find(x => it && it[x] != null), ref = kind && String(it[kind]);
+      const sect = { look: 'looks', overlay: 'overlays', fx: 'fx' }[kind];
+      if (!kind) { err(`Kiosk ${id}: an item needs look, overlay or fx`); continue; }
+      const o = show[sect][ref];
+      if (!o) { err(`Kiosk ${id}: no ${kind} "${ref}"`); continue; }
+      if (o.space !== k.space) { err(`Kiosk ${id}: ${kind} ${ref} is in ${o.space}, not ${k.space}`); continue; }
+      items.push({ kind, id: ref });
+    }
+    if (!items.length) warn(`Kiosk ${id}: nothing to fire yet`);
+    show.kiosks[id] = { id, name: k.name || id, space: k.space, items, release: !!k.release };
+  }
+
   return { show, errors, warnings };
 }
 

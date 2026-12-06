@@ -79,6 +79,8 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
     case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;
+    // Setup edits (CONFIG, TRIGGERS, PATCH, KIOSKS pages): what changed, not the command's JSON.
+    case 'config': return `SETUP ${String(cmd.section).toUpperCase()}${cmd.key != null ? ` ${[cmd.key].flat().join(' ').toUpperCase()}` : ''}${cmd.value === null ? ' DELETE' : ''}`;
     case 'fields': return `${objectText(show, cmd.kind, cmd.id)} ${cmd.kind === 'fx' ? fxFieldsText(show, cmd.set) : fieldsText(cmd.set)}`.trim();
   }
   return JSON.stringify(cmd);

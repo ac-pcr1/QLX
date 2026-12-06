@@ -162,6 +162,40 @@ export async function startLookServer(opts = {}) {
     if (!access?.hash) return false;
     return crypto.timingSafeEqual(Buffer.from(pinHash(pin, access.salt, access.iter), 'hex'), Buffer.from(access.hash, 'hex'));
   };
+  // ---- kiosks: a key per kiosk (in the access file, never in the show), checked on every call ----
+  const kioskHash = key => crypto.createHash('sha256').update(String(key)).digest('hex');
+  const kioskFor = (id, key) => {
+    const K = engine.show.kiosks?.[id], h = access?.kiosks?.[id]?.hash;
+    if (!K || !h || typeof key !== 'string' || !key) return null;
+    const a = Buffer.from(kioskHash(key), 'hex'), b = Buffer.from(h, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b) ? K : null;
+  };
+  // What a kiosk page shows: its items with names and what is up, and whether the space is on air.
+  const kioskState = K => {
+    const st = engine.status()[K.space] || {}, S = engine.show.spaces[K.space] || {};
+    const sect = { look: 'looks', overlay: 'overlays', fx: 'fx' };
+    // On: running and not released, from the tap on (a fade-in at 0 % is already on, so a second tap turns it off).
+    const rt = engine.runtime.spaces[K.space] || {}, now = Date.now(), live = i => i.rel == null || i.rel > now;
+    const on = it => (it.kind === 'look' ? st.look === it.id : it.kind === 'overlay' ? !!rt.overlays?.some(i => i.overlay === it.id && live(i)) : !!rt.fx?.some(i => i.fx === it.id && live(i)));
+    return { ok: true, id: K.id, name: K.name, space: { id: K.space, name: S.name || K.space }, onAir: !!st.onAir, release: K.release,
+      items: K.items.map(it => ({ ...it, name: engine.show[sect[it.kind]][it.id]?.name || it.id, on: on(it) })) };
+  };
+  // A kiosk fires only what is on its list, in its space, never on air (the lockout has no override here).
+  const kioskFire = (K, b) => {
+    const st = engine.status()[K.space] || {};
+    if (st.onAir) return { ok: false, message: 'ON AIR' };
+    let cmd;
+    if (b.release) { if (!K.release) return { ok: false, message: 'NOT ON THIS KIOSK' }; cmd = { op: 'release', space: K.space }; }
+    else {
+      const it = K.items.find(x => x.kind === b.kind && x.id === b.id);
+      if (!it) return { ok: false, message: 'NOT ON THIS KIOSK' };
+      const live = kioskState(K).items.find(x => x.kind === it.kind && x.id === it.id)?.on;
+      cmd = it.kind === 'look' ? { op: 'fire', space: K.space, look: it.id }
+        : it.kind === 'overlay' ? { op: 'overlay', space: K.space, overlay: it.id, on: !live } : { op: 'fx', space: K.space, fx: it.id, on: !live };
+    }
+    const r = engine.exec(cmd, { input: `KIOSK ${K.name}`, by: `kiosk ${K.id}` });
+    return { ...r, state: kioskState(K) };
+  };
   const sessions = new Map();
   const isSetup = (req, touch = false) => {
     const t = req.headers['x-qlx-setup'], exp = t && sessions.get(t);
@@ -416,6 +450,23 @@ export async function startLookServer(opts = {}) {
       if (r.ok) imports.delete(b.id);
       return r.ok ? { ...r, kept } : r;
     },
+    // ---- kiosks: keys (Setup PIN) ----
+    'GET /api/kiosk/keys': (q, b, req) => (isSetup(req) ? { ok: true, keys: Object.fromEntries(Object.keys(access?.kiosks || {}).map(id => [id, true])) } : { ok: false, setup: false, message: 'SETUP LOCKED' }),
+    'POST /api/kiosk/key': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      if (!engine.show.kiosks?.[b.id]) return { ok: false, message: `NO KIOSK ${String(b.id).toUpperCase()}` };
+      const key = crypto.randomBytes(18).toString('base64url');
+      access = { ...(access || {}), kiosks: { ...(access?.kiosks || {}), [b.id]: { hash: kioskHash(key) } } };
+      writeJsonAtomic(accessFile, access);
+      return { ok: true, key, path: `/kiosk/${b.id}?key=${key}`, message: `NEW KEY FOR KIOSK ${String(b.id).toUpperCase()}: THE OLD LINK STOPS WORKING` };
+    },
+    'POST /api/kiosk/revoke': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      if (!access?.kiosks?.[b.id]) return { ok: false, message: 'NO KEY TO REVOKE' };
+      const k = { ...access.kiosks }; delete k[b.id];
+      access = { ...access, kiosks: k }; writeJsonAtomic(accessFile, access);
+      return { ok: true, message: `KIOSK ${String(b.id).toUpperCase()} LOCKED OUT` };
+    },
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -425,7 +476,7 @@ export async function startLookServer(opts = {}) {
       if (!pinSet()) {
         if (!(typeof b.pin === 'string' && /^\S{4,12}$/.test(b.pin))) return { ok: false, needPin: true, message: 'SET A SETUP PIN: 4 TO 12 CHARACTERS' };
         const salt = crypto.randomBytes(16).toString('hex');
-        access = { salt, iter: PIN_ITER, hash: pinHash(b.pin, salt, PIN_ITER) };
+        access = { ...(access || {}), salt, iter: PIN_ITER, hash: pinHash(b.pin, salt, PIN_ITER) };   // kiosk keys stay
         writeJsonAtomic(accessFile, access);
       } else if (!pinOk(b.pin)) { tries.push(now); badPins.set(addr, tries); return { ok: false, message: 'WRONG PIN' }; }
       const key = crypto.randomBytes(24).toString('hex');
@@ -449,9 +500,19 @@ export async function startLookServer(opts = {}) {
         }
         return send(res, r && r.setup === false ? 403 : 200, r);
       }
+      // A kiosk's own two calls: its state (GET) and a fire (POST .../fire), each with the kiosk's key.
+      const km = url.pathname.match(/^\/api\/k\/([a-z0-9_-]+)(\/fire)?$/i);
+      if (km) {
+        const body = req.method === 'POST' ? await readBody(req) : {};
+        const K = kioskFor(km[1], body.key ?? url.searchParams.get('key') ?? req.headers['x-qlx-kiosk']);
+        if (!K) return send(res, 403, { ok: false, message: 'THIS KIOSK IS NOT SET UP: ASK FOR A NEW LINK' });
+        if (km[2]) return req.method === 'POST' ? send(res, 200, kioskFire(K, body)) : send(res, 405, { ok: false, message: 'POST' });
+        return send(res, 200, kioskState(K));
+      }
       if (req.method !== 'GET') return send(res, 404, { ok: false, message: 'NOT FOUND' });
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
+      if (/^\/kiosk\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return serveFile(res, 'look/kiosk.html');
       if (/^\/(look|v2)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
       if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
       // The panel runs the same parser and show compiler as the server (live check of the command line), so the
