@@ -62,6 +62,15 @@ test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars 
   await ex.arrayBuffer();
 });
 
+test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in one dropdown, groups fold away', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.ok(edit.indexOf('recordBar(),') < edit.indexOf('levelBox(),') && edit.indexOf('levelBox(),') < edit.indexOf("class: 'pgroups'"), 'RECORD, then level, then the folded groups');
+  assert.match(edit, /AT \$\{d > 0 \? '\+' : '-'\}/, 'the wheel sends AT +n / AT -n');
+  assert.match(edit, /id: 'ppal'/);
+  assert.doesNotMatch(edit, /\[3200, 4300, 5600\]/, 'no row of CCT buttons');
+  assert.match(css, /\.precord\{[^}]*position:sticky/);
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

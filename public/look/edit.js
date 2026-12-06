@@ -56,6 +56,62 @@
       el.querySelector('em').textContent = i > 0 ? (i >= 100 ? 'FL' : String(Math.round(i))) : '';
     }
   }
+  // RECORD actions: first in the side column, so they're in view without scrolling.
+  const recordBar = () => h('div', { class: 'precord' },
+    h('button', { class: 'on', onclick: () => ask('Record programmer as look. Name:', v => `RECORD LOOK ${v}`) }, 'RECORD LOOK…'),
+    h('button', { onclick: () => ask('Record stage output as look. Name:', v => `RECORD LOOK ${v} STAGE`) }, 'RECORD STAGE…'),
+    h('button', { onclick: () => ask('Record programmer as overlay. Name:', v => `RECORD OVERLAY ${v}`) }, 'RECORD OVERLAY…'),
+    h('button', { title: 'Update the open look from the programmer', onclick: () => Q.line('UPDATE') }, 'UPDATE'),
+    h('button', { class: 'danger', onclick: () => Q.line('CLEAR') }, 'CLEAR'),
+    h('button', { class: 'danger', onclick: () => Q.line('CLEAR MANUAL') }, 'CLEAR MANUAL'));
+  // Level wheel, as on the Dec 5 panel: press anywhere on it and drag left/right (or up/down), or scroll. Each click
+  // is the step (FINE 1% / COARSE 5%); moves are sent as AT +n / AT -n on the selection, a few times a second.
+  let palSig = '', wheel = null, wAcc = 0, wTimer = null, wOff = null, wRot = 0, wSum = 0, wq = Promise.resolve();
+  const wStep = () => (Q.store.get('qlx.prog.fine') === '1' ? 1 : 5);
+  const hasSel = () => (Q.bar?.targets || []).length > 0;
+  const selLevel = () => {
+    const S = Q.spaceOf(), sw = S && Q.levels[S.id]; if (!sw) return null;
+    const idx = new Map(S.fixtures.map((id, k) => [id, k])), v = [...selectedFixtures()].map(id => sw.i[idx.get(id)]).filter(x => x != null);
+    return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : null;
+  };
+  function wheelReadout() {
+    if (!wheel?.isConnected) return;
+    const on = hasSel(), lv = selLevel();
+    wheel.classList.toggle('off', !on);
+    wheel.querySelector('.wv b').textContent = on ? (lv == null ? '—' : `${lv}%`) : 'SELECT';
+    wheel.querySelector('.wv small').textContent = wSum ? `${wSum > 0 ? '+' : ''}${wSum}` : `${wStep()}% / CLICK`;
+  }
+  const flushWheel = () => { wTimer = null; const d = wAcc; wAcc = 0; if (d) wq = wq.then(() => Q.line(`AT ${d > 0 ? '+' : '-'}${Math.abs(d)}`)).catch(() => {}); };
+  function turn(n) {
+    if (!n || !hasSel()) return;
+    const d = n * wStep(); wAcc += d; wSum += d; wRot = (wRot + n * 15) % 360;
+    wheel.querySelector('.knob').style.transform = `rotate(${wRot}deg)`;
+    wheel.classList.add('turn'); wheelReadout();
+    if (!wTimer) wTimer = setTimeout(flushWheel, 150);
+    clearTimeout(wOff); wOff = setTimeout(() => { wSum = 0; wheel.classList.remove('turn'); wheelReadout(); }, 900);
+  }
+  function levelBox() {
+    let wx = null;
+    wheel = h('div', { class: 'pwhl off', tabindex: '0', title: 'Drag or scroll to change the selected level. Arrow keys: up/down.',
+      onpointerdown: e => { if (!hasSel()) return; wx = e.clientX - e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); },
+      onpointermove: e => { if (wx == null || !e.buttons) return; const p = e.clientX - e.clientY, n = Math.trunc((p - wx) / 8); if (n) { wx += n * 8; turn(n); } },
+      onpointerup: () => { wx = null; }, onpointercancel: () => { wx = null; },
+      onwheel: e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); },
+      onkeydown: e => { const n = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); turn(n); } } },
+      h('div', { class: 'knob' }), h('span', { class: 'wv' }, h('b', {}, 'SELECT'), h('small', {}, '')));
+    const fc = (fine, l) => h('button', { class: (Q.store.get('qlx.prog.fine') === '1') === fine ? 'sel' : '', onclick: e => { Q.store.set('qlx.prog.fine', fine ? '1' : '0'); for (const b of e.target.parentNode.children) b.classList.toggle('sel', b === e.target); wheelReadout(); } }, l);
+    return h('div', { class: 'plevel' }, wheel,
+      h('div', { class: 'pbtns' }, h('button', { onclick: () => Q.line('FULL') }, 'FULL'), h('button', { onclick: () => Q.line('OUT') }, 'OUT'),
+        h('div', { class: 'seg' }, fc(true, '1%'), fc(false, '5%'))));
+  }
+  // Colour: the studio's CCT (remembered per browser, typed once) and the palettes as one dropdown.
+  function colourRow() {
+    const cct = h('input', { class: 'm', type: 'number', min: 1000, max: 20000, step: 100, value: Q.store.get('qlx.prog.cct') || 5600,
+      onkeydown: e => { if (e.key === 'Enter') go(); } });
+    const go = () => { const v = Math.round(Number(cct.value)); if (!(v >= 1000 && v <= 20000)) return Q.toast('CCT 1000-20000 K', true); Q.store.set('qlx.prog.cct', String(v)); Q.line(`CCT ${v}`); };
+    const pal = h('select', { id: 'ppal', class: 'm', onchange: e => { const id = e.target.value; e.target.value = ''; if (id) Q.line(palRef(id)); } });
+    return h('div', { class: 'pcolour' }, h('button', { onclick: go }, 'CCT'), cct, h('span', { class: 'dim m' }, 'K'), pal);
+  }
   Q.addPage('programmer', {
     mount(root) {
       root.append(h('div', { class: 'prog2' },
@@ -63,14 +119,17 @@
           h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('span', { class: 'dim m', id: 'chcount' })),
           h('div', { class: 'chgrid', id: 'chgrid' })),
         h('div', { class: 'col pside' },
-          h('div', { class: 'hd' }, 'GROUPS', h('span', { class: 'r' }, 'shift adds')),
-          h('div', { class: 'row findrow' }, Q.findBox('pgq', 'FIND A GROUP')),
-          h('div', { class: 'glist', id: 'pglist' }),
-          h('div', { id: 'pset' }),
+          recordBar(),
+          levelBox(),
+          colourRow(),
+          h('details', { class: 'pgroups', open: Q.store.get('qlx.prog.groups') === '1', ontoggle: e => Q.store.set('qlx.prog.groups', e.target.open ? '1' : '0') },
+            h('summary', { class: 'hd' }, 'GROUPS', h('span', { class: 'r', id: 'pgcount' })),
+            h('div', { class: 'row findrow' }, Q.findBox('pgq', 'FIND A GROUP')),
+            h('div', { class: 'glist', id: 'pglist' })),
           h('details', { class: 'pvals' }, h('summary', { class: 'hd' }, 'PROGRAMMER AND MANUAL VALUES', h('span', { class: 'r', id: 'pstage' })), h('table', { class: 't', id: 'ltab' })))));
-      layersSeq = -1; chSig = '';
+      layersSeq = -1; chSig = ''; palSig = '';
     },
-    onLevels() { paintChannels(); },
+    onLevels() { paintChannels(); wheelReadout(); },
     render() {
       const S = Q.spaceOf(); if (!S) return;
       const st = Q.spaceState(S.id);
@@ -83,6 +142,7 @@
       const gq = Q.findText('pgq');
       const groups = groupsOf(S).filter(([, G]) => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq))
         .sort(([, a], [, b]) => (a.number ?? Infinity) - (b.number ?? Infinity));
+      $('#pgcount').textContent = String(groups.length);
       $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''), title: `${G.name}: ${G.members.length} channels. Shift adds.`,
         onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
       // Channels: rebuilt only when what they show changes; levels paint in place.
@@ -109,21 +169,15 @@
           h('i'), h('b', {}, id), h('em'), h('span', {}, F[id].label))));
         paintChannels();
       }
-      const lvl = [['FULL', 'FULL'], ['85', 'AT 85'], ['70', 'AT 70'], ['50', 'AT 50'], ['30', 'AT 30'], ['OUT', 'OUT'], ['+10', 'AT +10'], ['-10', 'AT -10']];
-      const ccts = [3200, 4300, 5600];
-      const pals = Object.entries(Q.show.presets);
-      $('#pset').replaceChildren(
-        h('div', { class: 'hd' }, 'LEVEL'), h('div', { class: 'btns' }, lvl.map(([l, line]) => h('button', { onclick: () => Q.line(line) }, l))),
-        h('div', { class: 'hd' }, 'CCT'), h('div', { class: 'btns' }, ccts.map(k => h('button', { onclick: () => Q.line(`CCT ${k}`) }, `${k} K`))),
-        h('div', { class: 'hd' }, 'PALETTES'), h('div', { class: 'btns' }, pals.map(([id, P]) => h('button', { title: palRef(id), onclick: () => Q.line(palRef(id)) }, U(P.name)))),
-        h('div', { class: 'hd' }, 'RECORD'),
-        h('div', { class: 'btns' },
-          h('button', { class: 'on', onclick: () => ask('Record programmer as look. Name:', v => `RECORD LOOK ${v}`) }, 'RECORD LOOK…'),
-          h('button', { onclick: () => ask('Record stage output as look. Name:', v => `RECORD LOOK ${v} STAGE`) }, 'RECORD STAGE…'),
-          h('button', { onclick: () => ask('Record programmer as overlay. Name:', v => `RECORD OVERLAY ${v}`) }, 'RECORD OVERLAY…'),
-          h('button', { title: 'Update the open look from the programmer', onclick: () => Q.line('UPDATE') }, 'UPDATE'),
-          h('button', { class: 'danger', onclick: () => Q.line('CLEAR') }, Q.mode === 'run' ? 'CLEAR MANUAL' : 'CLEAR'),
-          h('button', { class: 'danger', onclick: () => Q.line('CLEAR MANUAL') }, 'CLEAR MANUAL')));
+      // Palettes: one dropdown, rebuilt only when the show changes.
+      if (String(Q.show.seq) !== palSig) {
+        palSig = String(Q.show.seq);
+        const KINDS = [['color', 'COLOUR'], ['intensity', 'INTENSITY'], ['all', 'ALL']];
+        const pals = Object.entries(Q.show.presets);
+        $('#ppal').replaceChildren(h('option', { value: '' }, pals.length ? 'PALETTE…' : 'NO PALETTES'),
+          ...KINDS.map(([k, l]) => { const list = pals.filter(([, P]) => (P.palette || 'all') === k); return list.length ? h('optgroup', { label: l }, list.map(([id, P]) => h('option', { value: id }, `${palRef(id)} · ${U(P.name)}`))) : null; }).filter(Boolean));
+      }
+      wheelReadout();
     },
   });
 
