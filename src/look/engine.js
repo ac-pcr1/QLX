@@ -6,12 +6,13 @@
 // Commands: one shape for triggers, the command line, OSC and the panel. The list is in commands.js.
 // Changes to the show file (record, update, delete, copy, label, fields) need no PIN (AC, Dec 6): the Setup PIN
 // guards config, triggers, TSL, universes and patch on the server.
-import { checkCommand } from './commands.js';
+import { checkCommand, needsSetup } from './commands.js';
 import { loadShow } from './show.js';
 import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
 import { record, housekeeping } from './program.js';
+import { configEdit, homeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
@@ -113,11 +114,14 @@ export class LookEngine {
 
   // ---- commands ----
   // Every change comes through here and lands in the trigger log with the input that sent it.
-  exec(cmd, { input = null, by = null } = {}) {
+  // setup: the caller has checked the Setup PIN. Only Setup edits (op config: patch, universes, TSL, triggers,
+  // output) need it; nothing a command line, a trigger or a playback button sends does.
+  exec(cmd, { input = null, by = null, setup = false } = {}) {
     const at = this.now();
     let r;
     const problem = checkCommand(this.show, cmd);
     if (problem) r = { ok: false, message: problem.toUpperCase() };
+    else if (needsSetup(cmd) && !setup) r = { ok: false, message: 'SETUP PIN' };
     else {
       try { r = this._run(cmd, at); } catch (e) { r = { ok: false, message: String(e.message || e).toUpperCase() }; }
       if (r.ok && !r.ignored) this.runtime.seq++;
@@ -148,7 +152,7 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': return this._edit(cmd, now);
     }
     throw new Error(`unknown op ${cmd.op}`);
   }
@@ -178,7 +182,8 @@ export class LookEngine {
     rt.programmer = [];
   }
 
-  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back with its own timing (or TIME);
+  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back over the space's backFade
+  // (an operator setting, 2 s when unset; AC 2026-12-06), or TIME when typed;
   // overlays, MANUAL and the programmer stay as they are. Going back swaps the two, so BACK again returns.
   _back(cmd, now) {
     const spaces = this._spaces(cmd.space).filter(s => this.rt(s).prev);
@@ -187,7 +192,7 @@ export class LookEngine {
     for (const s of spaces) {
       const rt = this.rt(s), to = rt.prev.look;
       rt.prev = { look: rt.base?.look ?? null };
-      rt.base = { look: to, at: now, from: this._snapshot(s, now), ...(cmd.fade != null ? { fade: cmd.fade } : {}) };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), fade: cmd.fade ?? this.show.spaces[s].backFade ?? 2 };
       names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
     }
     return { ok: true, message: `BACK TO ${names.join(', ')}` };
@@ -247,15 +252,28 @@ export class LookEngine {
   // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
-    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now) : housekeeping(this.show, this.doc, cmd);
+    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
     this.doc = loaded.doc;
     this.setShow(loaded.show);
-    if (r.programmer) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
+    if (r.programmer && cmd.space) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
     this.onShowChange?.(this.doc, loaded.warnings);
     return { ok: true, message: r.message };
+  }
+
+  // A whole new show document (IMPORT, RESTORE): checked like a file from disk, refused whole on the first error,
+  // else swapped in as an edit is (what is up stays up where it still exists).
+  replaceDoc(doc, why = 'IMPORT') {
+    const loaded = loadShow(doc);
+    if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    this.doc = loaded.doc;
+    this.setShow(loaded.show);
+    for (const id of Object.keys(this.show.spaces)) { const rt = this.rt(id); rt.programmer = (rt.programmer || []).filter(e => this.show.fixtures[e.f]); }
+    this.onShowChange?.(this.doc, loaded.warnings);
+    return { ok: true, message: `${why}: ${Object.keys(this.show.fixtures).length} FIXTURES, ${Object.keys(this.show.looks).length} LOOKS` };
   }
 
   // The value a layer entry shows now (for a programmer sheet).
@@ -342,6 +360,23 @@ export class LookEngine {
     // A hit still fading in releases from where it got to, not from full.
     for (const i of live) releaseInst(O, i, now);
     return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} OUT` };
+  }
+
+  // Preview before TAKE (the stage map): what the space would show with this look taken and its fade done, over
+  // what is up now (overlays, FX, MANUAL as TAKE would leave it, the programmer as the stage map shows it, GM, safe).
+  // Nothing changes; null look previews RELEASE to home.
+  preview(space, lookId, now = this.now()) {
+    const S = this.show.spaces[space], rt = this.rt(space);
+    if (!S || !rt) return null;
+    if (lookId && this.show.looks[lookId]?.space !== space) return null;
+    const next = structuredClone(rt);
+    next.base = { look: lookId || null, at: now - 864e5, from: {} };
+    if (!lookId) { next.overlays = []; next.fx = []; next.manual = []; next.programmer = []; }
+    else {
+      if (S.manualOnTake !== 'keep') next.manual = [];
+      next.fx = next.fx.filter(i => !this.show.fx[i.fx]?.stopOnTake);
+    }
+    return resolveSpace(this.show, S, next, now, { preview: true });
   }
 
   // Resolved parameters for one space (tests and the SOURCE view).

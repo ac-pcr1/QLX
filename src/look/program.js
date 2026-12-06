@@ -93,7 +93,14 @@ const label = (kind, id, show) => {
 export const objectLabel = label;
 
 // RECORD / UPDATE. Returns { ok, doc, message, programmer? } or { ok: false, ask } or { ok: false, message }.
+// cmd.name (RECORD GROUP 999 LABEL Test groups, as on Eos) names what was recorded; a REPLACE question keeps it.
 export function record(show, doc, rt, cmd, now) {
+  const r = recordObject(show, doc, rt, cmd, now);
+  const o = r.ok && cmd.name ? r.doc?.[SECTION[cmd.kind]]?.[cmd.id] : null;
+  if (o) { o.name = cmd.name; r.message = `${r.message} · ${up(cmd.name)}`; }
+  return r;
+}
+function recordObject(show, doc, rt, cmd, now) {
   const S = show.spaces[cmd.space];
   const sect = SECTION[cmd.kind];
   const existing = show[sect][cmd.id];

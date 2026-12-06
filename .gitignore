@@ -9,3 +9,4 @@ config/eos/*.report.md
 !test/fixtures/*.asc
 stations/*/data/
 stations/*/eos.report.md
+stations/*/show.history/

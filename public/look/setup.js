@@ -1,0 +1,586 @@
+// QLX web UI: SETUP pages, behind the shared Setup PIN (AC, Dec 6: the PIN guards config, triggers, TSL,
+// universes and patch, nothing else). Every save is one { op: 'config', section, key, value } command; the server
+// reloads the whole show as if from disk and refuses the edit with the first error (a patch overlap, a trigger that
+// points nowhere), so a bad save never reaches the stage.
+//
+// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE) and sACN output.
+// TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
+// TSL:      the multiviewer tally (UMD) target per space.
+// PATCH:    a 512-address grid per universe and the fixtures on it.
+(() => {
+  const Q = window.QLX;
+  const { h, $ } = Q;
+  const U = s => String(s ?? '').toUpperCase();
+  const save = async (section, key, value, what) => {
+    const r = await Q.send({ op: 'config', section, key, value });
+    if (r.ok) Q.toast(r.message || `SAVED ${what || ''}`);
+    return r;
+  };
+  const num = v => (v === '' || v == null ? null : Number(v));
+  const field = (label, input) => [h('label', {}, label), input];
+  // Dimmer curves (AC, 2026-12-06). CUSTOM: in:out points in %; two points at one "in" make a step.
+  const CURVE_OPTS = [['linear', 'LINEAR (default)'], ['s', 'S'], ['square', 'SQUARE'], ['log', 'LOG'], ['custom', 'CUSTOM']];
+  const inp = (value, attrs = {}) => h('input', { class: 'm', value: value ?? '', ...attrs });
+  const sel = (value, opts, attrs = {}) => h('select', attrs, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
+  // Setup pages draw when they open and when the show changes, never on the twice-a-second state tick, so a form
+  // being typed into is never redrawn under the cursor.
+  const page = (id, draw) => {
+    let el = null;
+    const redraw = () => el && draw(el);
+    Q.addPage(id, { mount(root) { el = root; draw(root); }, leave() { el = null; } });
+    return redraw;
+  };
+
+  // ---------- CONFIG ----------
+  let cfgSpace = null;
+  const redrawConfig = page('config', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const spaces = doc.spaces || {};
+      if (!spaces[cfgSpace]) cfgSpace = Object.keys(spaces)[0] || null;
+      const S = spaces[cfgSpace] || {};
+      const unis = Array.isArray(S.universes) ? S.universes.map(String) : Object.entries(S.universes || {}).map(([u, o]) => (o?.priority != null ? `${u}:${o.priority}` : u));
+      const f = {
+        name: inp(S.name), universes: inp(unis.join(', '), { placeholder: '1, 2:120  (universe[:priority])' }), priority: inp(S.priority, { type: 'number', min: 0, max: 200 }),
+        sync: inp(S.sync, { type: 'number', min: 1 }), fi: inp(S.fade?.intensity, { type: 'number', step: 0.1, min: 0 }), fc: inp(S.fade?.color, { type: 'number', step: 0.1, min: 0 }),
+        fo: inp(S.fade?.other, { type: 'number', step: 0.1, min: 0 }), bf: inp(S.backFade, { type: 'number', step: 0.1, min: 0, placeholder: '2' }), mot: sel(S.manualOnTake || 'clear', [['clear', 'CLEAR (default)'], ['keep', 'KEEP']]),
+      };
+      const saveSpace = async () => {
+        const universes = {};
+        for (const part of f.universes.value.split(/[,\s]+/).filter(Boolean)) {
+          const [u, p] = part.split(':');
+          universes[u] = p != null && p !== '' ? { priority: Number(p) } : {};
+        }
+        const value = { ...S, name: f.name.value.trim() || cfgSpace, universes };
+        const set = (k, v) => { if (v == null || Number.isNaN(v)) delete value[k]; else value[k] = v; };
+        set('priority', num(f.priority.value)); set('sync', num(f.sync.value)); set('backFade', num(f.bf.value));
+        value.fade = { ...(S.fade || {}) };
+        for (const [k, el] of [['intensity', f.fi], ['color', f.fc], ['other', f.fo]]) { const v = num(el.value); if (v == null) delete value.fade[k]; else value.fade[k] = v; }
+        if (f.mot.value === 'keep') value.manualOnTake = 'keep'; else delete value.manualOnTake;
+        await save('spaces', cfgSpace, value, U(cfgSpace));
+      };
+      const O = doc.output || {};
+      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }) };
+      root.replaceChildren(h('div', { class: 'pad setup2' },
+        h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
+          Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => { cfgSpace = id; redrawConfig(); } }, U(x.name || id))),
+          h('button', { onclick: async () => {
+            const id = await Q.prompt('New space id (letters, digits, - _ .)'); if (!id) return;
+            const u = await Q.prompt('Universe number for it'); if (!u) return;
+            const r = await save('spaces', id, { name: id, universes: { [u]: {} } }, U(id)); if (r.ok) cfgSpace = id;
+          } }, '+ SPACE')),
+        h('div', {},
+          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'home, safe and home palette live in the show file')),
+            h('div', { class: 'form' },
+              field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
+              field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot),
+              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
+                h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Its fixtures, looks and triggers must go first or the show is refused.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
+          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
+            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr),
+              h('div', { class: 'full row' }, h('button', { class: 'on', onclick: () => save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value) }, 'OUTPUT') }, 'SAVE OUTPUT')))))));
+    }
+  });
+
+  // ---------- TRIGGERS ----------
+  const KINDS = [['gpi', 'GPI', 'GPI number'], ['rosstalk', 'ROSSTALK', 'GPI n or a word (CC, LOOK name...)'], ['closures', 'CLOSURES', 'closure input name']];
+  // A trigger line: one or more command lines split by ';', each parsed by the server's parser (playback only).
+  async function parseTrigger(text, space) {
+    const parts = String(text).split(';').map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return { ok: false, message: 'EMPTY' };
+    const cmds = [], echo = [];
+    for (const p of parts) {
+      const r = await Q.parse(p, { playback: true, space });
+      if (!r.ok) return { ok: false, message: r.message, incomplete: r.incomplete };
+      cmds.push(...r.commands); echo.push(r.echo);
+    }
+    return { ok: true, cmds, echo: echo.join(' ; ') };
+  }
+  let trigQ = '';
+  const redrawTriggers = page('triggers', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const T = doc.triggers || {};
+      const space = Q.space;
+      const rows = [];
+      for (const [kind] of KINDS) for (const [k, v] of Object.entries(T[kind] || {})) if (!k.startsWith('_')) rows.push({ kind, key: k, v });
+      const stored = rows.map(r => { const v = r.v; const open = v && !Array.isArray(v) ? v.onOpen : null; const main = open ? (({ onOpen, ...rest }) => rest)(v) : v; return [main, open]; });
+      const printed = rows.length ? (await Q.call('POST', '/api/print', { cmds: stored.flatMap(([a, b]) => [a ?? [], b ?? []]) })).lines : [];
+      const row = (kind, key, line, openLine, isNew = false) => {
+        const keyIn = inp(key, { style: { width: '120px' }, placeholder: KINDS.find(x => x[0] === kind)[2], disabled: !isNew });
+        const lineIn = inp(line, { class: 'cl m', placeholder: 'TAKE LOOK DAY ; TAKE OVERLAY BG-RED' });
+        const openIn = kind === 'closures' ? inp(openLine, { class: 'cl m', placeholder: 'ON OPEN (optional)' }) : null;
+        const echo = h('div', { class: 'echo' });
+        const check = async () => {
+          const r = await parseTrigger(lineIn.value, space);
+          lineIn.classList.toggle('bad', !r.ok && !r.incomplete);
+          echo.className = 'echo' + (r.ok ? '' : ' bad');
+          echo.textContent = r.ok ? `= ${r.echo}` : r.message;
+          return r;
+        };
+        let t; lineIn.addEventListener('input', () => { clearTimeout(t); t = setTimeout(check, 150); });
+        const go = async () => {
+          const k = keyIn.value.trim(); if (!k) return Q.toast('NEEDS AN INPUT NAME', true);
+          const r = await check(); if (!r.ok) return Q.toast(r.message, true);
+          let open = null;
+          if (openIn?.value.trim() && r.cmds.length > 1) return Q.toast('ON OPEN NEEDS ONE COMMAND ON CLOSE', true);
+          if (openIn?.value.trim()) { const o = await parseTrigger(openIn.value, space); if (!o.ok) return Q.toast(`ON OPEN: ${o.message}`, true); open = o.cmds; }
+          await save('triggers', [kind, k], open ? { ...r.cmds[0], onOpen: open.length === 1 ? open[0] : open } : (r.cmds.length === 1 ? r.cmds[0] : r.cmds), `${U(kind)} ${U(k)}`);
+        };
+        if (line) check();
+        // New-input rows always show; saved ones carry their name and line for FIND.
+        return h('tr', { class: 'trow', ...(isNew ? {} : { 'data-q': `${kind} ${key} ${line || ''} ${openLine || ''}`.toLowerCase() }) }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
+          h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+            isNew ? null : Q.more(`${kind} ${key}`, [{ label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`Delete ${U(kind)} ${U(key)}?`, 'DELETE', true)) save('triggers', [kind, key], null); } }])));
+      };
+      const count = h('span', { class: 'dim m' }, '');
+      const runFind = () => { const [n, all] = filterRows('trigs', trigQ); count.textContent = trigQ ? `${n} OF ${all}` : `${all} TRIGGERS`; };
+      const find = Q.findBox('trigq', 'FIND: INPUT, LOOK, OVERLAY OR ANY WORD OF THE LINE', e => { trigQ = e.target.value.trim().toLowerCase(); runFind(); });
+      find.value = trigQ;
+      root.replaceChildren(h('div', { class: 'pad', id: 'trigs' },
+        h('p', { class: 'dim', style: { marginTop: 0 } }, `Type each trigger as the line you would type on the command line; lines with no SPACE run in ${U(space)}. Triggers carry playback commands only. A list with an ON OPEN line can't be saved: give the closure one command for close.`),
+        h('div', { class: 'row findrow' }, find, count),
+        ...KINDS.map(([kind, label]) => h('div', { class: 'panel', style: { marginBottom: '12px' } },
+          h('div', { class: 'hd' }, label),
+          h('table', { class: 't' },
+            ...rows.map((r, i) => r.kind === kind ? row(kind, r.key, printed[2 * i], printed[2 * i + 1], false) : null).filter(Boolean),
+            row(kind, '', '', '', true))))));
+      runFind();
+    }
+  });
+
+  // ---------- TSL ----------
+  const redrawTsl = page('tsl', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+      root.replaceChildren(h('div', { class: 'pad' },
+        h('p', { class: 'dim', style: { marginTop: 0 } }, 'Tally to the multiviewer (TSL UMD): each space sends its look name and ON AIR, SAFE and FX state to one display index.'),
+        h('table', { class: 't' }, h('tr', {}, ['SPACE', 'PROTOCOL', 'HOST', 'PORT', 'VERSION', 'INDEX', 'STATUS', ''].map(x => h('th', {}, x))),
+          spaces.map(([id, S]) => {
+            const t = S.tsl || {};
+            const f = { protocol: sel(t.protocol || 'udp', [['udp', 'UDP'], ['tcp', 'TCP']]), host: inp(t.host, { placeholder: '10.0.0.20' }), port: inp(t.port, { type: 'number', style: { width: '90px' } }),
+              version: sel(t.version ?? 5, [[5, '5.0'], [3.1, '3.1']]), index: inp(t.index ?? 0, { type: 'number', style: { width: '80px' } }) };
+            const go = () => save('spaces', [id, 'tsl'], { ...t, protocol: f.protocol.value, host: f.host.value.trim(), port: num(f.port.value), version: Number(f.version.value), index: num(f.index.value) }, `${U(id)} TSL`);
+            return h('tr', {}, h('td', {}, U(S.name || id)), h('td', {}, f.protocol), h('td', {}, f.host), h('td', {}, f.port), h('td', {}, f.version), h('td', {}, f.index),
+              h('td', { class: 'dim', id: `tslst-${id}` }, S.tsl ? '' : 'OFF'),
+              h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'), S.tsl ? h('button', { class: 'danger', onclick: () => save('spaces', [id, 'tsl'], null, `${U(id)} TSL`) }, 'OFF') : null));
+          }))));
+      const hl = await Q.call('GET', '/api/health');
+      for (const d of Object.values(hl.tsl?.destinations || {})) { const el = d.space && $(`#tslst-${CSS.escape(d.space)}`); if (el) el.textContent = d.ok ? `SENDING · ${U(d.text)}` : `ERR ${U(d.error)}`; }
+    }
+  });
+
+  // ---------- PATCH ----------
+  let uni = null, pick = null, newAt = null;
+  // Fixture list: find filters rows in place (no redraw, so typing keeps focus) and keeps its text across redraws.
+  let patchQ = '';
+  const filterRows = (table, q) => {
+    let n = 0, all = 0;
+    for (const tr of document.querySelectorAll(`#${table} tr[data-q]`)) { all++; const on = !q || tr.dataset.q.includes(q); tr.hidden = !on; if (on) n++; }
+    return [n, all];
+  };
+  const patchFind = () => {
+    const count = h('span', { class: 'dim m' }, '');
+    const box = Q.findBox('patchq', 'FIND: ADDRESS, NAME, ID OR PROFILE', e => { patchQ = e.target.value.trim().toLowerCase(); const [n, all] = filterRows('patchtab', patchQ); count.textContent = patchQ ? `${n} OF ${all}` : ''; });
+    box.value = patchQ;
+    requestAnimationFrame(() => { const [n, all] = filterRows('patchtab', patchQ); count.textContent = patchQ ? `${n} OF ${all}` : ''; });
+    return h('div', { class: 'row findrow' }, box, count);
+  };
+  const patchSort = Q.sorter('patch', { addr: Q.byNum(([, f]) => f.address), label: Q.byText(([id, f]) => f.label || id), profile: Q.byText(r => r[3]), ch: Q.byNum(r => r[2]) }, { key: 'addr', dir: 1 }, () => redrawPatch());
+  const redrawPatch = page('patch', async root => {
+    {
+      const doc = await Q.loadDoc();
+      const owner = {};
+      for (const [id, S] of Object.entries(doc.spaces || {})) {
+        if (id.startsWith('_')) continue;
+        const list = Array.isArray(S.universes) ? S.universes : Object.keys(S.universes || {});
+        for (const u of list) owner[Number(u)] = id;
+      }
+      const unis = Object.keys(owner).map(Number).sort((a, b) => a - b);
+      if (!unis.includes(uni)) uni = unis[0] ?? null;
+      const profiles = doc.profiles || {};
+      const footprint = f => profiles[f.profile]?.modes?.[f.mode]?.footprint
+        ?? Math.max(1, ...(profiles[f.profile]?.modes?.[f.mode]?.slots || []).map(s => (s.bits === 16 ? s.fine ?? s.ch + 1 : s.ch)));
+      const fixtures = Object.entries(doc.fixtures || {}).filter(([id, f]) => !id.startsWith('_') && Number(f.universe) === uni).sort((a, b) => a[1].address - b[1].address);
+      const slots = Array(513).fill(null);
+      for (const [id, f] of fixtures) for (let a = f.address; a < f.address + footprint(f) && a <= 512; a++) slots[a] = slots[a] ? 'CLASH' : id;
+      const grid = h('div', { class: 'pgrid' }, Array.from({ length: 512 }, (_, k) => {
+        const a = k + 1, id = slots[a], F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
+        return h('div', { class: (id ? 'used' : '') + (F && F.address === a ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : ''),
+          title: id ? `${a}: ${id === 'CLASH' ? 'two fixtures' : `${F.label || id} (${F.profile} ${F.mode})`}` : `${a}: free`,
+          onclick: () => { if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; } redrawPatch(); } }, F && F.address === a ? U(F.label || id).slice(0, 6) : id ? '' : String(a));
+      }));
+      const form = h('div', { class: 'panel', id: 'pform' });
+      const edit = (id, address) => {
+        const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
+        const x = { id: inp(id || '', { disabled: !!id, placeholder: 'key-l' }), label: inp(f.label), profile: sel(f.profile, Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)])),
+          mode: h('select'), universe: sel(f.universe ?? uni, unis.map(u => [u, `${u} (${U(owner[u])})`])), address: inp(f.address, { type: 'number', min: 1, max: 512 }),
+          mx: inp(f.map?.x, { type: 'number', placeholder: 'x %' }), my: inp(f.map?.y, { type: 'number', placeholder: 'y %' }),
+          curve: sel(Array.isArray(f.curve) ? 'custom' : f.curve || 'linear', CURVE_OPTS),
+          points: inp(Array.isArray(f.curve) ? f.curve.map(([a, b]) => `${a}:${b}`).join(' ') : '', { placeholder: '0:0 100:0 100:100  (in:out %)' }) };
+        const showPts = () => { x.points.style.display = x.curve.value === 'custom' ? '' : 'none'; };
+        x.curve.addEventListener('change', () => { if (x.curve.value === 'custom' && !x.points.value) x.points.value = '0:0 100:0 100:100'; showPts(); }); showPts();
+        const modes = () => { x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`))); plan(); };
+        // Profile search: type part of a name, profile id or Eos type number; the list narrows to the matches.
+        const allProfiles = Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)]);
+        x.find = inp('', { type: 'search', placeholder: `FIND A PROFILE (${allProfiles.length})`, autocomplete: 'off' });
+        x.found = h('span', { class: 'dim m found' }, '');
+        const filterProfiles = () => {
+          const q = x.find.value.trim().toLowerCase(), keep = x.profile.value;
+          const hits = allProfiles.filter(([pid, l]) => !q || `${pid} ${l}`.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' ')));
+          x.profile.replaceChildren(...(hits.length ? hits : [['', 'NO MATCH']]).map(([v, l]) => h('option', { value: v, selected: v === keep }, l)));
+          x.profile.disabled = !hits.length;
+          x.found.textContent = q ? `${hits.length} MATCH${hits.length === 1 ? '' : 'ES'}` : '';
+          if (x.profile.value !== keep) modes();
+        };
+        x.find.addEventListener('input', filterProfiles);
+        x.find.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); x.profile.focus(); } });
+        // Range patch (new fixtures only): COUNT fixtures of this profile and mode, one after another from ADDRESS,
+        // GAP spare addresses between them. IDs and labels get -1, -2... and 1, 2...; one save, all or nothing.
+        x.count = inp(1, { type: 'number', min: 1, max: 512 });
+        x.gap = inp(0, { type: 'number', min: 0, max: 511 });
+        x.plan = h('div', { class: 'full dim m rangeplan' }, '');
+        const fp = () => footprint({ profile: x.profile.value, mode: x.mode.value });
+        const range = () => {
+          const n = Math.max(1, Math.floor(num(x.count.value) || 1)), gap = Math.max(0, Math.floor(num(x.gap.value) || 0));
+          const base = x.id.value.trim(), label = x.label.value.trim(), start = num(x.address.value) || 1, w = fp();
+          return Array.from({ length: n }, (_, k) => ({
+            id: n === 1 ? base : `${base}-${k + 1}`, label: n === 1 ? label : label ? `${label} ${k + 1}` : '', address: start + k * (w + gap), last: start + k * (w + gap) + w - 1 }));
+        };
+        function plan() {
+          if (id || !x.plan) return;
+          const r = range(), a = r[0], z = r[r.length - 1];
+          x.plan.textContent = r.length === 1 ? `1 FIXTURE · ${fp()} CH · ADDRESSES ${a.address}-${a.last}`
+            : `${r.length} × ${fp()} CH · ADDRESSES ${a.address}-${z.last} · IDS ${U(a.id || '?')} … ${U(z.id || '?')}`;
+          x.plan.classList.toggle('bad', z.last > 512);
+        }
+        for (const el of [x.count, x.gap, x.id, x.label, x.address]) el.addEventListener('input', plan);
+        x.mode.addEventListener('change', plan);
+        x.profile.addEventListener('change', modes); modes();
+        const go = async () => {
+          const fid = x.id.value.trim(); if (!fid) return Q.toast('NEEDS AN ID', true);
+          if (!x.profile.value) return Q.toast('PICK A PROFILE', true);
+          const u = Number(x.universe.value);
+          if (!id && range().length > 1) return goRange(u);
+          const value = { ...(id ? doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
+          if (x.curve.value === 'linear') delete value.curve;
+          else if (x.curve.value !== 'custom') value.curve = x.curve.value;
+          else {
+            const pts = x.points.value.trim().split(/[\s,]+/).filter(Boolean).map(t => t.split(':').map(Number));
+            if (pts.some(p => p.length !== 2 || p.some(Number.isNaN))) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+            value.curve = pts;
+          }
+          if (x.mx.value !== '' && x.my.value !== '') value.map = { x: Number(x.mx.value), y: Number(x.my.value) }; else delete value.map;
+          if (!value.label) delete value.label;
+          const r = await save('fixtures', fid, value, U(fid)); if (r.ok) pick = fid;
+        };
+        const curveOf = () => {
+          if (x.curve.value === 'linear') return undefined;
+          if (x.curve.value !== 'custom') return x.curve.value;
+          const pts = x.points.value.trim().split(/[\s,]+/).filter(Boolean).map(t => t.split(':').map(Number));
+          return pts.some(p => p.length !== 2 || p.some(Number.isNaN)) ? null : pts;
+        };
+        async function goRange(u) {
+          const list = range(), curve = curveOf();
+          if (curve === null) return Q.toast('CURVE POINTS ARE IN:OUT, E.G. 0:0 100:0 100:100', true);
+          const taken = list.filter(r => doc.fixtures?.[r.id]).map(r => U(r.id));
+          if (taken.length) return Q.toast(`ID${taken.length > 1 ? 'S' : ''} ALREADY USED: ${taken.slice(0, 4).join(', ')}${taken.length > 4 ? '…' : ''}`, true);
+          if (list[list.length - 1].last > 512) return Q.toast(`RANGE RUNS PAST 512 (ENDS AT ${list[list.length - 1].last})`, true);
+          const clash = list.find(r => slots.slice(r.address, r.last + 1).some(Boolean));
+          if (Number(u) === uni && clash) return Q.toast(`${U(clash.id)} AT ${clash.address} OVERLAPS ${U(slots.slice(clash.address, clash.last + 1).find(Boolean))}`, true);
+          if (!await Q.confirm(`Patch ${list.length} × ${U(profiles[x.profile.value]?.name || x.profile.value)} on universe ${u}, addresses ${list[0].address}-${list[list.length - 1].last}?`, 'PATCH')) return;
+          const all = { ...(doc.fixtures || {}) };
+          for (const r of list) {
+            all[r.id] = { label: r.label || r.id, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: r.address };
+            if (curve !== undefined) all[r.id].curve = curve;
+          }
+          // One save of the whole section: the server checks the lot and takes all of it or none.
+          const res = await save('fixtures', null, all, `${list.length} FIXTURES`);
+          if (res.ok) { pick = list[0].id; newAt = null; }
+        }
+        form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'the space follows the universe')),
+          h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label),
+            field('FIND', h('span', { class: 'row' }, x.find, x.found)), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
+            id ? null : field('COUNT / GAP', h('span', { class: 'row' }, x.count, x.gap)),
+            id ? null : x.plan,
+            field('DIMMER CURVE', h('span', { class: 'row' }, x.curve, x.points)),
+            id ? null : field('', h('span', { class: 'dim m' }, 'MAP X / Y: SET PER FIXTURE AFTER PATCHING A RANGE')),
+            field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
+            h('div', { class: 'full row' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+              id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Looks and groups that use it must let go first or the show is refused.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
+              h('button', { onclick: () => { pick = null; newAt = null; redrawPatch(); } }, 'NEW'))));
+      };
+      root.replaceChildren(h('div', { class: 'pad' },
+        h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', { class: u === uni ? 'sel' : '', onclick: () => { uni = u; pick = null; newAt = null; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
+          h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} / 512 USED`)),
+        grid,
+        h('div', { class: 'setup2', style: { marginTop: '12px' } },
+          h('div', { class: 'panel' }, patchFind(), h('table', { class: 't', id: 'patchtab' },
+            h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'FIXTURE'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
+            patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
+              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; newAt = null; redrawPatch(); } },
+              h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(f.label || id)), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
+          form)));
+      const firstFree = slots.findIndex((v, i) => i > 0 && !v);
+      edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
+    }
+  });
+
+  // ---------- SHOW: export, import (one review for every format), history and restore ----------
+  // Import: choose a file -> the server reads it (format detected) -> options for that format (target space; for
+  // Eos, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
+  // space, and the show checker's errors -> pick the mode and sections -> APPLY. A copy of the show is kept first.
+  const SECT_LABEL = { spaces: 'SPACES', profiles: 'FIXTURE TYPES', fixtures: 'FIXTURES', groups: 'GROUPS', presets: 'PALETTES', looks: 'LOOKS', overlays: 'OVERLAYS', fx: 'FX', triggers: 'TRIGGERS' };
+  const MODES = { replace: ['REPLACE SHOW', 'The whole show becomes the file'], new: ['NEW SHOW', 'A new show from the file alone; the show now is kept in HISTORY'],
+    merge: ['MERGE', 'Add and update what the file has; keep everything else'], sync: ['UPDATE SPACE', 'Merge, then remove from the imported space what the file no longer has'] };
+  const whole = m => m === 'replace' || m === 'new'; // the show becomes the file: no sections to pick
+  let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false, impNames = {};
+  const readFile = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+  async function readImport(options = {}) {
+    impBusy = true; redrawShow();
+    const r = await Q.call('POST', '/api/import/read', { name: impFile.name, data: impFile.data, options });
+    impBusy = false;
+    if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); imp = null; return redrawShow(); }
+    imp = r; impMode = r.mode; impSections = new Set(r.sections);
+    redrawShow();
+  }
+  async function reReview() {
+    const r = await Q.call('POST', '/api/import/review', { id: imp.id, mode: impMode, sections: [...impSections] });
+    if (!r.ok) { Q.toast(r.message, true); imp = null; return redrawShow(); }
+    imp.review = r.review; redrawShow();
+  }
+  const fmtSize = n => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  const redrawShow = page('show', async root => {
+    const doc = await Q.loadDoc();
+    const hist = (await Q.call('GET', '/api/show/history')).items || [];
+    const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+    // ---- IMPORT ----
+    const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr', style: { display: 'none' }, onchange: async e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (f.size > 55e6) return Q.toast('FILE TOO BIG (55 MB MOST)', true);
+      impFile = { name: f.name, size: f.size, data: await readFile(f) }; impNames = {};
+      readImport();
+    } });
+    const panel = h('div', { class: 'panel showimp' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'IMPORT'),
+        h('button', { class: 'act', onclick: () => chooser.click() }, impFile ? 'ANOTHER FILE…' : 'CHOOSE FILE…'), chooser,
+        h('span', { class: 'count' }, impFile ? `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}` : ''),
+        h('span', { class: 'tbsp' }), impBusy ? h('span', { class: 'dim m' }, 'READING…') : null),
+      !imp ? h('p', { class: 'dim m imphint' }, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII EXPORT (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). NOTHING CHANGES UNTIL YOU APPLY; A COPY OF THE SHOW IS KEPT FIRST.') : null);
+    if (imp) {
+      const R = imp.review || {};
+      // what the reader found
+      panel.append(h('div', { class: 'impreport' }, imp.report.map(l => h('div', {}, l))));
+      // options for the format
+      const opts = imp.options || {};
+      if (opts.space != null) {
+        const isNew = !spaces.some(([id]) => id === opts.space);
+        const spSel = h('select', {}, spaces.map(([id, S]) => h('option', { value: id, selected: id === opts.space }, `${String(S.name || id).toUpperCase()} (${id})`)),
+          isNew ? h('option', { value: opts.space, selected: true }, `NEW SPACE: ${String(impNames.space || opts.space).toUpperCase()}`) : null,
+          h('option', { value: '__new' }, 'NEW SPACE…'));
+        const lists = opts.lists ? h('div', { class: 'implists' }, opts.lists.map(l => h('label', { class: 'chk' },
+          h('input', { type: 'checkbox', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}`))) : null;
+        const picked = () => (lists ? [...lists.querySelectorAll('input:checked')].map(x => x.value) : undefined);
+        // A new space is named by the person (not every install calls it STUDIO).
+        spSel.addEventListener('change', async () => {
+          if (spSel.value !== '__new') return;
+          const name = await Q.prompt('Name the new space (for example: Studio, Chapel, Stage, Lobby):', '');
+          if (!name) { spSel.value = opts.space; return; }
+          impNames.space = name;
+          readImport({ space: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space', spaceName: name, lists: picked() });
+        });
+        panel.append(h('div', { class: 'impopts' },
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'INTO SPACE'), spSel,
+            h('button', { onclick: () => readImport({ space: spSel.value === '__new' ? opts.space : spSel.value, spaceName: impNames.space || undefined, lists: picked() }) }, 'READ AGAIN')),
+          lists ? h('div', {}, h('span', { class: 'k' }, 'CUE LISTS AS LOOKS (EACH LABELLED CUE BECOMES A LOOK)'), lists) : null));
+      }
+      // mode
+      panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
+        h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'new' || (!imp.whole && (imp.spaces || []).length)) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
+          h('button', { class: impMode === m ? 'sel' : '', title: t, onclick: () => { impMode = m; reReview(); } }, l))),
+        h('span', { class: 'dim m' }, MODES[impMode][1])));
+      // NEW SHOW: the person names the show and the space (never assumed: not every install has a STUDIO).
+      if (impMode === 'new') {
+        if (impNames.show == null) impNames.show = imp.title || impFile.name.replace(/\.[^.]+$/, '');
+        const nm = (key, ph) => h('input', { class: 'm', value: impNames[key] || '', placeholder: ph, oninput: e => { impNames[key] = e.target.value; goBtn?.toggleAttribute('disabled', !canApply()); } });
+        panel.append(h('div', { class: 'impnames' },
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SHOW NAME'), nm('show', 'what this show is called')),
+          h('div', { class: 'row' }, h('span', { class: 'k' }, 'SPACE NAME'), nm('space', 'the room: Studio, Chapel, Stage, Lobby…'),
+            h('span', { class: 'dim m' }, 'NEEDED: WHAT THE ROOM IS CALLED HERE'))));
+      }
+      // what applying does, per section
+      const secs = Object.keys(SECT_LABEL).filter(s => imp.sections.includes(s) || R.sections?.[s]?.counts.removed);
+      const ids = (list, n) => (n ? h('details', {}, h('summary', {}, String(n)), h('div', { class: 'ids m' }, list.join(', ') + (n > list.length ? ` … +${n - list.length}` : ''))) : h('span', { class: 'dim' }, '·'));
+      panel.append(h('table', { class: 't imptab' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
+        secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
+          return h('tr', { class: !whole(impMode) && !impSections.has(s) ? 'off' : '' },
+            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
+            h('td', { class: 'rowname' }, SECT_LABEL[s]), h('td', { class: 'add' }, ids(L.added || [], c.added)), h('td', { class: 'chg' }, ids(L.changed || [], c.changed)),
+            h('td', { class: 'del' }, ids(L.removed || [], c.removed)), h('td', { class: 'dim' }, String(c.same))); })));
+      if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} WOULD MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
+      if (R.errorCount) panel.append(h('div', { class: 'imperr' }, h('b', {}, `THE SHOW WOULDN'T LOAD (${R.errorCount}): NOTHING CAN BE APPLIED`), R.errors.map(e => h('div', { class: 'm' }, e))));
+      else if (R.warningCount) panel.append(h('div', { class: 'dim m' }, `${R.warningCount} WARNING${R.warningCount > 1 ? 'S' : ''} (THE SHOW LOADS): ${R.warnings.slice(0, 3).join(' · ')}`));
+      const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
+      const canApply = () => !R.errorCount && !nothing && (whole(impMode) || impSections.size) && (impMode !== 'new' || String(impNames.space || '').trim());
+      const goBtn = h('button', { class: 'on', disabled: !canApply(), onclick: async () => {
+          const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
+          if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. A copy of the show is kept first, so RESTORE can undo it.`, 'APPLY', impMode !== 'merge')) return;
+          const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections], showName: impNames.show || '', spaceName: impNames.space || '' });
+          if (!r.ok) return Q.toast(r.message, true);
+          Q.toast(r.message); imp = null; impFile = null; impNames = {}; Q.doc = null; redrawShow();
+        } }, 'APPLY');
+      panel.append(h('div', { class: 'row impgo' }, goBtn,
+        h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; redrawShow(); } }, 'CANCEL'),
+        h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : '')));
+    }
+    // ---- EXPORT and HISTORY ----
+    const side = h('div', { class: 'showside' },
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'EXPORT'), h('span', { class: 'tbsp' }),
+        h('a', { class: 'btn act', href: '/api/show/export', download: '' }, 'DOWNLOAD SHOW')),
+        h('p', { class: 'dim m' }, `${String(doc.name || 'SHOW').toUpperCase()} AS A QLX SHOW FILE (.QLX.JSON): EVERYTHING BUT THE SETUP PIN. IMPORT IT HERE OR ON ANOTHER QLX.`)),
+      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
+        h('p', { class: 'dim m' }, 'A COPY BEFORE EDITS (AT MOST ONE A MINUTE) AND BEFORE EVERY IMPORT AND RESTORE; THE NEWEST 100 ARE KEPT.'),
+        h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? hist.map(x => h('tr', {},
+          h('td', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
+          h('td', { class: 'dim' }, String(x.why || '').toUpperCase()), h('td', { class: 'dim m' }, fmtSize(x.size)),
+          h('td', { class: 'acts' }, Q.more(x.file, [
+            { label: 'DOWNLOAD', run: () => { location.href = `/api/show/copy?file=${encodeURIComponent(x.file)}`; } },
+            { label: 'RESTORE…', danger: true, run: async () => {
+              if (!await Q.confirm(`Restore the show as it was ${x.at ? new Date(x.at).toLocaleString() : ''}? The show now is kept as a copy first.`, 'RESTORE', true)) return;
+              const r = await Q.call('POST', '/api/show/restore', { file: x.file });
+              if (!r.ok) return Q.toast(r.message, true);
+              Q.toast(r.message); Q.doc = null; redrawShow();
+            } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
+    root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+  });
+
+  // ---------- KIOSKS: locked-down playback pages for installs (/kiosk/<id>) ----------
+  // A kiosk is one space and a short list of looks, overlays and FX it may fire (and optionally ALL OFF). Its key is
+  // made here and shown once as a link; the server checks it on every tap. On air the kiosk locks.
+  let kPick = null, kLink = null;
+  // The kiosk as its screen shows it (saved settings), scaled into the column; view-only, through the Setup session.
+  const kioskPreview = id => {
+    const frame = h('iframe', { src: `/kiosk/${encodeURIComponent(id)}?preview=${encodeURIComponent(Q.setupKey || '')}`, title: 'Kiosk preview', tabindex: '-1' });
+    const box = h('div', { class: 'kprev' }, frame);
+    const fit = () => { if (box.isConnected) box.style.setProperty('--s', String(box.clientWidth / 1280)); };
+    requestAnimationFrame(fit); new ResizeObserver(fit).observe(box);
+    return h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'PREVIEW'), h('span', { class: 'count' }, 'AS SAVED · 1280 × 800')), box);
+  };
+  const redrawKiosks = page('kiosks', async root => {
+    const doc = await Q.loadDoc();
+    const K = doc.kiosks || {};
+    const keys = (await Q.call('GET', '/api/kiosk/keys')).keys || {};
+    const spaces = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_'));
+    if (kPick && !K[kPick]) kPick = null;
+    if (!kPick) kPick = Object.keys(K)[0] || null;
+    const newKiosk = async () => {
+      const name = await Q.prompt('Name for the new kiosk (for example: Lobby, Studio B wall):', '');
+      if (!name) return;
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kiosk';
+      if (K[id]) return Q.toast(`KIOSK ${id.toUpperCase()} EXISTS`, true);
+      const r = await save('kiosks', id, { name, space: Q.space && doc.spaces[Q.space] ? Q.space : spaces[0]?.[0], items: [], release: false }, `KIOSK ${id.toUpperCase()}`);
+      if (r.ok) { kPick = id; kLink = null; Q.doc = null; redrawKiosks(); }
+    };
+    const list = h('table', { class: 't' }, h('tr', {}, ['KIOSK', 'SPACE', 'ITEMS', 'LINK'].map(x => h('th', {}, x))),
+      Object.entries(K).map(([id, k]) => h('tr', { class: 'rowtap' + (id === kPick ? ' sel' : ''), onclick: () => { kPick = id; kLink = null; redrawKiosks(); } },
+        h('td', { class: 'rowname' }, U(k.name || id)), h('td', { class: 'dim' }, U(doc.spaces?.[k.space]?.name || k.space)),
+        h('td', { class: 'dim' }, `${(k.items || []).length}${k.release ? ' + ALL OFF' : ''}`), h('td', { class: keys[id] ? '' : 'dim' }, keys[id] ? 'SET' : 'NONE'))),
+      Object.keys(K).length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim m' }, 'NO KIOSKS YET')));
+    let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'MAKE A KIOSK, THEN PICK WHAT IT MAY FIRE'));
+    if (kPick) {
+      const k = K[kPick];
+      const f = { name: inp(k.name || kPick), space: sel(k.space, spaces.map(([id, S]) => [id, `${U(S.name || id)} (${id})`])), release: h('input', { type: 'checkbox', checked: !!k.release }) };
+      // The kiosk being edited: its tiles in order (with their own labels) and its layout and branding.
+      const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
+      const d = { items: (k.items || []).map(it => { const kind = ['look', 'overlay', 'fx'].find(x => it[x] != null); return { kind, id: String(it[kind]) }; }), style: structuredClone(k.style || {}) };
+      d.style.labels ||= {};
+      const nameOf = it => doc[SECT[it.kind]]?.[it.id]?.name || it.id;
+      const box = h('div', { class: 'kitems' }), order = h('div', { class: 'korder' });
+      const drawOrder = () => order.replaceChildren(...(d.items.length ? d.items.map((it, n) => h('div', { class: 'krow' },
+        h('span', { class: 'kk' }, it.kind.toUpperCase()), h('span', { class: 'kn' }, U(nameOf(it))),
+        h('input', { class: 'm', value: d.style.labels[`${it.kind}:${it.id}`] || '', placeholder: 'TILE LABEL (OPTIONAL)', oninput: e => { const v = e.target.value; if (v.trim()) d.style.labels[`${it.kind}:${it.id}`] = v; else delete d.style.labels[`${it.kind}:${it.id}`]; } }),
+        h('button', { class: 'mini', title: 'Earlier', disabled: n === 0, onclick: () => { [d.items[n - 1], d.items[n]] = [d.items[n], d.items[n - 1]]; drawOrder(); } }, '▲'),
+        h('button', { class: 'mini', title: 'Later', disabled: n === d.items.length - 1, onclick: () => { [d.items[n + 1], d.items[n]] = [d.items[n], d.items[n + 1]]; drawOrder(); } }, '▼')))
+        : [h('div', { class: 'dim m' }, 'TICK WHAT IT MAY FIRE ABOVE')]));
+      const fill = () => {
+        const sp = f.space.value;
+        if (sp !== k.space) d.items = d.items.filter(it => doc[SECT[it.kind]]?.[it.id]?.space === sp);
+        const group = (title, kind, sect) => {
+          const objs = Object.entries(doc[sect] || {}).filter(([, o]) => o.space === sp);
+          return objs.length ? h('div', {}, h('div', { class: 'k' }, title), h('div', { class: 'kgrid' }, objs.map(([id, o]) =>
+            h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: d.items.some(it => it.kind === kind && it.id === id), onchange: e => {
+              if (e.target.checked) d.items.push({ kind, id }); else d.items = d.items.filter(it => !(it.kind === kind && it.id === id));
+              drawOrder();
+            } }), ` ${U(o.name || id)}`)))) : null;
+        };
+        box.replaceChildren(...[group('LOOKS', 'look', 'looks'), group('OVERLAYS', 'overlay', 'overlays'), group('FX', 'fx', 'fx')].filter(Boolean));
+        if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE YET'));
+        drawOrder();
+      };
+      f.space.addEventListener('change', fill); fill();
+      // Layout and branding.
+      const S = d.style;
+      const txt = (key, ph) => h('input', { class: 'm', value: S[key] || '', placeholder: ph, maxlength: 120, oninput: e => { S[key] = e.target.value; } });
+      const colour = (key, dflt) => h('span', { class: 'row' }, h('input', { type: 'color', value: S[key] || dflt, oninput: e => { S[key] = e.target.value; } }),
+        h('button', { class: 'mini', title: 'Back to the default', onclick: e => { delete S[key]; e.target.previousSibling.value = dflt; } }, 'DEFAULT'));
+      const tileSeg = h('div', { class: 'seg' }, ['S', 'M', 'L'].map(t => h('button', { class: (S.tile || 'M') === t ? 'sel' : '', onclick: e => { S.tile = t; for (const b of e.target.parentElement.children) b.classList.toggle('sel', b === e.target); } }, t)));
+      const cols = sel(S.columns || 0, [[0, 'FIT THE SCREEN'], ...[1, 2, 3, 4, 5, 6, 8].map(n => [n, `${n}`])], { onchange: e => { S.columns = Number(e.target.value); } });
+      const heads = h('input', { type: 'checkbox', checked: S.headings !== false, onchange: e => { S.headings = e.target.checked; } });
+      const logoImg = h('img', { class: 'klogo', src: S.logo || '', hidden: !S.logo });
+      const logoPick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', style: { display: 'none' }, onchange: async e => {
+        const file = e.target.files?.[0]; if (!file) return;
+        if (file.size > 250_000) return Q.toast('LOGO TOO BIG: 250 KB AT MOST', true);
+        S.logo = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(file); });
+        logoImg.src = S.logo; logoImg.hidden = false;
+      } });
+      const go = async () => {
+        const items = d.items.map(it => ({ [it.kind]: it.id }));
+        const style = { ...S, labels: Object.fromEntries(Object.entries(S.labels || {}).filter(([key]) => d.items.some(it => `${it.kind}:${it.id}` === key))) };
+        for (const key of ['title', 'subtitle']) if (!String(style[key] || '').trim()) delete style[key];
+        if (!Object.keys(style.labels).length) delete style.labels;
+        if (!style.logo) delete style.logo;
+        const r = await save('kiosks', kPick, { ...k, name: f.name.value.trim() || kPick, space: f.space.value, items, release: f.release.checked, style }, `KIOSK ${kPick.toUpperCase()}`);
+        if (r.ok) { Q.doc = null; redrawKiosks(); }
+      };
+      const makeLink = async () => {
+        if (keys[kPick] && !await Q.confirm(`Make a new link for ${U(k.name || kPick)}? The link it has now stops working.`, 'NEW LINK', true)) return;
+        const r = await Q.call('POST', '/api/kiosk/key', { id: kPick });
+        if (!r.ok) return Q.toast(r.message, true);
+        kLink = location.origin + r.path; Q.toast(r.message); redrawKiosks();
+      };
+      const linkBox = kLink ? h('div', { class: 'klink' },
+        h('div', { class: 'k' }, 'KIOSK LINK (SHOWN ONCE: OPEN IT ON THE KIOSK SCREEN)'),
+        h('input', { class: 'm', value: kLink, readonly: true, onfocus: e => e.target.select() }),
+        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(kLink); Q.toast('LINK COPIED'); } catch { Q.toast('SELECT THE LINK AND COPY IT', true); } } }, 'COPY'),
+          h('a', { class: 'btn', href: kLink, target: '_blank', rel: 'noopener' }, 'OPEN'))) : null;
+      editor = h('div', { class: 'panel kedit' },
+        h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `KIOSK · ${U(k.name || kPick)}`), h('span', { class: 'count' }, `/kiosk/${kPick}`), h('span', { class: 'tbsp' }),
+          Q.more(k.name || kPick, [{ label: 'DELETE KIOSK…', danger: true, run: async () => {
+            if (!await Q.confirm(`Delete kiosk ${U(k.name || kPick)}? Its screen stops working.`, 'DELETE', true)) return;
+            if (keys[kPick]) await Q.call('POST', '/api/kiosk/revoke', { id: kPick });
+            const r = await save('kiosks', kPick, null, `KIOSK ${kPick.toUpperCase()}`); if (r.ok) { kPick = null; kLink = null; Q.doc = null; redrawKiosks(); }
+          } }])),
+        h('div', { class: 'form' }, field('NAME', f.name), field('SPACE', f.space), field('ALL OFF KEY', h('label', { class: 'chk' }, f.release, ' RELEASE THE SPACE TO HOME'))),
+        h('div', { class: 'hd', style: { marginTop: '12px' } }, 'WHAT IT MAY FIRE'), box,
+        h('div', { class: 'hd', style: { marginTop: '12px' } }, 'TILES: ORDER AND LABELS'), order,
+        h('div', { class: 'hd', style: { marginTop: '12px' } }, 'LAYOUT AND BRANDING'),
+        h('div', { class: 'form' },
+          field('TITLE', txt('title', `${U(k.name || kPick)} (THE KIOSK NAME)`)), field('SUBTITLE', txt('subtitle', 'a line under the title, optional')),
+          field('LOGO', h('span', { class: 'row' }, logoImg, logoPick, h('button', { class: 'mini', onclick: () => logoPick.click() }, S.logo ? 'REPLACE…' : 'CHOOSE…'),
+            h('button', { class: 'mini', onclick: () => { delete S.logo; logoImg.hidden = true; } }, 'CLEAR'), h('span', { class: 'dim m' }, 'PNG, JPEG, SVG · 250 KB'))),
+          field('ACCENT', colour('accent', '#2fd17c')), field('BACKGROUND', colour('bg', '#07090b')),
+          field('TILE SIZE', tileSeg), field('COLUMNS', cols), field('HEADINGS', h('label', { class: 'chk' }, heads, ' LOOKS / ON-OFF HEADINGS'))),
+        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+          h('button', { onclick: makeLink }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
+          keys[kPick] ? h('button', { class: 'danger', onclick: async () => { const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick }); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks(); } }, 'REVOKE LINK') : null,
+          h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · ON AIR THE KIOSK LOCKS' : 'NO LINK YET: MAKE ONE FOR THE KIOSK SCREEN')),
+        linkBox);
+    }
+    root.replaceChildren(h('div', { class: 'pad' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'KIOSKS'), h('span', { class: 'count' }, `${Object.keys(K).length} KIOSK${Object.keys(K).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
+        h('button', { class: 'act', title: 'A locked-down playback page for one space: a lobby screen, a B-studio wall panel', onclick: newKiosk }, 'NEW KIOSK…')),
+      h('div', { class: 'kioskpage' }, h('div', { class: 'kleft' }, h('div', { class: 'panel' }, list), kPick ? kioskPreview(kPick) : null), editor)));
+  });
+})();

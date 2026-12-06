@@ -23,6 +23,8 @@ const EOS_NAMES = {
   strobe: 'strobe', shutter_strobe: 'strobe',
 };
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+// An Eos (or GDTF-style) parameter name as a look-engine parameter: Intens -> intensity, Color_Temperature -> cct.
+export const eosParam = name => EOS_NAMES[slug(name)] || slug(name);
 
 // One normalized mode: { footprint, slots: [{ param, ch, bits, fine, min, max, invert, home, fixed }], bicolour, cct }
 export function normMode(m, where = 'mode') {
