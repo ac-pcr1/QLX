@@ -172,7 +172,7 @@ The useful part is the live priority stack; the 21-row settings table is noise f
 
 ## 6. Decisions for AC
 - **D1** Stored numbers for groups and subs, migrated once from today's order. **Decided: yes (AC, 2026-12-06).**
-- **D2** PLAYBACK becomes STACK (live stack + exceptions; look priority moves to EDIT + line). Recommended: yes.
+- **D2** PLAYBACK becomes STACK (live stack + exceptions; look priority moves to EDIT + line). **Decided: yes (AC, 2026-12-06).**
 - Defaults unless AC says otherwise: P3 nouns-not-verbs on click; `RECORD LOOK` rename on EDIT; one EDIT space (P2);
   notes move to F1 (P6). Parser questions (`-`, sticky selection, LIVE/BLIND badge, server-side parsing, undo) are in
   the CLI plan §5 and not repeated here.
