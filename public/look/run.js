@@ -95,12 +95,18 @@
     else gmT[space].t = setTimeout(() => gm(space, level, true), 90);
   }
 
+  // FULL SCREEN (AC, Dec 6): a control-room monitor given over to playback. The boards fill the screen, one column
+  // per space as far as the width allows (about 560 px a board), and everything on a board scales with the board's
+  // width so it reads from across the room. Every control stays (not a kiosk). The top bar and the command line go;
+  // EXIT or Escape brings them back.
+  const onResize = () => { if (Q.full) Q.render(); };
   Q.addPage('playback', {
     mount(root) {
-      root.append(h('div', { class: 'pad' }, h('div', { class: 'row tabs', id: 'pfilter' }), h('div', { class: 'boards', id: 'boards' })));
+      root.append(h('div', { class: 'pad playpage' }, h('div', { class: 'row tabs', id: 'pfilter' }), h('div', { class: 'boards', id: 'boards' })));
       clearInterval(timer); timer = setInterval(() => { if (Object.keys(next).length) refreshPreviews(); }, 500);
+      addEventListener('resize', onResize);
     },
-    leave() { clearInterval(timer); },
+    leave() { clearInterval(timer); removeEventListener('resize', onResize); },
     render() {
       // One space: no ALL SPACES button, the board is that space.
       const single = Q.show.spaces.length === 1;
@@ -110,11 +116,21 @@
       Q.wantLevels(spaces.map(S => S.id));
       $('#pfilter').replaceChildren(h('span', { class: 'hd' }, 'PLAYBACK'),
         ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
-          h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)));
+          h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)),
+        h('span', { class: 'sp1' }),
+        Q.full ? h('span', { class: 'fullstat m' },
+          Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
+        Q.phone ? null : h('button', { class: 'fullbtn', title: Q.full ? 'Back to the full panel (Escape)' : 'Playback fills the screen, for a monitor given over to lighting', onclick: () => Q.setFull(!Q.full) },
+          Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN'));
       const box = $('#boards');
+      // Full screen: as many columns as spaces, while each board keeps about 560 px; rows share the height.
+      const n = spaces.length, cols = Math.max(1, Math.min(n, Math.floor((innerWidth - 24) / 560) || 1));
+      box.style.gridTemplateColumns = Q.full ? `repeat(${cols}, minmax(0, 1fr))` : '';
+      box.style.gridTemplateRows = Q.full ? `repeat(${Math.ceil(n / cols)}, minmax(0, 1fr))` : '';
       // Don't redraw under a finger on the GM fader.
       if (box.contains(document.activeElement) && document.activeElement.type === 'range') return;
-      box.replaceChildren(...(filter === 'all' ? Q.show.spaces : spaces).map(board));
+      box.replaceChildren(...spaces.map(board));
     },
     onLevels() {
       for (const S of Q.show.spaces) {

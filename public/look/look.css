@@ -56,8 +56,9 @@
 #help button.ex{padding:2px 6px;font-size:11px;background:var(--p1);text-align:left}
 
 /* playback boards */
-.boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
-.board{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+/* auto-fit: the boards share the width (one space fills it), not one 420 px box in the corner of a big monitor. */
+.boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:12px}
+.board{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;container-type:inline-size;min-width:0}
 .board.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
 .board.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
 .board .bh{display:flex;gap:8px;align-items:center;font:600 13px var(--mono)}
@@ -79,8 +80,9 @@
 .board .safebtn{min-width:10ch}
 .board .gm .mini{min-width:15ch}
 #stat{white-space:nowrap}
-.board .lk{display:flex;flex-wrap:wrap;gap:6px}
-.board .lk button{min-width:86px;padding:10px 10px;font:600 12px var(--mono)}
+/* Look buttons in a grid that grows with the board: wider board, wider and larger buttons (cqi = % of the board). */
+.board .lk{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(86px,14cqi),1fr));gap:6px}
+.board .lk button{min-width:0;padding:10px 10px;font:600 clamp(12px,1.3cqi,18px) var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board .lk button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
 .board .lk button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
 .board .lk button.home{color:var(--dim)}
@@ -101,6 +103,31 @@
 .board .gm{display:flex;gap:8px;align-items:center}
 .board .gm input{flex:1}
 .board .gm b{width:44px;text-align:right}
+
+/* FULL SCREEN playback (run.js): no top bar or command line; the boards share the whole screen and every size on a
+   board follows the board's width (cqi), so one space on a 4K monitor reads from across the control room. */
+.fullbtn{font:600 11px var(--mono);letter-spacing:.08em}
+.fullstat{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
+body.full #top,body.full #cmd{display:none}
+body.full #page{height:100%;overflow:hidden}
+body.full .playpage{height:100%;display:flex;flex-direction:column;padding:10px}
+body.full .playpage #pfilter{flex:0 0 auto;margin-bottom:10px}
+body.full #boards{flex:1 1 auto;min-height:0}
+body.full .board{min-height:0;overflow:hidden;padding:clamp(10px,1vw,24px);gap:clamp(8px,1.2cqi,22px)}
+body.full .board .bh{font-size:clamp(14px,2.4cqi,40px)}
+body.full .board .airbtn,body.full .board .safebtn{font-size:clamp(11px,1.4cqi,24px);padding:.5em 1em}
+body.full .board .lr{grid-template-columns:5.5em minmax(0,1fr) minmax(0,1.2fr);font-size:clamp(13px,2cqi,34px);gap:.6em}
+body.full .board .k{font-size:clamp(10px,1.3cqi,22px)}
+body.full .strip{height:clamp(38px,4.5cqi,84px);gap:3px}
+body.full .strip i{width:clamp(8px,1cqi,16px);height:clamp(8px,1cqi,16px)}
+body.full .board .lk{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;grid-template-columns:repeat(auto-fill,minmax(max(130px,19cqi),1fr));gap:clamp(6px,.8cqi,14px)}
+body.full .board .lk button{font-size:clamp(14px,2.3cqi,38px);min-height:clamp(56px,8cqi,150px);border-width:2px}
+body.full .board .go button{font-size:clamp(14px,2.4cqi,40px);min-height:clamp(56px,7cqi,120px)}
+body.full .board .sub button,body.full .board .mini{font-size:clamp(11px,1.3cqi,22px);min-height:clamp(36px,4cqi,64px)}
+body.full .board .sub .k{width:auto;min-width:5em}
+body.full .board .gm{font-size:clamp(12px,1.5cqi,24px)}
+body.full .board .gm input{height:clamp(24px,3cqi,48px)}
+body.full .board .gm b{width:auto;min-width:3.5em}
 
 /* stage map */
 .stage #sbar{margin-bottom:10px}

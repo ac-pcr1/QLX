@@ -208,6 +208,18 @@
     built = false; Q.syncBar(); Q.render(true);
   };
   Q.go = id => { Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
+  // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
+  Q.full = store.get('qlx.full') === '1';
+  Q.setFull = on => {
+    Q.full = !!on; store.set('qlx.full', Q.full ? '1' : '0');
+    if (Q.full) { if (Q.mode !== 'run') { Q.mode = 'run'; session.set('qlx.mode', 'run'); built = false; } Q.page = 'playback'; session.set('qlx.page.run', 'playback'); document.documentElement.requestFullscreen?.().catch(() => {}); }
+    else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    Q.render(true);
+  };
+  // Leaving the browser's full screen (Escape, F11) leaves the mode too.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && Q.full) Q.setFull(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && Q.full && !document.querySelector('dialog[open]')) Q.setFull(false); });
   Q.lock = (msg) => {
     if (Q.setupKey) Q.call('POST', '/api/setup/lock', {}).catch(() => {});
     Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false;
@@ -277,6 +289,7 @@
     if (!Q.show) return;
     if (!NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
     if (!built || document.body.classList.contains('phone') !== Q.phone) build();
+    document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     const root = $('#page');
     const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];

@@ -232,6 +232,15 @@ AC: usable on a tablet, "blocked or minimally usable on a phone screen".
 - **Phone:** a screen under 600 px wide, or a touch screen under 500 px tall (a phone on its side), gets a phone view instead of the panel. It shows one space (picker at the top), LIVE and NEXT, that space's looks and HOME to pick NEXT from, and TAKE, BACK and SAFE. There are no modes, programming, command line or setup. Each button sends the same command as the PLAYBACK board's button.
 - Not checked on real devices or in a browser here (no browser in this environment); checked through the served files and tests only.
 
+## Big monitors and FULL SCREEN (AC, Dec 6)
+
+AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the top left. A control room that gives a monitor to lighting needs a full-screen mode, but not a kiosk.
+
+- **PLAYBACK always:** the boards share the width (one space fills it; two sit side by side). Look buttons sit in a grid whose buttons and text grow with the board.
+- **FULL SCREEN** (button on PLAYBACK): the browser goes full screen and the top bar and command line hide. The boards fill the screen, one column per space while each board keeps about 560 px, and the rows share the height. Every size on a board follows the board's width, so text and buttons read from across the room. All of a board's controls stay. EXIT FULL SCREEN or Escape goes back.
+- The mode is remembered per browser, so a dedicated monitor comes back to it after a reload. The browser's own full screen needs a click after a reload (or F11).
+- Kiosks (SETUP > KIOSKS) stay a separate, locked-down option.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

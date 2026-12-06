@@ -37,6 +37,14 @@ test('tablets and phones: the panel loads the touch styles and the phone view', 
   assert.match(css, /#cmd\{bottom:var\(--kb,0px\)\}/, 'the command bar rides above the keyboard');
 });
 
+test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the screen', async () => {
+  const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
+  assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
+  assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
+  assert.match(run, /FULL SCREEN/);
+  assert.match(app, /Q\.setFull = /);
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);
