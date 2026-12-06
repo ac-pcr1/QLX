@@ -41,7 +41,9 @@ body,button,input,select,textarea{font-family:var(--mono)}
 #cmd[data-state=error] #cmdline{border-color:var(--air);box-shadow:0 0 0 1px var(--air)}
 #cmd[data-state=incomplete] #cmdline{border-color:var(--next)}
 #cmdhint{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
-#cmdhint.error{color:#ff8a80} #cmdhint.incomplete{color:var(--next)} #cmdhint.ok{color:var(--dim)}
+#cmdhint.error{color:#ff8a80} #cmdhint.incomplete{color:var(--next);opacity:.6} #cmdhint.ok{color:var(--dim)}
+/* The page's example in the empty line: faint (transparent), never mistaken for typed text. */
+#cmdline::placeholder{color:var(--tx);opacity:.22}
 #cmdask{display:flex;gap:6px}
 #cmdline.shake{animation:shake .25s}
 @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}

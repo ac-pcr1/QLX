@@ -228,7 +228,7 @@
             Q.more(o.name, () => menu(id, o))))),
         items.length ? null : h('tr', {}, h('td', { colspan: 5, class: 'dim' }, q ? 'NOTHING MATCHES' : `NO ${word}S IN ${U(S.name)}`))));
       const box = $('#libobj');
-      if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'SELECT ONE TO EDIT')); return; }
+      if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'SELECT TO EDIT')); return; }
       const doc = await Q.loadDoc();
       const raw = doc[sect]?.[open] || {};
       const fieldInp = h('input', { class: 'm', style: { flex: '1' }, placeholder: FIELD_HINT[tab] });

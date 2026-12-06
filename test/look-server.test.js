@@ -71,6 +71,14 @@ test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in 
   assert.match(css, /\.precord\{[^}]*position:sticky/);
 });
 
+test('command line: one faint example per page, no running suggestions while typing', async () => {
+  const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
+  assert.match(app, /placeholder: Q\.pageHint\(\)/);
+  assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
+  assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
+});
+
 test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
   let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
   assert.equal(r.body.ok, true);

@@ -445,7 +445,7 @@
     const side = h('div', { class: 'showside' },
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SAVE A COPY'), h('span', { class: 'tbsp' }),
         h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Save the show to this computer. The running show is unchanged.' }, 'DOWNLOAD A COPY')),
-        h('p', { class: 'dim m' }, `${String(doc.name || 'SHOW').toUpperCase()} AS .QLX.JSON, DATE AND TIME IN THE NAME. EXCLUDES THE SETUP PIN. THE RUNNING SHOW IS UNCHANGED.`)),
+        h('p', { class: 'dim m' }, '.QLX.JSON WITH DATE AND TIME. NO SETUP PIN.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
         h('p', { class: 'dim m' }, 'SAVED BEFORE EDITS, IMPORTS AND RESTORES. LAST 100 KEPT.'),
         h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? hist.map(x => h('tr', {},

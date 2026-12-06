@@ -60,6 +60,13 @@
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); kb();
   }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
+  // One short, faint example per page in the empty command line (AC, Dec 6: no running suggestions; F1 for help).
+  const PAGE_HINT = {
+    playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
+    programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
+    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PR n · RECORD CP n',
+  };
+  Q.pageHint = () => `${PAGE_HINT[Q.page] ? PAGE_HINT[Q.page] + ' · ' : ''}F1 HELP`;
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK'], ['log', 'LOG']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE'], ['log', 'LOG']],
@@ -291,6 +298,7 @@
     if (!built || document.body.classList.contains('phone') !== Q.phone) build();
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
+    const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
     const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
@@ -327,7 +335,7 @@
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
   function cmdBar() {
-    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: 'GROUP KEYS AT 70 · TAKE LOOK DAY · F1 HELP' });
+    const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
     inp.addEventListener('keydown', async e => {
       if (e.key === 'Enter') {
         e.preventDefault();
