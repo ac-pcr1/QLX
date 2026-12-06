@@ -5,10 +5,17 @@ Both run on the look server (`node src/look/server.js`), open from the panel's t
 ## VIEWER: `/viewer`
 The rig in 3D, on the look server's live levels (`{ type: 'levels' }` on `/ws`, 10 per second).
 - LIVE: what goes out. STAGE: with the programmer.
-- BEAMS (B), POOLS (P): beams on lit fixtures; real spot lights from the 8 brightest. FRAME (F). AMB: room light.
+- BEAMS (B): beams on lit fixtures. LIGHT (L): the fixtures light the set. Lit fixtures are banked by target (6 ft cells) and side (N/S/E/W/top); the 24 strongest banks become spot lights, the 4 strongest cast shadows, the rest add to the nearest bank. A fixture at full gives the same light on its target at any trim. FRAME (F). AMB: room light. EXP: exposure.
 - Hover a fixture: id, label, level, universe/address.
 
-Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the 8 light pools, the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
+Taken from KGO 3D (`src/studios/build/viewer_app.js`): fixture heads (spot, fresnel, soft panel), lens glow, the additive beam shader, brightness `level^0.55` times a per-type gain (Maverick 1.5, Force 1.35, Cineo 1.1), the Studio 1 placement. Left in KGO 3D: building, cable, cameras, jib, green screen simulation, room sets, cue player and cue editor, site menu.
+
+### An add-on
+The viewer is separate from the controller. The engine, the panel and sACN out don't use it. It is a page that reads the same level feed as any client, and three.js loads only in the browser that opens `/viewer`.
+- `--no-viewer`: no `/viewer` routes, no pack, no VIEWER link in the panel. `/api/viewer` answers `VIEWER OFF`.
+- Without `public/viewer` installed the server runs the same way, so an install can leave the folder out.
+- `node tools/sea/build.mjs --no-viewer` builds `qlx-<version>-<os>-<arch>-core` without it (about 0.9 MB smaller).
+- Kept with the viewer off: the `levels`, `show` and `render` socket messages, which KGO 3D's live link uses.
 
 ### Where the rig hangs
 1. A viewer pack, if the server has one: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
@@ -24,6 +31,9 @@ Writes `~/QLX/viewer/model.glb` and `rig.json` (Studio 1: 112 fixtures by Eos ch
 The KGO 3D model is the whole building. The pack keeps Studio 1's grid, steel, set, walls and floor (`show`), drops the
 fixture stand-ins and the green screen (`hide`), and cuts the model to the rig's footprint (`clip`: 12 ft round the
 fixtures, floor to just over the steel). Rerun the tool after an update to get these.
+
+HUD: WALLS and GRID hide the studio walls and the grid and steel; X-RAY (X) makes the walls, grid and set scenery
+see-through, leaving the floor and desks solid so the light landing on them shows.
 
 ## SACN: `/sacn`
 sACN View style monitor. The look server listens on UDP 5568: the show's universes, any universe added with WATCH, and the discovery group (239.255.250.214). This box's own stream comes from the output tap, so it shows with unicast output too; ON WIRE says whether it is also heard on the network.
