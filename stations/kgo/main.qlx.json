@@ -9,7 +9,8 @@
   "source": {
     "from": "Eos CSV export",
     "file": "KGO_Studio_2025_Refresh_11-2026_full.csv",
-    "importer": "tools/eos-to-qlx.js"
+    "importer": "tools/eos-to-qlx.js",
+    "ascii": "KGO_Studio_2025_Refresh_11-2026.asc"
   },
   "homePalette": "main.home",
   "spaces": {
@@ -35,8 +36,22 @@
         "color": 2,
         "other": 2
       },
+      "home": {
+        "2504": {
+          "intensity": 35.3
+        },
+        "2506": {
+          "intensity": 100
+        },
+        "2507": {
+          "intensity": 100
+        },
+        "2509": {
+          "intensity": 30
+        }
+      },
       "safe": {
-        "g69": {
+        "aisle": {
           "intensity": 100
         }
       }
@@ -48,12 +63,70 @@
       "eos": {
         "type": "CineLight_Color_200Q_17ch",
         "manufacturer": "Fluotec",
-        "layout": "unresolved"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
           "footprint": 17,
-          "slots": []
+          "slots": [
+            {
+              "param": "intensity",
+              "ch": 1,
+              "bits": 8
+            },
+            {
+              "param": "mode",
+              "ch": 2,
+              "bits": 8
+            },
+            {
+              "param": "cct",
+              "ch": 3,
+              "bits": 8,
+              "min": 2700,
+              "max": 6500
+            },
+            {
+              "param": "tint",
+              "ch": 4,
+              "bits": 8
+            },
+            {
+              "param": "red",
+              "ch": 5,
+              "bits": 8
+            },
+            {
+              "param": "green",
+              "ch": 6,
+              "bits": 8
+            },
+            {
+              "param": "blue",
+              "ch": 7,
+              "bits": 8
+            },
+            {
+              "param": "warm_white",
+              "ch": 8,
+              "bits": 8
+            },
+            {
+              "param": "cool_white",
+              "ch": 9,
+              "bits": 8
+            },
+            {
+              "param": "hue",
+              "ch": 10,
+              "bits": 8
+            },
+            {
+              "param": "sat",
+              "ch": 11,
+              "bits": 8
+            }
+          ]
         }
       }
     },
@@ -62,12 +135,70 @@
       "eos": {
         "type": "CineLight_Color_200L_17ch",
         "manufacturer": "Fluotec",
-        "layout": "unresolved"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
           "footprint": 17,
-          "slots": []
+          "slots": [
+            {
+              "param": "intensity",
+              "ch": 1,
+              "bits": 8
+            },
+            {
+              "param": "mode",
+              "ch": 2,
+              "bits": 8
+            },
+            {
+              "param": "cct",
+              "ch": 3,
+              "bits": 8,
+              "min": 2700,
+              "max": 6500
+            },
+            {
+              "param": "tint",
+              "ch": 4,
+              "bits": 8
+            },
+            {
+              "param": "red",
+              "ch": 5,
+              "bits": 8
+            },
+            {
+              "param": "green",
+              "ch": 6,
+              "bits": 8
+            },
+            {
+              "param": "blue",
+              "ch": 7,
+              "bits": 8
+            },
+            {
+              "param": "warm_white",
+              "ch": 8,
+              "bits": 8
+            },
+            {
+              "param": "cool_white",
+              "ch": 9,
+              "bits": 8
+            },
+            {
+              "param": "hue",
+              "ch": 10,
+              "bits": 8
+            },
+            {
+              "param": "sat",
+              "ch": 11,
+              "bits": 8
+            }
+          ]
         }
       }
     },
@@ -76,7 +207,7 @@
       "eos": {
         "type": "Cineo_Quantum_Studio_RGBK+-G",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -118,7 +249,7 @@
       "eos": {
         "type": "Area_48_Soft_8B",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -138,7 +269,7 @@
       "eos": {
         "type": "MavX",
         "manufacturer": "Cineo_Lighting",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -158,7 +289,7 @@
       "eos": {
         "type": "S4_LED_Lustr+_HSIC",
         "manufacturer": "ETC_Fixtures",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -183,8 +314,8 @@
               "param": "cct",
               "ch": 7,
               "bits": 8,
-              "min": 2700,
-              "max": 6500
+              "min": 2300,
+              "max": 5600
             }
           ]
         }
@@ -195,7 +326,7 @@
       "eos": {
         "type": "Force_V_8B",
         "manufacturer": "Brother_Brother_and_Sons",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -215,7 +346,7 @@
       "eos": {
         "type": "Source_4_LED_Series_3_DLght_HDR_Studio",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -230,8 +361,8 @@
               "param": "cct",
               "ch": 2,
               "bits": 8,
-              "min": 2700,
-              "max": 6500
+              "min": 1866,
+              "max": 10484
             },
             {
               "param": "tint",
@@ -267,7 +398,7 @@
       "eos": {
         "type": "_1X1_Bicolor",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -282,8 +413,8 @@
               "param": "cct",
               "ch": 2,
               "bits": 8,
-              "min": 2700,
-              "max": 6500
+              "min": 3200,
+              "max": 5600
             }
           ]
         }
@@ -294,7 +425,7 @@
       "eos": {
         "type": "PL_1_8B",
         "manufacturer": "Selecon",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -349,7 +480,7 @@
       "eos": {
         "type": "ColorSrc_SPOT_RGB",
         "manufacturer": "ETC_Fixtures",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -379,7 +510,7 @@
       "eos": {
         "type": "Miro_Cube_4C_8B",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -414,7 +545,7 @@
       "eos": {
         "type": "LED_RGBA_8B",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -449,7 +580,7 @@
       "eos": {
         "type": "LED_CwWw_8B",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -478,7 +609,7 @@
       "eos": {
         "type": "Cineo_MatchStix",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -498,7 +629,7 @@
       "eos": {
         "type": "ColorSource_Cyc_5ch",
         "manufacturer": "ETC_Fixtures",
-        "layout": "inferred: export parameter order on the patched slots, 8-bit"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -538,7 +669,7 @@
       "eos": {
         "type": "Dimmer",
         "manufacturer": "Custom",
-        "layout": "known personality (station.json, Feb 2024 ASCII export)"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -558,7 +689,7 @@
       "eos": {
         "type": "Sola_6",
         "manufacturer": "Litepanels",
-        "layout": "inferred: export parameter order on the patched slots, 8-bit"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -583,7 +714,7 @@
       "eos": {
         "type": "ColorSource_SPOT_5ch",
         "manufacturer": "ETC_Fixtures",
-        "layout": "inferred: export parameter order on the patched slots, 8-bit"
+        "layout": "USITT ASCII export (KGO_Studio_2025_Refresh_11-2026.asc)"
       },
       "modes": {
         "eos": {
@@ -7926,6 +8057,15 @@
         "451",
         "452",
         "453"
+      ]
+    },
+    "aisle": {
+      "name": "Aisle lights",
+      "members": [
+        "2504",
+        "2506",
+        "2507",
+        "2509"
       ]
     }
   },
@@ -17979,6 +18119,31 @@
       "name": "home",
       "number": 999,
       "values": {
+        "1": {
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "tint": 0
+        },
+        "2": {
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "tint": 0
+        },
+        "3": {
+          "cct": 5600
+        },
         "101": {
           "red": 100,
           "green": 100,
@@ -18257,6 +18422,12 @@
     "main.home": {
       "name": "Studio home",
       "profiles": {
+        "eos.cinelight_color_200q_17ch": {
+          "cct": 5600
+        },
+        "eos.cinelight_color_200l_17ch": {
+          "cct": 5600
+        },
         "eos.cineo_quantum_studio_rgbk_g": {
           "cct": 5600
         },
@@ -18274,6 +18445,31 @@
         }
       },
       "values": {
+        "1": {
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "tint": 0
+        },
+        "2": {
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "tint": 0
+        },
+        "3": {
+          "cct": 5600
+        },
         "101": {
           "red": 100,
           "green": 100,
@@ -21127,6 +21323,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -21171,6 +21370,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -22052,6 +22254,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -24004,6 +24209,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -24048,6 +24256,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -24929,6 +25140,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -28540,6 +28754,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -28583,6 +28800,9 @@
           "intensity": 20
         },
         "3031": {
+          "intensity": 20
+        },
+        "3032": {
           "intensity": 20
         },
         "3033": {
@@ -29465,6 +29685,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -30844,6 +31067,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -30887,6 +31113,9 @@
           "intensity": 20
         },
         "3031": {
+          "intensity": 20
+        },
+        "3032": {
           "intensity": 20
         },
         "3033": {
@@ -31769,6 +31998,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -33156,6 +33388,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -33200,6 +33435,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -34081,6 +34319,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -35468,6 +35709,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -35512,6 +35756,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -36393,6 +36640,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -37774,6 +38024,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -37818,6 +38071,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -38699,6 +38955,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -40083,6 +40342,9 @@
         "3014": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -40127,6 +40389,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -41008,6 +41273,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -42390,6 +42658,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -42434,6 +42705,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -43315,6 +43589,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -44697,6 +44974,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -44741,6 +45021,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -45622,6 +45905,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -46978,6 +47264,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -47022,6 +47311,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -47903,6 +48195,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -49259,6 +49554,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -49303,6 +49601,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -50184,6 +50485,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -51540,6 +51844,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -51584,6 +51891,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -52465,6 +52775,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -53821,6 +54134,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -53865,6 +54181,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -54746,6 +55065,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -56102,6 +56424,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -56146,6 +56471,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -57027,6 +57355,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -58383,6 +58714,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -58427,6 +58761,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -59308,6 +59645,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -60664,6 +61004,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -60708,6 +61051,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -61589,6 +61935,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -62945,6 +63294,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -62989,6 +63341,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -63870,6 +64225,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -65226,6 +65584,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -65270,6 +65631,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -66151,6 +66515,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -67507,6 +67874,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -67551,6 +67921,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -68432,6 +68805,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -69819,6 +70195,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -69863,6 +70242,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -70744,6 +71126,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -72131,6 +72516,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -72175,6 +72563,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -73056,6 +73447,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -74443,6 +74837,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -74487,6 +74884,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -75368,6 +75768,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -76774,6 +77177,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -76818,6 +77224,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -77699,6 +78108,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -79096,6 +79508,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -79140,6 +79555,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -80021,6 +80439,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -81373,6 +81794,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -81417,6 +81841,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -82298,6 +82725,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -83668,6 +84098,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -83712,6 +84145,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -84593,6 +85029,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -86128,6 +86567,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -86172,6 +86614,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -87053,6 +87498,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -88516,6 +88964,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -88560,6 +89011,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -89441,6 +89895,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -90961,6 +91418,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -91005,6 +91465,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -91886,6 +92349,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -93241,6 +93707,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -93285,6 +93754,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -94166,6 +94638,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -95577,6 +96052,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -95620,6 +96098,9 @@
           "intensity": 20
         },
         "3031": {
+          "intensity": 20
+        },
+        "3032": {
           "intensity": 20
         },
         "3033": {
@@ -96502,6 +96983,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -97844,6 +98328,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -97888,6 +98375,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -98769,6 +99259,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -100183,6 +100676,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -100226,6 +100722,9 @@
           "intensity": 20
         },
         "3031": {
+          "intensity": 20
+        },
+        "3032": {
           "intensity": 20
         },
         "3033": {
@@ -101108,6 +101607,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -104929,6 +105431,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -104973,6 +105478,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -105854,6 +106362,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -107127,6 +107638,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -107171,6 +107685,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -108052,6 +108569,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -109516,6 +110036,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -109560,6 +110083,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -110441,6 +110967,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -111984,6 +112513,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -112028,6 +112560,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -112909,6 +113444,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -114337,6 +114875,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -114381,6 +114922,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -115262,6 +115806,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -116647,6 +117194,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -116691,6 +117241,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -117572,6 +118125,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -118936,6 +119492,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -118980,6 +119539,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -119861,6 +120423,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -121244,6 +121809,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -121288,6 +121856,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -122169,6 +122740,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -123651,6 +124225,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -123695,6 +124272,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -124576,6 +125156,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -126110,6 +126693,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -126154,6 +126740,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -127035,6 +127624,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -128557,6 +129149,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -128601,6 +129196,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -129482,6 +130080,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -131811,6 +132412,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -131855,6 +132459,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -132736,6 +133343,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -133935,6 +134545,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -133979,6 +134592,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -134860,6 +135476,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -136323,6 +136942,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -136367,6 +136989,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -137248,6 +137873,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -138790,6 +139418,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -138834,6 +139465,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -139715,6 +140349,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -141249,6 +141886,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -141293,6 +141933,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -142174,6 +142817,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -143708,6 +144354,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -143752,6 +144401,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -144633,6 +145285,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -146095,6 +146750,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -146139,6 +146797,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -147020,6 +147681,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -148539,6 +149203,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -148583,6 +149250,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -149464,6 +150134,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -150985,6 +151658,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -151029,6 +151705,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -151912,6 +152591,9 @@
         "3328": {
           "intensity": 20
         },
+        "3329": {
+          "intensity": 20
+        },
         "3330": {
           "intensity": 20
         },
@@ -152473,6 +153155,33 @@
       ],
       "source": "Eos blackout",
       "set": {}
+    },
+    "end_of_day": {
+      "name": "End of day",
+      "space": "main",
+      "timing": {
+        "intensity": 5,
+        "color": 5,
+        "other": 5
+      },
+      "tags": [
+        "operator"
+      ],
+      "source": "Eos channel 2504 at 100 + channel 2506 at 100 + channel 2507 at 100 + channel 2509 at 100",
+      "set": {
+        "2504": {
+          "intensity": 100
+        },
+        "2506": {
+          "intensity": 100
+        },
+        "2507": {
+          "intensity": 100
+        },
+        "2509": {
+          "intensity": 100
+        }
+      }
     },
     "promo": {
       "name": "Promo",
@@ -221693,6 +222402,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -221715,13 +222430,34 @@
       "source": "Eos cue 201/1",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600
         },
         "101": {
           "intensity": 13,
@@ -222254,13 +222990,34 @@
       "source": "Eos cue 201/1.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 83
+          "intensity": 83,
+          "cct": 5600
         },
         "101": {
           "intensity": 13.65,
@@ -222793,13 +223550,34 @@
       "source": "Eos cue 201/2",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600
         },
         "101": {
           "intensity": 15,
@@ -223310,13 +224088,43 @@
       "source": "Eos cue 201/2.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -223839,8 +224647,14 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -223864,13 +224678,43 @@
       "source": "Eos cue 201/3",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13,
@@ -224389,8 +225233,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -224414,13 +225264,43 @@
       "source": "Eos cue 201/3.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -224943,8 +225823,14 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 100
@@ -224968,13 +225854,43 @@
       "source": "Eos cue 201/4",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13,
@@ -225493,8 +226409,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -225518,13 +226440,43 @@
       "source": "Eos cue 201/4.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -226047,8 +226999,14 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 100
@@ -226072,13 +227030,43 @@
       "source": "Eos cue 201/5",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 14,
@@ -226538,8 +227526,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -226563,13 +227557,43 @@
       "source": "Eos cue 201/5.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -227092,8 +228116,14 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 100
@@ -227117,13 +228147,43 @@
       "source": "Eos cue 201/6",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 15,
@@ -227646,8 +228706,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -227671,13 +228737,43 @@
       "source": "Eos cue 201/6.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -228200,8 +229296,14 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 100
@@ -228225,13 +229327,43 @@
       "source": "Eos cue 201/7",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 15,
@@ -228754,8 +229886,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -228779,13 +229917,43 @@
       "source": "Eos cue 201/7.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -229308,8 +230476,14 @@
         "3015": {
           "intensity": 20
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 20
@@ -229333,13 +230507,43 @@
       "source": "Eos cue 201/8",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13,
@@ -229858,8 +231062,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -229883,13 +231093,43 @@
       "source": "Eos cue 201/8.5",
       "set": {
         "1": {
-          "intensity": 52.5
+          "intensity": 52.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 73.5
+          "intensity": 73.5,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 68
+          "intensity": 68,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 13.65,
@@ -230412,8 +231652,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -230437,13 +231683,43 @@
       "source": "Eos cue 201/10",
       "set": {
         "1": {
-          "intensity": 50
+          "intensity": 50,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "2": {
-          "intensity": 70
+          "intensity": 70,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "cct": 5600,
+          "mode": 0,
+          "tint": 0
         },
         "3": {
-          "intensity": 60
+          "intensity": 60,
+          "cct": 5600,
+          "hue": 0,
+          "sat": 0,
+          "red": 100,
+          "green": 100,
+          "blue": 100,
+          "cool_white": 100,
+          "warm_white": 100,
+          "mode": 0,
+          "tint": 0
         },
         "101": {
           "intensity": 8,
@@ -230962,8 +232238,14 @@
         "3015": {
           "intensity": 0
         },
+        "3032": {
+          "intensity": 0
+        },
         "3294": {
           "intensity": 100
+        },
+        "3329": {
+          "intensity": 0
         },
         "3338": {
           "intensity": 0
@@ -231547,6 +232829,12 @@
         },
         "3014": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 39.6
@@ -232301,6 +233589,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -232864,6 +234158,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -233607,6 +234907,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -234171,6 +235477,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -234821,6 +236133,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -235385,6 +236703,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -235985,6 +237309,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -236568,6 +237898,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -237153,6 +238489,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -237736,6 +239078,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -238337,6 +239685,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -238920,6 +240274,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -239505,6 +240865,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -240088,6 +241454,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -240673,6 +242045,12 @@
         "3015": {
           "intensity": 100
         },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
+        },
         "3338": {
           "intensity": 100
         },
@@ -241256,6 +242634,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -241960,6 +243344,12 @@
         },
         "3015": {
           "intensity": 100
+        },
+        "3032": {
+          "intensity": 100
+        },
+        "3329": {
+          "intensity": 20
         },
         "3338": {
           "intensity": 100
@@ -257337,6 +258727,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 20
+        },
         "3017": {
           "intensity": 20
         },
@@ -257381,6 +258774,9 @@
         },
         "3031": {
           "intensity": 20
+        },
+        "3032": {
+          "intensity": 100
         },
         "3033": {
           "intensity": 20
@@ -258262,6 +259658,9 @@
           "intensity": 20
         },
         "3328": {
+          "intensity": 20
+        },
+        "3329": {
           "intensity": 20
         },
         "3330": {
@@ -259782,6 +261181,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 0
+        },
         "3017": {
           "intensity": 0
         },
@@ -259825,6 +261227,9 @@
           "intensity": 0
         },
         "3031": {
+          "intensity": 0
+        },
+        "3032": {
           "intensity": 0
         },
         "3033": {
@@ -260707,6 +262112,9 @@
           "intensity": 0
         },
         "3328": {
+          "intensity": 0
+        },
+        "3329": {
           "intensity": 0
         },
         "3330": {
@@ -263394,6 +264802,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 0
+        },
         "3017": {
           "intensity": 0
         },
@@ -263437,6 +264848,9 @@
           "intensity": 0
         },
         "3031": {
+          "intensity": 0
+        },
+        "3032": {
           "intensity": 0
         },
         "3033": {
@@ -264319,6 +265733,9 @@
           "intensity": 0
         },
         "3328": {
+          "intensity": 0
+        },
+        "3329": {
           "intensity": 0
         },
         "3330": {
@@ -265592,6 +267009,9 @@
         "3015": {
           "intensity": 100
         },
+        "3016": {
+          "intensity": 0
+        },
         "3017": {
           "intensity": 0
         },
@@ -265635,6 +267055,9 @@
           "intensity": 0
         },
         "3031": {
+          "intensity": 0
+        },
+        "3032": {
           "intensity": 0
         },
         "3033": {
@@ -266517,6 +267940,9 @@
           "intensity": 0
         },
         "3328": {
+          "intensity": 0
+        },
+        "3329": {
           "intensity": 0
         },
         "3330": {
@@ -267438,7 +268864,317 @@
       }
     }
   },
-  "fx": {},
+  "fx": {
+    "hit_niners": {
+      "name": "49ers FX",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "904",
+        "905",
+        "906",
+        "907",
+        "916",
+        "917",
+        "918",
+        "919",
+        "920",
+        "921",
+        "922",
+        "923",
+        "924",
+        "925",
+        "926",
+        "927",
+        "937",
+        "106"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 91 \"ATG FX 49rs\" on cue 901/1",
+      "fade": 100,
+      "steps": [
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1.5
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1
+        },
+        {
+          "preset": "cp903",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1.5
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1.5
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp903",
+          "weight": 1.5
+        }
+      ],
+      "period": 12
+    },
+    "hit_niners_white": {
+      "name": "49ers FX white",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "902",
+        "903",
+        "918",
+        "919",
+        "920",
+        "925",
+        "926",
+        "931",
+        "933",
+        "934",
+        "935",
+        "936",
+        "938",
+        "939",
+        "941",
+        "943",
+        "944",
+        "947"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 96 \"ATG FX 49rs WHITE\" on cue 901/1",
+      "fade": 100,
+      "steps": [
+        {
+          "intensity": 60,
+          "weight": 0.5
+        },
+        {
+          "intensity": 100,
+          "weight": 0.5
+        }
+      ],
+      "period": 1
+    },
+    "hit_niners_bx": {
+      "name": "49ers FX box 106",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "106"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 94 \"AD 49rs BX 106\" on cue 901/1",
+      "fade": 100,
+      "steps": [
+        {
+          "intensity": 0,
+          "weight": 1
+        },
+        {
+          "under": true,
+          "weight": 1
+        }
+      ],
+      "period": 2
+    },
+    "hit_warriors": {
+      "name": "Warriors FX",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "904",
+        "905",
+        "906",
+        "907",
+        "916",
+        "917",
+        "918",
+        "919",
+        "920",
+        "921",
+        "922",
+        "923",
+        "924",
+        "925",
+        "926",
+        "927",
+        "937",
+        "106"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 92 \"ATG FX Warriors\" on cue 901/1's effect 91 channels",
+      "fade": 100,
+      "steps": [
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1
+        },
+        {
+          "preset": "cp903",
+          "weight": 1
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp903",
+          "weight": 1
+        },
+        {
+          "preset": "cp901",
+          "weight": 1
+        },
+        {
+          "preset": "cp903",
+          "weight": 1
+        },
+        {
+          "preset": "cp902",
+          "weight": 1
+        }
+      ],
+      "period": 10
+    },
+    "hit_disco": {
+      "name": "Rainbow FX",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "415",
+        "417",
+        "418",
+        "421",
+        "422",
+        "423",
+        "424",
+        "425",
+        "429",
+        "450",
+        "451",
+        "501",
+        "504",
+        "505"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 917 \"Rainbow RGB\" on cue 900/49.9",
+      "fade": 100,
+      "steps": [
+        {
+          "red": 100,
+          "green": 0,
+          "blue": 0
+        },
+        {
+          "red": 100,
+          "green": 100,
+          "blue": 0
+        },
+        {
+          "red": 0,
+          "green": 100,
+          "blue": 0
+        },
+        {
+          "red": 0,
+          "green": 100,
+          "blue": 100
+        },
+        {
+          "red": 0,
+          "green": 0,
+          "blue": 100
+        },
+        {
+          "red": 100,
+          "green": 0,
+          "blue": 100
+        }
+      ],
+      "period": 5
+    },
+    "hit_flash": {
+      "name": "Promo Flash",
+      "space": "main",
+      "type": "chase",
+      "targets": [
+        "502",
+        "503",
+        "525",
+        "541"
+      ],
+      "spread": 0,
+      "stopOnTake": true,
+      "tags": [
+        "hit"
+      ],
+      "source": "Eos effect 32 on cue 1/10.2",
+      "fade": 100,
+      "steps": [
+        {
+          "intensity": 0,
+          "weight": 0.5
+        },
+        {
+          "under": true,
+          "weight": 0.5
+        }
+      ],
+      "period": 1
+    }
+  },
   "triggers": {
     "gpi": {
       "1": [
@@ -267733,6 +269469,80 @@
           "look": "promo"
         }
       ],
+      "macro on STUDIO_A-HIT1": [
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "all",
+          "on": false
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_niners",
+          "on": true
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_niners_white",
+          "on": true
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_niners_bx",
+          "on": true
+        }
+      ],
+      "macro on STUDIO_A-HIT2": [
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "all",
+          "on": false
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_warriors",
+          "on": true
+        }
+      ],
+      "macro on STUDIO_A-HIT3": [
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "all",
+          "on": false
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_disco",
+          "on": true
+        }
+      ],
+      "macro on STUDIO_A-HIT4": [
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "all",
+          "on": false
+        },
+        {
+          "op": "fx",
+          "space": "main",
+          "fx": "hit_flash",
+          "on": true
+        }
+      ],
+      "macro on STUDIO_A-HITSTOP": {
+        "op": "fx",
+        "space": "main",
+        "fx": "all",
+        "on": false
+      },
       "macro on STUDIO_A-ONAIR": {
         "op": "onair",
         "space": "main",

@@ -29,7 +29,8 @@
 //     wave:   "param", "shape", "low" + "high" (absolute) or "size" (either side of the value underneath)
 //     random: "param", "low" + "high" or "size", "smooth": 0..100 (% of a cycle spent gliding), "seed": n
 //     chase:  "steps": [ step, ... ], "fade": 0..100, "direction": "forward" | "reverse" | "bounce" | "random"
-//             step = { "<param>": value, ... } or { "preset": id } for every target, or { "set": { <target>: {...} } };
+//             step = { "<param>": value, ... } or { "preset": id } for every target, or { "set": { <target>: {...} } },
+//             or { "under": true }: a rest, where every target shows what is under the FX (Eos "Bkgrd");
 //             a step may carry "weight" (relative length, default 1) and its own "fade" } }
 import { PARAMS, rangeOf, clamp, lerpParam, progress, EMITTERS } from './params.js';
 
@@ -121,8 +122,14 @@ export function compileFx(id, X, ctx) {
     X.steps.forEach((st, i) => {
       const w = `${where} step ${i + 1}`;
       if (!isObj(st)) { err(`${w}: expected an object`); return; }
-      const { weight = 1, fade, set, ...vals } = st;
+      const { weight = 1, fade, set, under, ...vals } = st;
       if (!(num(weight) && weight > 0)) err(`${w}: weight must be above 0`);
+      if (under != null && under !== true) err(`${w}: under must be true`);
+      if (under === true) { // a rest: every target shows what is under the FX (Eos "Bkgrd")
+        if (set != null || Object.keys(vals).length) err(`${w}: an "under" step holds no values`);
+        fx.steps.push({ entries: [], weight: num(weight) && weight > 0 ? weight : 1, fade: fade == null ? null : pct(fade, `${w}: fade`, err) });
+        return;
+      }
       let block;
       if (set != null) { block = set; if (Object.keys(vals).length) err(`${w}: use either set or values for the targets, not both`); }
       else {

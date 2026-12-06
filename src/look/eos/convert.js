@@ -108,21 +108,23 @@ export function eosToQlx(m, opts = {}) {
     }
     // Drop slots the look engine has no use for and that Eos treats as virtual or display-only.
     slots = slots.filter(s => !IGNORE.has(s.eos));
-    const params = new Set(slots.map(s => s.param));
+    let params = new Set(slots.map(s => s.param));
     const bicolour = params.has('warm') && params.has('cool') && !params.has('red');
-    const raw = new Set();
+    const raw = new Set(), alias = {};
     for (const s of slots) {
-      if (s.param === 'cct') { const r = opts.ranges?.[tname]?.cct || CCT_RANGE; s.min = r[0]; s.max = r[1]; }
+      if (s.param === 'cct') { const r = opts.ranges?.[tname]?.cct || known?.cct || CCT_RANGE; s.min = r[0]; s.max = r[1]; }
       if (!['intensity', 'cct', 'tint', 'hue', 'sat', 'red', 'green', 'blue', 'white', 'amber', 'lime', 'strobe', 'warm', 'cool'].includes(s.param)
         && (seenMax[`${tname}|${s.eos}`] ?? 0) > 100) raw.add(s.param); // Eos shows it as raw DMX 0..255
-      if (bicolour && (s.param === 'warm' || s.param === 'cool')) { /* split from cct + intensity */ }
+      // Warm and cool emitters beside RGB (e.g. a CineLight in its RGBWC mode) are not a bicolour pair: plain slots.
+      if (!bicolour && (s.param === 'warm' || s.param === 'cool')) { alias[s.param] = `${s.param}_white`; s.param = alias[s.param]; }
       delete s.eos;
     }
+    params = new Set(slots.map(s => s.param));
     const mode = { footprint, slots, ...(bicolour ? { bicolour: { ...(opts.ranges?.[tname]?.bicolour || BICOLOUR) } } : {}) };
     // Cineo Quantum keeps tint as a DMX percentage with neutral at 50 %; the show file's tint is -100..100, 0 neutral.
     const tintCentered = !!opts.tintCentered?.includes(tname) || /cineo_quantum/i.test(tname);
     doc.profiles[pid] = { name: tname.replace(/_/g, ' ').trim(), eos: { type: tname, manufacturer: t.manuf || null, layout: source }, modes: { eos: mode } };
-    info[tname] = { pid, source, params, bicolour, tintCentered, raw, footprint, used };
+    info[tname] = { pid, source, params, bicolour, tintCentered, raw, footprint, used, alias };
   }
   counts.fixtureTypes = usedTypes.length;
   counts.profilesBySource = {};
@@ -162,8 +164,9 @@ export function eosToQlx(m, opts = {}) {
     if (c.proportion === 0) note(`Channel ${c.ch} (${f.label}) has proportion 0 % in Eos, so it never lights; kept as trim 0`);
     f._also = also;
   }
-  // Second addresses go last, so they never push a fixture's own address out. An address the export gives to
-  // another channel moves to the channel the amendment names, as Eos does when you patch over an address.
+  // Second addresses go last, so they never push a fixture's own address out. Patch rule (as on Eos): a channel
+  // can have several addresses (dimmers), but each address belongs to one channel. So an address an amendment
+  // gives to a channel moves there, and the channel that had it loses it.
   for (const [id, f] of Object.entries(doc.fixtures)) {
     const also = f._also; delete f._also;
     if (!also.length) continue;
@@ -177,8 +180,7 @@ export function eosToQlx(m, opts = {}) {
         if (F && F.address === a.address && F.universe === a.universe && !F.also) {
           delete doc.fixtures[o];
           for (const [k, v] of slotOwner) if (v === o) slotOwner.delete(k);
-          note(`Channel ${id} also patched to ${a.universe}/${a.address} (amendment); in the export that address is channel ${o}'s only address, so channel ${o} is now unpatched, as Eos does when an address is patched over`);
-          questions.push({ key: `repatch-${o}`, text: `Channel ${id} is also on ${a.universe}/${a.address}, which the export gives to channel ${o}. I followed Eos and unpatched ${o}. Is that right, or should ${o} keep it?` });
+          note(`Channel ${id} also patched to ${a.universe}/${a.address} (amendment); that address was channel ${o}'s only address, so channel ${o} is now unpatched (a channel can have several addresses, but each address belongs to one channel)`);
           unpatched.push(Number(o));
         } else { miss(`Channel ${id}: second address ${a.universe}/${a.address} overlaps channel ${o}; left out`); continue; }
       } else if (o) { miss(`Channel ${id}: second address ${a.universe}/${a.address} overlaps channel ${o}; left out`); continue; }
@@ -214,7 +216,7 @@ export function eosToQlx(m, opts = {}) {
     const out = {};
     for (const [name, v] of Object.entries(ps)) {
       if (IGNORE.has(name) || v.level == null) continue;
-      const q = paramName(name);
+      const q0 = paramName(name), q = I.alias[q0] ?? q0;
       if (I.bicolour && (q === 'warm' || q === 'cool')) continue;
       if (q !== 'intensity' && !I.params.has(q)) { const k = `${t}|${name}`; dropped.set(k, (dropped.get(k) || 0) + 1); continue; }
       let x = v.level;
@@ -243,7 +245,8 @@ export function eosToQlx(m, opts = {}) {
     if (!vals) return null;
     const out = {};
     for (const [q, x] of Object.entries(vals)) {
-      const src = Object.entries(ps).find(([n]) => paramName(n) === q)?.[1];
+      const al = fixtureOf(ch)?.alias || {};
+      const src = Object.entries(ps).find(([n]) => (al[paramName(n)] ?? paramName(n)) === q)?.[1];
       const pid = src?.ref ? presetId(src.ref) : null;
       const pv = pid && doc.presets[pid]?.values?.[String(ch)]?.[q];
       if (pid && pv != null && Math.abs(pv - x) < 1e-6) { out[q] = { preset: pid }; refsKept++; }
@@ -261,6 +264,14 @@ export function eosToQlx(m, opts = {}) {
     doc.groups[id] = { name: g.label || `Group ${g.id}`, ...(isInt ? { number: Number(g.id) } : {}), members };
     const gone = g.chans.length - members.length;
     if (gone) note(`Group ${g.id} "${g.label}": ${gone} of its ${g.chans.length} channels are not patched and were left out`);
+  }
+  // opts.groups: groups the console doesn't have, by channel: { id: { name, chans: [...] } } (e.g. the aisle lights).
+  for (const [id, G] of Object.entries(opts.groups || {})) {
+    if (doc.groups[id]) { miss(`Group ${id}: id taken by an Eos group; left out`); continue; }
+    const members = (G.chans || []).map(String).filter(c => doc.fixtures[c]);
+    if (!members.length) { miss(`Group ${id}: none of its channels is patched; left out`); continue; }
+    doc.groups[id] = { name: G.name || id, members };
+    note(`Group ${id} "${G.name || id}" added from the map file: channels ${members.join(', ')}`);
   }
   counts.groups = Object.keys(doc.groups).length;
 
@@ -432,8 +443,17 @@ export function eosToQlx(m, opts = {}) {
     counts.subs.carried++;
   }
 
-  // ---------------------------------------------------------------- safe (work lights)
-  if (opts.workGroup && doc.groups[`g${opts.workGroup}`]) {
+  // ---------------------------------------------------------------- home levels and safe
+  // opts.home: { target: { param: value } } on top of the home palette, e.g. lights that rest at a level whenever no
+  // look sets them. opts.safe: the SAFE (work look) values; otherwise the work-light group at full.
+  if (opts.home && Object.keys(opts.home).length) {
+    doc.spaces[space].home = { ...(doc.spaces[space].home || {}), ...opts.home };
+    note(`Space home (from the map file): ${Object.entries(opts.home).map(([t, v]) => `${t} ${Object.entries(v).map(([p, x]) => `${p} ${x}`).join(' ')}`).join('; ')}`);
+  }
+  if (opts.safe && Object.keys(opts.safe).length) {
+    doc.spaces[space].safe = opts.safe;
+    note(`SAFE (from the map file${opts.safeNote ? `, ${opts.safeNote}` : ''}): ${Object.entries(opts.safe).map(([t, v]) => `${doc.groups[t]?.name || t} ${Object.entries(v).map(([p, x]) => `${p} ${x}`).join(' ')}`).join('; ')}`);
+  } else if (opts.workGroup && doc.groups[`g${opts.workGroup}`]) {
     doc.spaces[space].safe = { [`g${opts.workGroup}`]: { intensity: 100 } };
     note(`SAFE (work light) is group ${opts.workGroup} "${doc.groups[`g${opts.workGroup}`].name}" at full`);
   } else note('No work-light group named, so SAFE does nothing in this show');

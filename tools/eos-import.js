@@ -97,7 +97,10 @@ export function parseShow(text) {
           else if (l.key === '$$PersPart') p.multiPart = true;
           else if (l.key === '$$PersChan') {
             const [param, size, off, lsb, home, flag] = l.rest.split(/\s+/);
-            p.chans.push({ param: Number(param), size: Number(size), off: Number(off), lsb: Number(lsb), home: Number(home), snap: flag === 'S' });
+            p.chans.push({ param: Number(param), size: Number(size), off: Number(off), lsb: Number(lsb), home: Number(home), snap: flag === 'S', slots: [] });
+          } else if (l.key === '$$PersSlot' && p.chans.length) { // "dmxLo dmxHi dmxHome physLo physHi label"
+            const [lo, hi, h, plo, phi, ...label] = l.rest.split(/\s+/);
+            p.chans.at(-1).slots.push({ lo: Number(lo), hi: Number(hi), home: Number(h), min: Number(plo), max: Number(phi), label: label.join(' ') });
           }
         }
         show.personalities[p.id] = p;

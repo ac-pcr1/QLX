@@ -102,7 +102,8 @@ test('convert: a patch amendment adds a second address and unpatches the channel
   assert.deepEqual(doc.fixtures['3'].also, [{ universe: 1, address: 1 }]);
   assert.ok(!doc.fixtures['1']);
   assert.deepEqual(doc.groups.g1.members, ['2', '3']);
-  assert.equal(report.questions[0].key, 'repatch-1');
+  assert.ok(!report.questions.some(q => /repatch/.test(q.key)), 'AC: each address belongs to one channel, so no question');
+  assert.ok(report.notes.some(n => /channel 1 is now unpatched/.test(n)));
   assert.deepEqual(loadShow(doc).errors, []);
 });
 
@@ -120,7 +121,11 @@ test('show: a fixture on two addresses sends the same level to both, and an addr
 test('show: second addresses are checked for overlaps and universes', () => {
   const { doc } = build();
   doc.fixtures['2'].also = ['1/3'];
-  assert.ok(loadShow(doc).errors.some(e => /overlaps .* at 1\/3/.test(e)));
+  assert.ok(loadShow(doc).errors.some(e => /overlaps .* at 1\/3: a fixture can have several addresses, but each address belongs to one fixture/.test(e)));
+  doc.fixtures['2'].also = ['1/2'];
+  assert.ok(loadShow(doc).errors.some(e => /overlaps its own other address at 1\/2/.test(e)), 'the same address twice');
+  doc.fixtures['2'].also = ['1/40', '1/41'];
+  assert.deepEqual(loadShow(doc).errors, [], 'several addresses on one fixture are fine');
   doc.fixtures['2'].also = ['9/1'];
   assert.ok(loadShow(doc).errors.some(e => /also 9\/1: universe 9 is not one of/.test(e)));
   doc.fixtures['2'].also = '1/50';
@@ -144,7 +149,7 @@ test('named looks and triggers from the map file', () => {
   ]);
   assert.deepEqual(doc.triggers.rosstalk['macro on TALK'], { op: 'overlay', space: 'main', overlay: 'talk', on: true });
   assert.ok(!doc.triggers.rosstalk['macro on X']);
-  assert.ok(report.unmapped.some(u => /no look or overlay "nope"/.test(u)));
+  assert.ok(report.unmapped.some(u => /no look, overlay or FX "nope"/.test(u)));
   assert.deepEqual(doc.overlays.couch.set, { 2: { intensity: 30 }, 11: { intensity: 55 } });
   assert.deepEqual(doc.looks.off.set, {});
   assert.deepEqual(doc.looks.off.timing, { intensity: 5, color: 5, other: 5 });
@@ -158,4 +163,96 @@ test('named looks and triggers from the map file', () => {
   assert.equal(E.space('main', t)['11'].intensity, 80);
   report.check = { errors: r.errors, warnings: r.warnings };
   assert.match(reportMarkdown(doc, report, { file: 'mini-eos.csv', map: null }), /## Did not carry over/);
+});
+
+// ---------------------------------------------------------------- the USITT ASCII side (src/look/eos/ascii.js)
+import { asciiLayouts, hitsToFx } from '../src/look/eos/ascii.js';
+import { parseShow } from '../tools/eos-import.js';
+
+// A made-up ASCII export: one RGB personality with a CCT slot (2725..6450 K on DMX 2..253), a step effect and a
+// cue that runs it on channels 10 and 11.
+const ASC = `Ident 3:0
+$ParamType 1 0 Intens
+$ParamType 12 3 Red
+$ParamType 13 3 Green
+$ParamType 14 3 Blue
+$ParamType 1719 3 Color_Temperature
+$Personality 52518
+   $$Manuf Custom
+   $$Model LED_RGB_8B
+   $$Footprint 3
+   $$PersChan    12     1     1     0     0
+   $$PersChan    13     1     2     0     0
+   $$PersChan    14     1     3     0     0
+$Personality 777
+   $$Manuf Test
+   $$Model CCT_Panel
+   $$Footprint 2
+   $$PersChan     1     1     1     0     0
+   $$PersChan  1719     1     2     0    35
+    $$PersSlot     2   253    35  2725.000000  6450.000000 Temp +
+$Patch 10 52518 522 0 1
+$Patch 11 52518 525 0 1
+$Patch 12 777 900 0 1
+$Effect 9
+   Text Hit
+   $$Type 4 ! Absolute
+   $$StepTimes   1  1000 0
+   $$StepTimes   2   500 500
+   $$StepTimes   3   500 0
+   $$Action   1  1 0 CP 1
+   $$Action   2  0.5 0.5 Bkgrd
+   $$Action   3  0.5 0 50
+$CueList 1
+Cue 7 1
+   $$EffectChan  9  10  1
+   $$EffectChan  9  11  1
+`;
+
+test('ASCII: layouts by Eos model, with the CCT range stretched over DMX 0..255', () => {
+  const L = asciiLayouts(parseShow(ASC), 'test');
+  assert.deepEqual(L.LED_RGB_8B.params, [['Red', 1, 1], ['Green', 2, 1], ['Blue', 3, 1]]);
+  assert.equal(L.CCT_Panel.footprint, 2);
+  const [lo, hi] = L.CCT_Panel.cct;
+  const per = (6450 - 2725) / 251;
+  assert.equal(lo, Math.round(2725 - 2 * per));
+  assert.equal(hi, Math.round(6450 + 2 * per));
+});
+
+test('ASCII: an Eos step effect becomes a chase FX; Bkgrd is a rest that shows what is under it', () => {
+  const show = parseShow(ASC);
+  const { doc, report } = build({ workInLooks: 'keep' });
+  doc.presets.cp1 ||= { name: 'red', values: { 10: { red: 100, green: 0, blue: 0 }, 11: { red: 100, green: 0, blue: 0 } } };
+  hitsToFx(doc, report, show, { hit: { name: 'Hit', effect: 9, cue: '1/7' } });
+  assert.deepEqual(doc.fx.hit.targets, ['10', '11']);
+  assert.deepEqual(doc.fx.hit.steps, [{ preset: 'cp1', weight: 1 }, { under: true, weight: 1, fade: 50 }, { intensity: 50, weight: 0.5 }]);
+  assert.equal(doc.fx.hit.period, 2.5);
+  assert.deepEqual(loadShow(doc).errors, []);
+});
+
+test('FX: a chase step { under: true } shows what is under the FX', () => {
+  const { doc } = build({ workInLooks: 'keep' });
+  doc.fx.blink = { name: 'Blink', space: 'main', type: 'chase', targets: ['1'], steps: [{ intensity: 0 }, { under: true }], period: 2 };
+  const r = loadShow(doc);
+  assert.deepEqual(r.errors, []);
+  let t = 0;
+  const e = new LookEngine(r.show, { now: () => t });
+  e.exec({ op: 'fire', space: 'main', look: 'c1-1' });
+  t = 10000; e.exec({ op: 'fx', space: 'main', fx: 'blink', on: true });
+  const at = ms => { t = ms; return e.space('main').fixtures?.['1']?.intensity ?? e.space('main')['1']?.intensity; };
+  assert.equal(at(10500), 0, 'step 1: off');
+  assert.equal(at(11500), 50, 'step 2: the look under it (50 %)');
+  doc.fx.blink.steps[1] = { under: true, intensity: 5 };
+  assert.ok(loadShow(doc).errors.some(x => /an "under" step holds no values/.test(x)));
+});
+
+test('convert: map groups, home levels and SAFE', () => {
+  const { doc, report } = build({ workGroup: undefined, groups: { aisle: { name: 'Aisle lights', chans: [1, 2, 99] } },
+    home: { 2: { intensity: 30 } }, safe: { aisle: { intensity: 100 } }, safeNote: 'a proposal' });
+  assert.deepEqual(doc.groups.aisle, { name: 'Aisle lights', members: ['1', '2'] });
+  assert.deepEqual(doc.spaces.main.home, { 2: { intensity: 30 } });
+  assert.deepEqual(doc.spaces.main.safe, { aisle: { intensity: 100 } });
+  assert.ok(report.notes.some(n => /SAFE \(from the map file, a proposal\)/.test(n)));
+  assert.ok(doc.looks['c1-1'].set['3'], 'no work group: work lights play as the cues have them');
+  assert.deepEqual(loadShow(doc).errors, []);
 });

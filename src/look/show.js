@@ -134,7 +134,7 @@ export function compileShow(raw) {
       if (!Number.isInteger(P.address) || P.address < 1 || P.address + mode.footprint - 1 > 512) { err(`Fixture ${id}: address ${P.primary ? f.address : P.raw} with footprint ${mode.footprint} does not fit 1..512`); bad = true; break; }
       for (let i = P.address; i < P.address + mode.footprint; i++) {
         const k = `${P.universe}/${i}`, o = slotOwner.get(k);
-        if (o) { err(`Fixture ${id} (${P.universe}/${P.address}) overlaps ${o} at ${k}`); bad = true; break; }
+        if (o) { err(`Fixture ${id} (${P.universe}/${P.address}) overlaps ${o === id ? 'its own other address' : o} at ${k}: a fixture can have several addresses, but each address belongs to one fixture`); bad = true; break; }
         slotOwner.set(k, id);
       }
       if (bad) break;
