@@ -241,6 +241,11 @@ AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the t
 - The mode is remembered per browser, so a dedicated monitor comes back to it after a reload. The browser's own full screen needs a click after a reload (or F11).
 - Kiosks (SETUP > KIOSKS) stay a separate, locked-down option.
 
+## Opening a show and pinned action bars (AC, Dec 6)
+
+- SETUP > SHOW: OPEN SHOW… (the file becomes the show: REPLACE for a QLX show file, NEW SHOW for other formats) is separate from IMPORT INTO THIS SHOW… (add or update parts). The export reads SAVE A COPY > DOWNLOAD A COPY and says nothing in QLX changes. Download names carry date and time (the server's clock) so a new copy doesn't overwrite an older one.
+- Rows of SAVE / APPLY buttons use `.actbar`: sticky to the bottom of the scrolling page, so the action stays visible while a long form or table scrolls.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.
