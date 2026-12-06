@@ -43,6 +43,12 @@ test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the s
   assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
+  // AC (Dec 6): a bigger screen fills with useful layout, not giant buttons.
+  assert.match(run, /class: 'bleft' }, parts\.lk, parts\.ov, parts\.fx/, 'looks, overlays and FX on the left');
+  assert.match(run, /class: 'bright' }, parts\.live, stats, parts\.go, parts\.gm/, 'LIVE / NEXT, stats, TAKE and GM on the right');
+  assert.match(css, /body\.full \.board \.go button\{[^}]*max-height:96px/, 'TAKE / BACK capped');
+  assert.doesNotMatch(css, /min-height:clamp\(56px,8cqi,150px\)/, 'old giant look buttons gone');
+  assert.match(css, /@container \(max-width:860px\)\{\s*body\.full \.board \.bbody\{grid-template-columns:minmax\(0,1fr\)/, 'narrow boards: one column');
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {

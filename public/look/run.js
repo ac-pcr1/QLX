@@ -37,7 +37,8 @@
       delete next[sid]; delete preview[sid];
       return send(c);
     };
-    return h('section', { class: 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : ''), 'data-space': sid },
+    const parts = {
+      bh:
       h('div', { class: 'bh' },
         h('b', {}, S.name.toUpperCase()),
         h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
@@ -46,20 +47,24 @@
         st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null,
         // SAFE (AC, Dec 6): kept, but only where the space has work-light values, and named for what it does.
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
+      live:
       h('div', { class: 'live' },
         h('div', { class: 'lr' }, h('span', { class: 'k live' }, 'LIVE'), h('b', {}, Q.name('look', live).toUpperCase()), strip(Q.levels[sid], S.fixtures.length)),
         h('div', { class: 'lr' }, h('span', { class: 'k next' }, 'NEXT'),
           h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
           nx === undefined ? h('div', { class: 'strip empty' }) : strip(preview[sid], S.fixtures.length))),
+      lk:
       h('div', { class: 'lk' },
         looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`,
           onclick: () => { next[sid] = nx === id ? undefined : id; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); },
           ondblclick: () => { next[sid] = id; take(); } }, L.name.toUpperCase())),
         h('button', { class: 'home' + (nx === '' ? ' nx' : ''), title: 'RELEASE to home', onclick: () => { next[sid] = nx === '' ? undefined : ''; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); } }, 'HOME')),
+      go:
       h('div', { class: 'go' },
         h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), onclick: take }, 'TAKE'),
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
         h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
+      ov:
       ovs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'OVERLAYS'),
         ovs.map(([id, O]) => {
           const on = st.overlays?.find(o => o.overlay === id);
@@ -67,6 +72,7 @@
             onclick: () => send({ op: 'overlay', overlay: id, on: O.hit ? true : !on }) },
             O.name.toUpperCase(), lv(on && pct(on.level), '100%'));
         })) : null,
+      fx:
       fxs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'FX'),
         fxs.map(([id, X]) => {
           const on = st.fx?.find(o => o.fx === id);
@@ -81,11 +87,26 @@
             } }, 'BPM'));
         }),
         h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'ALL OFF')) : null,
+      gm:
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
         h('input', { type: 'range', min: 0, max: 100, value: st.gm ?? 100, oninput: e => gm(sid, +e.target.value), onchange: e => gm(sid, +e.target.value, true) }),
         h('b', { class: 'm' }, pct(st.gm ?? 100)),
-        h('button', { class: 'mini' + (st.blackout ? ' on danger' : ''), onclick: () => send({ op: 'blackout', on: !st.blackout }) }, st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')));
+        h('button', { class: 'mini' + (st.blackout ? ' on danger' : ''), onclick: () => send({ op: 'blackout', on: !st.blackout }) }, st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
+    };
+    const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
+    if (!Q.full) return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.live, parts.lk, parts.go, parts.ov, parts.fx, parts.gm);
+    // FULL SCREEN (AC, Dec 6): looks, overlays and FX on the left; on the right what is up (LIVE, NEXT, a level map
+    // that grows with the room), what is running, then TAKE / BACK / RELEASE and GM at a capped size.
+    const lit = (Q.levels[sid]?.i || []).filter(v => v > 0).length;
+    const stats = h('div', { class: 'fstats m' },
+      h('span', {}, h('b', {}, `${lit}`), ` / ${S.fixtures.length} LIT`),
+      h('span', {}, h('b', {}, `${st.overlays?.length || 0}`), ' OVERLAYS'),
+      h('span', {}, h('b', {}, `${st.fx?.length || 0}`), ' FX'));
+    return h('section', { class: cls + ' fullb', 'data-space': sid }, parts.bh,
+      h('div', { class: 'bbody' },
+        h('div', { class: 'bleft' }, parts.lk, parts.ov, parts.fx),
+        h('div', { class: 'bright' }, parts.live, stats, parts.go, parts.gm)));
   }
   // A fader drag sends at most every 80 ms, and the last value always.
   const gmT = {};
@@ -97,9 +118,10 @@
   }
 
   // FULL SCREEN (AC, Dec 6): a control-room monitor given over to playback. The boards fill the screen, one column
-  // per space as far as the width allows (about 560 px a board), and everything on a board scales with the board's
-  // width so it reads from across the room. Every control stays (not a kiosk). The top bar and the command line go;
-  // EXIT or Escape brings them back.
+  // per space as far as the width allows (about 560 px a board). A wide board splits in two: looks, overlays and FX
+  // on the left, LIVE / NEXT level maps, counts, TAKE and GM on the right. Sizes are capped, so a bigger screen gives
+  // more room, not giant buttons. Every control stays (not a kiosk). The top bar and the command line go; EXIT or
+  // Escape brings them back.
   const onResize = () => { if (Q.full) Q.render(); };
   Q.addPage('playback', {
     mount(root) {

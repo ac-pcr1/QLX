@@ -237,7 +237,7 @@ AC: usable on a tablet, "blocked or minimally usable on a phone screen".
 AC, on a large monitor: PLAYBACK was mostly empty, with the board stuck in the top left. A control room that gives a monitor to lighting needs a full-screen mode, but not a kiosk.
 
 - **PLAYBACK always:** the boards share the width (one space fills it; two sit side by side). Look buttons sit in a grid whose buttons and text grow with the board.
-- **FULL SCREEN** (button on PLAYBACK): the browser goes full screen and the top bar and command line hide. The boards fill the screen, one column per space while each board keeps about 560 px, and the rows share the height. Every size on a board follows the board's width, so text and buttons read from across the room. All of a board's controls stay. EXIT FULL SCREEN or Escape goes back.
+- **FULL SCREEN** (button on PLAYBACK): the browser goes full screen and the top bar and command line hide. The boards fill the screen, one column per space while each board keeps about 560 px, and the rows share the height. A wide board (over about 860 px) splits in two: looks, overlays and FX on the left; LIVE and NEXT with level maps that take the spare height, LIT / OVERLAYS / FX counts, TAKE / BACK / RELEASE and GM on the right. Sizes grow with the board but are capped (AC: a bigger screen made huge TAKE and BACK buttons), so extra room goes to layout. A narrow board keeps one column. All of a board's controls stay. EXIT FULL SCREEN or Escape goes back.
 - The mode is remembered per browser, so a dedicated monitor comes back to it after a reload. The browser's own full screen needs a click after a reload (or F11).
 - Kiosks (SETUP > KIOSKS) stay a separate, locked-down option.
 
