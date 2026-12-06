@@ -41,6 +41,7 @@ import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
 import { showFromStation } from './import-station.js';
 import { readImport, mergeShow, review, SECTIONS } from './importers.js';
+import { keyCommand, companionSheet } from './deck.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -113,6 +114,8 @@ export async function startLookServer(opts = {}) {
   };
   // IMPORT: a file read and waiting for review (by id), kept 30 minutes, five at most.
   const imports = new Map();
+  // Stream Deck dials: where each one points (deck:dial -> look index), until it is turned again.
+  const dialPos = new Map();
 
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
@@ -321,7 +324,7 @@ export async function startLookServer(opts = {}) {
     req.on('data', d => { s += d; if (s.length > max) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
-  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js',
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'deck.js',
     'cli/parse.js', 'cli/print.js', 'cli/help.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
@@ -381,6 +384,35 @@ export async function startLookServer(opts = {}) {
     'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
       tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
     // Companion (generic HTTP / JSON): flat variables, one per thing a button wants to light up.
+    // ---- Stream Decks (deck.js): a key press from Companion or RUN > DECK, the dials, the Companion build sheet ----
+    'GET /api/deck/press': q => {
+      const d = engine.show.decks?.[q.get('deck')], pg = d?.pages[Number(q.get('page'))], k = Number(q.get('key')), key = pg?.keys[k];
+      if (!key) return { ok: false, message: 'NO SUCH KEY' };
+      if (key.do === 'page') return { ok: true, page: key.page, message: `PAGE ${key.page + 1}` };
+      const by = String(q.get('by') || `deck ${d.id}`).slice(0, 60);
+      if (key.do === 'line') return runLine(barFor(`deck:${d.id}`, by), key.line);
+      const cmd = keyCommand(engine.show, engine.status(), key);
+      return cmd ? engine.exec(cmd, { input: `DECK ${d.name} ${pg.name || `PAGE ${Number(q.get('page')) + 1}`} KEY ${k + 1}`, by }) : { ok: false, message: 'NOTHING TO DO' };
+    },
+    // A dial walks a space's looks (turn moves the pointer, nothing changes on stage) and takes the one shown (push).
+    'GET /api/deck/dial': q => {
+      const d = engine.show.decks?.[q.get('deck')], i = Number(q.get('dial')), sp = d?.dials?.[i];
+      if (!sp || !engine.show.spaces[sp]) return { ok: false, message: 'NO SUCH DIAL' };
+      const looks = Object.entries(engine.show.looks).filter(([, L]) => L.space === sp).map(([id]) => id);
+      if (!looks.length) return { ok: false, message: 'NO LOOKS' };
+      const key = `${d.id}:${i}`, live = engine.status()[sp]?.look;
+      let pos = dialPos.has(key) ? dialPos.get(key) : Math.max(0, looks.indexOf(live));
+      if (q.get('step')) pos = (((pos + Math.trunc(Number(q.get('step')) || 0)) % looks.length) + looks.length) % looks.length;
+      dialPos.set(key, pos);
+      const id = looks[pos], text = `${engine.show.looks[id].name}${id === live ? ' · LIVE' : ''}`;
+      if (q.get('push')) { const r = engine.exec({ op: 'fire', space: sp, look: id }, { input: `DECK ${d.name} DIAL ${i + 1}`, by: `deck ${d.id}` }); return { ...r, text }; }
+      return { ok: true, text, look: id };
+    },
+    'GET /api/deck/companion': (q, b, req) => {
+      const d = engine.show.decks?.[q.get('deck')]; if (!d) return { ok: false, message: 'NO SUCH DECK' };
+      const base = (q.get('base') || `http://${req.headers.host || 'CONTROLLER:8080'}`).replace(/\/$/, '');
+      return { download: { name: `companion-${d.id}.md`, type: 'text/markdown; charset=utf-8', body: companionSheet(engine.show, d.id, d, base) } };
+    },
     'GET /api/companion': () => {
       const st = engine.status(), v = {};
       for (const [id, s] of Object.entries(st)) {
@@ -499,7 +531,7 @@ export async function startLookServer(opts = {}) {
         const body = req.method === 'POST' ? await readBody(req, url.pathname === '/api/import/read' ? 80e6 : 2e6) : {};
         const r = routes[key](url.searchParams, body, req);
         if (r?.download) {
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${r.download.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' });
+          res.writeHead(200, { 'content-type': r.download.type || 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${r.download.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' });
           return res.end(r.download.body);
         }
         return send(res, r && r.setup === false ? 403 : 200, r);

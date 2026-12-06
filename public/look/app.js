@@ -42,9 +42,9 @@
   window.QLX = Q;
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
   const NAV = {
-    run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['log', 'LOG']],
+    run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK'], ['log', 'LOG']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE'], ['log', 'LOG']],
-    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['show', 'SHOW']],
+    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
 

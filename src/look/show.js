@@ -32,6 +32,7 @@ import { normMode, modeParams } from './profile.js';
 import { PARAMS, rangeOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
+import { deckProblems } from './deck.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -413,6 +414,18 @@ export function compileShow(raw) {
     style.headings = st.headings !== false;
     if (isObj(st.labels)) style.labels = Object.fromEntries(Object.entries(st.labels).filter(([key, v]) => /^(look|overlay|fx):/.test(key) && typeof v === 'string' && v.trim()).map(([key, v]) => [key, v.slice(0, 60)]));
     show.kiosks[id] = { id, name: k.name || id, space: k.space, items, release: !!k.release, style };
+  }
+
+  // Stream Deck layouts (deck.js): a model, pages of keys, each key one action; checked like any reference.
+  show.decks = {};
+  const D = raw.decks ?? {};
+  if (!isObj(D)) err('"decks" must be an object');
+  else for (const [id, d] of Object.entries(D)) {
+    if (id.startsWith('_')) continue;
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) { err(`Deck "${id}": id must be letters, digits, _ or -`); continue; }
+    const probs = deckProblems(show, id, d);
+    if (probs.length) { probs.forEach(err); continue; }
+    show.decks[id] = { id, name: d.name || id, model: d.model, pages: (d.pages || []).map(p => ({ name: p?.name || '', keys: { ...(p?.keys || {}) } })), dials: [...(d.dials || [])] };
   }
 
   return { show, errors, warnings };

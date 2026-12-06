@@ -597,6 +597,20 @@ npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel 
 
 `/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
 
+### Stream Decks (SETUP > DECKS, RUN > DECK)
+
+- **SETUP > DECKS**: NEW DECK lays a deck out from a space (its looks, overlays and FX, with ALL OFF, ON AIR and
+  BLACKOUT at the end; more pages when it doesn't fit). Pick the model (Studio 2 × 16 + 2 dials, XL, MK.2, +, Neo,
+  Mini), click any key on the drawing to set what it does (look, overlay or FX on/off, ALL OFF, ON AIR, BLACKOUT, SAFE,
+  go to page, any command line), its label and colour; add pages; point the dials at a space. SAVE, then
+  **COMPANION MAP** downloads the build sheet: per key, the GET Companion sends and the variable that lights it.
+- **RUN > DECK** draws the saved deck live: keys light from what is up, whoever fired it (switcher, panel, kiosk), and
+  a tap presses the key as Companion does. Dials: ◀ ▶ walk the space's looks, PUSH takes the one shown.
+- Companion: each key is `GET /api/deck/press?deck=<id>&page=<n>&key=<n>`; dials `GET /api/deck/dial?deck=&dial=&step=±1`
+  and `&push=1`; feedback polls `/api/companion` (`look_<id>`, `overlay_<id>`, `fx_<id>`, `<space>_onair` …).
+- The layout lives in the show file (`decks`), so it exports, imports and restores with the show. One module
+  (`src/look/deck.js`) draws, presses and writes the sheet, so the three agree.
+
 ### Kiosks: locked-down playback screens (SETUP > KIOSKS)
 
 A kiosk is a full-screen touch page for one space, for a lobby screen or a B-studio wall panel: big tiles for the
