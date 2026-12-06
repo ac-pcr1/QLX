@@ -12,14 +12,20 @@
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
 //   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PALETTE name (PRESET = PALETTE); a param can take one too: HUE CP 3
-//   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY]
-//   object    := LOOK name | OVERLAY name | CP n | IP n | PR n | PALETTE name | GROUP n|name
+//   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
+//   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
+//              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
 //   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
 //                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
 //                         | RETRIGGER RESTART|IGNORE|STACK | LABEL text (last)
+//                FX: WAVE | CHASE | RANDOM | PARAM p | SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW | LOW n | HIGH n | SIZE n
+//                    | RATE n | BPM n | PERIOD t | SPREAD n | ORDER FORWARD|REVERSE|OUT|IN
+//                    | DIRECTION FORWARD|REVERSE|BOUNCE|RANDOM | FADE n | SMOOTH n | SEED n | IN t | OUT t | PRIORITY n
+//                    | DURATION t | LOOP | ONTAKE STOP|KEEP | EXCLUSIVE [name] | STEPS (CP n|IP n|PR n|PALETTE x|FULL|OUT)... up to the next field word
+//                    | LABEL text (last)
 //   t         := 3 | 3/5 (up/down) | 3/ | /5
 // Shorthand as on the keypad: @ or A = AT, T = THRU, F/FL = FULL, O = OUT, G/GR = GROUP, AF = AT FULL, EXCEPT = -,
 // glued keypad strings (101T110A80).
@@ -40,7 +46,7 @@ const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
-  + 'TAKE BACK RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | SPACE';
+  + 'TAKE BACK RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | FX TAKE RELEASE RATE fields | SPACE';
 
 // ---- tokens ----
 export function tokenize(line) {
@@ -76,6 +82,9 @@ function findIn(section, ref, { byNumber, extra } = {}) {
 const findSpace = (show, ref) => findIn(show.spaces, ref);
 const findLook = (show, ref) => findIn(show.looks, ref);
 const findOverlay = (show, ref) => findIn(show.overlays, ref);
+const findFx = (show, ref) => findIn(show.fx, ref);
+const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
+const FX_TYPE_WORDS = ['WAVE', 'CHASE', 'RANDOM'];
 const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true });
 const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
 const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
@@ -138,11 +147,11 @@ export function parse(line, ctx, show) {
     // An object: LOOK x, OVERLAY x, CP n, IP n, PR n, PALETTE x, GROUP n|x. `create` lets a new one through.
     const object = (create = false) => {
       const k = pw();
-      if (k === 'LOOK' || k === 'OVERLAY') {
+      if (k === 'LOOK' || k === 'OVERLAY' || k === 'FX') {
         next();
         const ref = next();
         if (ref == null) fail(`${k} NEEDS A NAME`);
-        const id = k === 'LOOK' ? findLook(show, ref) : findOverlay(show, ref);
+        const id = k === 'LOOK' ? findLook(show, ref) : k === 'FX' ? findFx(show, ref) : findOverlay(show, ref);
         if (id) return { kind: k.toLowerCase(), id };
         if (!create) fail(`NO ${k} ${ref.toUpperCase()}`);
         if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
@@ -184,6 +193,7 @@ export function parse(line, ctx, show) {
     if (w === 'TAKE') {
       next();
       if (pw() === 'OVERLAY') { const o = object(); done(); const O = show.overlays[o.id]; return out([{ op: 'overlay', space: O.space, overlay: o.id, on: true }]); }
+      if (pw() === 'FX') { const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: true }]); }
       if (pw() === 'LOOK') next();
       const ref = next();
       if (ref == null) fail('TAKE WHAT');
@@ -197,6 +207,10 @@ export function parse(line, ctx, show) {
     if (w === 'RELEASE') {
       next();
       if (pw() === 'OVERLAY') { const o = object(); done(); return out([{ op: 'overlay', space: show.overlays[o.id].space, overlay: o.id, on: false }]); }
+      if (pw() === 'FX') {
+        if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
+      }
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
     }
@@ -245,10 +259,22 @@ export function parse(line, ctx, show) {
       if (!name) fail('LABEL NEEDS TEXT');
       return out([{ op: 'label', kind: o.kind, id: o.id, name }]);
     }
-    if (w === 'LOOK' || w === 'OVERLAY') {
+    if (w === 'RATE') {
+      next();
+      if (pw() !== 'FX') fail('RATE FX WHAT');
+      const o = object();
+      const k = pw();
+      let rate;
+      if (k === 'RESET') { next(); rate = null; }
+      else if (k === 'BPM' || k === 'PERIOD') { next(); const v = next(); if (v == null || !NUM.test(v) || +v <= 0) fail(`BAD ${k} ${(v ?? '').toUpperCase()}`.trim()); rate = { [k.toLowerCase()]: +v }; }
+      else { const v = next(); if (v == null || !NUM.test(v) || +v <= 0) fail(`BAD RATE ${(v ?? '').toUpperCase()}`.trim()); rate = { hz: +v }; }
+      done();
+      return out([{ op: 'fxrate', space: show.fx[o.id].space, fx: o.id, rate }]);
+    }
+    if (w === 'LOOK' || w === 'OVERLAY' || w === 'FX') {
       const o = object();
       if (end()) {
-        const sp = show[`${o.kind}s`][o.id].space;
+        const sp = show[SECT[o.kind]][o.id].space;
         return { ok: true, force, commands: [], echo: objectText(show, o.kind, o.id), open: { kind: o.kind, id: o.id }, ...(sp !== ctx.space ? { space: sp } : {}) };
       }
       const set = fields(o.kind);
@@ -256,6 +282,7 @@ export function parse(line, ctx, show) {
     }
 
     function fields(kind) {
+      if (kind === 'fx') return fxFields();
       const set = {};
       const L = kind === 'look';
       const isField = k => (L ? ['TIME', 'DELAY', 'TAG', 'LABEL'] : ['PRIORITY', 'LTP', 'HTP', 'IN', 'OUT', 'EXCLUSIVE', 'HIT', 'RETRIGGER', 'LABEL']).includes(k);
@@ -282,6 +309,55 @@ export function parse(line, ctx, show) {
           const v = word(next());
           if (!['RESTART', 'IGNORE', 'STACK'].includes(v)) fail(`BAD RETRIGGER ${v ?? ''}`.trim());
           set.retrigger = v.toLowerCase();
+        }
+      }
+      if (!Object.keys(set).length) fail('NOTHING TO SET');
+      return set;
+    }
+
+    function fxFields() {
+      const set = {};
+      const WORDS = ['WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'LOW', 'HIGH', 'SIZE', 'RATE', 'BPM', 'PERIOD', 'SPREAD', 'ORDER',
+        'DIRECTION', 'FADE', 'SMOOTH', 'SEED', 'IN', 'OUT', 'PRIORITY', 'DURATION', 'LOOP', 'ONTAKE', 'EXCLUSIVE', 'STEPS', 'LABEL'];
+      const val = k => { const v = next(); if (v == null || !(NUM.test(v) || SIGNED.test(v))) fail(`BAD ${k} ${(v ?? '').toUpperCase()}`.trim()); return +v; };
+      const pos = k => { const v = val(k); if (!(v > 0)) fail(`BAD ${k} ${v}`); return v; };
+      const pct = k => { const v = val(k); if (v < 0 || v > 100) fail(`BAD ${k} ${v}`); return v; };
+      const pick = (k, list) => { const v = word(next()); if (!list.includes(v)) fail(`BAD ${k} ${v ?? ''}`.trim()); return v.toLowerCase(); };
+      while (!end()) {
+        const k = pw();
+        if (!WORDS.includes(k)) fail(`BAD WORD ${peek().toUpperCase()}`);
+        next();
+        if (k === 'LABEL') { set.name = rest(); i = tokens.length; if (!set.name) fail('LABEL NEEDS TEXT'); break; }
+        if (FX_TYPE_WORDS.includes(k)) set.type = k.toLowerCase();
+        else if (k === 'PARAM') { const v = word(next()); if (v !== 'INTENSITY' && !PARAM_WORDS.has(v)) fail(`BAD PARAM ${v ?? ''}`.trim()); set.param = v.toLowerCase(); }
+        else if (k === 'SHAPE') set.shape = pick(k, ['SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW']);
+        else if (k === 'LOW' || k === 'HIGH') set[k.toLowerCase()] = val(k);
+        else if (k === 'SIZE') { const v = val(k); if (v < 0) fail(`BAD SIZE ${v}`); set.size = v; }
+        else if (k === 'RATE') set.rate = { hz: pos(k) };
+        else if (k === 'BPM') set.rate = { bpm: pos(k) };
+        else if (k === 'PERIOD') set.rate = { period: pos(k) };
+        else if (k === 'SPREAD' || k === 'FADE' || k === 'SMOOTH') set[k.toLowerCase()] = pct(k);
+        else if (k === 'ORDER') set.order = pick(k, ['FORWARD', 'REVERSE', 'OUT', 'IN']);
+        else if (k === 'DIRECTION') set.direction = pick(k, ['FORWARD', 'REVERSE', 'BOUNCE', 'RANDOM']);
+        else if (k === 'SEED') { const v = next(); if (v == null || !/^\d+$/.test(v)) fail(`BAD SEED ${(v ?? '').toUpperCase()}`.trim()); set.seed = +v; }
+        else if (k === 'IN' || k === 'OUT') set[k.toLowerCase()] = seconds(next());
+        else if (k === 'PRIORITY') { const v = next(); if (v == null || !/^-?\d+$/.test(v)) fail(`BAD PRIORITY ${(v ?? '').toUpperCase()}`.trim()); set.priority = +v; }
+        else if (k === 'DURATION') { const t = seconds(next()); if (!(t > 0)) fail('BAD DURATION'); set.duration = t; }
+        else if (k === 'LOOP') set.duration = null;
+        else if (k === 'ONTAKE') set.stopOnTake = pick(k, ['STOP', 'KEEP']) === 'stop';
+        else if (k === 'EXCLUSIVE') { const v = !end() && !WORDS.includes(pw()) ? next() : null; if (v != null && !ID.test(v)) fail(`BAD NAME ${v.toUpperCase()}`); set.exclusive = v; }
+        else if (k === 'STEPS') {
+          const steps = [];
+          // STEPS runs until the next field word. OUT with a time after it is the OUT field, not a step.
+          const stepEnd = () => end() || (WORDS.includes(pw()) && !(pw() === 'OUT' && !(tokens[i + 1] != null && NUM.test(tokens[i + 1]))));
+          while (!stepEnd()) {
+            const s2 = pw();
+            if (s2 === 'FULL' || s2 === 'OUT') { next(); steps.push({ intensity: s2 === 'FULL' ? 100 : 0 }); }
+            else if (PAL_KIND[s2] || s2 === 'PALETTE') steps.push({ preset: object().id });
+            else fail(`BAD STEP ${peek().toUpperCase()}`);
+          }
+          if (!steps.length) fail('STEPS NEEDS PALETTES');
+          set.steps = steps;
         }
       }
       if (!Object.keys(set).length) fail('NOTHING TO SET');
@@ -368,17 +444,22 @@ export function parse(line, ctx, show) {
         else if (k === 'STAGE') cmd.stage = true;
         else if (k === 'PALETTE' && mode === 'update') cmd.presets = 'preset';
         else if (k === 'ONLY' && mode === 'update') cmd.presets = 'look';
+        else if (o.kind === 'fx' && FX_TYPE_WORDS.includes(k)) cmd.type = k.toLowerCase();
+        else if (o.kind === 'fx' && (k === 'INTENSITY' || PARAM_WORDS.has(k))) cmd.param = k.toLowerCase();
+        else if (o.kind === 'fx' && k === 'PARAM') {
+          const v = word(next()); if (v !== 'INTENSITY' && !PARAM_WORDS.has(v)) fail(`BAD PARAM ${v ?? ''}`.trim()); cmd.param = v.toLowerCase();
+        }
         else fail(`BAD WORD ${k}`);
       }
-      const T = o.kind === 'preset' || o.kind === 'group' ? targets : lineTargets;
+      const T = o.kind === 'preset' || o.kind === 'group' || (o.kind === 'fx' && mode === 'record') ? targets : lineTargets;
       if (T?.length) cmd.targets = T;
-      if (o.kind === 'group' && !T?.length) fail('NOTHING SELECTED');
+      if ((o.kind === 'group' || (o.kind === 'fx' && mode === 'record')) && !T?.length) fail('NOTHING SELECTED');
       // RECORD LOOK x while a look or overlay is open: the new one starts from it (CLI plan §2.6, open target).
       if (mode === 'record' && !cmd.stage && (o.kind === 'look' || o.kind === 'overlay') && ctx.open
         && (ctx.open.kind === 'look' || ctx.open.kind === 'overlay') && ctx.open.id !== o.id
-        && show[`${ctx.open.kind}s`][ctx.open.id]?.space === space) cmd.base = ctx.open.id;
-      if ((o.kind === 'look' || o.kind === 'overlay') && !o.isNew && show[`${o.kind}s`][o.id].space !== space) {
-        fail(`${objectText(show, o.kind, o.id).toUpperCase()} IS IN ${show[`${o.kind}s`][o.id].space.toUpperCase()}`);
+        && show[SECT[ctx.open.kind]][ctx.open.id]?.space === space) cmd.base = ctx.open.id;
+      if (SECT[o.kind] && !o.isNew && show[SECT[o.kind]][o.id].space !== space) {
+        fail(`${objectText(show, o.kind, o.id).toUpperCase()} IS IN ${show[SECT[o.kind]][o.id].space.toUpperCase()}`);
       }
       return withSel(out([cmd]));
     }

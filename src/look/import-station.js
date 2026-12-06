@@ -12,7 +12,8 @@
 //   workLights group                    -> the space's safe values (intensity 100)
 //   CCT fixture types, a CCT master     -> a home palette per space ("<space>.home"), by type, to tune
 //   levels are DMX percent per address  -> parameters in physical units through each slot's range
-// Not carried yet: chases (FX is milestone 3), on-air triggers, Companion CC triggers, sensors, subs.
+//   chases                              -> chase FX, one at a time per space, run time and return fade kept
+// Not carried yet: on-air triggers, Companion CC triggers, sensors, subs.
 import { normMode } from './profile.js';
 import { EMITTERS as EMIT } from './params.js';
 import { parseChannels } from '../engine.js';
@@ -36,7 +37,7 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
   const show = { qlx: 1, name: name || `${config.station?.name || config.station?.id || 'Station'} (imported)`,
     output: { rateHz: 40, sourceName: config.controller?.sacn?.sourceName || 'QLX', priority: 150 },
     spaces: {}, profiles: { dimmer: { name: 'Dimmer', modes: { std: { footprint: 1, slots: [{ param: 'intensity', ch: 1 }] } } } },
-    fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+    fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
   const kind = {}; // look id -> 'look' | 'overlay' | 'safe'
   const thenOf = {};
   const lid = (sid, n) => `${sid}.${n}`;
@@ -90,6 +91,7 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       show.groups[`${s.id}.${gid}`] = { name: g.label || gid, members };
     }
     for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
+    for (const c of Object.values(s.chases || {})) for (const st of c?.steps || []) for (const k of Object.keys(st.channels || {})) ensure(k);
     if (dimmers) report.push(`Space ${s.id}: ${dimmers} address${dimmers > 1 ? 'es' : ''} with no fixture became one-channel dimmers`);
 
     // Home palette, as in Eos: each variable-CCT fixture type rests at a white setpoint. The station files hold
@@ -121,15 +123,16 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
     // Looks: the first look's layer holds base looks; other layers become overlays.
     const looks = Object.entries(s.looks || {});
     const baseLayer = looks.find(([, L]) => L.base)?.[1]?.layer ?? looks[0]?.[1]?.layer ?? null;
-    for (const [n, L] of looks) {
+    // Station levels (DMX percent per address, and group levels) as a show-file set block.
+    const toSet = (channels, groups, where) => {
       const set = {};
-      for (const [k, pct] of Object.entries(L.channels || {})) {
+      for (const [k, pct] of Object.entries(channels || {})) {
         const at = byAddr.get(k);
         if (!at?.slot || !at.coarse) continue;
         let p = pct;
         if (at.slot.bits === 16) { // coarse and fine together, as stored
           const [u] = k.split('/'), fineKey = `${u}/${show.fixtures[at.id].address + at.slot.fine - 1}`;
-          const c = Math.round(pct * 2.55), f = Math.round((L.channels[fineKey] ?? 0) * 2.55);
+          const c = Math.round(pct * 2.55), f = Math.round((channels[fineKey] ?? 0) * 2.55);
           p = ((c << 8) + f) / 655.35;
         }
         (set[at.id] ||= {})[at.slot.param] = Math.round(fromPercent(at.slot, p) * 1000) / 1000;
@@ -140,11 +143,15 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         const slots = normMode(show.profiles[show.fixtures[id].profile].modes.std).mode.slots;
         if (!slots.some(x => x.param === 'intensity') && EMIT.some(p => ps[p] != null) && ps.intensity == null) ps.intensity = 100;
       }
-      for (const [g, pct] of Object.entries(L.groups || {})) {
-        if (!show.groups[`${s.id}.${g}`]) { report.push(`Space ${s.id}, look ${n}: group ${g} unknown; left out`); continue; }
+      for (const [g, pct] of Object.entries(groups || {})) {
+        if (!show.groups[`${s.id}.${g}`]) { report.push(`Space ${s.id}, ${where}: group ${g} unknown; left out`); continue; }
         if (g === wl) continue;
         set[`${s.id}.${g}`] = { intensity: pct };
       }
+      return set;
+    };
+    for (const [n, L] of looks) {
+      const set = toSet(L.channels, L.groups, `look ${n}`);
       // Work lights held at 0 in every look (inLooks "off"): they come up only with SAFE.
       if (s.workLights?.inLooks === 'off' && show.groups[`${s.id}.${wl}`]) {
         for (const f of show.groups[`${s.id}.${wl}`].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
@@ -174,7 +181,22 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       }
       if (Array.isArray(L.then)) thenOf[lid(s.id, n)] = L.then.map(t => lid(s.id, t));
     }
-    if ((s.chases && Object.keys(s.chases).length)) report.push(`Space ${s.id}: ${Object.keys(s.chases).length} chase(s) not carried (FX is milestone 3)`);
+    // Chases (the "hits" bank) become chase FX: each step a set block, its length fade + hold, crossfading for its
+    // fade; spread 0, so the whole rig moves together as before. One at a time per space (exclusive), run time and
+    // return fade kept. A look taken while one runs no longer stops it: FX are a layer (control model, 12-05).
+    for (const [n, c] of Object.entries(s.chases || {})) {
+      if (n.startsWith('_') || !c?.steps?.length) continue;
+      const steps = c.steps.map((st, i) => {
+        const len = (st.fade ?? 0) + (st.hold ?? 0) || 0.1;
+        return { set: toSet(st.channels, st.groups, `chase ${n} step ${i + 1}`), weight: Math.round(len * 1000) / 1000,
+          ...(st.fade ? { fade: Math.round(st.fade / len * 1000) / 10 } : {}) };
+      }).filter(st => Object.keys(st.set).length);
+      if (!steps.length) { report.push(`Space ${s.id}: chase ${n} has no levels; left out`); continue; }
+      show.fx[lid(s.id, n)] = { name: c.label || n, space: s.id, type: 'chase', exclusive: `${s.id}.chases`, steps,
+        period: Math.round(steps.reduce((a, st) => a + st.weight, 0) * 1000) / 1000,
+        ...(c.loop ? {} : { duration: c.runSec ?? 20 }), out: c.returnFadeSec ?? 0 };
+    }
+    if (Object.keys(s.chases || {}).filter(k => !k.startsWith('_')).length) report.push(`Space ${s.id}: chases became chase FX; a look taken while one runs now leaves it running`);
   }
 
   // Triggers
@@ -192,7 +214,12 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       const then = (thenOf[id] || []).filter(t => kind[t] === 'overlay').map(t => ({ op: 'overlay', space: a.space, overlay: t, on: true }));
       return then.length ? [{ op: 'fire', space: a.space, look: id }, ...then] : { op: 'fire', space: a.space, look: id };
     }
-    report.push(`${where}: ${a.chase || a.stopChase ? 'chase' : 'onair' in a ? 'on-air flag' : 'action'} not carried yet`);
+    if (a.space && a.chase) {
+      if (!show.fx[lid(a.space, a.chase)]) { report.push(`${where}: chase ${a.chase} not imported`); return null; }
+      return { op: 'fx', space: a.space, fx: lid(a.space, a.chase), on: true };
+    }
+    if (a.space && a.stopChase) return { op: 'fx', space: a.space, fx: 'all', on: false };
+    report.push(`${where}: ${'onair' in a ? 'on-air flag' : 'action'} not carried yet`);
     return null;
   };
   const t = config.triggers || {};

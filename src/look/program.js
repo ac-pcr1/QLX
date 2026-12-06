@@ -10,13 +10,17 @@
 //   RECORD CP 5 / IP 5 / PR 5 / PALETTE x   the selection's programmer values (colour, intensity, all), as numbers;
 //                            afterwards those programmer values point at the new palette, as on Eos
 //   RECORD GROUP 7           the selection, in order (CH 101 THRU 110 RECORD GROUP 7)
+//   RECORD FX x [CHASE]      a new FX on the selection, with that type's defaults (fx.js); UPDATE FX x with a selection
+//                            moves it onto that selection and keeps its settings
 // Named RECORD rule (AC, 12-06): a new name creates; one in use asks REPLACE once; an empty programmer or selection
 // is NOTHING SELECTED. Typing the group's own number in the selection (GROUP 7 + CH 106 RECORD GROUP 7) is an edit of
 // that group, so it does not ask.
 import { SECTION } from './commands.js';
 import { expandTargets } from './targets.js';
 import { entryValue, homeState, resolveSpace } from './resolve.js';
-import { classOf } from './params.js';
+import { classOf, rangeOf } from './params.js';
+import { parseTarget } from './targets.js';
+import { fxDefaults, TYPE_FIELDS } from './fx.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const key = (f, p) => `${f}\u0000${p}`;
@@ -97,7 +101,7 @@ export function record(show, doc, rt, cmd, now) {
   const name = existing ? label(cmd.kind, cmd.id, show) : (cmd.kind === 'group' && cmd.number != null ? `GROUP ${cmd.number}`
     : cmd.kind === 'preset' && cmd.number != null ? `${{ color: 'CP', intensity: 'IP' }[cmd.palette] ?? 'PR'} ${cmd.number}` : `${{ preset: 'PALETTE' }[cmd.kind] ?? up(cmd.kind)} ${up(cmd.id)}`);
   const askReplace = () => ({ ok: false, message: `REPLACE ${name}?`, ask: { question: `REPLACE ${name}?`, options: [{ label: 'REPLACE', cmd: { ...cmd, replace: true } }] } });
-  if ((cmd.kind === 'look' || cmd.kind === 'overlay') && existing && existing.space !== cmd.space) return fail(`${name} IS IN ${up(existing.space)}`);
+  if (['look', 'overlay', 'fx'].includes(cmd.kind) && existing && existing.space !== cmd.space) return fail(`${name} IS IN ${up(existing.space)}`);
   const next = structuredClone(doc);
   next[sect] ||= {};
 
@@ -139,10 +143,30 @@ export function record(show, doc, rt, cmd, now) {
     return { ok: true, doc: next, programmer, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name}` };
   }
 
+  if (cmd.kind === 'fx') {
+    let targets = null;
+    if (cmd.targets?.length) {
+      const r = fxTargets(show, cmd.space, cmd.targets);
+      if (r.error) return fail(r.error);
+      targets = r.targets;
+    }
+    if (!targets && (!existing || cmd.mode === 'record')) return fail('NOTHING SELECTED');
+    if (existing && cmd.mode === 'record' && !cmd.replace) return askReplace();
+    let def;
+    if (cmd.mode === 'record') def = { name: rawExisting?.name ?? cmd.id, space: cmd.space, ...fxDefaults(cmd.type ?? 'wave', cmd.param ?? 'intensity') };
+    else {
+      def = retype({ ...rawExisting }, cmd.type, cmd.param);
+      if (cmd.param && def.type !== 'chase') def.param = cmd.param;
+    }
+    if (targets) def.targets = targets;
+    next.fx[cmd.id] = def;
+    return { ok: true, doc: next, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name}` };
+  }
+
   // Looks and overlays.
   const map = new Map();
   if (cmd.stage) {
-    const st = resolveSpace(show, S, rt, now, { masters: false });
+    const st = resolveSpace(show, S, rt, now, { masters: false, fx: false });
     const home = homeState(show, S);
     for (const f of S.fixtures) for (const p of show.fixtures[f].params) {
       const v = st[f]?.[p], h = home[f]?.[p];
@@ -181,6 +205,32 @@ export function record(show, doc, rt, cmd, now) {
   return { ok: true, doc: next, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name}` };
 }
 
+// An FX's targets in the show file: groups and fixtures by id, as selected (so a group edit moves the FX with it).
+// A selection with ranges, addresses or removals is written out as its fixtures.
+function fxTargets(show, space, targets) {
+  const { fixtures, errors } = expandTargets(show, space, targets);
+  if (errors.length) return { error: errors[0] };
+  if (!fixtures.length) return { error: 'NOTHING SELECTED' };
+  const ts = targets.map(parseTarget);
+  if (ts.every(t => t && !t.neg && (t.type === 'group' || t.type === 'fix'))) return { targets: [...new Set(ts.map(t => t.ref))] };
+  return { targets: fixtures };
+}
+
+// Change an FX's type: what belongs to the old type goes, the new type's defaults fill in what isn't there.
+function retype(o, type, param) {
+  const from = o.type ?? 'wave';
+  if (!type || type === from) return o;
+  for (const k of TYPE_FIELDS[from]) if (!TYPE_FIELDS[type].includes(k)) delete o[k];
+  const d = fxDefaults(type, param ?? o.param ?? 'intensity');
+  o.type = type;
+  for (const k of TYPE_FIELDS[type]) {
+    if (o[k] !== undefined || d[k] === undefined) continue;
+    if ((k === 'low' || k === 'high') && o.size != null) continue;
+    o[k] = d[k];
+  }
+  return o;
+}
+
 // DELETE, COPY ... TO, LABEL. A delete that would leave a dangling reference (a trigger, a look using a palette)
 // fails when the edited show reloads, and is refused with that error.
 export function housekeeping(show, doc, cmd) {
@@ -216,6 +266,7 @@ export function fields(show, doc, cmd) {
   const o = next[sect][cmd.id];
   const s = cmd.set;
   if (s.name != null) o.name = String(s.name).trim();
+  if (cmd.kind === 'fx') return fxFields(show, next, cmd);
   if (cmd.kind === 'look') {
     if (s.timing === null) delete o.timing;
     else if (s.timing) o.timing = { ...(o.timing || {}), ...s.timing };
@@ -227,5 +278,32 @@ export function fields(show, doc, cmd) {
     else if (s.hit) o.hit = { ...(o.hit || {}), ...s.hit };
     if (s.retrigger) { if (!o.hit) return fail(`${label(cmd.kind, cmd.id, show)} IS NOT A HIT`); o.hit.retrigger = s.retrigger; }
   }
+  return { ok: true, doc: next, message: `${label(cmd.kind, cmd.id, show)} SET` };
+}
+
+// FX fields. set: { name, type, param, shape, low, high, size, rate: { hz | bpm | period }, spread, order, direction,
+// fade, smooth, seed, in, out, priority, duration (null = loop), stopOnTake, exclusive (null = none), steps }.
+// The show file is reloaded after this, so a value out of range is refused there with the file's own error.
+function fxFields(show, next, cmd) {
+  const s = cmd.set;
+  let o = next.fx[cmd.id];
+  if (s.type) o = next.fx[cmd.id] = retype(o, s.type, s.param);
+  const type = o.type ?? 'wave';
+  const only = { param: ['wave', 'random'], low: ['wave', 'random'], high: ['wave', 'random'], size: ['wave', 'random'], shape: ['wave'],
+    smooth: ['random'], steps: ['chase'], fade: ['chase'], direction: ['chase'] };
+  const bad = Object.keys(only).find(k => s[k] !== undefined && !only[k].includes(type));
+  if (bad) return fail(`${label(cmd.kind, cmd.id, show)} IS A ${up(type)}: NO ${up(bad)}`);
+  if (s.name != null) o.name = String(s.name).trim();
+  for (const k of ['param', 'shape', 'spread', 'order', 'direction', 'fade', 'smooth', 'seed', 'in', 'out', 'priority', 'stopOnTake', 'steps']) if (s[k] !== undefined) o[k] = s[k];
+  if (s.param && o.size == null && s.low === undefined && s.high === undefined) { const [lo, hi] = rangeOf(s.param); o.low = lo; o.high = hi; }
+  if (s.size !== undefined) { o.size = s.size; delete o.low; delete o.high; }
+  for (const k of ['low', 'high']) if (s[k] !== undefined) {
+    o[k] = s[k];
+    if (o.size != null) { delete o.size; const [lo, hi] = rangeOf(o.param ?? 'intensity'); o.low ??= lo; o.high ??= hi; }
+  }
+  if (s.rate) { delete o.rate; delete o.bpm; delete o.period; const [[k, v]] = Object.entries(s.rate); o[k === 'hz' ? 'rate' : k] = v; }
+  if (s.duration !== undefined) { if (s.duration === null) delete o.duration; else o.duration = s.duration; }
+  if (s.exclusive !== undefined) { if (s.exclusive === null) delete o.exclusive; else o.exclusive = s.exclusive; }
+  if (o.stopOnTake === false) delete o.stopOnTake;
   return { ok: true, doc: next, message: `${label(cmd.kind, cmd.id, show)} SET` };
 }

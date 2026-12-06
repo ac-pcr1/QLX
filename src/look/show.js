@@ -16,6 +16,7 @@
 //     "looks":    { "<id>": { "name", "space", "set": { <target>: { <param>: value } }, "timing": {...}, "tags": [] } },
 //     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
 //                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
+//     "fx":       { "<id>": { "name", "space", "type": "wave"|"chase"|"random", "targets": [...], ... see fx.js } },
 //     "triggers": { "gpi": { "1": <command> }, "rosstalk": { "<exact text>": <command> }, "closures": { "3": <command> } } }
 //   (a trigger may also be a list of commands, run in order; a closure may carry "onOpen": <command or list>)
 // A <target> is a fixture id or a group id (one name space). A value is a number in physical units or
@@ -28,6 +29,7 @@
 import { normMode, modeParams } from './profile.js';
 import { PARAMS, rangeOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
+import { compileFx } from './fx.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -60,7 +62,7 @@ export function compileShow(raw) {
   const errors = [], warnings = [];
   const err = m => errors.push(m), warn = m => warnings.push(m);
   const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, ...(raw.output || {}) },
-    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
 
   const each = (key, fn) => {
@@ -308,6 +310,11 @@ export function compileShow(raw) {
     }
     show.overlays[id] = { id, name: O.name || id, space: O.space, priority: O.priority ?? 0, merge, in: O.in ?? 0, out: O.out ?? 0,
       exclusive: O.exclusive ?? null, hit, entries: compileSet(O.set, O.space, `Overlay ${id}`) };
+  });
+
+  each('fx', (id, X) => {
+    const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet, checkValue });
+    if (fx) show.fx[id] = fx;
   });
 
   const t = raw.triggers ?? {};

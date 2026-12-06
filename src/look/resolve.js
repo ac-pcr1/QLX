@@ -7,18 +7,16 @@
 //   1. home          the space's rest state (profile slot homes, the home palette, then the space's "home" block)
 //   2. base look     absolute against home, faded from the state it started from
 //   3. overlays      by priority, then start time; LTP crossfade or HTP intensity; hits run in, hold, out
-//   4. (FX)          milestone 3
+//   4. FX            wave, chase, random (fx.js); clock-anchored phase, fade in/out on start/stop
 //   5. manual        live operator fixes typed on RUN pages (cleared on TAKE unless the space keeps them)
 //   6. programmer    typed on EDIT pages; reaches the stage only while the space is off air (AC, 12-06), but
 //                    always shows in the preview (the stage map)
 //   7. grand master  intensity only
 //   8. safe          work light values, snap, nothing above them
 // Then output.js applies trim and the profile and writes DMX.
-import { classOf, lerpParam, progress, classTime, delayOf, EMITTERS } from './params.js';
+import { classOf, lerpParam, progress, classTime, delayOf } from './params.js';
 import { slotHome } from './profile.js';
-
-const HS = new Set(['hue', 'sat']), CT = new Set(['cct', 'tint']), EM = new Set(EMITTERS);
-const cmOf = p => (HS.has(p) ? 'hs' : CT.has(p) ? 'cct' : EM.has(p) ? 'emit' : null);
+import { applyFx, cmOf } from './fx.js';
 
 export function entryValue(show, e) {
   if (typeof e.v === 'number') return e.v;
@@ -158,9 +156,11 @@ export const programmerOnStage = rt => !!rt?.programmer?.length && !rt.onAir;
 // One space: { fixture: { param: value, _cm } }.
 //   preview: true   the stage map: the programmer shows even on air
 //   masters: false  leave out GM, blackout and safe (RECORD ... STAGE)
-export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, masters = true } = {}) {
+//   fx: false       leave out running FX (RECORD ... STAGE and relative typing work from the still picture)
+export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, masters = true, fx = true } = {}) {
   const st = copy(baseState(show, S, rt.base, now));
   applyOverlays(show, st, rt.overlays || [], now);
+  if (fx && rt.fx?.length) applyFx(show, st, rt.fx, now, entryValue);
   if (rt.manual?.length) applyLayer(show, st, rt.manual, now);
   if (rt.programmer?.length && (preview || !rt.onAir)) applyLayer(show, st, rt.programmer, now);
   if (!masters) return st;
@@ -170,7 +170,7 @@ export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, maste
   return st;
 }
 
-// Every space. runtime = { spaces: { id: { base, overlays, manual, programmer, onAir, gm, blackout, safe } } }
+// Every space. runtime = { spaces: { id: { base, overlays, fx, manual, programmer, onAir, gm, blackout, safe } } }
 export function resolve(show, runtime, now, opts) {
   const out = {};
   for (const S of Object.values(show.spaces)) out[S.id] = resolveSpace(show, S, runtime?.spaces?.[S.id], now, opts);

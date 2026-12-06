@@ -567,10 +567,11 @@ docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop
 - `public/`: director panel, output monitor, demo backend, KGO 3D link
 - `tools/`: test sender, demo builder, Eos importer; `config/fixtures/`: the shared fixture profile library; `test/`: tests
 
-## Look engine (milestone 1, headless)
+## Look engine (milestones 1 to 3, headless)
 
 A second engine, beside the one above, built around looks instead of cue lists: one show file, RossTalk and
-closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.md`.
+closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.md` (playback), `-m2.md`
+(programming and the command line) and `-m3.md` (FX: wave, chase and random, on a clock-anchored phase).
 
 ```
 node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error

@@ -11,6 +11,7 @@
 import { parse } from './parse.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { programmerOnStage } from '../resolve.js';
+import { SECTION } from '../commands.js';
 
 export class CommandLine {
   // engine: a LookEngine. setup(): has the shared Setup PIN been given? (group and palette edits need it)
@@ -91,7 +92,7 @@ export class CommandLine {
       return { ok: false, echo, message: r.ask.question, ask: { question: r.ask.question, answers: answers.map(({ label, line }) => ({ label, line })) } };
     }
     // An object deleted from under the bar is no longer open.
-    if (this.open && !this.engine.show[`${this.open.kind}s`]?.[this.open.id]) this.open = null;
+    if (this.open && !this.engine.show[SECTION[this.open.kind]]?.[this.open.id]) this.open = null;
     return { ok: r.ok, echo, message: r.message };
   }
 }
