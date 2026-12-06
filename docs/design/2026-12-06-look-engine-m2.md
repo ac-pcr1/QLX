@@ -44,14 +44,15 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 - **The Setup PIN guards the config pages only** (AC, Dec 6): group and palette edits here, Patch on the server.
   Recording and editing looks and overlays, playback and typing levels don't need it.
 - **MANUAL lives in the look engine** with the `manualOnTake` space setting, default clear (AC: fine as built).
-- **No un-take yet.** RELEASE takes a space back to home and also empties the programmer and MANUAL; TAKE of the
-  earlier look is the way back for now. Proposed: `BACK`, which re-takes the look that was up before the last TAKE
-  and leaves overlays, the programmer and MANUAL alone. Waiting on AC.
+- **BACK un-takes** (AC, Dec 6): the look that was up before the last TAKE or RELEASE comes back with its own
+  timing (or `BACK TIME t`); overlays, MANUAL and the programmer stay as they are. From the first TAKE it goes to
+  home. BACK again swaps back. `BACK ALL`, RossTalk `BACK <space>|ALL`, and triggers may carry it (a GPI un-take).
+  RELEASE still goes all the way to home and empties the programmer and MANUAL.
 - The CLI lives in `src/look/cli/`, not `public/v2/cli`, so the server, the REPL and the web UI share one parser.
 
 ## Not in milestone 2
 
-- UNDO; the on-air TAKE rule (ask, allow or block a TAKE while on air).
+- UNDO of edits; the on-air TAKE rule (ask, allow or block a TAKE while on air).
 - `/api/cmd`, OSC, and RossTalk free-text command lines: the inputs side comes with the web UI (M4).
 - FX (M3), the web UI (M4), failover (M5), the Rust port.
 - Cue words (`CUE`, `GO`, `FOLLOW`...): deferred with cue lists (AC, Dec 6).

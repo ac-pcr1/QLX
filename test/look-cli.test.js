@@ -229,3 +229,23 @@ test('frames: a recorded look fires to the same DMX the programmer showed', () =
   at(10);
   assert.deepEqual([...dmx(e, 'interview', 6)], [...shown]);
 });
+
+test('BACK: parse, print, and the bar', () => {
+  const ctx = { space: 'interview', mode: 'edit', selection: [], open: null };
+  for (const [line, cmd, echo] of [
+    ['BACK', { op: 'back', space: 'interview' }, 'BACK'],
+    ['back time 2', { op: 'back', space: 'interview', fade: 2 }, 'BACK TIME 2'],
+    ['BACK ALL', { op: 'back', space: 'all' }, 'BACK ALL'],
+    ['SPACE flash1 BACK', { op: 'back', space: 'flash1' }, 'SPACE flash1 BACK']]) {
+    const p = parse(line, ctx, show);
+    assert.equal(p.ok, true, `${line}: ${p.message}`);
+    assert.deepEqual(p.commands, [cmd], line);
+    assert.equal(p.echo, echo, line);
+    assert.deepEqual(parse(printCommand(show, cmd, ctx), ctx, show).commands, [cmd], line);
+  }
+  assert.equal(parse('BACK TIME x', ctx, show).ok, false);
+  const { e, cl } = bar();
+  cl.enter('TAKE day'); cl.enter('TAKE night');
+  assert.equal(cl.enter('BACK').message, 'BACK TO DAY');
+  assert.equal(e.rt('interview').base.look, 'day');
+});

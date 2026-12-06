@@ -240,3 +240,48 @@ test('a look recorded in one space can not be replaced from another', () => {
   const r = e.exec({ op: 'record', space: 'flash1', mode: 'record', kind: 'look', id: 'day', replace: true }, { setup: true });
   assert.equal(r.message, 'LOOK DAY IS IN INTERVIEW');
 });
+
+// ---------- BACK (un-take) ----------
+test('BACK returns to the look before the last TAKE with its timing; overlays, MANUAL and the programmer stay', () => {
+  const { e, run, set, out, at } = rig();
+  assert.equal(run({ op: 'back' }).message, 'NOTHING TO GO BACK TO');
+  run({ op: 'fire', look: 'day' }); at(10_000);
+  run({ op: 'fire', look: 'night' }); at(20_000);
+  run({ op: 'overlay', overlay: 'bg-red', on: true });
+  set(['fix:key-l'], { cct: 4000 });
+  run({ op: 'set', layer: 'manual', targets: ['group:backs'], values: { intensity: 10 } });
+  const r = run({ op: 'back' });
+  assert.equal(r.ok, true);
+  assert.equal(r.message, 'BACK TO DAY');
+  assert.equal(e.rt('interview').base.look, 'day');
+  assert.equal(e.rt('interview').overlays.length, 1);
+  assert.equal(e.rt('interview').programmer.length, 1);
+  assert.equal(e.rt('interview').manual.length, 2, 'BACK is not a TAKE: MANUAL stays');
+  at(40_000);
+  near(out()['fill'].intensity, 40);   // day's fill, back up
+  near(out()['key-l'].cct, 4000);      // the programmer still on top
+  near(out()['back-l'].intensity, 10); // MANUAL still on top
+  assert.equal(run({ op: 'back' }).message, 'BACK TO NIGHT', 'BACK again swaps back');
+});
+
+test('BACK after RELEASE brings the look back; from the first TAKE it goes home; TIME and deleted looks', () => {
+  const { e, run, at, out } = rig();
+  run({ op: 'fire', look: 'night' }); at(10_000);
+  run({ op: 'back', fade: 0 });
+  assert.equal(e.rt('interview').base.look, null);
+  near(out()['fill'].intensity, 0);
+  run({ op: 'back' });
+  run({ op: 'release' });
+  assert.equal(run({ op: 'back' }).message, 'BACK TO NIGHT');
+  // A look that has gone can't be gone back to.
+  run({ op: 'copy', kind: 'look', id: 'night', to: 'n2' });
+  run({ op: 'fire', look: 'n2' });
+  run({ op: 'fire', look: 'day' });
+  assert.equal(e.rt('interview').prev.look, 'n2');
+  run({ op: 'delete', kind: 'look', id: 'n2' });
+  assert.equal(run({ op: 'back' }).message, 'NOTHING TO GO BACK TO');
+  // Triggers may carry it (a GPI un-take).
+  const { doc } = loadShowFile('examples/sample-show.qlx.json');
+  doc.triggers.gpi['7'] = { op: 'back', space: 'interview' };
+  assert.deepEqual(loadShow(doc).errors, []);
+});

@@ -5,6 +5,8 @@
 //   { op: 'fire',     space?, look, fade? }               base look up (absolute against home)
 //   { op: 'overlay',  space?, overlay, on }               overlay in / out; a hit releases itself
 //   { op: 'release',  space | 'all' }                     back to home: base, overlays, manual, programmer
+//   { op: 'back',     space | 'all', fade? }              un-take: the base look that was up before the last TAKE or
+//                                                         RELEASE (home if none); overlays, manual, programmer stay
 //   { op: 'panic',    space | 'all', on? }                safe (work light) on, or off with on: false
 //   { op: 'gm',       space | 'all', level, time? }       grand master 0..100, intensity only, under safe
 //   { op: 'blackout', space | 'all', on? }
@@ -21,7 +23,7 @@
 import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 
-export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'panic', 'gm', 'blackout', 'onair']);
+export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'panic', 'gm', 'blackout', 'onair']);
 export const LAYER_OPS = new Set(['set', 'clear']);
 export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'label', 'fields']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
@@ -71,6 +73,7 @@ export function checkCommand(show, cmd) {
       return null;
     }
     case 'release': case 'panic': case 'blackout': return checkSpace(show, sp);
+    case 'back': return checkSpace(show, sp) || (cmd.fade == null || (num(cmd.fade) && cmd.fade >= 0) ? null : 'fade must be seconds, 0 or more');
     case 'onair': return checkSpace(show, sp) || (typeof cmd.on === 'boolean' ? null : 'onair needs on: true or false');
     case 'gm':
       return checkSpace(show, sp) || (num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'gm level must be 0..100')

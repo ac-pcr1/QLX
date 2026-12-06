@@ -16,7 +16,8 @@ import { record, housekeeping } from './program.js';
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
 const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
 
-const blankSpace = () => ({ base: null, overlays: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
+// prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
+const blankSpace = () => ({ base: null, prev: null, overlays: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
 const fail = message => ({ ok: false, message });
 const up = s => String(s).toUpperCase();
 
@@ -59,6 +60,7 @@ export class LookEngine {
   _dropMissing() {
     for (const rt of Object.values(this.runtime.spaces)) {
       if (rt.base?.look && !this.show.looks[rt.base.look]) rt.base = { ...rt.base, look: null };
+      if (rt.prev?.look && !this.show.looks[rt.prev.look]) rt.prev = null;
       rt.overlays = rt.overlays.filter(i => this.show.overlays[i.overlay]);
       // Layer entries whose fixture, parameter or palette has gone.
       const ok = e => this.show.fixtures[e.f]?.params.has(e.p) && (typeof e.v === 'number' || this.show.presets[e.v?.preset]?.values[e.f]?.[e.p] != null);
@@ -122,6 +124,7 @@ export class LookEngine {
       case 'fire': return this._fire(cmd.look, now, cmd.fade);
       case 'overlay': return cmd.on === false ? this._overlayOff(cmd.overlay, now) : this._overlayOn(cmd.overlay, now);
       case 'release': for (const s of this._spaces(cmd.space)) this._release(s, now); return { ok: true, message: `RELEASED ${String(cmd.space).toUpperCase()}` };
+      case 'back': return this._back(cmd, now);
       case 'panic': for (const s of this._spaces(cmd.space)) this.rt(s).safe = cmd.on !== false; return { ok: true, message: `SAFE ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
       case 'gm':
         for (const s of this._spaces(cmd.space)) { const rt = this.rt(s); rt.gm = { from: gmLevel({ gm: rt.gm }, now), level: cmd.level, at: now, time: cmd.time ?? 0 }; }
@@ -141,6 +144,7 @@ export class LookEngine {
   _fire(lookId, now, fade) {
     const L = this.show.looks[lookId];
     const rt = this.rt(L.space);
+    rt.prev = { look: rt.base?.look ?? null };
     rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), ...(fade != null ? { fade } : {}) };
     // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
     if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
@@ -149,10 +153,26 @@ export class LookEngine {
 
   _release(space, now) {
     const rt = this.rt(space);
+    rt.prev = { look: rt.base?.look ?? null };
     rt.base = { look: null, at: now, from: this._snapshot(space, now) };
     for (const i of rt.overlays) releaseInst(this.show.overlays[i.overlay], i, now);
     rt.manual = [];
     rt.programmer = [];
+  }
+
+  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back with its own timing (or TIME);
+  // overlays, MANUAL and the programmer stay as they are. Going back swaps the two, so BACK again returns.
+  _back(cmd, now) {
+    const spaces = this._spaces(cmd.space).filter(s => this.rt(s).prev);
+    if (!spaces.length) return fail('NOTHING TO GO BACK TO');
+    const names = [];
+    for (const s of spaces) {
+      const rt = this.rt(s), to = rt.prev.look;
+      rt.prev = { look: rt.base?.look ?? null };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), ...(cmd.fade != null ? { fade: cmd.fade } : {}) };
+      names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
+    }
+    return { ok: true, message: `BACK TO ${names.join(', ')}` };
   }
 
   // ---- programming ----

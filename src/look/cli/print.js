@@ -49,6 +49,7 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'fire': return `TAKE LOOK ${cmd.look}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'overlay': return `${cmd.on === false ? 'RELEASE' : 'TAKE'} OVERLAY ${cmd.overlay}`;
     case 'release': return `${pre}RELEASE${all}`;
+    case 'back': return `${pre}BACK${all}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'panic': return `${pre}SAFE${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'onair': return `${pre}ONAIR${all}${cmd.on ? '' : ' OFF'}`;

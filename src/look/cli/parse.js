@@ -14,7 +14,7 @@
 //   pal       := CP n | IP n | PR n | PALETTE name (PRESET = PALETTE); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY]
 //   object    := LOOK name | OVERLAY name | CP n | IP n | PR n | PALETTE name | GROUP n|name
-//   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name]
+//   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
 //   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
@@ -40,7 +40,7 @@ const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
-  + 'TAKE RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | SPACE';
+  + 'TAKE BACK RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | SPACE';
 
 // ---- tokens ----
 export function tokenize(line) {
@@ -199,6 +199,13 @@ export function parse(line, ctx, show) {
       if (pw() === 'OVERLAY') { const o = object(); done(); return out([{ op: 'overlay', space: show.overlays[o.id].space, overlay: o.id, on: false }]); }
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
+    }
+    if (w === 'BACK') {
+      next(); const sp = allOr();
+      let fade;
+      if (pw() === 'TIME') { next(); fade = seconds(next()); }
+      done();
+      return out([{ op: 'back', space: sp, ...(fade != null ? { fade } : {}) }]);
     }
     if (w === 'SAFE' || w === 'BLACKOUT' || w === 'ONAIR') {
       next(); const sp = allOr(); const on = onOff(); done();
