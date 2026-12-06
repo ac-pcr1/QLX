@@ -1,0 +1,58 @@
+{
+  "_about": "What the Eos CSV export of the KGO Studio can't say, for tools/eos-to-qlx.js. Patch changes made since the export, the main studio's universes, DMX layouts from the Feb 2024 ASCII import (the CSV has parameter names but no offsets), the work-light group, and the operator-page looks with their RossTalk and GPI triggers (from eos.map.json: same ids, same Eos cues). Edit this file, then rerun: node tools/eos-to-qlx.js <export.csv> --map=stations/kgo/eos-qlx.map.json --out=stations/kgo/main.qlx.json --report=stations/kgo/main.eos-import.md",
+  "name": "KGO Studio (Eos import)",
+  "space": "main",
+  "spaceName": "Studio",
+  "sourceName": "QLX KGO Studio",
+  "priority": 150,
+  "universes": [1, 2, 3, 4],
+  "extraAddresses": { "3339": ["1/101"] },
+  "_extraAddresses": "AC, Dec 6: channel 3339 is also patched to dimmer 1/101 since the export was recorded.",
+  "layoutsFrom": [{ "station": "station.json", "space": "main", "note": "Feb 2024 ASCII export" }],
+  "workGroup": 69,
+  "white": 5600,
+  "looks": {
+    "am":         { "name": "Morning",           "cues": ["132/1"], "kind": "base" },
+    "midday":     { "name": "Midday",            "cues": ["133/1"], "kind": "base" },
+    "midday_2":   { "name": "Midday 2",          "cues": ["226/1"], "kind": "base" },
+    "pm":         { "name": "Afternoon",         "cues": ["35/2"], "kind": "base" },
+    "pm2":        { "name": "Afternoon 2",       "cues": ["35/3"], "kind": "base" },
+    "night":      { "name": "Night",             "cues": ["35/4"], "kind": "base" },
+    "atg_2":      { "name": "ATG 2",             "cues": ["230/1"], "kind": "base" },
+    "off":        { "name": "Blackout",          "kind": "base", "blackout": true, "fade": 5 },
+    "wknd_am":    { "name": "Weekend Morning",   "cues": ["140/1"], "kind": "overlay", "exclusive": "talent" },
+    "wknd_night": { "name": "Weekend Night",     "cues": ["140/2"], "kind": "overlay", "exclusive": "talent" },
+    "wknd_pm":    { "name": "Weekend Afternoon", "cues": ["140/3"], "kind": "overlay", "exclusive": "talent" },
+    "couch":      { "name": "Couch",             "sub": 1, "chans": { "1030": 55 }, "kind": "overlay", "exclusive": "talent" },
+    "promo":      { "name": "Promo",             "cues": ["5/10"], "kind": "base" },
+    "set_am":     { "name": "Morning Set",       "cues": ["6/1"], "kind": "overlay", "exclusive": "scenic" },
+    "set_midday": { "name": "Mid Day Set",       "cues": ["6/2"], "kind": "overlay", "exclusive": "scenic" },
+    "set_pm":     { "name": "Afternoon Set",     "cues": ["6/3"], "kind": "overlay", "exclusive": "scenic" },
+    "set_night":  { "name": "Night Set",         "cues": ["6/4"], "kind": "overlay", "exclusive": "scenic" },
+    "atg":        { "name": "ATG",               "cues": ["101/1"], "kind": "overlay", "exclusive": "scenic" },
+    "dubs":       { "name": "Dubs",              "cues": ["102/1"], "kind": "overlay", "exclusive": "scenic" },
+    "bth":        { "name": "BTH",               "cues": ["104/1"], "kind": "overlay", "exclusive": "scenic" },
+    "election":   { "name": "Election",          "cues": ["103/1"], "kind": "overlay", "exclusive": "scenic" }
+  },
+  "_triggers": "Each entry is run in order: a look id fires that base look, an overlay id brings it in, \"-talent\" / \"-scenic\" takes out whichever overlay of that group is in. A talent base look clears the talent overlays (as the old talent layer did); AM and PM also bring in their set cue (6/1, 6/3), which replaces whichever scenic overlay is in, as the old station did. Promo (5/10) is an Allfade cue, so it is a base look. The HIT1-4 chases are not carried: the CSV has no effect steps.",
+  "triggers": {
+    "rosstalk": {
+      "macro on STUDIO_A-AM": ["-talent", "am", "set_am"],
+      "macro on STUDIO_A-MIDDAY": ["-talent", "midday"],
+      "macro on STUDIO_A-PM": ["-talent", "pm", "set_pm"],
+      "macro on STUDIO_A-PM2": ["-talent", "pm2"],
+      "macro on STUDIO_A-NIGHT": ["-talent", "night"],
+      "macro on STUDIO_A-ATG": ["atg"],
+      "macro on STUDIO_A-ELECTION": ["election"],
+      "macro on STUDIO_A-DUBS": ["dubs"],
+      "macro on STUDIO_A-BTH": ["bth"],
+      "macro on STUDIO_A-PROMO": ["-talent", "promo"],
+      "macro on STUDIO_A-ONAIR": [{ "op": "onair", "space": "main", "on": true }],
+      "macro on STUDIO_A-CLEAR": [{ "op": "onair", "space": "main", "on": false }]
+    },
+    "gpi": {
+      "1": ["-talent", "am", "set_am"],
+      "2": ["-talent", "night"]
+    }
+  }
+}

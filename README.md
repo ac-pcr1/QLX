@@ -577,7 +577,15 @@ closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.
 node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error
 node src/look/headless.js --show=examples/sample-show.qlx.json           # run it (RossTalk 7788, closures 7789)
 node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
+node tools/eos-to-qlx.js export.csv --map=stations/<id>/eos-qlx.map.json --out=stations/<id>/main.qlx.json \
+     --report=stations/<id>/main.eos-import.md                           # an Eos CSV export as a show file
+node tools/compare-shows.js --a=old.qlx.json --b=new.qlx.json            # patch and DMX, trigger by trigger
 ```
+
+The Eos CSV importer (`docs/design/2026-12-06-eos-import.md`) takes the console's CSV export (File, Export, CSV,
+with levels) and makes a show: channels become fixtures (a fixture may sit on a second address, `"also"`),
+groups, colour and intensity palettes, presets, a home palette, one look or overlay per cue, and the operator
+looks and triggers the map file names. Keep the export itself out of git (`*.csv` is ignored).
 
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
