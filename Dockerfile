@@ -14,7 +14,11 @@ COPY public ./public
 COPY config ./config
 COPY stations ./stations
 
-RUN mkdir -p /data && chown node:node /data
+# The server needs node alone (no npm dependencies), so the package managers that ship in the base image go: npm
+# bundles packages the Launch Trivy scan fails on (cross-spawn, CVE-2026-137199), and nothing here runs them.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && mkdir -p /data && chown node:node /data
 VOLUME /data
 
 # QLX_SETUP_PIN: set it (in Launch's environment) to fix the Setup PIN; leave it unset and the first unlock sets one.
