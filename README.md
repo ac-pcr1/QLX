@@ -567,6 +567,20 @@ docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop
 - `public/`: director panel, output monitor, demo backend, KGO 3D link
 - `tools/`: test sender, demo builder, Eos importer; `config/fixtures/`: the shared fixture profile library; `test/`: tests
 
+## Look engine (milestone 1, headless)
+
+A second engine, beside the one above, built around looks instead of cue lists: one show file, RossTalk and
+closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.md`.
+
+```
+node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error
+node src/look/headless.js --show=examples/sample-show.qlx.json           # run it (RossTalk 7788, closures 7789)
+node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
+```
+
+`--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
+change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
+
 ## Not built yet
 
 - KFSN's real patch, looks, hits and switcher macro names: waiting on KFSN.

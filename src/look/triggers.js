@@ -14,6 +14,14 @@
 // RossTalk is case sensitive for mapped text (as the switcher sends it); the built-in verbs are not.
 
 const lc = s => s.toLowerCase();
+
+// Run one command or a list of them; the result is the first failure, else the last result.
+export function execAll(engine, cmds, opts) {
+  if (!Array.isArray(cmds)) return engine.exec(cmds, opts);
+  let last = { ok: true };
+  for (const c of cmds) { const r = engine.exec(c, opts); if (!r.ok) return r; last = r; }
+  return last;
+}
 const spaceArg = s => (lc(s) === 'all' ? 'all' : s);
 
 export function rossTalkCommand(show, line) {
@@ -43,7 +51,7 @@ export function handleRossTalkLine(engine, line, by = 'rosstalk') {
   const r = rossTalkCommand(engine.show, line);
   if (!r) return null;
   if (r.error) { engine._log({ at: engine.now(), input: r.input, by, cmd: null, ok: false, message: r.error }); return { ok: false, message: r.error }; }
-  return engine.exec(r.cmd, { input: r.input, by });
+  return execAll(engine, r.cmd, { input: r.input, by });
 }
 
 // A contact closure: "CLOSE n" fires the mapped command; "OPEN n" fires its onOpen if it has one.
@@ -51,6 +59,6 @@ export function handleClosureInput(engine, n, state, by = 'closure') {
   const map = engine.show.triggers.closures[String(n)];
   const input = `Closure ${n} ${state}`;
   if (!map) { engine._log({ at: engine.now(), input, by, cmd: null, ok: false, message: 'NOT MAPPED' }); return { ok: false, message: 'NOT MAPPED' }; }
-  if (state === 'open') return map.onOpen ? engine.exec(map.onOpen, { input, by }) : { ok: true, ignored: true };
-  return engine.exec(map, { input, by });
+  if (state === 'open') return map.onOpen ? execAll(engine, map.onOpen, { input, by }) : { ok: true, ignored: true };
+  return execAll(engine, map, { input, by });
 }

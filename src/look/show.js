@@ -14,6 +14,7 @@
 //     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
 //                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
 //     "triggers": { "gpi": { "1": <command> }, "rosstalk": { "<exact text>": <command> }, "closures": { "3": <command> } } }
+//   (a trigger may also be a list of commands, run in order; a closure may carry "onOpen": <command or list>)
 // A <target> is a fixture id or a group id (one name space). A value is a number in physical units or
 // { "preset": "<id>" }; a target may also be { "preset": "<id>" } alone, meaning every parameter that preset holds.
 // Base looks are absolute: anything a look does not set goes to the space's home (AC, 2026-12-06).
@@ -280,7 +281,10 @@ export function compileShow(raw) {
   else for (const sect of ['gpi', 'rosstalk', 'closures']) {
     for (const [k, cmd] of Object.entries(t[sect] || {})) {
       if (k.startsWith('_')) continue;
-      const e = checkCommand(show, cmd) || (cmd?.onOpen != null ? checkCommand(show, cmd.onOpen) && `onOpen: ${checkCommand(show, cmd.onOpen)}` : null);
+      // A trigger is one command or a list run in order (a base look and its set overlay from one GPI).
+      const check = c => (Array.isArray(c) ? (c.length ? c.map(x => checkCommand(show, x)).find(Boolean) : 'empty command list') : checkCommand(show, c));
+      const open = isObj(cmd) ? cmd.onOpen : null;
+      const e = check(cmd) || (open != null && check(open) ? `onOpen: ${check(open)}` : null);
       if (e) err(`Trigger ${sect} "${k}": ${e}`);
       else show.triggers[sect][k] = cmd;
     }
