@@ -247,3 +247,14 @@ test('reloading the show keeps what is up, and drops what no longer exists', () 
   assert.equal(e.rt('interview').base.look, 'night');
   assert.equal(e.rt('interview').overlays.length, 0);
 });
+
+test('variable-CCT fixtures rest at the 5600 K whitepoint unless a look calls another', () => {
+  const { e, at } = rig();
+  for (const f of ['key-l', 'key-r', 'fill', 'flash1-key']) near(e.resolved()[show.fixtures[f].space][f].cct, 5600);
+  e.exec({ op: 'fire', space: 'interview', look: 'night', fade: 0 });
+  at(1);
+  near(e.resolved().interview['key-l'].cct, 3600);
+  e.exec({ op: 'release', space: 'interview' });
+  at(120_000);
+  for (const f of ['key-l', 'key-r', 'fill']) { near(e.resolved().interview[f].cct, 5600); near(e.resolved().interview[f].intensity, 0); }
+});

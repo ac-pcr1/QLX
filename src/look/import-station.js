@@ -91,13 +91,12 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
     for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
     if (dimmers) report.push(`Space ${s.id}: ${dimmers} address${dimmers > 1 ? 'es' : ''} with no fixture became one-channel dimmers`);
 
-    // A space-wide CCT master drives plain CCT channels. As in the existing engine, every look that
-    // lights something carries the master's default level on them; a dark look leaves them at 0.
-    let cctSet = null;
+    // A space-wide CCT master drives plain CCT channels. They rest at the master's default (the studio
+    // whitepoint) through home, lit or not, so they never sit anywhere else unless a look calls it.
     if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
       const c = s.cct, pct = ((c.default ?? 5600) - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
-      cctSet = [`${s.id}.${c.group}`, Math.round(pct * 100) / 100];
-      report.push(`Space ${s.id}: CCT master channels set to ${c.default ?? 5600} K in every lit look (no CCT master command yet)`);
+      S.home = { ...(S.home || {}), [`${s.id}.${c.group}`]: { intensity: Math.round(pct * 100) / 100 } };
+      report.push(`Space ${s.id}: CCT master channels rest at ${c.default ?? 5600} K through home (no CCT master command yet)`);
     }
 
     // Safe: the work lights group at full.
@@ -137,9 +136,6 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         set[`${s.id}.${wl}`] = { intensity: 0 };
       }
       const isWork = L.layer === 'work' || n === 'work';
-      if (cctSet && !isWork && (Object.values(L.groups || {}).some(v => v > 0) || Object.values(L.channels || {}).some(v => v > 0))) {
-        set[cctSet[0]] = { intensity: cctSet[1] };
-      }
       const timing = fadeTiming(L.fade);
       if (isWork) {
         // The work light is SAFE. With no work-lights group, the work look's levels become the space's safe

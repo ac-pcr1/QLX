@@ -18,7 +18,9 @@ home -> base look (crossfade from what was showing) -> overlays (priority, then 
      -> programmer -> grand master (intensity only) -> safe (work light)
 ```
 
-- GM sits under SAFE, so nothing dims the work light.
+- GM sits under SAFE, so nothing dims the work light (AC, Dec 6; KGO's work lights aren't on DMX anyway).
+- HOME: every variable-CCT fixture rests at the 5600 K studio whitepoint unless a look calls another
+  (`HOME_DEFAULT` in `params.js`; a profile slot's `home` or the space's `home` can change it per show).
 - Overlays merge LTP (crossfade) or HTP (intensity). An overlay can belong to an exclusive group (one set
   overlay at a time) and can be a hit: `{hold, retrigger: restart | ignore | stack}`; a hit releases itself.
 - FX slots in above overlays in milestone 3.
@@ -72,13 +74,23 @@ older record. This is the base for failover (milestone 5).
   one-channel dimmers.
 - The first look's layer holds base looks; other layers become exclusive overlays. A look's `then` becomes a
   trigger list.
-- The work-lights group, or else the `work` look, becomes SAFE.
-- A space CCT master puts its default level into every lit look.
+- The work-lights group, or else the `work` look, becomes SAFE. For KFSN this is provisional: there is no
+  KFSN lighting plan yet, so the work look comes up over the current look until someone says otherwise.
+- A space CCT master's channels rest at its default (the whitepoint) through home.
 - Not carried yet: chases (FX), the on-air flag, Companion CC triggers.
 
 Every base look in both station files renders the same DMX as the existing engine to within one step. The one
-intended difference: an unlit fixture rests its other channels at home (a bicolour panel at 5600 K) where the
-existing engine leaves 0.
+intended difference (AC, Dec 6): an unlit fixture rests its other channels at home, so a variable-CCT fixture
+sits at 5600 K where the existing engine leaves 0. This is Eos's startup HOME preset with the non-intensity
+parameters at their resting state.
+
+## KGO 3D
+
+KGO 3D's cue editor (merged into its main Dec 6) saves cues as looks through the existing server's
+`POST /api/spaces/:id/cues/save` and reads the live feed over the existing WebSocket. This PR leaves the server,
+the existing engine and both of those untouched, so the two don't conflict. Looks saved that way land in the
+existing engine's look store, which the station importer doesn't read yet; pointing KGO 3D at the look engine
+needs its HTTP and WebSocket side, which comes with the web UI (milestone 4).
 
 ## Not in milestone 1
 
@@ -86,3 +98,4 @@ existing engine leaves 0.
 - Programming and the CLI (M2): the programmer layer exists in the resolver but nothing types into it yet.
 - The Rust port. The existing engine is kept at Node/Rust parity; the look engine is Node only so far.
 - The real Eos show file: the sample and the two imported station files stand in until AC sends it.
+- Importers for standard show files (Eos, MA, CueServer) into `.qlx`: a later stage (AC, Dec 6).
