@@ -11,7 +11,7 @@ function rig() {
   let t = 1_000_000;
   const saved = [];
   const e = new LookEngine(show, { now: () => t, doc, onShowChange: d => saved.push(d) });
-  const run = (cmd, setup = true) => e.exec({ space: 'interview', ...cmd }, { setup });
+  const run = cmd => e.exec({ space: 'interview', ...cmd });
   const set = (targets, values, more = {}) => run({ op: 'set', layer: 'programmer', targets, values, ...more });
   const out = (opts) => e.resolved(t, opts).interview;
   return { e, run, set, out, saved, at: ms => { t = 1_000_000 + ms; } };
@@ -219,25 +219,22 @@ test('delete, copy, label and fields go through the same checks', () => {
   assert.match(run({ op: 'fields', kind: 'overlay', id: 'bg-red', set: { retrigger: 'stack' } }).message, /NOT A HIT/);
 });
 
-test('the Setup PIN guards groups and palettes only; looks, overlays, playback and typing do not need it', () => {
-  const { e, run, set } = rig();
-  assert.equal(set(['group:bg'], { intensity: 20, hue: 10, sat: 50 }, {}).ok, true);
-  assert.equal(run({ op: 'record', mode: 'record', kind: 'look', id: 'x' }, false).ok, true);
-  assert.equal(run({ op: 'fields', kind: 'look', id: 'x', set: { tags: ['a'] } }, false).ok, true);
-  assert.equal(run({ op: 'record', mode: 'record', kind: 'overlay', id: 'y' }, false).ok, true);
-  assert.equal(run({ op: 'delete', kind: 'overlay', id: 'y' }, false).ok, true);
-  assert.equal(run({ op: 'fire', look: 'day' }, false).ok, true);
-  assert.equal(run({ op: 'record', mode: 'record', kind: 'preset', id: 'cp3', number: 3, palette: 'color' }, false).message, 'SETUP PIN');
-  assert.equal(run({ op: 'record', mode: 'record', kind: 'group', id: 'g9', number: 9, targets: ['fix:fill'] }, false).message, 'SETUP PIN');
-  assert.equal(run({ op: 'delete', kind: 'preset', id: 'bg-blue' }, false).message, 'SETUP PIN');
-  assert.equal(e.doc.presets.cp3, undefined);
-  assert.equal(e.doc.groups.g9, undefined);
+test('no PIN for show edits: looks, overlays, groups and palettes record straight away', () => {
+  const { e } = rig();
+  const x = cmd => e.exec({ space: 'interview', ...cmd });
+  assert.equal(x({ op: 'set', layer: 'programmer', targets: ['group:bg'], values: { intensity: 20, hue: 10, sat: 50 } }).ok, true);
+  assert.equal(x({ op: 'record', mode: 'record', kind: 'look', id: 'x' }).ok, true);
+  assert.equal(x({ op: 'record', mode: 'record', kind: 'overlay', id: 'y' }).ok, true);
+  assert.equal(x({ op: 'record', mode: 'record', kind: 'preset', id: 'cp3', number: 3, palette: 'color' }).ok, true);
+  assert.equal(x({ op: 'record', mode: 'record', kind: 'group', id: 'g9', number: 9, targets: ['fix:fill'] }).ok, true);
+  assert.ok(e.doc.looks.x && e.doc.overlays.y && e.doc.presets.cp3 && e.doc.groups.g9);
+  assert.equal(x({ op: 'delete', kind: 'group', id: 'g9' }).ok, true);
 });
 
 test('a look recorded in one space can not be replaced from another', () => {
   const { e } = rig();
   e.exec({ op: 'set', space: 'flash1', layer: 'programmer', targets: ['fix:flash1-key'], values: { intensity: 50 } });
-  const r = e.exec({ op: 'record', space: 'flash1', mode: 'record', kind: 'look', id: 'day', replace: true }, { setup: true });
+  const r = e.exec({ op: 'record', space: 'flash1', mode: 'record', kind: 'look', id: 'day', replace: true });
   assert.equal(r.message, 'LOOK DAY IS IN INTERVIEW');
 });
 

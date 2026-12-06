@@ -24,7 +24,6 @@
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
 //   record kind 'fx': the selection becomes its targets; type? ('wave'|'chase'|'random'), param? for a new one
-// Every op that changes the show file needs the shared Setup PIN (exec option setup: true).
 import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 
@@ -153,9 +152,6 @@ export function rateProblem(rate) {
   return num(rate[ks[0]]) && rate[ks[0]] > 0 ? null : `${ks[0]} must be above 0`;
 }
 
-// Does this command change the show file?
+// Does this command change the show file? None of these need the Setup PIN: it guards config, triggers, TSL,
+// universes and patch on the server, not looks, overlays, groups or palettes (AC, Dec 6).
 export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
-// Setup (the shared PIN) guards the config pages only: groups and palettes here, with Patch on the server (AC, Dec 6).
-// Recording and editing looks and overlays, playback and typing levels don't need it.
-export const SETUP_KINDS = new Set(['group', 'preset']);
-export const needsSetup = cmd => editsShow(cmd) && SETUP_KINDS.has(cmd.kind);
