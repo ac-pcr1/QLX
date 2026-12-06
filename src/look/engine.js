@@ -3,24 +3,31 @@
 // The runtime state is small and plain JSON (which look is up and since when, which overlays, GM, safe), so it
 // can be saved, shown and copied to the standby. Fades are worked out from it by resolve.js at any time.
 //
-// Commands (one shape for triggers, the command line, OSC and the panel; see src/commands.js for the rest):
-//   { op: 'fire',     space?, look, fade? }          base look up (absolute against home)
-//   { op: 'overlay',  space?, overlay, on }          overlay in / out; a hit releases itself
-//   { op: 'release',  space | 'all' }                back to home: base, overlays, programmer
-//   { op: 'panic',    space | 'all', on? }           safe (work light) on, or off with on: false
-//   { op: 'gm',       space | 'all', level, time? }  grand master 0..100, intensity only, under safe
-//   { op: 'blackout', space | 'all', on? }
-import { checkCommand } from './show.js';
-import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel } from './resolve.js';
+// Commands: one shape for triggers, the command line, OSC and the panel. The list is in commands.js.
+// Changes to the show file (record, update, delete, copy, label, fields) need no PIN (AC, Dec 6): the Setup PIN
+// guards config, triggers, TSL, universes and patch on the server.
+import { checkCommand } from './commands.js';
+import { loadShow } from './show.js';
+import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
+import { expandTargets } from './targets.js';
+import { rangeOf, clamp } from './params.js';
+import { record, housekeeping } from './program.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
 const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
 
-const blankSpace = () => ({ base: null, overlays: [], programmer: [], gm: null, blackout: false, safe: false });
+// prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
+const blankSpace = () => ({ base: null, prev: null, overlays: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
+const fail = message => ({ ok: false, message });
+const up = s => String(s).toUpperCase();
 
 export class LookEngine {
-  constructor(show, { now = () => Date.now(), onLog = null, logSize = 500 } = {}) {
+  // doc: the show document the compiled show came from (loadShow(...).doc). Without it the show can't be edited.
+  // onShowChange(doc, warnings): called after every accepted edit, to save the file.
+  constructor(show, { now = () => Date.now(), onLog = null, logSize = 500, doc = null, onShowChange = null } = {}) {
     this.show = show;
+    this.doc = doc;
+    this.onShowChange = onShowChange;
     this.now = now;
     this.onLog = onLog;
     this.logSize = logSize;
@@ -53,12 +60,18 @@ export class LookEngine {
   _dropMissing() {
     for (const rt of Object.values(this.runtime.spaces)) {
       if (rt.base?.look && !this.show.looks[rt.base.look]) rt.base = { ...rt.base, look: null };
+      if (rt.prev?.look && !this.show.looks[rt.prev.look]) rt.prev = null;
       rt.overlays = rt.overlays.filter(i => this.show.overlays[i.overlay]);
+      // Layer entries whose fixture, parameter or palette has gone.
+      const ok = e => this.show.fixtures[e.f]?.params.has(e.p) && (typeof e.v === 'number' || this.show.presets[e.v?.preset]?.values[e.f]?.[e.p] != null);
+      rt.manual = (rt.manual || []).filter(ok);
+      rt.programmer = (rt.programmer || []).filter(ok);
     }
   }
 
   // ---- output ----
-  resolved(now = this.now()) { return resolve(this.show, this.runtime, now); }
+  // opts.preview: the stage map, where the programmer shows even on air.
+  resolved(now = this.now(), opts) { return resolve(this.show, this.runtime, now, opts); }
   // Drop hits and released overlays that have finished. Output is the same either way; this keeps the state short.
   tick(now = this.now()) {
     let changed = false;
@@ -77,7 +90,8 @@ export class LookEngine {
       out[id] = {
         look: rt.base?.look ?? null,
         overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100) })).filter(o => o.level > 0),
-        gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, programmer: rt.programmer.length,
+        gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
+        manual: rt.manual.length, programmer: rt.programmer.length, onStage: programmerOnStage(rt),
       };
     }
     return out;
@@ -109,11 +123,16 @@ export class LookEngine {
       case 'fire': return this._fire(cmd.look, now, cmd.fade);
       case 'overlay': return cmd.on === false ? this._overlayOff(cmd.overlay, now) : this._overlayOn(cmd.overlay, now);
       case 'release': for (const s of this._spaces(cmd.space)) this._release(s, now); return { ok: true, message: `RELEASED ${String(cmd.space).toUpperCase()}` };
+      case 'back': return this._back(cmd, now);
       case 'panic': for (const s of this._spaces(cmd.space)) this.rt(s).safe = cmd.on !== false; return { ok: true, message: `SAFE ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
       case 'gm':
         for (const s of this._spaces(cmd.space)) { const rt = this.rt(s); rt.gm = { from: gmLevel({ gm: rt.gm }, now), level: cmd.level, at: now, time: cmd.time ?? 0 }; }
         return { ok: true, message: `GM ${cmd.level} ${String(cmd.space).toUpperCase()}` };
       case 'blackout': for (const s of this._spaces(cmd.space)) this.rt(s).blackout = cmd.on !== false; return { ok: true, message: `BLACKOUT ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
+      case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
+      case 'set': return this._set(cmd, now);
+      case 'clear': return this._clear(cmd);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': return this._edit(cmd, now);
     }
     throw new Error(`unknown op ${cmd.op}`);
   }
@@ -124,16 +143,104 @@ export class LookEngine {
   _fire(lookId, now, fade) {
     const L = this.show.looks[lookId];
     const rt = this.rt(L.space);
+    rt.prev = { look: rt.base?.look ?? null };
     rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), ...(fade != null ? { fade } : {}) };
+    // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
+    if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
     return { ok: true, message: `TAKE ${L.name.toUpperCase()}` };
   }
 
   _release(space, now) {
     const rt = this.rt(space);
+    rt.prev = { look: rt.base?.look ?? null };
     rt.base = { look: null, at: now, from: this._snapshot(space, now) };
     for (const i of rt.overlays) releaseInst(this.show.overlays[i.overlay], i, now);
+    rt.manual = [];
     rt.programmer = [];
   }
+
+  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back with its own timing (or TIME);
+  // overlays, MANUAL and the programmer stay as they are. Going back swaps the two, so BACK again returns.
+  _back(cmd, now) {
+    const spaces = this._spaces(cmd.space).filter(s => this.rt(s).prev);
+    if (!spaces.length) return fail('NOTHING TO GO BACK TO');
+    const names = [];
+    for (const s of spaces) {
+      const rt = this.rt(s), to = rt.prev.look;
+      rt.prev = { look: rt.base?.look ?? null };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), ...(cmd.fade != null ? { fade: cmd.fade } : {}) };
+      names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
+    }
+    return { ok: true, message: `BACK TO ${names.join(', ')}` };
+  }
+
+  // ---- programming ----
+  // Type values into a space's programmer or MANUAL. Only fixtures that have the parameter take it; a palette
+  // reference only lands where the palette holds a value. Relative values (+10) and fades start from what shows now.
+  _set(cmd, now) {
+    const show = this.show, rt = this.rt(cmd.space), S = show.spaces[cmd.space];
+    const { fixtures, errors } = expandTargets(show, cmd.space, cmd.targets);
+    if (errors.length) return fail(errors[0]);
+    if (!fixtures.length) return fail('NOTHING SELECTED');
+    // What shows at this layer now: the programmer sees itself (stage map), MANUAL sees what is under the programmer.
+    const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
+    const cur = resolveSpace(show, S, under, now, { preview: true, masters: false });
+    const adds = [];
+    for (const f of fixtures) {
+      const F = show.fixtures[f];
+      for (const [p, v] of Object.entries(cmd.values || {})) {
+        if (!F.params.has(p)) continue;
+        const [lo, hi] = rangeOf(p);
+        if (typeof v === 'number') adds.push({ f, p, v: clamp(v, lo, hi) });
+        else if (v.rel != null) adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) + v.rel, lo, hi) });
+        else if (show.presets[v.preset].values[f]?.[p] != null) adds.push({ f, p, v: { preset: v.preset } });
+      }
+      for (const id of cmd.presets || []) for (const p of Object.keys(show.presets[id].values[f] || {})) {
+        if (F.params.has(p)) adds.push({ f, p, v: { preset: id } });
+      }
+    }
+    if (!adds.length) {
+      const what = [...Object.keys(cmd.values || {}), ...(cmd.presets || [])].map(up).join(' ');
+      return fail(`NO ${what} IN SELECTION`);
+    }
+    let list = rt[cmd.layer];
+    for (const a of adds) {
+      const e = { ...a, at: now };
+      if (cmd.time != null) { e.from = cur[a.f]?.[a.p] ?? 0; e.t = cmd.time; }
+      list = list.filter(x => !(x.f === a.f && x.p === a.p));
+      list.push(e);
+    }
+    rt[cmd.layer] = list;
+    const n = new Set(adds.map(a => a.f)).size;
+    return { ok: true, message: `${up(cmd.layer)} ${n} FIXTURE${n > 1 ? 'S' : ''}` };
+  }
+
+  // Empty a layer, or take some fixtures out of it. With release, the only way out of the programmer.
+  _clear(cmd) {
+    const rt = this.rt(cmd.space);
+    if (!cmd.targets?.length) { rt[cmd.layer] = []; return { ok: true, message: `CLEARED ${up(cmd.layer)}` }; }
+    const { fixtures, errors } = expandTargets(this.show, cmd.space, cmd.targets);
+    if (errors.length) return fail(errors[0]);
+    rt[cmd.layer] = rt[cmd.layer].filter(e => !fixtures.includes(e.f));
+    return { ok: true, message: `${up(cmd.layer)} ${fixtures.length} OUT` };
+  }
+
+  // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
+  _edit(cmd, now) {
+    if (!this.doc) return fail('SHOW NOT EDITABLE');
+    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now) : housekeeping(this.show, this.doc, cmd);
+    if (!r.ok) return r;
+    const loaded = loadShow(r.doc);
+    if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    this.doc = loaded.doc;
+    this.setShow(loaded.show);
+    if (r.programmer) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
+    this.onShowChange?.(this.doc, loaded.warnings);
+    return { ok: true, message: r.message };
+  }
+
+  // The value a layer entry shows now (for a programmer sheet).
+  layerValue(e, now = this.now()) { return layerValue(this.show, e, now); }
 
   _overlayOn(id, now) {
     const O = this.show.overlays[id];
@@ -175,5 +282,5 @@ export class LookEngine {
   }
 
   // Resolved parameters for one space (tests and the SOURCE view).
-  space(id, now = this.now()) { return resolveSpace(this.show, this.show.spaces[id], this.rt(id), now); }
+  space(id, now = this.now(), opts) { return resolveSpace(this.show, this.show.spaces[id], this.rt(id), now, opts); }
 }

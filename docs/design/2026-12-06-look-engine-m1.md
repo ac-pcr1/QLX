@@ -112,7 +112,7 @@ needs its HTTP and WebSocket side, which comes with the web UI (milestone 4).
 ## Not in milestone 1
 
 - FX, chases and hit chases (M3); the on-air flag; a CCT master command; OSC and HTTP inputs.
-- Programming and the CLI (M2): the programmer layer exists in the resolver but nothing types into it yet.
+- Programming and the CLI: milestone 2, `2026-12-06-look-engine-m2.md`.
 - The Rust port. The existing engine is kept at Node/Rust parity; the look engine is Node only so far.
 - The real Eos show file: the sample and the two imported station files stand in until AC sends it.
 - Importers for standard show files (Eos, MA, CueServer) into `.qlx`: a later stage (AC, Dec 6).

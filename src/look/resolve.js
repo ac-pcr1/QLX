@@ -8,9 +8,11 @@
 //   2. base look     absolute against home, faded from the state it started from
 //   3. overlays      by priority, then start time; LTP crossfade or HTP intensity; hits run in, hold, out
 //   4. (FX)          milestone 3
-//   5. programmer    runtime entries, top of the playback stack
-//   6. grand master  intensity only
-//   7. safe          work light values, snap, nothing above them
+//   5. manual        live operator fixes typed on RUN pages (cleared on TAKE unless the space keeps them)
+//   6. programmer    typed on EDIT pages; reaches the stage only while the space is off air (AC, 12-06), but
+//                    always shows in the preview (the stage map)
+//   7. grand master  intensity only
+//   8. safe          work light values, snap, nothing above them
 // Then output.js applies trim and the profile and writes DMX.
 import { classOf, lerpParam, progress, classTime, delayOf, EMITTERS } from './params.js';
 import { slotHome } from './profile.js';
@@ -131,20 +133,46 @@ export function gmLevel(rt, now) {
   return lerpParam('intensity', g.from ?? g.level, g.level, progress(now, g.at ?? 0, g.time ?? 0));
 }
 
+// A manual or programmer entry: { f, p, v, at?, from?, t? }. v is the target (a number or { preset }); with a
+// time t (seconds, or { up, down }) it fades from `from`, the value showing when it was typed.
+export function layerValue(show, e, now) {
+  const v = entryValue(show, e);
+  if (v == null || e.from == null || e.t == null) return v;
+  const t = typeof e.t === 'object' ? (v > e.from ? e.t.up ?? e.t.down : e.t.down ?? e.t.up) : e.t;
+  return lerpParam(e.p, e.from, v, progress(now, e.at ?? 0, t ?? 0));
+}
+function applyLayer(show, st, entries, now) {
+  for (const e of entries) {
+    const v = layerValue(show, e, now);
+    if (v == null) continue;
+    const o = st[e.f] ||= {};
+    o[e.p] = v;
+    const cm = cmOf(e.p);
+    if (cm) o._cm = cm;
+  }
+}
+
+// Is the programmer reaching the stage? (the amber ON STAGE badge)
+export const programmerOnStage = rt => !!rt?.programmer?.length && !rt.onAir;
+
 // One space: { fixture: { param: value, _cm } }.
-export function resolveSpace(show, S, rt = {}, now = 0) {
+//   preview: true   the stage map: the programmer shows even on air
+//   masters: false  leave out GM, blackout and safe (RECORD ... STAGE)
+export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, masters = true } = {}) {
   const st = copy(baseState(show, S, rt.base, now));
   applyOverlays(show, st, rt.overlays || [], now);
-  if (rt.programmer?.length) applyEntries(show, st, rt.programmer);
+  if (rt.manual?.length) applyLayer(show, st, rt.manual, now);
+  if (rt.programmer?.length && (preview || !rt.onAir)) applyLayer(show, st, rt.programmer, now);
+  if (!masters) return st;
   const g = gmLevel(rt, now);
   if (g < 100) for (const o of Object.values(st)) if (o.intensity != null) o.intensity *= g / 100;
   if (rt.safe) applyEntries(show, st, S.safe);
   return st;
 }
 
-// Every space. runtime = { spaces: { id: { base, overlays, programmer, gm, blackout, safe } } }
-export function resolve(show, runtime, now) {
+// Every space. runtime = { spaces: { id: { base, overlays, manual, programmer, onAir, gm, blackout, safe } } }
+export function resolve(show, runtime, now, opts) {
   const out = {};
-  for (const S of Object.values(show.spaces)) out[S.id] = resolveSpace(show, S, runtime?.spaces?.[S.id], now);
+  for (const S of Object.values(show.spaces)) out[S.id] = resolveSpace(show, S, runtime?.spaces?.[S.id], now, opts);
   return out;
 }
