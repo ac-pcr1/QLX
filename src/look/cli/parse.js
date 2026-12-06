@@ -68,14 +68,15 @@ export function tokenize(line) {
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
-    // "+" joins items inside one (c143+c122, 101+105a5); a word that starts with + (AT +10) is a relative level.
+    // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
+    // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.
     // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
-    const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|[@+]/g)];
+    const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@|\+|-(?=[A-Za-z])/g)];
     const last = all[all.length - 1]?.[0] ?? '';
     const tail = all.length > 1 && /^l/i.test(last) && !KEYPAD[last.toUpperCase()] && /\d$/.test(all[all.length - 2][0]) ? all[all.length - 1] : null;
     const parts = tail ? all.slice(0, -1) : all;
-    const glued = (parts.length > 1 || (tail && parts.length)) && /\d/.test(w) && !w.startsWith('+') && all.map(p => p[0]).join('') === w
-      && parts.every(p => /^[\d@+]/.test(p[0]) || KEYPAD[p[0].toUpperCase()]);
+    const glued = (parts.length > 1 || (tail && parts.length)) && /\d/.test(w) && !/^[+-]\d/.test(w) && all.map(p => p[0]).join('') === w
+      && parts.every(p => /^[\d@+-]/.test(p[0]) || KEYPAD[p[0].toUpperCase()]);
     if (glued) {
       for (const p of parts) {
         const k = KEYPAD[p[0].toUpperCase()], at = a + p.index, to = at + p[0].length;
