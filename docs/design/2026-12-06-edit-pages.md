@@ -175,6 +175,13 @@ can point at a look, so one look can be used by many cues. Eos analogy: a look i
 cue is a cue.
 
 ### 4.2 Record target = what is open in the editor
+**§4 decided: yes (AC, 2026-12-06).**
+
+- **A named target works on every page.** `RECORD GROUP 7` records group 7 from the current channel selection
+  whether you are on CUES, SUBS or EDIT; it never touches the open cue. The page only decides what a **bare**
+  `RECORD` / `UPDATE` means (EDIT: the open look or cue; CUES: the selected cue, from stage). Same line, same result
+  everywhere, so macros and RossTalk (which have no page) behave the same. The answer says what was written
+  (`GROUP 7 RECORDED · 12 CH`); with nothing selected it refuses (`NOTHING SELECTED`).
 - EDIT opens one target at a time. Today it can be a **look**; proposed: it can also be a **cue**.
   Selecting `LOOK NIGHT` or `CUE 2/5` on the line (or clicking it in the LOOKS / LISTS column on EDIT) opens it blind.
   The editor header names the target: `EDITING · CUE 2/5 · LIST 2 TRACK` or `EDITING · LOOK NIGHT v7`.
