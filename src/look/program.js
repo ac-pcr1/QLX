@@ -61,7 +61,7 @@ export function compactSet(show, space, map) {
 
 // A palette's own "values" (not its by-type "profiles") as one value per fixture and parameter: a fixture's own block
 // wins over a group's, and the first group to name a fixture wins (as the show loader reads it).
-function rawValues(show, values) {
+export function rawValues(show, values) {
   const map = new Map();
   for (const [t, ps] of Object.entries(values || {})) {
     const own = !!show.fixtures[t];
@@ -236,6 +236,27 @@ function retype(o, type, param) {
     o[k] = d[k];
   }
   return o;
+}
+
+// A palette's stored values edited in place, fixture by fixture (PALETTES > preset detail, AC Dec 6): no programmer
+// round trip. { op: 'palvalue', id, fixtures, param, value }: value sets that parameter on those fixtures, null takes it
+// out; param '*' with null takes the fixtures out of the palette. By-type values (profiles) are left as they are.
+export function paletteValue(show, doc, cmd) {
+  const next = structuredClone(doc);
+  const P = next.presets[cmd.id];
+  const name = label('preset', cmd.id, show);
+  const all = rawValues(show, P.values);
+  let n = 0;
+  for (const f of cmd.fixtures) {
+    if (cmd.param === '*') { for (const k of [...all.keys()]) if (unkey(k)[0] === f) { all.delete(k); n++; } continue; }
+    if (!show.fixtures[f]?.params.has(cmd.param)) continue;
+    const k = key(f, cmd.param);
+    if (cmd.value === null) { if (all.delete(k)) n++; } else { all.set(k, round(cmd.value)); n++; }
+  }
+  if (!n) return fail(`${name}: NOTHING TO CHANGE`);
+  P.values = compactSet(show, null, all);
+  const who = cmd.fixtures.length === 1 ? `FIX ${up(show.fixtures[cmd.fixtures[0]]?.label ?? cmd.fixtures[0])}` : `${cmd.fixtures.length} FIXTURES`;
+  return { ok: true, doc: next, message: cmd.param === '*' ? `${name}: ${who} TAKEN OUT` : `${name} ${who} ${up(cmd.param)} ${cmd.value === null ? 'TAKEN OUT' : cmd.value}` };
 }
 
 // DELETE, COPY ... TO, LABEL. A delete that would leave a dangling reference (a trigger, a look using a palette)

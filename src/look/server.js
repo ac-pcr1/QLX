@@ -3,6 +3,8 @@
 // sACN and TSL tally out; the panel over HTTP and a WebSocket live feed.
 //
 //   node src/look/server.js --show=examples/sample-show.qlx.json [--port=8080]
+//   node src/look/server.js                      shows/show.qlx.json (empty the first time; the web UI offers the demos)
+//   node src/look/server.js --show=demo:film-set   a fresh copy of examples/film-set.qlx.json in shows/
 //   node src/look/server.js --station=<id>       stations/<id>/show.qlx.json, made from station.json the first time
 //   node src/look/server.js --data=/data/kgo     <dir>/show.qlx.json (Docker): the station is --station, else LX_STATION
 //
@@ -44,6 +46,9 @@ import { showFromStation } from './import-station.js';
 import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 import { keyCommand, companionSheet } from './deck.js';
 import { VERSION, buildInfo, updateWatcher } from '../version.js';
+import { rawValues } from './program.js';
+import { PARAMS } from './params.js';
+import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -77,8 +82,17 @@ export async function startLookServer(opts = {}) {
   const log = opts.quiet ? () => {} : console.log;
   const warn = opts.quiet ? () => {} : console.warn;
   const station = opts.station ?? (opts.data ? defaultStation(ROOT) : null);
-  const showPath = opts.show || (station ? stationShow(String(station), { log, dir: opts.data || null }) : null);
-  if (!showPath) throw new Error('Say which show: --show=path/to/show.qlx.json, --station=<id>, or --data=<dir> with LX_STATION');
+  // --show=demo:<name> runs a fresh copy of a demo. With no show at all, QLX starts on shows/show.qlx.json, made empty
+  // the first time; the web UI then offers the demos or an empty show (firstStart).
+  const shows = opts.shows || path.join(ROOT, 'shows');
+  const demoArg = typeof opts.show === 'string' && /^demo:/i.test(opts.show) ? opts.show.slice(5) : null;
+  const noShowArg = !opts.show && station == null;
+  let showPath = demoArg != null ? prepareDemoShow(demoArg, { into: opts.data || shows, dir: opts.examples, log })
+    : opts.show || (station != null ? stationShow(String(station), { log, dir: opts.data || null }) : null);
+  if (noShowArg) {
+    showPath = path.join(shows, 'show.qlx.json');
+    if (!fs.existsSync(showPath)) { fs.mkdirSync(shows, { recursive: true }); writeJsonAtomic(showPath, emptyShow({ firstStart: true })); log(`No show given: started an empty show at ${showPath}`); }
+  }
   const loaded = loadShowFile(showPath);
   loaded.warnings.forEach(w => warn(`warning: ${w}`));
   let warnings = loaded.warnings;
@@ -276,6 +290,8 @@ export async function startLookServer(opts = {}) {
 
   // ---- what the panel reads ----
   const order = {};
+  // First start: QLX was started with no show and the show is still the empty one. The web UI offers the demos.
+  const firstStart = () => noShowArg && !!engine.doc?._firstStart && isEmptyShow(engine.doc);
   const showSummary = () => {
     const s = engine.show;
     for (const S of Object.values(s.spaces)) order[S.id] = S.fixtures;
@@ -283,7 +299,7 @@ export async function startLookServer(opts = {}) {
     const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
     return {
-      name: s.name, seq: showSeq, warnings,
+      name: s.name, seq: showSeq, warnings, firstStart: firstStart(),
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0 })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
@@ -464,6 +480,21 @@ export async function startLookServer(opts = {}) {
       return runLine(bar, String(b.line).slice(0, 500));
     },
     // ---- show files: export, history, restore, import ----
+    // What a palette holds, fixture by fixture (PALETTES > preset detail). Edits go back as { op: 'palvalue' }.
+    'GET /api/preset': q => {
+      const id = q.get('id'), P = engine.doc?.presets?.[id];
+      if (!P || !engine.show.presets[id]) return { ok: false, message: 'NO SUCH PRESET' };
+      const per = {};
+      for (const [k, v] of rawValues(engine.show, P.values)) { const [f, p] = k.split('\u0000'); (per[f] ||= {})[p] = v; }
+      const order = new Map(Object.values(engine.show.spaces).flatMap(S => S.fixtures).map((f, i) => [f, i]));
+      const fixtures = Object.keys(per).filter(f => engine.show.fixtures[f]).sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
+      const used = new Set(fixtures.flatMap(f => Object.keys(per[f])));
+      return { ok: true, id, name: P.name ?? id, number: P.number ?? null, palette: P.palette ?? 'all',
+        params: PARAMS.filter(p => used.has(p)),
+        rows: fixtures.map(f => { const F = engine.show.fixtures[f]; return { f, label: F.label, space: F.space, profile: F.profile, params: [...F.params], values: per[f] }; }),
+        byType: Object.entries(P.profiles || {}).map(([profile, values]) => ({ profile, name: engine.doc.profiles?.[profile]?.name || profile, values })),
+        groups: Object.keys(P.values || {}).filter(t => engine.show.groups[t]).map(t => engine.show.groups[t].number != null ? `GROUP ${engine.show.groups[t].number}` : `GROUP ${engine.show.groups[t].name}`) };
+    },
     'GET /api/show/export': () => ({ download: { name: `${String(engine.doc?.name || 'show').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'show'}-${stamp()}.qlx.json`, body: JSON.stringify(engine.doc, null, 1) } }),
     'GET /api/show/history': () => ({ ok: true, items: listHistory() }),
     // SAVE: write the show file again and keep a copy in HISTORY. No PIN: it changes nothing.
@@ -486,6 +517,24 @@ export async function startLookServer(opts = {}) {
       return kept ? { ok: true, message: `SAVED AS ${name.toUpperCase()}`, ...saveInfo, kept } : { ok: false, message: 'VERSION NOT SAVED' };
     },
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
+    // ---- demos (examples/), and a new empty show. Opening one replaces the show with a copy; the current show goes
+    // to HISTORY first. The Setup PIN is asked as for OPEN SHOW, except on a first start (nothing there to lose).
+    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
+    'POST /api/show/demo': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const r0 = readDemo(b.id, opts.examples); if (!r0) return { ok: false, message: 'NO SUCH DEMO' };
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, `before demo ${r0.demo.id}`);
+      const r = engine.replaceDoc(r0.doc, `OPENED DEMO ${r0.demo.name.toUpperCase()}`);
+      return r.ok ? { ...r, kept } : r;
+    },
+    'POST /api/show/new': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const space = String(b.space || '').trim().slice(0, 40), name = String(b.name || '').trim().slice(0, 80);
+      if (!space) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before new show');
+      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space }), 'NEW SHOW');
+      return r.ok ? { ...r, kept } : r;
+    },
     'POST /api/show/restore': (q, b, req) => {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const f = histFile(b.file); if (!f) return { ok: false, message: 'NO SUCH COPY' };

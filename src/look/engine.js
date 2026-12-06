@@ -11,7 +11,7 @@ import { loadShow } from './show.js';
 import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
-import { record, housekeeping } from './program.js';
+import { record, housekeeping, paletteValue } from './program.js';
 import { configEdit, homeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 
@@ -152,7 +152,7 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': return this._edit(cmd, now);
     }
     throw new Error(`unknown op ${cmd.op}`);
   }
@@ -253,7 +253,7 @@ export class LookEngine {
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
     const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
-      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);

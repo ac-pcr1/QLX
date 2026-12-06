@@ -10,3 +10,4 @@ config/eos/*.report.md
 stations/*/data/
 stations/*/eos.report.md
 stations/*/show.history/
+shows/

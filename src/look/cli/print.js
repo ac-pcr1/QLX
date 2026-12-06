@@ -76,6 +76,7 @@ export function printCommand(show, cmd, ctx = {}) {
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}${cmd.name ? ` LABEL ${cmd.name}` : ''}`;
     }
     case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
+    case 'palvalue': return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'TAKEN OUT' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
     case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;

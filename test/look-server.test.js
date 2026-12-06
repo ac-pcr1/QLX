@@ -89,7 +89,7 @@ test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the too
   const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
   assert.match(edit, /class: `rowtap pk-\$\{/, 'each row carries its kind');
   assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
-  assert.doesNotMatch(edit, /'APPLY'/, 'no APPLY button on every row');
+  assert.equal((edit.match(/'APPLY'/g) || []).length, 1, 'no APPLY button on every row: one, in the open palette');
   assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
   assert.match(edit, /`PRESET \$\{P\.number\}`/, 'presets show as PRESET n');
   assert.match(edit, /'HOME PALETTE…'/, 'the home palette opens from the toolbar, not under the list');

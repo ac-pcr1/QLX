@@ -359,6 +359,21 @@ table.t tr.refused td{color:#ff8a80}
 @media print{.actbar{position:static;box-shadow:none}}
 @media print{#top,#cmd{display:none}#page{height:auto}}
 .homepal{margin-top:14px}
+/* PALETTES: list on the left, the open palette's values on the right (stacked on narrow screens). */
+.palsplit.open{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.4fr);gap:12px;align-items:start}
+.palsplit .pallist{min-width:0}
+.paldet{position:sticky;top:8px;max-height:calc(100vh - 160px);display:flex;flex-direction:column;gap:8px;min-width:0}
+.paldet .hd{display:flex;align-items:center;gap:8px;font:600 14px var(--mono)}
+.paldet .hd .r{margin-left:auto;display:flex;gap:6px}
+.paldet .pdscroll{overflow:auto;min-height:0}
+.pdtab td,.pdtab th{padding:3px 6px;white-space:nowrap}
+.pdtab td.pf{font:600 12px var(--mono);color:var(--dim)}
+.pdtab td.pl{font:500 12px var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.pdtab input[type=text]{width:7ch;padding:3px 5px;font:13px var(--mono);text-align:right}
+.pdtab tr.bulk td{border-bottom:1px solid var(--ln);background:var(--p2)}
+.pdtab tr.sel td{background:color-mix(in srgb,var(--next) 12%,transparent)}
+.paldet .pdtype{font-size:12px;display:flex;flex-direction:column;gap:3px}
+@media (max-width:900px){.palsplit.open{grid-template-columns:minmax(0,1fr)}.paldet{position:static;max-height:none}}
 /* PALETTES: colour-coded by kind; the reference and kind in the kind's colour, the row lightly tinted. */
 .paltab tr.pk-color{--pk:#c77dff} .paltab tr.pk-intensity{--pk:#f0b429} .paltab tr.pk-all{--pk:#4ea3ff}
 /* Alternating light tint by kind, so rows scan at a glance (AC, Dec 6). */

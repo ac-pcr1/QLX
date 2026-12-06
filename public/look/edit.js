@@ -347,6 +347,71 @@
       rows.length ? h('table', { class: 't' }, h('tr', {}, ['FIXTURE TYPE', 'SETPOINT', ''].map(x => h('th', {}, x))), rows) : h('p', { class: 'dim m' }, 'NO COLOUR FIXTURES IN THIS SPACE'));
   }
 
+  // ---------- PALETTE DETAIL ----------
+  // What a palette holds, fixture by fixture, edited in place (AC, Dec 6: "how do I know what's actually in it ... and
+  // how do I edit it?"). Each cell saves on Enter or when you leave it; blank takes that value out. Tick rows, then use
+  // the TICKED row to set a parameter on all of them at once. x takes a fixture out of the palette. No PIN, no programmer.
+  let detTicked = new Set(), detFor = null;
+  const fmtV = v => (typeof v === 'number' ? String(v) : v == null ? '' : JSON.stringify(v));
+  async function palDetail(force = false) {
+    const box = $('#pdet'); if (!box) return;
+    $('#psplit').classList.toggle('open', !!palPick);
+    if (!palPick) { box.hidden = true; box.dataset.s = ''; return; }
+    box.hidden = false;
+    const key = `${palPick}:${Q.show.seq}`;
+    if (!force && box.dataset.s === key) return;
+    if (!force && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    box.dataset.s = key;
+    if (detFor !== palPick) { detTicked = new Set(); detFor = palPick; }
+    const id = palPick, d = await Q.call('GET', `/api/preset?id=${encodeURIComponent(id)}`);
+    if (id !== palPick) return;
+    if (!d.ok) { box.replaceChildren(h('p', { class: 'dim m' }, d.message || 'NOT FOUND')); return; }
+    detTicked = new Set([...detTicked].filter(f => d.rows.some(r => r.f === f)));
+    // A single cell keeps its focus (Tab to the next one); a TICKED set or a take-out redraws the table.
+    const send = async (fixtures, param, value, redraw = fixtures.length > 1 || param === '*') => {
+      const r = await Q.send({ op: 'palvalue', id, fixtures, param, value });
+      if (redraw && r.ok !== false) palDetail(true);
+    };
+    const num = (cur, onSet, opts = {}) => {
+      const inp = h('input', { class: 'm', type: 'text', inputmode: 'decimal', value: fmtV(cur), placeholder: opts.ph ?? '', disabled: !!opts.disabled, title: opts.title || '' });
+      let last = inp.value;
+      const go = () => {
+        const v = inp.value.trim(); if (v === last) return;
+        if (v !== '' && !/^-?\d+(\.\d+)?$/.test(v)) { Q.toast('A NUMBER, OR BLANK TO TAKE IT OUT', true); inp.value = last; return; }
+        last = v; onSet(v === '' ? null : +v, inp);
+      };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } if (e.key === 'Escape') { inp.value = last; inp.blur(); } });
+      inp.addEventListener('change', go);
+      return inp;
+    };
+    const tickAll = h('input', { type: 'checkbox', title: 'Tick all', checked: d.rows.length && detTicked.size === d.rows.length,
+      onchange: e => { detTicked = e.target.checked ? new Set(d.rows.map(r => r.f)) : new Set(); palDetail(true); } });
+    const nT = detTicked.size;
+    const bulk = h('tr', { class: 'bulk' }, h('td', {}, tickAll), h('td', { colspan: 2, class: 'dim m' }, nT ? `TICKED (${nT})` : 'TICK ROWS TO SET SEVERAL'),
+      ...d.params.map(p => h('td', {}, num('', v => { if (v !== null) send([...detTicked], p, v); }, { disabled: !nT, ph: nT ? U(p) : '', title: `Set ${U(p)} on the ticked fixtures` }))),
+      h('td', {}, h('button', { class: 'mini danger', disabled: !nT, title: 'Take the ticked fixtures out of this palette', onclick: async () => {
+        if (await Q.confirm(`Take ${nT} fixture${nT > 1 ? 's' : ''} out of ${palLabel(id)}?`, 'TAKE OUT', true)) { send([...detTicked], '*', null); detTicked = new Set(); }
+      } }, 'OUT')));
+    const rows = d.rows.map(r => h('tr', { class: detTicked.has(r.f) ? 'sel' : '' },
+      h('td', {}, h('input', { type: 'checkbox', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
+      h('td', { class: 'pf' }, r.f), h('td', { class: 'pl' }, U(r.label || '')),
+      ...d.params.map(p => h('td', {}, r.params.includes(p)
+        ? num(r.values[p], v => send([r.f], p, v), { ph: '—', title: `${U(r.label || r.f)} ${U(p)}. Blank takes it out.` })
+        : h('span', { class: 'dim' }, ''))),
+      h('td', {}, h('button', { class: 'mini', title: 'Take this fixture out of the palette', onclick: () => send([r.f], '*', null) }, '×'))));
+    box.replaceChildren(
+      h('div', { class: 'hd' }, h('b', {}, `${palLabel(id)} · ${U(d.name)}`),
+        h('span', { class: 'r' },
+          h('button', { title: 'Apply to the selected fixtures', disabled: !selectedFixtures().size, onclick: () => Q.line(palRef(id)) }, 'APPLY'),
+          h('button', { class: 'mini', title: 'Close', onclick: () => { palPick = null; Q.render(); } }, '×'))),
+      h('div', { class: 'dim m pdsum' }, `${d.rows.length} FIXTURE${d.rows.length === 1 ? '' : 'S'} · ${d.params.map(U).join(' ') || 'NO VALUES'}${d.groups.length ? ` · STORED BY ${d.groups.join(', ')}` : ''}`),
+      d.rows.length ? h('div', { class: 'pdscroll' }, h('table', { class: 't pdtab' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), ...d.params.map(p => h('th', {}, U(p))), h('th', {}, '')),
+        bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'),
+      d.byType.length ? h('div', { class: 'pdtype' }, h('div', { class: 'k' }, 'BY FIXTURE TYPE'),
+        d.byType.map(t => h('div', { class: 'm' }, `${U(t.name)}: ${Object.entries(t.values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · ')}`))) : null);
+  }
+
   // ---------- PALETTES ----------
   const KORD = { color: 1, intensity: 2, all: 3 };
   const homeIds = () => new Set(Q.show.spaces.map(S => S.homePalette).filter(Boolean));
@@ -368,14 +433,15 @@
       const acts = h('span', { class: 'palacts', id: 'palacts' });
       root.append(h('div', { class: 'pad' },
         Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, PRESET 5, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
-        h('table', { class: 't paltab', id: 'ptab' }), h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
+        h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('table', { class: 't paltab', id: 'ptab' })), h('div', { class: 'panel paldet', id: 'pdet', hidden: true })),
+        h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
       $('#paltitle').textContent = 'PALETTES';
     },
     render() {
       const home = homeIds();
       const q = Q.findText('palq');
       if (q && homeView) homeView = false;
-      $('#ptab').hidden = homeView; $('#phome').hidden = !homeView;
+      $('#psplit').hidden = homeView; $('#phome').hidden = !homeView;
       if (homeView) homePalette();
       const all = Object.entries(Q.show.presets).filter(([id]) => !home.has(id));
       if (palPick && !Q.show.presets[palPick]) palPick = null;
@@ -390,10 +456,12 @@
         h('button', { disabled: !P0, onclick: () => ask(`Label for ${palLabel(palPick)}:`, v => `LABEL ${ref0} ${v}`, P0.name) }, 'LABEL…'),
         h('button', { class: 'danger', disabled: !P0, onclick: async () => { if (await Q.confirm(`DELETE ${palLabel(palPick)}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
       if (homeView) return;
+      palDetail();
       $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'pref'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND')),
         ...rows.map(([id, P]) => { const k = kindOf(P);
           return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palLabel(id)} to the selection`,
-            onclick: () => { palPick = id; Q.line(palRef(id)); },
+            // Tap: open what's in it; with fixtures selected, also apply it to them (as before).
+            onclick: () => { palPick = id; if (selectedFixtures().size) Q.line(palRef(id)); else Q.render(); },
             oncontextmenu: e => { e.preventDefault(); palPick = id; Q.render(); } },
             h('td', { class: 'pref' }, P.number != null ? palLabel(id) : ''),
             h('td', { class: 'pname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name)),

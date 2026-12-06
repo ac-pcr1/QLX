@@ -67,7 +67,7 @@ export function tokenize(line) {
     const prev = String(out[out.length - 1] ?? '').toUpperCase();
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
-    // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF.
+    // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
     // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
     // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.
     // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
@@ -94,7 +94,8 @@ export function tokenize(line) {
   return { tokens: out, force, spans, text };
 }
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
-const KEYPAD = { G: 'GROUP', GR: 'GROUP', C: 'CH', CH: 'CH', CHAN: 'CH', T: true, A: true, F: 'FULL', FL: 'FULL', O: 'OUT', AF: ['AT', 'FULL'], AFL: ['AT', 'FULL'], AO: ['AT', 'OUT'] };
+// CP200, IP10, PR201: palettes glued to their number, like G5 (AC, Dec 6).
+const KEYPAD = { G: 'GROUP', GR: 'GROUP', C: 'CH', CH: 'CH', CHAN: 'CH', CP: 'CP', IP: 'IP', PR: 'PR', T: true, A: true, F: 'FULL', FL: 'FULL', O: 'OUT', AF: ['AT', 'FULL'], AFL: ['AT', 'FULL'], AO: ['AT', 'OUT'] };
 // A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
 const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE)$/;
 
