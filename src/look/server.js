@@ -133,14 +133,13 @@ export async function startLookServer(opts = {}) {
 
   // ---- command lines: one bar per panel tab (selection, open object, history), plus RossTalk and OSC ----
   const bars = new Map();
-  const barFor = (client, setup = () => false, by = 'panel') => {
+  const barFor = (client, by = 'panel') => {
     let b = bars.get(client);
     if (!b) {
       if (bars.size > 200) bars.delete(bars.keys().next().value);
       b = new CommandLine({ engine, mode: 'edit', by });
       bars.set(client, b);
     }
-    b.setup = setup;
     if (!engine.show.spaces[b.space]) b.space = Object.keys(engine.show.spaces)[0];
     return b;
   };
@@ -150,7 +149,7 @@ export async function startLookServer(opts = {}) {
   };
   // RossTalk "CMD <line>" and OSC /qlx/cmd: a typed line from a control-room box, in RUN unless it says EDIT.
   const remoteLine = (by, line, { space = null, mode = 'run' } = {}) => {
-    const bar = barFor(`${by}:${mode}`, () => false, by);
+    const bar = barFor(`${by}:${mode}`, by);
     bar.setMode(mode);
     if (space) { if (!engine.show.spaces[space]) return { ok: false, message: `NO SPACE ${String(space).toUpperCase()}` }; bar.space = space; }
     return runLine(bar, line);
@@ -300,7 +299,7 @@ export async function startLookServer(opts = {}) {
     'POST /api/cmd': (q, b, req) => {
       const client = String(b.client || '').slice(0, 64);
       if (!client) return { ok: false, message: 'NO CLIENT' };
-      const bar = barFor(client, () => isSetup(req), String(b.by || 'panel').slice(0, 40));
+      const bar = barFor(client, String(b.by || 'panel').slice(0, 40));
       if (b.mode) bar.setMode(b.mode);
       if (b.space) { if (!engine.show.spaces[b.space]) return { ok: false, message: `NO SPACE ${String(b.space).toUpperCase()}` }; bar.space = b.space; }
       if (b.clear === 'selection') bar.clearSelection();

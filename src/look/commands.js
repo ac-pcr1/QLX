@@ -28,7 +28,6 @@
 //        key (a string, or [a, b] one level deeper, e.g. ['gpi', '3']) sets that entry, value null deletes it;
 //        no key replaces the whole section. Patch, universes, TSL (spaces.<id>.tsl) and triggers are edited this way.
 //   record kind 'fx': the selection becomes its targets; type? ('wave'|'chase'|'random'), param? for a new one
-// Every op that changes the show file needs the shared Setup PIN (exec option setup: true).
 import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 
@@ -167,7 +166,7 @@ export function rateProblem(rate) {
   return num(rate[ks[0]]) && rate[ks[0]] > 0 ? null : `${ks[0]} must be above 0`;
 }
 
-// Does this command change the show file?
+// Does this command change the show file? Only Setup edits (op config) need the Setup PIN.
 export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
 // Setup (the shared PIN) guards the config pages only (AC, Dec 6): config, triggers, TSL, universes and patch
 // (op 'config'). Groups and palettes need no PIN either (AC, Dec 6, 12:04). Recording and editing looks, overlays,

@@ -10,11 +10,9 @@
 // one line per trigger). SIGHUP reloads the show file; looks that are up stay up if they still exist.
 //
 // --cli: a command line on this terminal (milestone 2). EDIT types into the programmer, RUN into MANUAL; RECORD,
-// UPDATE and the other show edits save the show file. Group and palette edits need the shared Setup PIN: give it with
-// --setup-pin=nnnn (or QLX_SETUP_PIN), then UNLOCK nnnn on the command line; LOCK locks it again.
+// UPDATE and the other show edits save the show file.
 import fs from 'node:fs';
 import readline from 'node:readline';
-import crypto from 'node:crypto';
 import { loadShowFile, writeJsonAtomic, readJson } from './showfile.js';
 import { LookEngine } from './engine.js';
 import { allFrames, SacnOutput } from './output.js';
@@ -80,22 +78,13 @@ process.on('SIGHUP', () => {
 // ---- the terminal command line ----
 let rl = null;
 if (args.cli) {
-  const pin = String(args['setup-pin'] ?? process.env.QLX_SETUP_PIN ?? '');
-  let unlocked = false;
-  const cl = new CommandLine({ engine, mode: 'edit', by: 'cli', setup: () => unlocked });
+  const cl = new CommandLine({ engine, mode: 'edit', by: 'cli' });
   rl = readline.createInterface({ input: process.stdin, output: process.stdout, historySize: 100 });
-  const prompt = () => { rl.setPrompt(`${cl.bar().text}${unlocked ? ' \u00b7 SETUP' : ''}> `); rl.prompt(); };
+  const prompt = () => { rl.setPrompt(`${cl.bar().text}> `); rl.prompt(); };
   rl.on('line', line => {
     const w = line.trim().split(/\s+/);
     const u = w[0]?.toUpperCase();
     if (u === 'EDIT' || u === 'RUN') { cl.setMode(u.toLowerCase()); return prompt(); }
-    if (u === 'LOCK') { unlocked = false; console.log('LOCKED'); return prompt(); }
-    if (u === 'UNLOCK') {
-      const a = Buffer.from(String(w[1] ?? '')), b = Buffer.from(pin);
-      unlocked = !!pin && a.length === b.length && crypto.timingSafeEqual(a, b);
-      console.log(unlocked ? 'SETUP UNLOCKED' : pin ? 'WRONG PIN' : 'NO SETUP PIN SET (--setup-pin)');
-      return prompt();
-    }
     const r = cl.enter(line);
     if (r.recall != null) { prompt(); if (r.recall) rl.write(r.recall); return; }
     if (r.echo && r.echo.toUpperCase() !== line.trim().toUpperCase() && r.echo !== r.message) console.log(`  ${r.echo}`);

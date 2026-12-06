@@ -59,7 +59,7 @@ Engine: `src/look/fx.js`. Spec: AC's data model chat ("FX Wave/Chase/Random with
 - **Starting a running FX is ignored**, not restarted. Started again while fading out, it comes back up from where
   it got to on the same phase. (Overlays have Restart/Ignore/Stack; FX could take the same flag if wanted.)
 - **BPM counts chase steps**, not passes.
-- **FX edits don't need the Setup PIN**, like looks and overlays.
+- **FX edits don't need the Setup PIN**, like looks, overlays, groups and palettes.
 - **Overlays can't start FX yet**; a trigger list (`[ {op: overlay}, {op: fx} ]`) does it today. A sports hit
   that is "overlay + chase" is two commands on one GPI.
 - **No on-air rule for FX**, as for TAKE: the on-air TAKE rule is still deferred.

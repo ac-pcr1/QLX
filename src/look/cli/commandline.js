@@ -14,13 +14,12 @@ import { programmerOnStage } from '../resolve.js';
 import { SECTION } from '../commands.js';
 
 export class CommandLine {
-  // engine: a LookEngine. setup(): has the shared Setup PIN been given? (group and palette edits need it)
-  constructor({ engine, space = null, mode = 'edit', by = 'cli', setup = () => false, historySize = 100 } = {}) {
+  // engine: a LookEngine.
+  constructor({ engine, space = null, mode = 'edit', by = 'cli', historySize = 100 } = {}) {
     this.engine = engine;
     this.space = space ?? Object.keys(engine.show.spaces)[0];
     this.mode = mode;
     this.by = by;
-    this.setup = setup;
     this.historySize = historySize;
     this.selection = [];
     this.open = null;
@@ -82,7 +81,7 @@ export class CommandLine {
   _run(cmds, echo) {
     let r = { ok: true };
     for (const cmd of cmds) {
-      r = this.engine.exec(cmd, { input: `CLI "${echo}"`, by: this.by, setup: !!this.setup() });
+      r = this.engine.exec(cmd, { input: `CLI "${echo}"`, by: this.by });
       if (!r.ok) break;
     }
     this._remember(echo);

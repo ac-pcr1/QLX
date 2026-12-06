@@ -4,8 +4,8 @@
 // can be saved, shown and copied to the standby. Fades are worked out from it by resolve.js at any time.
 //
 // Commands: one shape for triggers, the command line, OSC and the panel. The list is in commands.js.
-// Changes to the show file (record, update, delete, copy, label, fields) need the shared Setup PIN: the caller
-// passes exec(cmd, { setup: true }) once it has checked it. Typing into the programmer or MANUAL does not.
+// Changes to the show file (record, update, delete, copy, label, fields) need no PIN (AC, Dec 6): the Setup PIN
+// guards config, triggers, TSL, universes and patch on the server.
 import { checkCommand, needsSetup } from './commands.js';
 import { loadShow } from './show.js';
 import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
@@ -114,6 +114,8 @@ export class LookEngine {
 
   // ---- commands ----
   // Every change comes through here and lands in the trigger log with the input that sent it.
+  // setup: the caller has checked the Setup PIN. Only Setup edits (op config: patch, universes, TSL, triggers,
+  // output) need it; nothing a command line, a trigger or a playback button sends does.
   exec(cmd, { input = null, by = null, setup = false } = {}) {
     const at = this.now();
     let r;
