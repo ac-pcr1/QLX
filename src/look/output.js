@@ -22,7 +22,9 @@ export function spaceFrames(show, S, resolved) {
   for (const u of Object.keys(S.universes)) out[u] = new Uint8Array(512);
   for (const id of S.fixtures) {
     const F = show.fixtures[id];
-    renderFixture(F.mode, applyTrim(resolved[id] || {}, F.trim), out[F.universe], F.address);
+    const v = applyTrim(resolved[id] || {}, F.trim);
+    renderFixture(F.mode, v, out[F.universe], F.address);
+    for (const A of F.also || []) renderFixture(F.mode, v, out[A.universe], A.address);
   }
   return out;
 }
