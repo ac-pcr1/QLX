@@ -178,4 +178,8 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   assert.equal(rig.fixtures['2401'].kind, 'spot'); assert.deepEqual(rig.fixtures['2401'].pos, [1, 13.9, 1]);
   assert.equal(rig.fixtures['2401'].target[1], 5.2, 'green screen block aims at the green screen area');
   assert.deepEqual(rigProblems(rig), []);
+  assert.deepEqual(rig.clip, { min: [-11, -2, -17], max: [17, 25.9, 13] }, 'clip: 12 ft round the fixtures, floor to over the pipe');
+  assert.ok(rig.show.includes('Studio1_') && rig.hide.includes('SET_fixtures'));
+  assert.ok(rigProblems({ ...rig, clip: { min: [0, 0, 0], max: [0, 1, 1] } }).length, 'clip min below max');
+  assert.ok(rigProblems({ ...rig, show: 'Studio1_' }).length, 'show is a list');
 });
