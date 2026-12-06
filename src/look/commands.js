@@ -116,7 +116,8 @@ export function checkCommand(show, cmd) {
       if (cmd.presets != null && !(Array.isArray(cmd.presets))) return 'presets must be a list';
       if (!Object.keys(cmd.values || {}).length && !(cmd.presets || []).length) return 'nothing to set';
       for (const [p, v] of Object.entries(cmd.values || {})) {
-        if (!PARAMS.includes(p)) return `no parameter "${p}"`;
+        // A profile's own parameter (zoom, gobo, fan…), as the OTHER section sets it, is fine where a fixture has it.
+        if (!PARAMS.includes(p) && !Object.values(show.fixtures).some(F => F.space === sp && F.params?.has(p))) return `no parameter "${p}"`;
         if (num(v)) { const [lo, hi] = rangeOf(p); if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`; }
         else if (isObj(v) && num(v.rel)) { /* relative */ }
         else if (isObj(v) && typeof v.preset === 'string') { if (!show.presets[v.preset]) return `no preset "${v.preset}"`; }

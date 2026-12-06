@@ -318,6 +318,17 @@ fade as { ms, left } (base fade with via take/back/release, overlays and FX with
 from that locally, so the fill is smooth between updates. TAKE fills for a TAKE or a TAKE of HOME, BACK for a BACK,
 and the live look's own button for either.
 
+## OTHER parameters and the strobe lock (AC, Dec 6)
+Anything a profile names that isn't intensity or colour (zoom, strobe, shutter, a raw slot) is an OTHER
+parameter. It can be typed (`ZOOM 40`) on fixtures that have it, recorded by PRESET, and set from the OTHER box
+on PROGRAMMER, which lists the selection's OTHER parameters. Preset detail groups its columns INTENSITY, COLOUR,
+OTHER.
+
+Strobe lock, SETUP > CONFIG > SACN OUTPUT > STROBE: LOCKED by default. While locked, every strobe and shutter
+parameter is held at its profile home (open), whatever looks, presets, FX or the programmer set; the programmer
+shows them greyed as LOCKED. ALLOWED asks to confirm first. SAFE and PANIC always hold them open. AC: "the last
+thing I want to do is have a strobing light". Show file: `output.strobe`, `lock` or `allow`.
+
 ## Later (AC, Dec 6)
 
 - **PARK and subs:** AC will decide later.

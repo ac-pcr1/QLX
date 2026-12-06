@@ -51,7 +51,7 @@ import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 import { keyCommand, companionSheet } from './deck.js';
 import { VERSION, buildInfo, updateWatcher } from '../version.js';
 import { rawValues } from './program.js';
-import { PARAMS } from './params.js';
+import { PARAMS, classOf } from './params.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -309,7 +309,7 @@ export async function startLookServer(opts = {}) {
     const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
     return {
-      name: s.name, seq: showSeq, warnings, firstStart: firstStart(),
+      name: s.name, seq: showSeq, warnings, firstStart: firstStart(), strobe: s.output.strobe,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0 })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
@@ -512,6 +512,7 @@ export async function startLookServer(opts = {}) {
     // ---- show files: export, history, restore, import ----
     // What a palette holds, fixture by fixture (PALETTES > preset detail). Edits go back as { op: 'palvalue' }.
     'GET /api/preset': q => {
+      const CLS = { intensity: 0, color: 1, other: 2 };
       const id = q.get('id'), P = engine.doc?.presets?.[id];
       if (!P || !engine.show.presets[id]) return { ok: false, message: 'NO SUCH PRESET' };
       const per = {};
@@ -523,7 +524,9 @@ export async function startLookServer(opts = {}) {
       const fixtures = Object.keys(per).filter(f => engine.show.fixtures[f]).sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
       const used = new Set(fixtures.flatMap(f => [...Object.keys(per[f]), ...Object.keys(byTypeOf(f))]));
       return { ok: true, id, name: P.name ?? id, number: P.number ?? null, palette: P.palette ?? 'all', gel: P.gel ?? null,
-        params: PARAMS.filter(p => used.has(p)),
+        // Columns grouped INTENSITY, COLOUR, OTHER (zoom, strobe, raw slots…), each in a set order.
+        params: [...used].sort((a, b) => CLS[classOf(a)] - CLS[classOf(b)] || (PARAMS.indexOf(a) + 1 || 99) - (PARAMS.indexOf(b) + 1 || 99) || a.localeCompare(b)),
+        classes: Object.fromEntries([...used].map(p => [p, classOf(p)])),
         rows: fixtures.map(f => { const F = engine.show.fixtures[f]; return { f, label: F.label, space: F.space, profile: F.profile, params: [...F.params], values: per[f], type: byTypeOf(f) }; }),
         byType: Object.entries(P.profiles || {}).map(([profile, values]) => ({ profile, name: engine.doc.profiles?.[profile]?.name || profile, values })),
         groups: Object.keys(P.values || {}).filter(t => engine.show.groups[t]).map(t => engine.show.groups[t].number != null ? `GROUP ${engine.show.groups[t].number}` : `GROUP ${engine.show.groups[t].name}`) };

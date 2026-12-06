@@ -124,6 +124,30 @@
     } }, 'COLOUR…');
     return h('div', { class: 'pcolour' }, h('button', { onclick: go }, 'CCT'), cct, h('span', { class: 'dim m' }, 'K'), pickBtn, pal);
   }
+  // OTHER: the selection's parameters that are neither intensity nor colour (zoom, strobe, shutter, raw slots…).
+  // Each sends "ZOOM 40" style lines to the selection. Strobe and shutter show LOCKED while the show's strobe lock is on.
+  const NOT_OTHER = new Set(['intensity', 'cct', 'tint', 'hue', 'sat', 'x', 'y', 'red', 'green', 'blue', 'white', 'amber', 'lime']);
+  const isStrobeP = p => /^(strobe|shutter)/.test(p);
+  let otherSig = '';
+  function otherBox(force = false) {
+    const box = $('#pother'); if (!box) return;
+    const sel = [...selectedFixtures()], locked = Q.show.strobe !== 'allow';
+    const ps = [...new Set(sel.flatMap(f => Q.show.fixtures[f]?.params || []))].filter(p => !NOT_OTHER.has(p)).sort();
+    const sig = [Q.show.seq, locked, ps.join(',')].join('|');
+    if (!force && sig === otherSig) return;
+    if (!force && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    otherSig = sig;
+    box.hidden = !ps.length;
+    box.replaceChildren(h('div', { class: 'hd' }, 'OTHER', h('span', { class: 'r dim' }, locked && ps.some(isStrobeP) ? 'STROBE LOCKED' : '')),
+      h('div', { class: 'pogrid' }, ps.map(p => {
+        const lock = locked && isStrobeP(p);
+        const inp = Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', disabled: lock, placeholder: lock ? 'OPEN' : '',
+          title: lock ? `${U(p)} held open: strobe lock (SETUP > CONFIG)` : `${U(p)} on the selection` }), { step: Q.paramStep(p), done: () => go() });
+        const go = () => { const v = inp.value.trim(); if (v === '') return; if (!/^-?\d+(\.\d+)?$/.test(v)) return Q.toast('A NUMBER', true); Q.line(`${U(p)} ${v}`); };
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
+        return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, lock ? h('i', {}, 'LOCKED') : null);
+      })));
+  }
   Q.addPage('programmer', {
     mount(root) {
       root.append(h('div', { class: 'prog2' },
@@ -134,12 +158,13 @@
           recordBar(),
           levelBox(),
           colourRow(),
+          h('div', { class: 'pother', id: 'pother', hidden: true }),
           h('details', { class: 'pgroups', open: Q.store.get('qlx.prog.groups') === '1', ontoggle: e => Q.store.set('qlx.prog.groups', e.target.open ? '1' : '0') },
             h('summary', { class: 'hd' }, 'GROUPS', h('span', { class: 'r', id: 'pgcount' })),
             h('div', { class: 'row findrow' }, Q.findBox('pgq', 'FIND A GROUP')),
             h('div', { class: 'glist', id: 'pglist' })),
           h('details', { class: 'pvals' }, h('summary', { class: 'hd' }, 'PROGRAMMER AND MANUAL VALUES', h('span', { class: 'r', id: 'pstage' })), h('table', { class: 't', id: 'ltab' })))));
-      layersSeq = -1; chSig = ''; palSig = '';
+      layersSeq = -1; chSig = ''; palSig = ''; otherSig = '';
     },
     onLevels() { paintChannels(); wheelReadout(); },
     render() {
@@ -190,6 +215,7 @@
           ...KINDS.map(([k, l]) => { const list = pals.filter(([, P]) => (P.palette || 'all') === k); return list.length ? h('optgroup', { label: l }, list.map(([id, P]) => h('option', { value: id }, `${palLabel(id)} · ${U(P.name)}`))) : null; }).filter(Boolean));
       }
       wheelReadout();
+      otherBox();
     },
   });
 
@@ -459,6 +485,9 @@
             title: r.values[p] == null && r.type?.[p] != null ? `${U(r.label || r.f)} ${U(p)}: ${fmtV(r.type[p])} from its fixture type` : `${U(r.label || r.f)} ${U(p)}. Blank takes it out.` })
         : h('span', { class: 'dim' }, ''))),
       h('td', {}, Object.keys(r.values).length ? h('button', { class: 'mini', title: 'Remove this fixture from the palette', onclick: () => send([r.f], '*', null) }, '×') : null)));
+    // Column groups over the value columns: INTENSITY, COLOUR, OTHER.
+    const CLS_LABEL = { intensity: 'INTENSITY', color: 'COLOUR', other: 'OTHER' }, clsRuns = [];
+    for (const p of d.params) { const c = d.classes?.[p] || 'other', last = clsRuns[clsRuns.length - 1]; if (last?.[0] === c) last[1]++; else clsRuns.push([c, 1]); }
     box.replaceChildren(
       h('div', { class: 'hd' }, h('b', {}, `${palLabel(id)} · ${U(d.name)}`),
         h('span', { class: 'r' },
@@ -466,7 +495,8 @@
           h('button', { class: 'mini', title: 'Close', onclick: () => { palPick = null; Q.render(); } }, '×'))),
       h('div', { class: 'dim m pdsum' }, `${d.rows.length} FIXTURE${d.rows.length === 1 ? '' : 'S'} · ${d.params.map(U).join(' ') || 'NO VALUES'}${d.gel ? ` · GEL ${d.gel}` : ''}${d.groups.length ? ` · STORED BY ${d.groups.join(', ')}` : ''}`),
       d.rows.length ? h('div', { class: 'pdscroll' }, h('table', { class: 't pdtab' },
-        h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), colourCol ? h('th', {}, 'COLOUR') : null, ...d.params.map(p => h('th', {}, U(p))), h('th', {}, '')),
+        h('tr', { class: 'pdcls' }, h('th', { colspan: colourCol ? 4 : 3 }, ''), ...clsRuns.map(([c, n]) => h('th', { colspan: n, class: 'c-' + c }, CLS_LABEL[c])), h('th', {}, '')),
+        h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), colourCol ? h('th', {}, 'COLOUR') : null, ...d.params.map(p => h('th', { class: 'c-' + (d.classes?.[p] || 'other') }, U(p))), h('th', {}, '')),
         bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'),
       d.byType.length ? h('div', { class: 'pdtype' }, h('div', { class: 'k' }, 'BY FIXTURE TYPE'),
         d.byType.map(t => h('div', { class: 'm' }, `${U(t.name)}: ${Object.entries(t.values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · ')}`))) : null);

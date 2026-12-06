@@ -11,6 +11,9 @@ export const PARAMS = ['intensity', 'cct', 'tint', 'hue', 'sat', 'x', 'y', 'red'
 export const EMITTERS = ['red', 'green', 'blue', 'white', 'amber', 'lime'];
 
 const COLOR = new Set(['cct', 'tint', 'hue', 'sat', 'x', 'y', ...EMITTERS]);
+// Strobe and shutter parameters (a profile's "strobe", "shutter", "strobe_rate"…): held at the profile's home,
+// which is open, while the show's strobe lock is on and under SAFE (AC, Dec 6).
+export const isStrobe = p => /^(strobe|shutter)/.test(p);
 export const classOf = p => (p === 'intensity' ? 'intensity' : COLOR.has(p) ? 'color' : 'other');
 
 // Default physical range per parameter (a profile slot can narrow it, e.g. a bicolour unit's 2700..6500 K).

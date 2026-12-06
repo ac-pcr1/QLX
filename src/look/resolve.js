@@ -14,7 +14,7 @@
 //   7. grand master  intensity only
 //   8. safe          work light values, snap, nothing above them
 // Then output.js applies trim and the profile and writes DMX.
-import { classOf, lerpParam, progress, classTime, delayOf } from './params.js';
+import { classOf, lerpParam, progress, classTime, delayOf, isStrobe } from './params.js';
 import { slotHome } from './profile.js';
 import { applyFx, cmOf } from './fx.js';
 import { nativeXy } from './colour.js';
@@ -184,6 +184,9 @@ export function resolveSpace(show, S, rt = {}, now = 0, { preview = false, maste
   const g = gmLevel(rt, now);
   if (g < 100) for (const o of Object.values(st)) if (o.intensity != null) o.intensity *= g / 100;
   if (rt.safe) applyEntries(show, st, S.safe);
+  // Strobe lock (AC, Dec 6: "the last thing I want to do is have a strobing light"): unless the show allows
+  // strobe, and always under SAFE, every strobe and shutter goes back to its profile home (open).
+  if (rt.safe || show.output?.strobe !== 'allow') for (const o of Object.values(st)) for (const p of Object.keys(o)) if (isStrobe(p)) delete o[p];
   return st;
 }
 

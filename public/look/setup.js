@@ -60,7 +60,8 @@
         await save('spaces', cfgSpace, value, U(cfgSpace));
       };
       const O = doc.output || {};
-      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }) };
+      const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }),
+        strobe: sel(O.strobe || 'lock', [['lock', 'LOCKED: SHUTTER OPEN (default)'], ['allow', 'ALLOWED']]) };
       root.replaceChildren(h('div', { class: 'pad setup2' },
         h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
           Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => { cfgSpace = id; redrawConfig(); } }, U(x.name || id))),
@@ -77,8 +78,13 @@
               h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
                 h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Remove its fixtures, looks and triggers first.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
-            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr),
-              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value) }, 'OUTPUT') }, 'SAVE OUTPUT')))))));
+            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
+              h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
+              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: async () => {
+                const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
+                if (strobe === 'allow' && O.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return;
+                save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value), strobe }, 'OUTPUT');
+              } }, 'SAVE OUTPUT')))))));
     }
   });
 

@@ -2,7 +2,9 @@
 // Pure JavaScript, no Node imports (loadShowFile/saveShowFile in showfile.js do the disk work).
 //
 // A show file is plain JSON, kept in git:
-//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150 },
+//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150, "strobe": "lock" },
+//     (output.strobe: "lock", the default, holds every strobe and shutter at open whatever asks for it; "allow" lets
+//      looks, presets, FX and the programmer strobe. SAFE always holds it open. AC, Dec 6.)
 //     "homePalette": "<preset id>",
 //     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
 //                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
@@ -94,8 +96,9 @@ export { checkCommand };
 export function compileShow(raw) {
   const errors = [], warnings = [];
   const err = m => errors.push(m), warn = m => warnings.push(m);
-  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, ...(raw.output || {}) },
+  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
     spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
 
   const each = (key, fn) => {

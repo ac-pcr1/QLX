@@ -601,6 +601,9 @@ export function parse(line, ctx, show) {
     }
 
     // ---- set ----
+    // A profile's own parameter (ZOOM 40, GOBO 3, FAN 20), where a fixture in this space has one and the word isn't
+    // a command word: the OTHER section types these.
+    const otherParam = k => { const p = k.toLowerCase(); return /^[a-z][a-z0-9_]*$/.test(p) && !known().has(k) && !!show?.spaces?.[space]?.fixtures?.some(f => show.fixtures[f]?.params?.has(p)); };
     const values = {}, presets = [];
     let t, outOf = false;
     const pal = () => {
@@ -628,7 +631,7 @@ export function parse(line, ctx, show) {
         if (!NUM.test(b) || +b > 0.9) fail(`BAD XY ${b}`);
         values.x = +a; values.y = +b; any = true;
       }
-      else if (k === 'INTENSITY' || PARAM_WORDS.has(k)) {
+      else if (k === 'INTENSITY' || PARAM_WORDS.has(k) || otherParam(k)) {
         next();
         const p = k.toLowerCase();
         if (isPal()) { values[p] = { preset: pal() }; any = true; continue; }

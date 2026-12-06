@@ -85,3 +85,13 @@ test('the colour picker gets each fixture type\'s gamut, and a palette\'s gel la
   for (const f of ['picker.js']) assert.equal((await fetch(`${base}/look/${f}`)).status, 200);
   for (const f of ['colour.js', 'gels.js']) assert.equal((await fetch(`${base}/qlx-src/${f}`)).status, 200);
 });
+
+test('columns come grouped INTENSITY, COLOUR, OTHER, each param labelled with its class', async () => {
+  const d = await get('/api/preset?id=key-day');
+  const rank = { intensity: 0, color: 1, other: 2 }, cls = d.params.map(p => d.classes[p]);
+  assert.ok(cls.every(Boolean));
+  assert.deepEqual(cls, [...cls].sort((a, b) => rank[a] - rank[b]), 'grouped in order');
+  const edit = await (await fetch(base + '/look/edit.js')).text();
+  assert.match(edit, /CLS_LABEL = \{ intensity: 'INTENSITY', color: 'COLOUR', other: 'OTHER' \}/);
+  assert.match(edit, /id: 'pother'/, 'programmer OTHER box');
+});
