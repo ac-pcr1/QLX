@@ -1,9 +1,9 @@
 // Panel v2: shared shell for every Studio design.
 // The Studio control page is the main page (it goes into the control rooms), with a view switch:
 // TILES (default), RUNDOWN, STREAM DECK, all over the same live state; each panel remembers its view.
-// Operators see Studio, B Studios and Log. Edit, Patch, Groups, Palettes, sACN and Setup are for the programmer:
-// they are not on the operator nav at all, open only from /setup with the shared programmer PIN (the controller checks
-// the key on every Setup and look-editing call, not just the screens). A view file sets LX.designs.<id> = (root, lx) => {...}.
+// Operators see Studio, B Studios and Log. EDIT pages (Edit, Cues, Groups, Palettes, Subs, Playback) open after one
+// confirm, no PIN. Patch, Tally, sACN and Config open only from /setup with the shared programmer PIN (the controller
+// checks the key on every Setup and config call, not just the screens; AC 2026-12-06). A view file sets LX.designs.<id> = (root, lx) => {...}.
 // Talks to the controller over HTTP + WebSocket, or to window.LX_BACKEND in the demo build.
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -256,13 +256,14 @@
     }
     const cnt = k => (lx.state?.spaces || []).reduce((n, S) => n + Object.keys(S[k] || {}).length, 0);
     const man = cnt('manual'), park = cnt('park');
-    el.replaceChildren(
+    // replaceChildren prints null as the text "null", so drop the chips that are off.
+    el.replaceChildren(...[
       man ? h('span', { class: 'chipm', title: 'Manual values over the looks. M = manual.' }, `M MANUAL ${man}`) : null,
       park ? h('span', { class: 'chipp', title: 'Parked addresses. They survive TAKE and CLEAR MANUAL. P = parked.' }, `P PARK ${park}`) : null,
       h('span', { class: lx.connected ? 'ok' : 'bad' }, lx.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: p.standalone ? 'idle' : (p.peer?.alive ? 'ok' : 'bad') }, p.standalone ? 'SINGLE' : `${(p.role || '').toUpperCase()} ${p.node || ''}${p.peer?.alive ? ' · PEER OK' : ' · NO PEER'}`),
       h('span', { class: out?.disabled ? 'idle' : 'ok' }, out?.disabled ? 'sACN OFF' : 'sACN OUT'),
-      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
   }
   let pending = false;
   function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
@@ -1726,8 +1727,8 @@
     root.replaceChildren(h('div', { class: 'pad', style: { maxWidth: '340px' } }, h('div', { class: 'panel form' },
       h('div', { class: 'hd' }, first ? 'SET THE PROGRAMMER PIN' : 'PROGRAMMER SETUP'),
       h('div', { class: 'dim', style: { fontSize: '12px' } }, first
-        ? 'No PIN yet. Pick one the programmers will share: 4 to 12 characters. It unlocks patch, groups, palettes, look editing and config on both controllers. Running the show never needs it.'
-        : `Patch, groups, palettes, look editing and config. Locks after ${who.timeoutMin || 30} minutes without Setup work, or on LOCK.`),
+        ? 'No PIN yet. Pick one the programmers will share: 4 to 12 characters. It unlocks patch, tally, sACN and config on both controllers. Running the show and the EDIT pages never need it.'
+        : `Patch, tally, sACN and config. Locks after ${who.timeoutMin || 30} minutes without Setup work, or on LOCK.`),
       k, k2, pad, h('button', { class: 'on', onclick: submit }, first ? 'SET PIN AND UNLOCK' : 'UNLOCK'), msg)));
     setTimeout(() => k.focus(), 0);
   });

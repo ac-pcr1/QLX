@@ -1,0 +1,31 @@
+{
+ "_subs": {
+  "main": {
+   "practicals": {
+    "label": "Practicals",
+    "priority": 8,
+    "intensity": "htp",
+    "fixtures": {
+     "1": 100
+    },
+    "groups": [
+     "all_studio_practicals"
+    ]
+   },
+   "all": {
+    "label": "ALL",
+    "priority": 10,
+    "intensity": "htp",
+    "fixtures": {
+     "101": 100,
+     "121": 100,
+     "181": 100,
+     "411": 100
+    },
+    "groups": [
+     "all_studio_fixture_types_u2"
+    ]
+   }
+  }
+ }
+}

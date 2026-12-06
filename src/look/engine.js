@@ -1,0 +1,372 @@
+// QLX look engine: runtime state and the commands that change it. Pure JavaScript, no Node imports.
+//
+// The runtime state is small and plain JSON (which look is up and since when, which overlays, GM, safe), so it
+// can be saved, shown and copied to the standby. Fades are worked out from it by resolve.js at any time.
+//
+// Commands: one shape for triggers, the command line, OSC and the panel. The list is in commands.js.
+// Changes to the show file (record, update, delete, copy, label, fields) need no PIN (AC, Dec 6): the Setup PIN
+// guards config, triggers, TSL, universes and patch on the server.
+import { checkCommand, needsSetup } from './commands.js';
+import { loadShow } from './show.js';
+import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
+import { expandTargets } from './targets.js';
+import { rangeOf, clamp } from './params.js';
+import { record, housekeeping } from './program.js';
+import { configEdit, homeEdit } from './config.js';
+import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
+
+// Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
+const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
+const releaseFx = (X, i, now) => { if (i.rel == null) i.rel = Math.min(now, (X && fxReleaseAt(X, i)) ?? now); };
+
+// prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
+// fx: running FX instances { fx, at, p0, rel, anchor: { at, cycles, hz }, rate? } (see fx.js).
+const blankSpace = () => ({ base: null, prev: null, overlays: [], fx: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
+const fail = message => ({ ok: false, message });
+const up = s => String(s).toUpperCase();
+
+export class LookEngine {
+  // doc: the show document the compiled show came from (loadShow(...).doc). Without it the show can't be edited.
+  // onShowChange(doc, warnings): called after every accepted edit, to save the file.
+  constructor(show, { now = () => Date.now(), onLog = null, logSize = 500, doc = null, onShowChange = null } = {}) {
+    this.show = show;
+    this.doc = doc;
+    this.onShowChange = onShowChange;
+    this.now = now;
+    this.onLog = onLog;
+    this.logSize = logSize;
+    this.log = [];
+    this.runtime = { seq: 0, spaces: {} };
+    for (const id of Object.keys(show.spaces)) this.runtime.spaces[id] = blankSpace();
+  }
+
+  // ---- state ----
+  rt(space) { return this.runtime.spaces[space]; }
+  state() { return structuredClone(this.runtime); }
+  // Take over a saved or replicated state (a restart, or the standby taking the lead). Stale records are refused.
+  loadState(st) {
+    if (!st || typeof st !== 'object' || !st.spaces) return false;
+    if ((st.seq ?? 0) < this.runtime.seq) return false;
+    const next = { seq: st.seq ?? 0, spaces: {} };
+    for (const id of Object.keys(this.show.spaces)) next.spaces[id] = { ...blankSpace(), ...(st.spaces[id] || {}) };
+    this.runtime = structuredClone(next);
+    this._dropMissing();
+    return true;
+  }
+  // A new show file (reload after an edit). What is up stays up where it still exists.
+  setShow(show) {
+    this.show = show;
+    // A running FX whose rate changed in the show file carries on from where it is, at the new rate (no jump).
+    const now = this.now();
+    for (const rt of Object.values(this.runtime.spaces)) for (const i of rt.fx || []) {
+      const X = show.fx[i.fx];
+      if (X && !i.rate && Math.abs(rateHz(X) - i.anchor.hz) > 1e-9) i.anchor = reanchor(i, now, rateHz(X));
+    }
+    for (const id of Object.keys(show.spaces)) this.runtime.spaces[id] ||= blankSpace();
+    for (const id of Object.keys(this.runtime.spaces)) if (!show.spaces[id]) delete this.runtime.spaces[id];
+    this._dropMissing();
+    this.runtime.seq++;
+  }
+  _dropMissing() {
+    for (const [sid, rt] of Object.entries(this.runtime.spaces)) {
+      if (rt.base?.look && !this.show.looks[rt.base.look]) rt.base = { ...rt.base, look: null };
+      if (rt.prev?.look && !this.show.looks[rt.prev.look]) rt.prev = null;
+      rt.overlays = rt.overlays.filter(i => this.show.overlays[i.overlay]);
+      rt.fx = (rt.fx || []).filter(i => this.show.fx[i.fx]?.space === sid);
+      // Layer entries whose fixture, parameter or palette has gone.
+      const ok = e => this.show.fixtures[e.f]?.params.has(e.p) && (typeof e.v === 'number' || this.show.presets[e.v?.preset]?.values[e.f]?.[e.p] != null);
+      rt.manual = (rt.manual || []).filter(ok);
+      rt.programmer = (rt.programmer || []).filter(ok);
+    }
+  }
+
+  // ---- output ----
+  // opts.preview: the stage map, where the programmer shows even on air.
+  resolved(now = this.now(), opts) { return resolve(this.show, this.runtime, now, opts); }
+  // Drop hits and released overlays that have finished. Output is the same either way; this keeps the state short.
+  tick(now = this.now()) {
+    let changed = false;
+    for (const rt of Object.values(this.runtime.spaces)) {
+      const keep = rt.overlays.filter(i => !overlayDone(this.show.overlays[i.overlay], i, now));
+      if (keep.length !== rt.overlays.length) { rt.overlays = keep; changed = true; }
+      const fx = (rt.fx || []).filter(i => !fxDone(this.show.fx[i.fx], i, now));
+      if (fx.length !== (rt.fx || []).length) { rt.fx = fx; changed = true; }
+    }
+    if (changed) this.runtime.seq++;
+    return changed;
+  }
+
+  // What each space is doing, for a status page or a log line.
+  status(now = this.now()) {
+    const out = {};
+    for (const [id, rt] of Object.entries(this.runtime.spaces)) {
+      out[id] = {
+        look: rt.base?.look ?? null,
+        overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100) })).filter(o => o.level > 0),
+        fx: (rt.fx || []).filter(i => this.show.fx[i.fx]).map(i => ({ fx: i.fx, level: Math.round(fxLevel(this.show.fx[i.fx], i, now) * 100),
+          hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}) })).filter(o => o.level > 0),
+        gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
+        manual: rt.manual.length, programmer: rt.programmer.length, onStage: programmerOnStage(rt),
+      };
+    }
+    return out;
+  }
+
+  // ---- commands ----
+  // Every change comes through here and lands in the trigger log with the input that sent it.
+  // setup: the caller has checked the Setup PIN. Only Setup edits (op config: patch, universes, TSL, triggers,
+  // output) need it; nothing a command line, a trigger or a playback button sends does.
+  exec(cmd, { input = null, by = null, setup = false } = {}) {
+    const at = this.now();
+    let r;
+    const problem = checkCommand(this.show, cmd);
+    if (problem) r = { ok: false, message: problem.toUpperCase() };
+    else if (needsSetup(cmd) && !setup) r = { ok: false, message: 'SETUP PIN' };
+    else {
+      try { r = this._run(cmd, at); } catch (e) { r = { ok: false, message: String(e.message || e).toUpperCase() }; }
+      if (r.ok && !r.ignored) this.runtime.seq++;
+    }
+    this._log({ at, input: input ?? `${cmd?.op ?? '?'}`, by: by ?? cmd?.by ?? cmd?.source ?? 'api', cmd, ok: r.ok, message: r.message });
+    return r;
+  }
+  _log(e) {
+    this.log.push(e);
+    if (this.log.length > this.logSize) this.log.splice(0, this.log.length - this.logSize);
+    this.onLog?.(e);
+  }
+  _spaces(space) { return space === 'all' ? Object.keys(this.runtime.spaces) : [space]; }
+
+  _run(cmd, now) {
+    switch (cmd.op) {
+      case 'fire': return this._fire(cmd.look, now, cmd.fade);
+      case 'overlay': return cmd.on === false ? this._overlayOff(cmd.overlay, now) : this._overlayOn(cmd.overlay, now);
+      case 'release': for (const s of this._spaces(cmd.space)) this._release(s, now); return { ok: true, message: `RELEASED ${String(cmd.space).toUpperCase()}` };
+      case 'back': return this._back(cmd, now);
+      case 'fx': return cmd.on === false ? this._fxOff(cmd, now) : this._fxOn(cmd.fx, now);
+      case 'fxrate': return this._fxRate(cmd, now);
+      case 'panic': for (const s of this._spaces(cmd.space)) this.rt(s).safe = cmd.on !== false; return { ok: true, message: `SAFE ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
+      case 'gm':
+        for (const s of this._spaces(cmd.space)) { const rt = this.rt(s); rt.gm = { from: gmLevel({ gm: rt.gm }, now), level: cmd.level, at: now, time: cmd.time ?? 0 }; }
+        return { ok: true, message: `GM ${cmd.level} ${String(cmd.space).toUpperCase()}` };
+      case 'blackout': for (const s of this._spaces(cmd.space)) this.rt(s).blackout = cmd.on !== false; return { ok: true, message: `BLACKOUT ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
+      case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
+      case 'set': return this._set(cmd, now);
+      case 'clear': return this._clear(cmd);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': return this._edit(cmd, now);
+    }
+    throw new Error(`unknown op ${cmd.op}`);
+  }
+
+  // The base layer as it is right now, frozen, so the next fade starts exactly there.
+  _snapshot(space, now) { return baseState(this.show, this.show.spaces[space], this.rt(space).base, now); }
+
+  _fire(lookId, now, fade) {
+    const L = this.show.looks[lookId];
+    const rt = this.rt(L.space);
+    rt.prev = { look: rt.base?.look ?? null };
+    rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), ...(fade != null ? { fade } : {}) };
+    // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
+    if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
+    // FX are a layer and run on over the new look, except those set to stop on a TAKE.
+    for (const i of rt.fx) { const X = this.show.fx[i.fx]; if (X?.stopOnTake) releaseFx(X, i, now); }
+    return { ok: true, message: `TAKE ${L.name.toUpperCase()}` };
+  }
+
+  _release(space, now) {
+    const rt = this.rt(space);
+    rt.prev = { look: rt.base?.look ?? null };
+    rt.base = { look: null, at: now, from: this._snapshot(space, now) };
+    for (const i of rt.overlays) releaseInst(this.show.overlays[i.overlay], i, now);
+    for (const i of rt.fx) releaseFx(this.show.fx[i.fx], i, now);
+    rt.manual = [];
+    rt.programmer = [];
+  }
+
+  // BACK: un-take. The look that was up before the last TAKE or RELEASE comes back over the space's backFade
+  // (an operator setting, 2 s when unset; AC 2026-12-06), or TIME when typed;
+  // overlays, MANUAL and the programmer stay as they are. Going back swaps the two, so BACK again returns.
+  _back(cmd, now) {
+    const spaces = this._spaces(cmd.space).filter(s => this.rt(s).prev);
+    if (!spaces.length) return fail('NOTHING TO GO BACK TO');
+    const names = [];
+    for (const s of spaces) {
+      const rt = this.rt(s), to = rt.prev.look;
+      rt.prev = { look: rt.base?.look ?? null };
+      rt.base = { look: to, at: now, from: this._snapshot(s, now), fade: cmd.fade ?? this.show.spaces[s].backFade ?? 2 };
+      names.push(to ? this.show.looks[to].name.toUpperCase() : `HOME ${up(s)}`);
+    }
+    return { ok: true, message: `BACK TO ${names.join(', ')}` };
+  }
+
+  // ---- programming ----
+  // Type values into a space's programmer or MANUAL. Only fixtures that have the parameter take it; a palette
+  // reference only lands where the palette holds a value. Relative values (+10) and fades start from what shows now.
+  _set(cmd, now) {
+    const show = this.show, rt = this.rt(cmd.space), S = show.spaces[cmd.space];
+    const { fixtures, errors } = expandTargets(show, cmd.space, cmd.targets);
+    if (errors.length) return fail(errors[0]);
+    if (!fixtures.length) return fail('NOTHING SELECTED');
+    // What shows at this layer now: the programmer sees itself (stage map), MANUAL sees what is under the programmer.
+    const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
+    const cur = resolveSpace(show, S, under, now, { preview: true, masters: false, fx: false });
+    const adds = [];
+    for (const f of fixtures) {
+      const F = show.fixtures[f];
+      for (const [p, v] of Object.entries(cmd.values || {})) {
+        if (!F.params.has(p)) continue;
+        const [lo, hi] = rangeOf(p);
+        if (typeof v === 'number') adds.push({ f, p, v: clamp(v, lo, hi) });
+        else if (v.rel != null) adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) + v.rel, lo, hi) });
+        else if (show.presets[v.preset].values[f]?.[p] != null) adds.push({ f, p, v: { preset: v.preset } });
+      }
+      for (const id of cmd.presets || []) for (const p of Object.keys(show.presets[id].values[f] || {})) {
+        if (F.params.has(p)) adds.push({ f, p, v: { preset: id } });
+      }
+    }
+    if (!adds.length) {
+      const what = [...Object.keys(cmd.values || {}), ...(cmd.presets || [])].map(up).join(' ');
+      return fail(`NO ${what} IN SELECTION`);
+    }
+    let list = rt[cmd.layer];
+    for (const a of adds) {
+      const e = { ...a, at: now };
+      if (cmd.time != null) { e.from = cur[a.f]?.[a.p] ?? 0; e.t = cmd.time; }
+      list = list.filter(x => !(x.f === a.f && x.p === a.p));
+      list.push(e);
+    }
+    rt[cmd.layer] = list;
+    const n = new Set(adds.map(a => a.f)).size;
+    return { ok: true, message: `${up(cmd.layer)} ${n} FIXTURE${n > 1 ? 'S' : ''}` };
+  }
+
+  // Empty a layer, or take some fixtures out of it. With release, the only way out of the programmer.
+  _clear(cmd) {
+    const rt = this.rt(cmd.space);
+    if (!cmd.targets?.length) { rt[cmd.layer] = []; return { ok: true, message: `CLEARED ${up(cmd.layer)}` }; }
+    const { fixtures, errors } = expandTargets(this.show, cmd.space, cmd.targets);
+    if (errors.length) return fail(errors[0]);
+    rt[cmd.layer] = rt[cmd.layer].filter(e => !fixtures.includes(e.f));
+    return { ok: true, message: `${up(cmd.layer)} ${fixtures.length} OUT` };
+  }
+
+  // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
+  _edit(cmd, now) {
+    if (!this.doc) return fail('SHOW NOT EDITABLE');
+    const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
+    if (!r.ok) return r;
+    const loaded = loadShow(r.doc);
+    if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);
+    this.doc = loaded.doc;
+    this.setShow(loaded.show);
+    if (r.programmer && cmd.space) this.rt(cmd.space).programmer = r.programmer.filter(e => this.show.fixtures[e.f]);
+    this.onShowChange?.(this.doc, loaded.warnings);
+    return { ok: true, message: r.message };
+  }
+
+  // The value a layer entry shows now (for a programmer sheet).
+  layerValue(e, now = this.now()) { return layerValue(this.show, e, now); }
+
+  _overlayOn(id, now) {
+    const O = this.show.overlays[id];
+    const rt = this.rt(O.space);
+    // An exclusive group: taking one releases the others in it.
+    if (O.exclusive) for (const i of rt.overlays) {
+      const o = this.show.overlays[i.overlay];
+      if (i.overlay !== id && o?.exclusive === O.exclusive) releaseInst(o, i, now);
+    }
+    const live = rt.overlays.filter(i => i.overlay === id && !overlayDone(O, i, now));
+    if (O.hit) {
+      const rule = O.hit.retrigger;
+      if (live.length && rule === 'ignore') return { ok: true, ignored: true, message: `${O.name.toUpperCase()} ALREADY RUNNING` };
+      if (live.length && rule === 'restart') {
+        const p0 = Math.max(...live.map(i => overlayLevel(O, i, now)));
+        rt.overlays = rt.overlays.filter(i => !live.includes(i));
+        rt.overlays.push({ overlay: id, at: now, p0, rel: null });
+        return { ok: true, message: `HIT ${O.name.toUpperCase()}` };
+      }
+      rt.overlays.push({ overlay: id, at: now, p0: 0, rel: null });
+      return { ok: true, message: `HIT ${O.name.toUpperCase()}` };
+    }
+    const on = live.find(i => i.rel == null);
+    if (on) return { ok: true, ignored: true, message: `${O.name.toUpperCase()} ALREADY IN` };
+    const p0 = live.length ? Math.max(...live.map(i => overlayLevel(O, i, now))) : 0;
+    rt.overlays = rt.overlays.filter(i => !live.includes(i));
+    rt.overlays.push({ overlay: id, at: now, p0, rel: null });
+    return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} IN` };
+  }
+
+  // ---- FX ----
+  _fxLive(id, now) { const X = this.show.fx[id]; return this.rt(X.space).fx.filter(i => i.fx === id && !fxDone(X, i, now)); }
+  _fxOn(id, now) {
+    const X = this.show.fx[id];
+    const rt = this.rt(X.space);
+    if (X.exclusive) for (const i of rt.fx) {
+      const o = this.show.fx[i.fx];
+      if (i.fx !== id && o?.exclusive === X.exclusive) releaseFx(o, i, now);
+    }
+    const live = this._fxLive(id, now);
+    const run = live.find(i => i.rel == null && !(fxReleaseAt(X, i) != null && fxReleaseAt(X, i) <= now));
+    if (run) return { ok: true, ignored: true, message: `FX ${up(X.name)} ALREADY RUNNING` };
+    // Started again while fading out: it comes back up from where it got to, on the same phase (no jump).
+    const old = live[live.length - 1];
+    const p0 = old ? fxLevel(X, old, now) : 0;
+    rt.fx = rt.fx.filter(i => !live.includes(i));
+    const inst = { fx: id, at: now, p0, rel: null, anchor: old ? old.anchor : { at: now, cycles: 0, hz: rateHz(X) } };
+    if (old?.rate) inst.rate = old.rate;
+    rt.fx.push(inst);
+    return { ok: true, message: `FX ${up(X.name)} ON` };
+  }
+  _fxOff(cmd, now) {
+    const space = cmd.fx === 'all' ? cmd.space : this.show.fx[cmd.fx].space;
+    const rt = this.rt(space);
+    const live = rt.fx.filter(i => (cmd.fx === 'all' || i.fx === cmd.fx) && i.rel == null
+      && !(fxReleaseAt(this.show.fx[i.fx], i) != null && fxReleaseAt(this.show.fx[i.fx], i) <= now));
+    const what = cmd.fx === 'all' ? `FX ${up(space)}` : `FX ${up(this.show.fx[cmd.fx].name)}`;
+    if (!live.length) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
+    for (const i of live) releaseFx(this.show.fx[i.fx], i, now);
+    return { ok: true, message: `${what} OFF` };
+  }
+  // A live rate (tap, BPM from OSC): a new anchor from the current phase, so the FX speeds up or slows down in place.
+  _fxRate(cmd, now) {
+    const X = this.show.fx[cmd.fx];
+    const live = this._fxLive(cmd.fx, now);
+    if (!live.length) return fail(`FX ${up(X.name)} NOT RUNNING`);
+    const hz = rateHz(X, cmd.rate ?? X.rate);
+    for (const i of live) {
+      i.anchor = reanchor(i, now, hz);
+      if (cmd.rate) i.rate = cmd.rate; else delete i.rate;
+    }
+    return { ok: true, message: `FX ${up(X.name)} ${cmd.rate ? `RATE ${Math.round(hz * 1000) / 1000} HZ` : 'RATE FROM SHOW'}` };
+  }
+
+  _overlayOff(id, now) {
+    const O = this.show.overlays[id];
+    const rt = this.rt(O.space);
+    const live = rt.overlays.filter(i => i.overlay === id && i.rel == null && !(overlayReleaseAt(O, i) != null && overlayReleaseAt(O, i) <= now));
+    if (!live.length) return { ok: true, ignored: true, message: `${O.name.toUpperCase()} NOT IN` };
+    // A hit still fading in releases from where it got to, not from full.
+    for (const i of live) releaseInst(O, i, now);
+    return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} OUT` };
+  }
+
+  // Preview before TAKE (the stage map): what the space would show with this look taken and its fade done, over
+  // what is up now (overlays, FX, MANUAL as TAKE would leave it, the programmer as the stage map shows it, GM, safe).
+  // Nothing changes; null look previews RELEASE to home.
+  preview(space, lookId, now = this.now()) {
+    const S = this.show.spaces[space], rt = this.rt(space);
+    if (!S || !rt) return null;
+    if (lookId && this.show.looks[lookId]?.space !== space) return null;
+    const next = structuredClone(rt);
+    next.base = { look: lookId || null, at: now - 864e5, from: {} };
+    if (!lookId) { next.overlays = []; next.fx = []; next.manual = []; next.programmer = []; }
+    else {
+      if (S.manualOnTake !== 'keep') next.manual = [];
+      next.fx = next.fx.filter(i => !this.show.fx[i.fx]?.stopOnTake);
+    }
+    return resolveSpace(this.show, S, next, now, { preview: true });
+  }
+
+  // Resolved parameters for one space (tests and the SOURCE view).
+  space(id, now = this.now(), opts) { return resolveSpace(this.show, this.show.spaces[id], this.rt(id), now, opts); }
+}

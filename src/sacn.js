@@ -9,7 +9,7 @@ export function multicastAddress(universe) {
   return `239.255.${(universe >> 8) & 0xff}.${universe & 0xff}`;
 }
 
-export function buildPacket({ cid, sourceName, priority = 100, sequence = 0, universe, data, terminated = false }) {
+export function buildPacket({ cid, sourceName, priority = 100, sequence = 0, universe, data, terminated = false, syncAddress = 0 }) {
   const buf = Buffer.alloc(638);
   buf.writeUInt16BE(0x0010, 0);               // preamble size
   buf.writeUInt16BE(0x0000, 2);               // postamble size
@@ -21,7 +21,7 @@ export function buildPacket({ cid, sourceName, priority = 100, sequence = 0, uni
   buf.writeUInt32BE(0x00000002, 40);          // VECTOR_E131_DATA_PACKET
   buf.write(String(sourceName).slice(0, 63), 44, 'utf8');
   buf.writeUInt8(Math.max(0, Math.min(200, priority)), 108);
-  buf.writeUInt16BE(0, 109);                  // sync address
+  buf.writeUInt16BE(syncAddress & 0xffff, 109); // sync address (0 = no sync)
   buf.writeUInt8(sequence & 0xff, 111);
   buf.writeUInt8(terminated ? 0x40 : 0x00, 112); // options: bit 6 = stream terminated
   buf.writeUInt16BE(universe, 113);
@@ -33,6 +33,23 @@ export function buildPacket({ cid, sourceName, priority = 100, sequence = 0, uni
   buf.writeUInt16BE(513, 123);                // property count (start code + 512)
   buf.writeUInt8(0x00, 125);                  // DMX start code
   Buffer.from(data.buffer, data.byteOffset, Math.min(512, data.length)).copy(buf, 126);
+  return buf;
+}
+
+// E1.31 universe synchronization packet: receivers holding frames tagged with this sync address show them now.
+export function buildSyncPacket({ cid, sequence = 0, syncAddress }) {
+  const buf = Buffer.alloc(49);
+  buf.writeUInt16BE(0x0010, 0);
+  buf.writeUInt16BE(0x0000, 2);
+  ACN_ID.copy(buf, 4);
+  buf.writeUInt16BE(0x7000 | (49 - 16), 16);
+  buf.writeUInt32BE(0x00000008, 18);          // VECTOR_ROOT_E131_EXTENDED
+  cid.copy(buf, 22);
+  buf.writeUInt16BE(0x7000 | (49 - 38), 38);
+  buf.writeUInt32BE(0x00000001, 40);          // VECTOR_E131_EXTENDED_SYNCHRONIZATION
+  buf.writeUInt8(sequence & 0xff, 44);
+  buf.writeUInt16BE(syncAddress, 45);
+  buf.writeUInt16BE(0, 47);                   // reserved
   return buf;
 }
 
@@ -48,6 +65,7 @@ export function parsePacket(buf) {
     priority: buf.readUInt8(108),
     sequence: buf.readUInt8(111),
     preview: !!(options & 0x80),
+    syncAddress: buf.readUInt16BE(109),
     terminated: !!(options & 0x40),
     universe: buf.readUInt16BE(113),
     data: new Uint8Array(buf.subarray(126, 126 + Math.max(0, Math.min(512, count)))),

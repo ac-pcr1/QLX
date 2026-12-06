@@ -1,0 +1,36 @@
+{
+ "main": {
+  "101": {
+   "label": "Talent Looks",
+   "mode": "cue-only",
+   "priority": 5,
+   "role": "layer",
+   "releaseOnBase": false,
+   "cues": [
+    {
+     "q": "1",
+     "label": "Talent 1"
+    }
+   ]
+  },
+  "102": {
+   "label": "",
+   "mode": "cue-only",
+   "priority": 5,
+   "role": "layer",
+   "releaseOnBase": false,
+   "cues": [
+    {
+     "q": "1",
+     "label": "Morn set 1",
+     "time": {
+      "up": 4,
+      "down": 4,
+      "delayUp": 0,
+      "delayDown": 0
+     }
+    }
+   ]
+  }
+ }
+}

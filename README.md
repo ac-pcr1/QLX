@@ -536,17 +536,19 @@ it would touch, nothing changed) and `POST /api/setup/<space>/reset`.
 
 ## Docker
 
-The default `Dockerfile` builds the Rust controller (a static binary, an 18 MB image); `Dockerfile.node` builds the Node version (`docker build -f Dockerfile.node -t qlx:node .`). Saved looks, rig edits, state and the log go in the `/data` volume (`/data/<station>`).
+The default `Dockerfile` (what Launch deploys) runs the **look engine** and its panel (`src/look/server.js --data=/data/<station>`). The first start imports `stations/<LX_STATION>/station.json` into `/data/<station>/show.qlx.json`; the show, live state, trigger log and Setup PIN hash stay in the `/data` volume, so a redeploy keeps them (delete `show.qlx.json` there to import again). `QLX_SETUP_PIN` fixes the Setup PIN; unset, the first unlock sets it.
+
+The Dec 5 cue-list controller is `Dockerfile.dec5` (Rust, a static binary) and `Dockerfile.node` (Node): `docker build -f Dockerfile.dec5 -t qlx:dec5 .`. Its saved looks, rig edits, state and log also go in `/data/<station>`.
 
 ```
 docker compose up -d --build                 # station kgo, host networking
 LX_STATION=kfsn docker compose up -d         # another station
-docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop)
+docker run --rm -p 8080:8080 -e LX_ARGS=--no-sacn qlx   # try the look panel (Docker Desktop)
 ```
 
 - **sACN is multicast.** On a Linux host the compose file uses `network_mode: host`, so sACN, RossTalk (TCP 7788) and closures (UDP 7789) reach the studio network directly. Docker Desktop on Windows or Mac cannot pass multicast to the LAN: use it for `--sim` and the UI only.
-- **Options:** `LX_STATION` picks the station, `LX_PORT` the HTTP port, and `LX_ARGS` passes any other server option (`--sim`, `--node=B --peer=http://A:8080`, `--programmer-pin=...` for a first start).
-- **Two copies:** run one container on each controller with `LX_ARGS="--node=A --peer=http://<B>:8080"` and the reverse.
+- **Options:** `LX_STATION` picks the station, `LX_PORT` the HTTP port, `QLX_SETUP_PIN` the Setup PIN, and `LX_ARGS` passes any other server option (look engine: `--no-sacn`, `--unicast=`, `--setup-timeout=`; Dec 5 images: `--sim`, `--node=B --peer=http://A:8080`, `--programmer-pin=...`).
+- **Two copies (Dec 5 images):** run one container on each controller with `LX_ARGS="--node=A --peer=http://<B>:8080"` and the reverse.
 
 ## Files
 
@@ -566,6 +568,35 @@ docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop
 - `rust/`: the same controller in Rust
 - `public/`: director panel, output monitor, demo backend, KGO 3D link
 - `tools/`: test sender, demo builder, Eos importer; `config/fixtures/`: the shared fixture profile library; `test/`: tests
+
+## Look engine (milestones 1 to 3, headless)
+
+A second engine, beside the one above, built around looks instead of cue lists: one show file, RossTalk and
+closures in, sACN out, no panel. Design: `docs/design/2026-12-06-look-engine-m1.md` (playback), `-m2.md`
+(programming and the command line) and `-m3.md` (FX: wave, chase and random, on a clock-anchored phase).
+
+```
+node src/look/headless.js --show=examples/sample-show.qlx.json --check   # check the file, list every error
+node src/look/headless.js --show=examples/sample-show.qlx.json           # run it (RossTalk 7788, closures 7789)
+node tools/show-from-station.js --station=<id> --out=show.qlx.json       # a station file as a show file
+```
+
+`--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
+change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
+
+## Look engine web UI (milestone 4)
+
+The look engine's own server and panel. RUN (playback boards with preview before TAKE, a stage map, the trigger
+log), EDIT (programmer, looks, overlays, FX, groups, palettes and the home palette) and SETUP behind the shared
+PIN (config, triggers, TSL, patch). One command bar on every page checks each line as it is typed with the same
+parser as the server; F1 opens the help. Design and choices: `docs/design/2026-12-06-look-engine-m4.md`.
+
+```
+npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel on http://localhost:8080/
+```
+
+`/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
+OSC on UDP 8000 (`/qlx/cmd "TAKE LOOK day"`), RossTalk `CMD <line>` on 7788.
 
 ## Not built yet
 

@@ -1,0 +1,176 @@
+/* QLX look-engine panel (milestone 4). Builds on /v2/core.css: same colours, type and command bar. */
+#top .appmark{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
+#top .showname{font-size:12px;color:var(--dim);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav{display:flex;align-items:center}
+#nav .navlink{background:none;border:0;padding:14px 10px 12px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--mut);text-decoration:none;cursor:pointer}
+#nav .navlink:hover{color:var(--tx)}
+#nav .lock{margin-left:8px;padding:5px 10px;font:600 11px var(--mono);border-color:var(--warn);color:var(--warn)}
+#prog{font:600 10px var(--mono);letter-spacing:.1em;color:var(--warn);border:1px solid var(--warn);padding:2px 6px;border-radius:3px}
+.chipm{font:600 10px var(--mono);color:var(--next)}
+.sp1{flex:1}
+.tabs{margin-bottom:12px}
+.tabs button.sel,.seg button.sel{border-color:var(--sel);color:#cfe4ff;background:#12263d}
+.tabs .hd{margin:0 8px 0 0}
+
+/* command bar: layer, live check, help */
+#cmd #cmdlayer{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cmd #cmdlayer.onstage{color:var(--next)}
+#cmd #cmdlayer.manual{color:var(--hit)}
+#cmd select{height:40px;font:600 11px var(--mono)}
+#cmd .cmdwrap{flex:1;position:relative;display:flex;min-width:120px}
+#cmd .cmdwrap input{flex:1;width:100%}
+#cmdmark{position:absolute;inset:1px;padding:0 12px;display:flex;align-items:center;pointer-events:none;overflow:hidden;white-space:pre;font:700 15px var(--mono);text-transform:uppercase;color:transparent}
+#cmdmark .bad{border-bottom:3px solid var(--air);background:rgba(255,59,48,.22);border-radius:2px}
+#cmd[data-state=error] #cmdline{border-color:var(--air);box-shadow:0 0 0 1px var(--air)}
+#cmd[data-state=incomplete] #cmdline{border-color:var(--next)}
+#cmdhint{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+#cmdhint.error{color:#ff8a80} #cmdhint.incomplete{color:var(--next)} #cmdhint.ok{color:var(--dim)}
+#cmdask{display:flex;gap:6px}
+#cmdline.shake{animation:shake .25s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+/* help panel (F1) */
+#help{width:min(900px,94vw);max-height:84vh;padding:0;overflow:hidden}
+#help[open]{display:flex;flex-direction:column}
+#help .helphd{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ln)}
+#help .helphd input{flex:1;text-transform:uppercase}
+#help .helphd .navlink{font:600 11px var(--mono);color:var(--dim)}
+#help .helpbody{overflow:auto;padding:12px 14px;columns:2 380px;column-gap:24px}
+#help section{break-inside:avoid;margin:0 0 16px}
+#help h3{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);margin:0 0 6px;border-bottom:1px solid var(--ln);padding-bottom:4px}
+#help pre{margin:0 0 6px;font-size:12px;color:var(--tx);white-space:pre-wrap}
+#help table.t td{padding:2px 6px;vertical-align:top}
+#help p{font-size:12px;margin:4px 0}
+#help button.ex{padding:2px 6px;font-size:11px;background:var(--p1);text-align:left}
+
+/* playback boards */
+.boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.board{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.board.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
+.board.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
+.board .bh{display:flex;gap:8px;align-items:center;font:600 13px var(--mono)}
+.board .airbtn,.board .safebtn{padding:4px 9px;font:700 10px var(--mono);letter-spacing:.08em}
+.board .airbtn.on{background:var(--air);border-color:var(--air);color:#fff}
+.board .safebtn.on{background:var(--warn);border-color:var(--warn);color:#111}
+.board .live{display:flex;flex-direction:column;gap:4px}
+.board .lr{display:grid;grid-template-columns:44px 120px 1fr;gap:8px;align-items:center;font:12px var(--mono)}
+.board .lr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--mut)}
+.k.live{color:var(--live)} .k.next{color:var(--next)}
+/* Stable frames: nothing on a board changes size when it's clicked. Strips are always four rows tall (filled or
+   empty), labels that toggle have room for their longer word, and level readouts keep their space when off. */
+.strip{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;height:38px;overflow:hidden;box-sizing:border-box}
+.strip i{width:8px;height:8px;border-radius:2px;background:var(--p3)}
+.strip.empty{border:1px dashed var(--ln);border-radius:3px}
+.ghost{visibility:hidden}
+.board .airbtn{min-width:10ch}
+.board .safebtn{min-width:10ch}
+.board .gm .mini{min-width:15ch}
+#stat{white-space:nowrap}
+.board .lk{display:flex;flex-wrap:wrap;gap:6px}
+.board .lk button{min-width:86px;padding:10px 10px;font:600 12px var(--mono)}
+.board .lk button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
+.board .lk button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+.board .lk button.home{color:var(--dim)}
+.board .go{display:flex;gap:6px}
+.board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
+.board .go .take.armed{background:var(--next);border-color:var(--next);color:#111}
+.board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
+.board .sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.board .sub .k{width:64px}
+.board .sub button{padding:7px 10px;font:600 11px var(--mono)}
+.board .sub button.hit{border-style:dashed}
+.board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
+.board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
+.board .fxb .lv.fxlv{min-width:13ch}
+.fxb{display:inline-flex;gap:2px}
+.mini{padding:5px 8px;font:600 10px var(--mono)}
+.mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
+.board .gm{display:flex;gap:8px;align-items:center}
+.board .gm input{flex:1}
+.board .gm b{width:44px;text-align:right}
+
+/* stage map */
+.stage #sbar{margin-bottom:10px}
+.smap{position:relative;width:100%;max-width:1400px;aspect-ratio:16/9;background:radial-gradient(ellipse at 50% 30%,#141a21,#090b0e);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+.smap .fx{position:absolute;transform:translate(-50%,-50%);width:58px;padding:4px 2px;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 9px var(--mono);color:var(--dim)}
+/* Full level reads as a lit lamp, not a blown-out sun: the dot tops out below full opacity and the glow is small
+   and half-transparent, so packed fixtures don't merge into one white blob. */
+.smap .fx i{width:22px;height:22px;border-radius:50%;background:var(--c,#e8e8e8);opacity:calc(.08 + .7 * var(--a,.1));box-shadow:0 0 calc(6px * var(--a,0)) color-mix(in srgb,var(--c,#fff) 40%,transparent);border:1px solid #39424c}
+.smap .fx span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smap .fx em{font-style:normal;color:var(--mut);font-size:9px;min-height:10px}
+.smap .fx:hover span{color:var(--tx)}
+
+/* programmer, library, groups, palettes */
+.edit3{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,1fr) minmax(280px,1.2fr);gap:12px;padding:14px;align-items:start}
+.edit3 .col{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;min-width:0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.btns button{padding:8px 10px;font:600 11px var(--mono)}
+.btns.small button{padding:4px 6px;font-size:10px}
+/* groups: table and channel picker side by side; fixed-size chips so lighting one never reflows the panel */
+.gsplit{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:12px;align-items:start}
+.gpick{position:sticky;top:0}
+.gpick #gfind{flex:1;text-transform:uppercase}
+.gchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;margin-top:8px;align-content:start}
+.gchips .chip{height:44px;padding:4px 6px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;overflow:hidden;text-align:left;font:10px var(--mono)}
+.gchips .chip b{font:700 11px var(--mono)}
+.gchips .chip span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gchips .chip.on{border-color:var(--sel);background:#12263d;box-shadow:inset 0 0 0 1px var(--sel)}
+.gchips .chip.on span{color:#cfe4ff}
+@media (max-width:1100px){.gsplit{grid-template-columns:1fr}}
+/* every list: find box, sortable headers, tappable rows, big numbers, counts */
+.findrow{margin-bottom:8px}
+.findbox{flex:1;max-width:460px;text-transform:uppercase}
+.gfindrow{margin-bottom:8px}
+table.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}
+table.t th.sort:hover,table.t th.sort.on{color:var(--tx)}
+table.t th.sort i{font-style:normal;display:inline-block;width:1.4em}
+table.t th.bignum,table.t td.bignum{width:78px}
+table.t td.bignum{font:700 20px/1 var(--mono);color:var(--tx);letter-spacing:.02em;white-space:nowrap}
+table.t td.rowname{font-weight:600;white-space:nowrap}
+table.t .count{display:inline-block;min-width:3ch;color:var(--tx);font-weight:700}
+table.t tr.rowtap{cursor:pointer}
+table.t tr.rowtap:hover td{background:#141b23}
+table.t tr.rowtap.sel td,table.t tr.sel td{background:#12263d}
+table.t tr.rowtap.sel td:first-child{box-shadow:inset 3px 0 0 var(--sel)}
+td.acts .take{min-width:84px}
+/* row "⋯" menus */
+td.acts button.more{width:36px;height:30px;padding:0;font:700 16px/1 var(--mono);letter-spacing:.05em;color:var(--dim)}
+td.acts button.more:hover{color:var(--tx)}
+.rowmenu{position:fixed;z-index:50;min-width:200px;display:flex;flex-direction:column;padding:4px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rowmenu button{border:0;background:none;text-align:left;padding:9px 12px;font:600 11px var(--mono);letter-spacing:.06em;border-radius:5px}
+.rowmenu button:hover,.rowmenu button:focus-visible{background:#12263d;outline:0}
+.rowmenu button.danger{color:#ffb4ae}
+.lib{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1fr);gap:12px;align-items:start}
+.lib tr.sel td{background:#12263d}
+td.acts{white-space:nowrap;text-align:right}
+td.acts button{padding:3px 8px;font:600 10px var(--mono);margin-left:4px}
+td.num{color:var(--dim);width:40px}
+pre.json{background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:8px;font:11px/1.35 var(--mono);max-height:360px;overflow:auto;color:var(--dim)}
+table.t tr.refused td{color:#ff8a80}
+
+/* setup pages */
+.unlock{max-width:520px}
+.unlock .row{margin:12px 0}
+.form{display:grid;grid-template-columns:150px 1fr;gap:6px 10px;align-items:center;font:12px var(--mono);max-width:720px}
+.form label{color:var(--dim);font-size:11px;letter-spacing:.06em}
+.form .full{grid-column:1/-1}
+.setup2{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:12px;align-items:start}
+.setup2 .list button{display:block;width:100%;text-align:left;margin-bottom:4px;font:600 11px var(--mono)}
+.setup2 .list button.sel{border-color:var(--sel);background:#12263d}
+.trow input.cl{width:100%;font:13px var(--mono);text-transform:uppercase}
+.trow input.cl.bad{border-color:var(--air)}
+.trow .echo{font:11px var(--mono);color:var(--dim)}
+.trow .echo.bad{color:#ff8a80}
+.pgrid{display:grid;grid-template-columns:repeat(32,1fr);gap:1px;background:var(--ln);border:1px solid var(--ln);font:9px var(--mono);max-width:1200px}
+.pgrid div{background:var(--p1);height:22px;display:flex;align-items:center;justify-content:center;color:var(--mut);overflow:hidden;white-space:nowrap}
+.pgrid div.used{background:#12263d;color:#cfe4ff}
+.pgrid div.start{box-shadow:inset 2px 0 0 var(--sel)}
+.pgrid div.clash{background:#4a1714;color:#ffb4ae}
+.pgrid div.sel{outline:2px solid var(--next);outline-offset:-2px}
+
+@media (max-width:900px){.edit3,.lib,.setup2{grid-template-columns:1fr}.boards{grid-template-columns:1fr}}
+@media print{#top,#cmd{display:none}#page{height:auto}}
+.homepal{margin-top:14px}
+.homepal label.hp{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font:600 10px var(--mono);color:var(--dim)}
+.homepal tr.sub td{background:var(--bg)}

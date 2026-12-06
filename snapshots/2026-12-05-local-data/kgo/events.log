@@ -1,0 +1,614 @@
+{"t":"2026-12-04T09:50:59.054Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-04T09:50:59.058Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:50:59.058Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:50:59.058Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:50:59.079Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-04T09:51:00.506Z","type":"ws-client","client":"director-panel","addr":"127.0.0.1"}
+{"t":"2026-12-04T09:54:05.747Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-04T09:54:05.762Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-04T09:54:05.750Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:54:05.750Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:54:05.750Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-04T09:54:05.893Z","type":"ws-client","client":"director-panel","addr":"127.0.0.1"}
+{"t":"2026-12-04T09:54:06.468Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-04T09:54:07.950Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:07.951Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-04T09:54:10.490Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-04T09:54:10.490Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:11.696Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:11.696Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-04T09:54:12.372Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:12.372Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-04T09:54:12.984Z","type":"fire","space":"main","look":"wknd_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:12.985Z","type":"trigger","source":"panel","input":"Panel fire wknd_am (main)","by":"panel","ok":true,"did":"Studio: Weekend Morning"}
+{"t":"2026-12-04T09:54:13.461Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:13.461Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-04T09:54:13.941Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:13.941Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-04T09:54:15.899Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:15.899Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-04T09:54:16.446Z","type":"fire","space":"main","look":"set_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:16.446Z","type":"trigger","source":"panel","input":"Panel fire set_am (main)","by":"panel","ok":true,"did":"Studio: Morning Set"}
+{"t":"2026-12-04T09:54:17.189Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"set_am","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:54:17.189Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-04T09:54:18.715Z","type":"chase","space":"main","chase":"flash","loop":false,"runSec":10,"returnTo":"set_am","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:54:18.715Z","type":"trigger","source":"panel","input":"Panel chase flash (main)","by":"panel","ok":true,"did":"Studio: FX flash"}
+{"t":"2026-12-04T09:54:19.430Z","type":"chase-stop","space":"main","chase":"flash","reason":"look promo fired","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:54:19.430Z","type":"fire","space":"main","look":"promo","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:19.430Z","type":"trigger","source":"panel","input":"Panel fire promo (main)","by":"panel","ok":true,"did":"Studio: Promo"}
+{"t":"2026-12-04T09:54:20.105Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:20.105Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-04T09:54:20.659Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:20.659Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-04T09:54:21.334Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:21.334Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-04T09:54:28.806Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:28.806Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-04T09:54:29.836Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:54:29.836Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-04T09:55:44.208Z","type":"trigger","source":"panel","input":"Panel rundownCue","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-04T09:55:45.078Z","type":"trigger","source":"panel","input":"Panel rundownCue","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-04T09:55:46.834Z","type":"trigger","source":"panel","input":"Panel rundownCue","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-04T09:55:47.667Z","type":"trigger","source":"panel","input":"Panel rundownCue","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-04T09:55:53.023Z","type":"trigger","source":"panel","input":"Panel rundownCue","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-04T09:56:06.052Z","type":"fire","space":"main","look":"election","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:06.053Z","type":"trigger","source":"panel","input":"Panel fire election (main)","by":"panel","ok":true,"did":"Studio: Election"}
+{"t":"2026-12-04T09:56:06.642Z","type":"fire","space":"main","look":"bth","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:06.642Z","type":"trigger","source":"panel","input":"Panel fire bth (main)","by":"panel","ok":true,"did":"Studio: BTH"}
+{"t":"2026-12-04T09:56:07.152Z","type":"fire","space":"main","look":"dubs","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:07.153Z","type":"trigger","source":"panel","input":"Panel fire dubs (main)","by":"panel","ok":true,"did":"Studio: Dubs"}
+{"t":"2026-12-04T09:56:07.680Z","type":"fire","space":"main","look":"atg","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:07.681Z","type":"trigger","source":"panel","input":"Panel fire atg (main)","by":"panel","ok":true,"did":"Studio: ATG"}
+{"t":"2026-12-04T09:56:08.630Z","type":"fire","space":"main","look":"set_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:08.630Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":true,"did":"Studio: Night Set"}
+{"t":"2026-12-04T09:56:09.110Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:09.111Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-04T09:56:09.571Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:09.571Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-04T09:56:10.085Z","type":"fire","space":"main","look":"set_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:10.086Z","type":"trigger","source":"panel","input":"Panel fire set_am (main)","by":"panel","ok":true,"did":"Studio: Morning Set"}
+{"t":"2026-12-04T09:56:14.344Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:14.344Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-04T09:56:16.769Z","type":"fire","space":"main","look":"promo","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:16.769Z","type":"trigger","source":"panel","input":"Panel fire promo (main)","by":"panel","ok":true,"did":"Studio: Promo"}
+{"t":"2026-12-04T09:56:18.044Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:18.044Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-04T09:56:19.776Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:19.776Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-04T09:56:20.547Z","type":"fire","space":"main","look":"wknd_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:20.548Z","type":"trigger","source":"panel","input":"Panel fire wknd_am (main)","by":"panel","ok":true,"did":"Studio: Weekend Morning"}
+{"t":"2026-12-04T09:56:21.375Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-04T09:56:21.375Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:22.265Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:22.265Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-04T09:56:24.088Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:24.088Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-04T09:56:24.800Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:24.800Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-04T09:56:26.646Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:26.647Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-04T09:56:27.426Z","type":"trigger","source":"panel","input":"Panel fire couch (main)","by":"panel","ok":true,"did":"Studio: Couch"}
+{"t":"2026-12-04T09:56:27.426Z","type":"fire","space":"main","look":"couch","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:28.978Z","type":"fire","space":"main","look":"promo","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:28.978Z","type":"trigger","source":"panel","input":"Panel fire promo (main)","by":"panel","ok":true,"did":"Studio: Promo"}
+{"t":"2026-12-04T09:56:30.402Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"promo","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:56:30.403Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-04T09:56:31.881Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"promo","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:56:31.881Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-04T09:56:42.229Z","type":"chase-stop","space":"main","chase":"warriors","reason":"look am fired","source":"panel","by":"panel"}
+{"t":"2026-12-04T09:56:42.229Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:42.229Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-04T09:56:49.256Z","type":"fire","space":"flashcam2","look":"on","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:49.256Z","type":"trigger","source":"panel","input":"Panel fire on (flashcam2)","by":"panel","ok":true,"did":"Tricaster/Stream: On"}
+{"t":"2026-12-04T09:56:52.600Z","type":"fire","space":"interview","look":"warm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:56:52.601Z","type":"trigger","source":"panel","input":"Panel fire warm (interview)","by":"panel","ok":true,"did":"Interview Space: Warm"}
+{"t":"2026-12-04T09:57:06.860Z","type":"trigger","source":"panel","input":"Panel fire atg (main)","by":"panel","ok":true,"did":"Studio: ATG"}
+{"t":"2026-12-04T09:57:06.859Z","type":"fire","space":"main","look":"atg","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:09.072Z","type":"fire","space":"main","look":"dubs","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:09.072Z","type":"trigger","source":"panel","input":"Panel fire dubs (main)","by":"panel","ok":true,"did":"Studio: Dubs"}
+{"t":"2026-12-04T09:57:11.678Z","type":"fire","space":"main","look":"bth","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:11.679Z","type":"trigger","source":"panel","input":"Panel fire bth (main)","by":"panel","ok":true,"did":"Studio: BTH"}
+{"t":"2026-12-04T09:57:12.343Z","type":"fire","space":"main","look":"election","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:12.344Z","type":"trigger","source":"panel","input":"Panel fire election (main)","by":"panel","ok":true,"did":"Studio: Election"}
+{"t":"2026-12-04T09:57:14.002Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:14.002Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-04T09:57:14.437Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":true,"did":"Studio: Night Set"}
+{"t":"2026-12-04T09:57:14.436Z","type":"fire","space":"main","look":"set_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:15.000Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:15.000Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-04T09:57:24.573Z","type":"trigger","source":"panel","input":"Panel fire on (flashcam3)","by":"panel","ok":true,"did":"East37: On"}
+{"t":"2026-12-04T09:57:24.573Z","type":"fire","space":"flashcam3","look":"on","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:30.635Z","type":"fire","space":"flashcam3","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:30.636Z","type":"trigger","source":"panel","input":"Panel fire off (flashcam3)","by":"panel","ok":true,"did":"East37: Off"}
+{"t":"2026-12-04T09:57:38.015Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:38.015Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-04T09:57:39.499Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T09:57:39.499Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-04T10:10:19.670Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-04T10:10:19.670Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-04T11:21:52.600Z","type":"shutoff-warning","space":"interview","inMin":5}
+{"t":"2026-12-04T11:26:52.628Z","type":"fire","space":"interview","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-04T11:26:52.629Z","type":"shutoff","space":"interview","afterMin":90}
+{"t":"2026-12-04T11:49:05.772Z","type":"shutoff-warning","space":"greenscreen","inMin":5}
+{"t":"2026-12-04T11:54:05.774Z","type":"fire","space":"greenscreen","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-04T11:54:05.774Z","type":"shutoff","space":"greenscreen","afterMin":120}
+{"t":"2026-12-04T13:49:05.768Z","type":"shutoff-warning","space":"flashcam1","inMin":5}
+{"t":"2026-12-04T13:51:49.265Z","type":"shutoff-warning","space":"flashcam2","inMin":5}
+{"t":"2026-12-04T13:54:05.771Z","type":"fire","space":"flashcam1","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-04T13:54:05.772Z","type":"shutoff","space":"flashcam1","afterMin":240}
+{"t":"2026-12-04T13:56:49.276Z","type":"fire","space":"flashcam2","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-04T13:56:49.276Z","type":"shutoff","space":"flashcam2","afterMin":240}
+{"t":"2026-12-04T23:22:56.153Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T00:25:43.763Z","type":"setup","by":"Programmer","message":"Programmer PIN set"}
+{"t":"2026-12-05T00:25:53.721Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:25:53.721Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T00:33:12.844Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:33:12.844Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T00:33:15.513Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:33:15.513Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T00:33:16.485Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:33:16.485Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T00:37:09.652Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:37:09.652Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T00:37:12.175Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"am","source":"panel","by":"panel"}
+{"t":"2026-12-05T00:37:12.175Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T00:37:14.093Z","type":"chase-stop","space":"main","chase":"warriors","reason":"stopped","returnTo":"am","source":"panel","by":"panel"}
+{"t":"2026-12-05T00:37:14.093Z","type":"trigger","source":"panel","input":"Panel stopChase (main)","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-05T00:37:15.661Z","type":"chase","space":"main","chase":"flash","loop":false,"runSec":10,"returnTo":"am","source":"panel","by":"panel"}
+{"t":"2026-12-05T00:37:15.661Z","type":"trigger","source":"panel","input":"Panel chase flash (main)","by":"panel","ok":true,"did":"Studio: FX flash"}
+{"t":"2026-12-05T00:37:17.611Z","type":"chase-stop","space":"main","chase":"flash","reason":"look set_night fired","source":"panel","by":"panel"}
+{"t":"2026-12-05T00:37:17.612Z","type":"fire","space":"main","look":"set_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:37:17.612Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":true,"did":"Studio: Night Set"}
+{"t":"2026-12-05T00:37:22.350Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:37:22.351Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T00:40:03.640Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:40:03.640Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T00:44:08.863Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:08.863Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-05T00:44:12.456Z","type":"fire","space":"main","look":"dubs","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:12.456Z","type":"trigger","source":"panel","input":"Panel fire dubs (main)","by":"panel","ok":true,"did":"Studio: Dubs"}
+{"t":"2026-12-05T00:44:14.955Z","type":"fire","space":"main","look":"wknd_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:14.956Z","type":"trigger","source":"panel","input":"Panel fire wknd_am (main)","by":"panel","ok":true,"did":"Studio: Weekend Morning"}
+{"t":"2026-12-05T00:44:18.584Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:18.584Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T00:44:22.372Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:22.372Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T00:44:27.455Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:27.455Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T00:44:28.355Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:44:28.355Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T00:44:29.828Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T00:44:29.828Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:24.281Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:24.281Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T00:56:25.647Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:25.647Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T00:56:28.706Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:28.707Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T00:56:31.732Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:31.732Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-05T00:56:37.421Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:37.421Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T00:56:55.519Z","type":"fire","space":"interview","look":"twoshot","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:56:55.519Z","type":"trigger","source":"panel","input":"Panel fire twoshot (interview)","by":"panel","ok":true,"did":"Interview Space: Two-shot"}
+{"t":"2026-12-05T00:57:00.310Z","type":"fire","space":"interview","look":"dramatic","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:57:00.310Z","type":"trigger","source":"panel","input":"Panel fire dramatic (interview)","by":"panel","ok":true,"did":"Interview Space: Dramatic"}
+{"t":"2026-12-05T00:57:02.650Z","type":"fire","space":"interview","look":"standard","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T00:57:02.650Z","type":"trigger","source":"panel","input":"Panel fire standard (interview)","by":"panel","ok":true,"did":"Interview Space: Standard"}
+{"t":"2026-12-05T00:59:22.446Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T00:59:22.452Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-05T00:59:22.453Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T00:59:22.470Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T00:59:22.453Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T00:59:23.171Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T00:59:52.773Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T00:59:56.178Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T01:00:23.108Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:00:23.108Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T01:01:25.041Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:02:24.046Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:16:00.756Z","type":"rig","space":"main","action":"savePalette","by":"Programmer","message":"CP 15  updated"}
+{"t":"2026-12-05T01:16:15.646Z","type":"rig","space":"main","action":"reset","by":"Programmer","message":"Patch reset to the station file"}
+{"t":"2026-12-05T01:17:33.589Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:17:39.120Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:39.121Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T01:17:39.968Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:39.968Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T01:17:40.666Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:40.666Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T01:17:41.167Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:41.168Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T01:17:41.702Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:41.702Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T01:17:42.187Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:42.187Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T01:17:42.720Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:42.720Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T01:17:43.215Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:43.215Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T01:17:45.662Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:17:45.663Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-05T01:18:48.274Z","type":"save","space":"main","look":"wknd_pm","version":2,"by":"Programmer","note":"Edit Levels: update"}
+{"t":"2026-12-05T01:19:38.398Z","type":"fire","space":"rooftop","look":"p2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:19:38.398Z","type":"trigger","source":"panel","input":"Panel fire p2 (rooftop)","by":"panel","ok":true,"did":"Rooftop: P2 80%"}
+{"t":"2026-12-05T01:19:40.272Z","type":"fire","space":"rooftop","look":"p1","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:19:40.272Z","type":"trigger","source":"panel","input":"Panel fire p1 (rooftop)","by":"panel","ok":true,"did":"Rooftop: P1 100%"}
+{"t":"2026-12-05T01:19:42.463Z","type":"fire","space":"rooftop","look":"p3","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:19:42.463Z","type":"trigger","source":"panel","input":"Panel fire p3 (rooftop)","by":"panel","ok":true,"did":"Rooftop: P3 60%"}
+{"t":"2026-12-05T01:19:43.348Z","type":"fire","space":"rooftop","look":"p4","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:19:43.348Z","type":"trigger","source":"panel","input":"Panel fire p4 (rooftop)","by":"panel","ok":true,"did":"Rooftop: P4 40%"}
+{"t":"2026-12-05T01:19:50.357Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T01:19:50.361Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:19:50.361Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:19:50.373Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T01:19:50.361Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:19:51.059Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:19:51.883Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:20:43.910Z","type":"chase","space":"main","chase":"flash","loop":false,"runSec":10,"returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:20:43.911Z","type":"trigger","source":"panel","input":"Panel chase flash (main)","by":"panel","ok":true,"did":"Studio: FX flash"}
+{"t":"2026-12-05T01:20:44.590Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:20:44.590Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T01:20:52.933Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:21:27.815Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:21:29.178Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:21:32.409Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T01:24:58.516Z","type":"setup","space":"main","by":"Programmer","message":"Submaster Practicals · P8 HTP"}
+{"t":"2026-12-05T01:26:57.997Z","type":"chase-stop","space":"main","chase":"disco","reason":"stopped","returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:26:57.998Z","type":"trigger","source":"panel","input":"Panel stopChase (main)","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-05T01:26:59.609Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T01:26:59.608Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:27:00.795Z","type":"chase-stop","space":"main","chase":"warriors","reason":"stopped","returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:27:00.795Z","type":"trigger","source":"panel","input":"Panel stopChase (main)","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-05T01:27:03.450Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:27:03.451Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-05T01:27:04.903Z","type":"chase-stop","space":"main","chase":"niners","reason":"stopped","returnTo":"night","source":"panel","by":"panel"}
+{"t":"2026-12-05T01:27:04.903Z","type":"trigger","source":"panel","input":"Panel stopChase (main)","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-05T01:29:34.820Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:29:34.821Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T01:31:03.170Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T01:31:03.173Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:31:03.173Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:31:03.185Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T01:31:03.174Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:31:03.895Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:03.909Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:03.924Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:16.851Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:20.219Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T01:31:31.698Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:39.239Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:49.921Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:31:57.548Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T01:32:02.070Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T01:32:05.585Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T01:32:10.875Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:34:15.705Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:15.705Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-05T01:34:17.420Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:17.420Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T01:34:18.410Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:18.410Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T01:34:20.404Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:20.404Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T01:34:22.061Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:22.061Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T01:34:23.021Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T01:34:23.021Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T01:38:35.821Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T01:38:35.824Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:38:35.825Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:38:35.836Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T01:38:35.825Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:38:36.532Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:38:36.547Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:38:36.564Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:38:36.875Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:38:36.891Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:38:49.629Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:39:25.069Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:41:13.758Z","type":"save","space":"main","look":"night","version":2,"by":"panel","note":"Edit Levels: update"}
+{"t":"2026-12-05T01:46:23.052Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T01:51:38.839Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:51:41.928Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:52:48.924Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:23.942Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T01:54:23.946Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":2}
+{"t":"2026-12-05T01:54:23.959Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T01:54:23.947Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:54:23.947Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T01:54:24.647Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:24.879Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:24.891Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:24.907Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:24.922Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T01:54:26.416Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T03:49:23.962Z","type":"shutoff-warning","space":"greenscreen","inMin":5}
+{"t":"2026-12-05T03:54:23.947Z","type":"fire","space":"greenscreen","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-05T03:54:23.947Z","type":"shutoff","space":"greenscreen","afterMin":120}
+{"t":"2026-12-05T05:04:53.125Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T05:04:53.124Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T05:04:54.295Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T05:04:54.296Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T05:04:55.015Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T05:04:55.015Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T05:04:55.928Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T05:04:55.928Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T05:04:56.575Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T05:04:56.576Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T05:04:57.344Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T05:04:57.344Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-05T05:05:17.474Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T05:49:23.956Z","type":"shutoff-warning","space":"flashcam1","inMin":5}
+{"t":"2026-12-05T05:54:23.975Z","type":"fire","space":"flashcam1","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-05T05:54:23.976Z","type":"shutoff","space":"flashcam1","afterMin":240}
+{"t":"2026-12-05T07:01:26.645Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T07:01:26.650Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":2}
+{"t":"2026-12-05T07:01:26.650Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T07:01:26.652Z","type":"error","source":"rosstalk","message":"listen EADDRINUSE: address already in use :::7788"}
+{"t":"2026-12-05T07:01:26.650Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T07:01:26.660Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T07:02:39.545Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:02:40.354Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:02:40.568Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:02:44.136Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:02:51.564Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:02:51.564Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T07:02:53.293Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:02:53.294Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T07:03:29.679Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T07:03:53.627Z","type":"setup","by":"Programmer","message":"Setup locked"}
+{"t":"2026-12-05T07:04:05.783Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T07:04:08.504Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T07:04:09.993Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T07:04:13.097Z","type":"refused","message":"Wrong programmer PIN from 127.0.0.1","by":"setup"}
+{"t":"2026-12-05T07:04:17.206Z","type":"setup","by":"Programmer","message":"Setup unlocked from 127.0.0.1"}
+{"t":"2026-12-05T07:06:24.048Z","type":"setup","by":"Programmer","message":"Studio tally to 10.0.0.1:4003 (UDP, TSL 3.1, index 0)"}
+{"t":"2026-12-05T07:06:27.521Z","type":"setup","by":"Programmer","message":"Studio tally back to the station file"}
+{"t":"2026-12-05T07:07:05.989Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:07:05.989Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T07:07:10.238Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:07:10.238Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-05T07:07:11.191Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:07:11.192Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T07:07:12.413Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T07:07:12.412Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T07:07:13.920Z","type":"fire","space":"main","look":"wknd_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:07:13.921Z","type":"trigger","source":"panel","input":"Panel fire wknd_am (main)","by":"panel","ok":true,"did":"Studio: Weekend Morning"}
+{"t":"2026-12-05T07:07:17.057Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:07:17.058Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T07:09:07.084Z","type":"preview","space":"main","on":true,"by":"panel"}
+{"t":"2026-12-05T07:19:33.011Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:19:49.633Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T07:21:33.293Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T07:21:33.293Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T07:41:23.131Z","type":"setup","space":"main","by":"panel","message":"Submaster ALL · P8 HTP"}
+{"t":"2026-12-05T07:41:53.736Z","type":"setup","space":"main","by":"panel","message":"Submaster ALL · P10 HTP"}
+{"t":"2026-12-05T07:42:05.706Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T07:42:05.707Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T07:42:25.715Z","type":"chase-stop","space":"main","chase":"warriors","reason":"run time over","returnTo":"midday","source":"system","by":"chase timer"}
+{"t":"2026-12-05T07:51:12.293Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T07:51:12.293Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T07:55:13.655Z","type":"chase-stop","space":"main","chase":"disco","reason":"stopped","returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T07:55:13.655Z","type":"trigger","source":"panel","input":"Panel stopChase (main)","by":"panel","ok":true,"did":"nothing"}
+{"t":"2026-12-05T07:55:20.243Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T07:55:20.243Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T07:55:40.254Z","type":"chase-stop","space":"main","chase":"warriors","reason":"run time over","returnTo":"midday","source":"system","by":"chase timer"}
+{"t":"2026-12-05T08:44:05.760Z","type":"fire","space":"main","look":"couch","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T08:44:05.761Z","type":"trigger","source":"panel","input":"Panel fire couch (main)","by":"panel","ok":true,"did":"Studio: Couch"}
+{"t":"2026-12-05T08:44:08.380Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-05T08:44:08.380Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T08:44:10.360Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T08:44:10.360Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T08:44:11.974Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T08:44:11.974Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T08:50:52.858Z","type":"trigger","source":"panel","input":"Panel fire election (main)","by":"panel","ok":true,"did":"Studio: Election"}
+{"t":"2026-12-05T08:50:52.858Z","type":"fire","space":"main","look":"election","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T08:50:54.746Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T08:50:54.747Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T08:56:26.664Z","type":"shutoff-warning","space":"greenscreen","inMin":5}
+{"t":"2026-12-05T09:01:26.671Z","type":"fire","space":"greenscreen","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-05T09:01:26.672Z","type":"shutoff","space":"greenscreen","afterMin":120}
+{"t":"2026-12-05T09:14:10.726Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:14:10.727Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:14:13.523Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:14:13.524Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T09:14:15.674Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:14:15.675Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:20:33.983Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:20:37.769Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:20:53.803Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:21:44.767Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:21:44.767Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T09:22:13.172Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-05T09:22:13.171Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:14.044Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:14.044Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T09:22:19.855Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:19.856Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T09:22:33.328Z","type":"ws-client","client":"KGO 3D Studios","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:22:36.249Z","type":"fire","space":"main","look":"set_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:36.249Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":true,"did":"Studio: Night Set"}
+{"t":"2026-12-05T09:22:38.735Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:38.735Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:22:40.698Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:22:40.698Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T09:22:45.561Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:22:45.562Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T09:22:50.410Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:22:50.410Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-05T09:23:10.416Z","type":"chase-stop","space":"main","chase":"niners","reason":"run time over","returnTo":"midday","source":"system","by":"chase timer"}
+{"t":"2026-12-05T09:23:10.676Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-05T09:23:10.675Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:14.307Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:14.307Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T09:23:32.065Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:23:32.064Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:34.971Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:34.972Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T09:23:37.196Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:37.196Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:23:38.987Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:38.987Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-05T09:23:41.778Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:41.778Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-05T09:23:44.581Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T09:23:44.580Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"set_midday","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:23:54.018Z","type":"chase-stop","space":"main","chase":"warriors","reason":"look couch fired","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:23:54.018Z","type":"fire","space":"main","look":"couch","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:23:54.018Z","type":"trigger","source":"panel","input":"Panel fire couch (main)","by":"panel","ok":true,"did":"Studio: Couch"}
+{"t":"2026-12-05T09:23:57.896Z","type":"trigger","source":"panel","input":"Panel fire wknd_night (main)","by":"panel","ok":true,"did":"Studio: Weekend Night"}
+{"t":"2026-12-05T09:23:57.896Z","type":"fire","space":"main","look":"wknd_night","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:24:02.690Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:24:02.690Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:24:31.865Z","type":"fire","space":"main","look":"bth","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:24:31.866Z","type":"trigger","source":"panel","input":"Panel fire bth (main)","by":"panel","ok":true,"did":"Studio: BTH"}
+{"t":"2026-12-05T09:24:38.134Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"bth","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:24:38.134Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-05T09:24:49.592Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:24:49.593Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T09:24:49.592Z","type":"chase-stop","space":"main","chase":"niners","reason":"look pm fired","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:24:52.473Z","type":"fire","space":"main","look":"night","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T09:24:52.473Z","type":"trigger","source":"panel","input":"Panel fire night (main)","by":"panel","ok":true,"did":"Studio: Night"}
+{"t":"2026-12-05T09:24:54.866Z","type":"fire","space":"main","look":"promo","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:24:54.866Z","type":"trigger","source":"panel","input":"Panel fire promo (main)","by":"panel","ok":true,"did":"Studio: Promo"}
+{"t":"2026-12-05T09:25:01.391Z","type":"fire","space":"main","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:25:01.392Z","type":"trigger","source":"panel","input":"Panel fire off (main)","by":"panel","ok":true,"did":"Studio: Blackout"}
+{"t":"2026-12-05T09:25:09.361Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:25:09.361Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:28:27.633Z","type":"chase","space":"main","chase":"warriors","loop":false,"runSec":20,"returnTo":"am","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:28:27.633Z","type":"trigger","source":"panel","input":"Panel chase warriors (main)","by":"panel","ok":true,"did":"Studio: FX warriors"}
+{"t":"2026-12-05T09:28:37.411Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"am","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:28:37.412Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T09:29:58.905Z","type":"fire","space":"main","look":"midday_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:29:58.904Z","type":"chase-stop","space":"main","chase":"disco","reason":"look midday_2 fired","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:29:58.905Z","type":"trigger","source":"panel","input":"Panel fire midday_2 (main)","by":"panel","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:02.801Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"midday_2","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:30:02.801Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T09:30:06.218Z","type":"chase","space":"main","chase":"flash","loop":false,"runSec":10,"returnTo":"midday_2","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:30:06.218Z","type":"trigger","source":"panel","input":"Panel chase flash (main)","by":"panel","ok":true,"did":"Studio: FX flash"}
+{"t":"2026-12-05T09:30:08.986Z","type":"chase","space":"main","chase":"niners","loop":false,"runSec":20,"returnTo":"midday_2","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:30:08.987Z","type":"trigger","source":"panel","input":"Panel chase niners (main)","by":"panel","ok":true,"did":"Studio: FX niners"}
+{"t":"2026-12-05T09:30:10.321Z","type":"chase-stop","space":"main","chase":"niners","reason":"look set_midday fired","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:30:10.321Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:30:10.321Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-05T09:30:14.621Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T09:30:14.621Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-05T09:30:15.654Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:30:15.654Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:30:16.891Z","type":"trigger","source":"panel","input":"Panel fire wknd_am (main)","by":"panel","ok":true,"did":"Studio: Weekend Morning"}
+{"t":"2026-12-05T09:30:16.891Z","type":"fire","space":"main","look":"wknd_am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:30:18.856Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"wknd_am","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:30:18.857Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T09:30:21.099Z","type":"chase-stop","space":"main","chase":"disco","reason":"look am fired","source":"companion","by":"companion"}
+{"t":"2026-12-05T09:30:21.100Z","type":"trigger","source":"companion","input":"Companion fire am (main)","by":"companion","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T09:30:21.100Z","type":"fire","space":"main","look":"am","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:22.860Z","type":"trigger","source":"companion","input":"Companion fire midday_2 (main)","by":"companion","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:22.860Z","type":"fire","space":"main","look":"midday_2","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:23.520Z","type":"fire","space":"main","look":"midday_2","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:23.521Z","type":"trigger","source":"companion","input":"Companion fire midday_2 (main)","by":"companion","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:25.531Z","type":"fire","space":"main","look":"midday_2","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:25.531Z","type":"trigger","source":"companion","input":"Companion fire midday_2 (main)","by":"companion","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:27.001Z","type":"fire","space":"main","look":"midday_2","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:27.001Z","type":"trigger","source":"companion","input":"Companion fire midday_2 (main)","by":"companion","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:27.954Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:30:27.954Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T09:30:28.935Z","type":"fire","space":"main","look":"midday_2","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:28.936Z","type":"trigger","source":"companion","input":"Companion fire midday_2 (main)","by":"companion","ok":true,"did":"Studio: Midday 2"}
+{"t":"2026-12-05T09:30:31.413Z","type":"fire","space":"main","look":"pm","source":"companion","by":"companion","version":1}
+{"t":"2026-12-05T09:30:31.413Z","type":"trigger","source":"companion","input":"Companion fire pm (main)","by":"companion","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T09:30:45.549Z","type":"onair","space":"main","on":true,"by":"panel","source":"panel"}
+{"t":"2026-12-05T09:30:45.549Z","type":"trigger","source":"panel","input":"Panel onair on (main)","by":"panel","ok":true,"did":"Studio: on air"}
+{"t":"2026-12-05T09:30:47.796Z","type":"refused","space":"main","look":"set_night","source":"panel","by":"panel","reason":"on-air lockout"}
+{"t":"2026-12-05T09:30:47.797Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":false,"did":"Studio: refused (on-air lockout)"}
+{"t":"2026-12-05T09:30:49.964Z","type":"onair","space":"main","on":false,"by":"panel","source":"panel"}
+{"t":"2026-12-05T09:30:49.964Z","type":"trigger","source":"panel","input":"Panel onair off (main)","by":"panel","ok":true,"did":"Studio: off air"}
+{"t":"2026-12-05T09:30:52.785Z","type":"fire","space":"main","look":"set_night","source":"panel","by":"panel","version":1,"override":true}
+{"t":"2026-12-05T09:30:52.785Z","type":"trigger","source":"panel","input":"Panel fire set_night (main)","by":"panel","ok":true,"did":"Studio: Night Set"}
+{"t":"2026-12-05T09:30:56.201Z","type":"fire","space":"main","look":"election","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:30:56.202Z","type":"trigger","source":"panel","input":"Panel fire election (main)","by":"panel","ok":true,"did":"Studio: Election"}
+{"t":"2026-12-05T09:32:04.243Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:02.865Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:34.222Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T09:34:34.227Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T09:34:34.227Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":2}
+{"t":"2026-12-05T09:34:34.228Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T09:34:34.237Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T09:34:34.403Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:34.403Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:34.707Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:35.074Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:35.090Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:35.104Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:35.119Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:35.911Z","type":"ws-client","client":"KGO 3D Studios","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:34:36.371Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:38:21.146Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:38:29.693Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T09:38:29.694Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-05T09:38:45.716Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T09:41:21.146Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:41:21.147Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T09:41:27.925Z","type":"fire","space":"main","look":"wknd_pm","source":"panel","by":"panel","version":2}
+{"t":"2026-12-05T09:41:27.926Z","type":"trigger","source":"panel","input":"Panel fire wknd_pm (main)","by":"panel","ok":true,"did":"Studio: Weekend Afternoon"}
+{"t":"2026-12-05T09:41:32.837Z","type":"trigger","source":"panel","input":"Panel fire atg_2 (main)","by":"panel","ok":true,"did":"Studio: ATG 2"}
+{"t":"2026-12-05T09:41:32.836Z","type":"fire","space":"main","look":"atg_2","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:41:46.884Z","type":"fire","space":"main","look":"set_pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T09:41:46.884Z","type":"trigger","source":"panel","input":"Panel fire set_pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon Set"}
+{"t":"2026-12-05T09:41:48.106Z","type":"trigger","source":"panel","input":"Panel chase disco (main)","by":"panel","ok":true,"did":"Studio: FX disco"}
+{"t":"2026-12-05T09:41:48.106Z","type":"chase","space":"main","chase":"disco","loop":true,"runSec":null,"returnTo":"set_pm","source":"panel","by":"panel"}
+{"t":"2026-12-05T09:47:35.058Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T10:15:20.310Z","type":"ws-client","client":"KGO 3D Studios","addr":"127.0.0.1"}
+{"t":"2026-12-05T10:15:38.067Z","type":"ws-client","client":"KGO 3D Studios","addr":"127.0.0.1"}
+{"t":"2026-12-05T10:24:11.386Z","type":"trigger","source":"panel","input":"Panel fire set_midday (main)","by":"panel","ok":true,"did":"Studio: Mid Day Set"}
+{"t":"2026-12-05T10:24:11.386Z","type":"fire","space":"main","look":"set_midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T10:24:19.775Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T10:24:19.776Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}
+{"t":"2026-12-05T10:29:42.475Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:01:06.148Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:08:59.375Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T11:08:59.376Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T11:22:13.958Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:22:49.402Z","type":"preview","space":"main","on":true,"by":"panel"}
+{"t":"2026-12-05T11:23:00.108Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:23:17.416Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:23:26.878Z","type":"ws-client","client":"panel-v2","addr":"127.0.0.1"}
+{"t":"2026-12-05T11:29:34.228Z","type":"shutoff-warning","space":"greenscreen","inMin":5}
+{"t":"2026-12-05T11:34:34.230Z","type":"fire","space":"greenscreen","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-05T11:34:34.231Z","type":"shutoff","space":"greenscreen","afterMin":120}
+{"t":"2026-12-05T13:29:34.257Z","type":"shutoff-warning","space":"flashcam1","inMin":5}
+{"t":"2026-12-05T13:34:34.247Z","type":"fire","space":"flashcam1","look":"off","source":"shutoff","by":"timer","version":1}
+{"t":"2026-12-05T13:34:34.247Z","type":"shutoff","space":"flashcam1","afterMin":240}
+{"t":"2026-12-05T20:43:17.688Z","type":"system","message":"Simulation mode: starting looks from the station file, simulated light sensor"}
+{"t":"2026-12-05T20:43:17.696Z","type":"fire","space":"main","look":"night","source":"system","by":"system","version":2}
+{"t":"2026-12-05T20:43:17.696Z","type":"fire","space":"flashcam1","look":"on","source":"system","by":"system","version":1}
+{"t":"2026-12-05T20:43:17.696Z","type":"fire","space":"greenscreen","look":"standard","source":"system","by":"system","version":1}
+{"t":"2026-12-05T20:43:17.710Z","type":"system","message":"Started KGO copy A (leader), simulation"}
+{"t":"2026-12-05T20:43:27.507Z","type":"ws-client","client":"panel-v2","addr":"::1"}
+{"t":"2026-12-05T20:43:36.310Z","type":"ws-client","client":"panel-v2","addr":"::1"}
+{"t":"2026-12-05T20:43:43.520Z","type":"setup","by":"Programmer","message":"Setup unlocked from ::1"}
+{"t":"2026-12-05T20:43:54.282Z","type":"fire","space":"greenscreen","look":"standup","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:43:54.284Z","type":"trigger","source":"panel","input":"Panel fire standup (greenscreen)","by":"panel","ok":true,"did":"Green Screen VR: Stand-up"}
+{"t":"2026-12-05T20:43:59.096Z","type":"fire","space":"flashcam2","look":"on","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:43:59.096Z","type":"trigger","source":"panel","input":"Panel fire on (flashcam2)","by":"panel","ok":true,"did":"Tricaster/Stream: On"}
+{"t":"2026-12-05T20:44:01.045Z","type":"fire","space":"flashcam2","look":"on","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:44:01.045Z","type":"trigger","source":"panel","input":"Panel fire on (flashcam2)","by":"panel","ok":true,"did":"Tricaster/Stream: On"}
+{"t":"2026-12-05T20:44:01.871Z","type":"fire","space":"flashcam2","look":"off","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:44:01.871Z","type":"trigger","source":"panel","input":"Panel fire off (flashcam2)","by":"panel","ok":true,"did":"Tricaster/Stream: Off"}
+{"t":"2026-12-05T20:45:21.893Z","type":"cuelist","space":"main","list":"101","what":"save","by":"panel"}
+{"t":"2026-12-05T20:45:28.375Z","type":"cuelist","space":"main","list":"101","what":"options","by":"panel"}
+{"t":"2026-12-05T20:45:29.344Z","type":"cuelist","space":"main","list":"101","what":"options","by":"panel"}
+{"t":"2026-12-05T20:46:00.302Z","type":"cuelist","space":"main","list":"102","what":"save","by":"panel"}
+{"t":"2026-12-05T20:46:28.932Z","type":"fire","space":"main","look":"pm","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:46:28.933Z","type":"trigger","source":"panel","input":"Panel fire pm (main)","by":"panel","ok":true,"did":"Studio: Afternoon"}
+{"t":"2026-12-05T20:46:30.714Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:46:30.714Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T20:46:35.612Z","type":"fire","space":"main","look":"am","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:46:35.612Z","type":"trigger","source":"panel","input":"Panel fire am (main)","by":"panel","ok":true,"did":"Studio: Morning"}
+{"t":"2026-12-05T20:46:58.571Z","type":"cuelist","space":"main","list":"102","what":"record","by":"panel"}
+{"t":"2026-12-05T20:47:37.506Z","type":"cuelist","space":"main","list":"101","what":"record","by":"panel"}
+{"t":"2026-12-05T20:55:49.281Z","type":"fire","space":"main","look":"promo","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:55:49.282Z","type":"trigger","source":"panel","input":"Panel fire promo (main)","by":"panel","ok":true,"did":"Studio: Promo"}
+{"t":"2026-12-05T20:56:00.104Z","type":"fire","space":"main","look":"election","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T20:56:00.104Z","type":"trigger","source":"panel","input":"Panel fire election (main)","by":"panel","ok":true,"did":"Studio: Election"}
+{"t":"2026-12-05T21:06:06.119Z","type":"fire","space":"main","look":"midday","source":"panel","by":"panel","version":1}
+{"t":"2026-12-05T21:06:06.119Z","type":"trigger","source":"panel","input":"Panel fire midday (main)","by":"panel","ok":true,"did":"Studio: Midday"}

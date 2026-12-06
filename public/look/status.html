@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QLX status</title>
+<link rel="stylesheet" href="/v2/core.css">
+<link rel="stylesheet" href="/look/look.css">
+<style>
+  body{overflow:auto} .st{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+  .st .panel h2{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);margin:0 0 8px}
+  .st .wide{grid-column:1/-1}
+  .ok{color:var(--live)} .bad{color:#ff8a80} .warn{color:var(--warn)}
+  #hdr{display:flex;gap:14px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);background:#07090b;font:12px var(--mono)}
+  #hdr b{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
+</style>
+</head>
+<body>
+<div id="hdr"><b>QLX</b><span id="name" class="dim"></span><span id="link" class="dim">…</span><span style="margin-left:auto" class="dim">read only · refreshes every 2 s · <a href="/" style="color:inherit">panel</a></span></div>
+<div class="st" id="st"></div>
+<script>
+// QLX status page: what a supervisor or engineer checks at a glance. Read only, no PIN, no controls.
+// Spaces (look, on air, SAFE, GM, overlays, FX, programmer and MANUAL), sACN output, inputs (RossTalk, closures,
+// OSC), TSL tally, show warnings and the latest trigger log.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ago = t => (t ? `${Math.max(0, Math.round((Date.now() - t) / 1000))} s ago` : 'never');
+const U = s => String(s ?? '').toUpperCase();
+async function tick() {
+  try {
+    const [look, hl, log] = await Promise.all(['/api/look', '/api/health', '/api/log?n=40'].map(u => fetch(u).then(r => r.json())));
+    const S = look.show, st = look.state.spaces;
+    $('#name').textContent = `${U(S.name)} · ${look.version || ''}`;
+    $('#link').innerHTML = '<span class="ok">SERVER OK</span>';
+    const name = (sect, id) => (id == null ? 'HOME' : U(S[sect]?.[id]?.name || id));
+    const spaces = S.spaces.map(sp => {
+      const s = st[sp.id] || {};
+      return `<tr><td><b>${esc(U(sp.name))}</b></td><td>${esc(name('looks', s.look))}</td>
+        <td>${s.onAir ? '<span class="tag air">ON AIR</span>' : '<span class="dim">off air</span>'}</td>
+        <td>${s.safe ? '<span class="tag warn">SAFE</span>' : ''}${s.blackout ? ' <span class="tag air">BLACKOUT</span>' : ''}</td>
+        <td>${s.gm ?? 100}%</td>
+        <td>${(s.overlays || []).map(o => esc(name('overlays', o.overlay)) + ' ' + o.level + '%').join(', ')}</td>
+        <td>${(s.fx || []).map(o => esc(name('fx', o.fx)) + ' ' + o.hz + ' Hz').join(', ')}</td>
+        <td>${s.programmer ? `PROG ${s.programmer}${s.onStage ? ' <span class="warn">ON STAGE</span>' : ''}` : ''} ${s.manual ? `M ${s.manual}` : ''}</td></tr>`;
+    }).join('');
+    const sacn = hl.sacn?.disabled ? '<span class="dim">sACN off (--no-sacn)</span>'
+      : `<div>${hl.sacn.rateHz} fps to universes ${esc((hl.sacn.universes || []).join(', '))}</div><div>${hl.sacn.frames} frames, ${hl.sacn.packets} packets, <span class="${hl.sacn.errors ? 'bad' : 'ok'}">${hl.sacn.errors} errors</span></div>${hl.sacn.lastError ? `<div class="bad">${esc(hl.sacn.lastError)}</div>` : ''}`;
+    const inp = (label, x) => (x ? `<tr><td>${label}</td><td>${x.port}</td><td class="${x.listening ? 'ok' : 'bad'}">${x.listening ? 'LISTENING' : 'NOT LISTENING'}</td><td>last ${ago(x.last)}${x.lastText ? ' · ' + esc(x.lastText) : ''}${x.clients != null ? ` · ${x.clients} client(s)` : ''}${x.error ? ` <span class="bad">${esc(x.error)}</span>` : ''}</td></tr>` : `<tr><td>${label}</td><td colspan="3" class="dim">off</td></tr>`);
+    const tsl = hl.tsl?.disabled ? '<span class="dim">TSL off (--no-tsl)</span>'
+      : Object.values(hl.tsl?.destinations || {}).map(d => `<div class="${d.ok ? 'ok' : 'bad'}">${esc(U(d.space || ''))} ${d.ok ? 'sending · ' + esc(d.text) : esc(d.error)}</div>`).join('') || '<span class="dim">No space has a TSL target</span>';
+    $('#st').innerHTML = `
+      <div class="panel wide"><h2>SPACES</h2><table class="t"><tr><th>SPACE</th><th>LOOK</th><th>AIR</th><th>SAFE</th><th>GM</th><th>OVERLAYS</th><th>FX</th><th>PROGRAMMER / MANUAL</th></tr>${spaces}</table></div>
+      <div class="panel"><h2>SACN OUTPUT</h2>${sacn}</div>
+      <div class="panel"><h2>INPUTS</h2><table class="t">${inp('ROSSTALK', hl.rosstalk)}${inp('CLOSURES', hl.closures)}${inp('OSC', hl.osc)}</table><div class="dim" style="margin-top:6px">${hl.clients} panel(s) connected · up since ${new Date(hl.started).toLocaleString()}</div></div>
+      <div class="panel"><h2>TSL TALLY</h2>${tsl}</div>
+      <div class="panel"><h2>SHOW</h2><div>${esc(hl.showFile)}</div>${(S.warnings || []).length ? S.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('') : '<div class="ok">No warnings</div>'}</div>
+      <div class="panel wide"><h2>TRIGGER LOG</h2><table class="t log"><tr><th>TIME</th><th>INPUT</th><th>FROM</th><th>COMMAND</th><th>RESULT</th></tr>${log.slice().reverse().map(e => `<tr class="${e.ok ? '' : 'refused'}"><td>${new Date(e.at).toLocaleTimeString()}</td><td>${esc(e.input)}</td><td class="dim">${esc(e.by)}</td><td>${esc(e.line)}</td><td>${esc(e.message)}</td></tr>`).join('')}</table></div>`;
+  } catch (e) { $('#link').innerHTML = `<span class="bad">NO SERVER: ${esc(e.message)}</span>`; }
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>
