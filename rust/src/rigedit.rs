@@ -537,6 +537,7 @@ pub fn load_library(dir: &std::path::Path, label: &str) -> Map<String, Value> {
             e.insert("params".into(), t["params"].clone());
             if truthy(t.get("virtualIntensity")) { e.insert("virtualIntensity".into(), json!(true)); }
             if truthy(t.get("cct")) { e.insert("cct".into(), t["cct"].clone()); }
+            if truthy(t.get("ranges")) { e.insert("ranges".into(), t["ranges"].clone()); }
             if unconf_all || truthy(t.get("unconfirmed")) { e.insert("unconfirmed".into(), json!(true)); }
             e.insert("source".into(), json!(format!("{}/{}", label, f)));
             if truthy(t.get("_note")) { e.insert("note".into(), t["_note"].clone()); }
