@@ -12,12 +12,15 @@ import { baseState, resolve, resolveSpace, overlayLevel, overlayDone, overlayRel
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
 import { record, housekeeping } from './program.js';
+import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
 const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
+const releaseFx = (X, i, now) => { if (i.rel == null) i.rel = Math.min(now, (X && fxReleaseAt(X, i)) ?? now); };
 
 // prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
-const blankSpace = () => ({ base: null, prev: null, overlays: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
+// fx: running FX instances { fx, at, p0, rel, anchor: { at, cycles, hz }, rate? } (see fx.js).
+const blankSpace = () => ({ base: null, prev: null, overlays: [], fx: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
 const fail = message => ({ ok: false, message });
 const up = s => String(s).toUpperCase();
 
@@ -52,16 +55,23 @@ export class LookEngine {
   // A new show file (reload after an edit). What is up stays up where it still exists.
   setShow(show) {
     this.show = show;
+    // A running FX whose rate changed in the show file carries on from where it is, at the new rate (no jump).
+    const now = this.now();
+    for (const rt of Object.values(this.runtime.spaces)) for (const i of rt.fx || []) {
+      const X = show.fx[i.fx];
+      if (X && !i.rate && Math.abs(rateHz(X) - i.anchor.hz) > 1e-9) i.anchor = reanchor(i, now, rateHz(X));
+    }
     for (const id of Object.keys(show.spaces)) this.runtime.spaces[id] ||= blankSpace();
     for (const id of Object.keys(this.runtime.spaces)) if (!show.spaces[id]) delete this.runtime.spaces[id];
     this._dropMissing();
     this.runtime.seq++;
   }
   _dropMissing() {
-    for (const rt of Object.values(this.runtime.spaces)) {
+    for (const [sid, rt] of Object.entries(this.runtime.spaces)) {
       if (rt.base?.look && !this.show.looks[rt.base.look]) rt.base = { ...rt.base, look: null };
       if (rt.prev?.look && !this.show.looks[rt.prev.look]) rt.prev = null;
       rt.overlays = rt.overlays.filter(i => this.show.overlays[i.overlay]);
+      rt.fx = (rt.fx || []).filter(i => this.show.fx[i.fx]?.space === sid);
       // Layer entries whose fixture, parameter or palette has gone.
       const ok = e => this.show.fixtures[e.f]?.params.has(e.p) && (typeof e.v === 'number' || this.show.presets[e.v?.preset]?.values[e.f]?.[e.p] != null);
       rt.manual = (rt.manual || []).filter(ok);
@@ -78,6 +88,8 @@ export class LookEngine {
     for (const rt of Object.values(this.runtime.spaces)) {
       const keep = rt.overlays.filter(i => !overlayDone(this.show.overlays[i.overlay], i, now));
       if (keep.length !== rt.overlays.length) { rt.overlays = keep; changed = true; }
+      const fx = (rt.fx || []).filter(i => !fxDone(this.show.fx[i.fx], i, now));
+      if (fx.length !== (rt.fx || []).length) { rt.fx = fx; changed = true; }
     }
     if (changed) this.runtime.seq++;
     return changed;
@@ -90,6 +102,8 @@ export class LookEngine {
       out[id] = {
         look: rt.base?.look ?? null,
         overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100) })).filter(o => o.level > 0),
+        fx: (rt.fx || []).filter(i => this.show.fx[i.fx]).map(i => ({ fx: i.fx, level: Math.round(fxLevel(this.show.fx[i.fx], i, now) * 100),
+          hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}) })).filter(o => o.level > 0),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
         manual: rt.manual.length, programmer: rt.programmer.length, onStage: programmerOnStage(rt),
       };
@@ -124,6 +138,8 @@ export class LookEngine {
       case 'overlay': return cmd.on === false ? this._overlayOff(cmd.overlay, now) : this._overlayOn(cmd.overlay, now);
       case 'release': for (const s of this._spaces(cmd.space)) this._release(s, now); return { ok: true, message: `RELEASED ${String(cmd.space).toUpperCase()}` };
       case 'back': return this._back(cmd, now);
+      case 'fx': return cmd.on === false ? this._fxOff(cmd, now) : this._fxOn(cmd.fx, now);
+      case 'fxrate': return this._fxRate(cmd, now);
       case 'panic': for (const s of this._spaces(cmd.space)) this.rt(s).safe = cmd.on !== false; return { ok: true, message: `SAFE ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
       case 'gm':
         for (const s of this._spaces(cmd.space)) { const rt = this.rt(s); rt.gm = { from: gmLevel({ gm: rt.gm }, now), level: cmd.level, at: now, time: cmd.time ?? 0 }; }
@@ -147,6 +163,8 @@ export class LookEngine {
     rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), ...(fade != null ? { fade } : {}) };
     // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
     if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
+    // FX are a layer and run on over the new look, except those set to stop on a TAKE.
+    for (const i of rt.fx) { const X = this.show.fx[i.fx]; if (X?.stopOnTake) releaseFx(X, i, now); }
     return { ok: true, message: `TAKE ${L.name.toUpperCase()}` };
   }
 
@@ -155,6 +173,7 @@ export class LookEngine {
     rt.prev = { look: rt.base?.look ?? null };
     rt.base = { look: null, at: now, from: this._snapshot(space, now) };
     for (const i of rt.overlays) releaseInst(this.show.overlays[i.overlay], i, now);
+    for (const i of rt.fx) releaseFx(this.show.fx[i.fx], i, now);
     rt.manual = [];
     rt.programmer = [];
   }
@@ -184,7 +203,7 @@ export class LookEngine {
     if (!fixtures.length) return fail('NOTHING SELECTED');
     // What shows at this layer now: the programmer sees itself (stage map), MANUAL sees what is under the programmer.
     const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
-    const cur = resolveSpace(show, S, under, now, { preview: true, masters: false });
+    const cur = resolveSpace(show, S, under, now, { preview: true, masters: false, fx: false });
     const adds = [];
     for (const f of fixtures) {
       const F = show.fixtures[f];
@@ -269,6 +288,50 @@ export class LookEngine {
     rt.overlays = rt.overlays.filter(i => !live.includes(i));
     rt.overlays.push({ overlay: id, at: now, p0, rel: null });
     return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} IN` };
+  }
+
+  // ---- FX ----
+  _fxLive(id, now) { const X = this.show.fx[id]; return this.rt(X.space).fx.filter(i => i.fx === id && !fxDone(X, i, now)); }
+  _fxOn(id, now) {
+    const X = this.show.fx[id];
+    const rt = this.rt(X.space);
+    if (X.exclusive) for (const i of rt.fx) {
+      const o = this.show.fx[i.fx];
+      if (i.fx !== id && o?.exclusive === X.exclusive) releaseFx(o, i, now);
+    }
+    const live = this._fxLive(id, now);
+    const run = live.find(i => i.rel == null && !(fxReleaseAt(X, i) != null && fxReleaseAt(X, i) <= now));
+    if (run) return { ok: true, ignored: true, message: `FX ${up(X.name)} ALREADY RUNNING` };
+    // Started again while fading out: it comes back up from where it got to, on the same phase (no jump).
+    const old = live[live.length - 1];
+    const p0 = old ? fxLevel(X, old, now) : 0;
+    rt.fx = rt.fx.filter(i => !live.includes(i));
+    const inst = { fx: id, at: now, p0, rel: null, anchor: old ? old.anchor : { at: now, cycles: 0, hz: rateHz(X) } };
+    if (old?.rate) inst.rate = old.rate;
+    rt.fx.push(inst);
+    return { ok: true, message: `FX ${up(X.name)} ON` };
+  }
+  _fxOff(cmd, now) {
+    const space = cmd.fx === 'all' ? cmd.space : this.show.fx[cmd.fx].space;
+    const rt = this.rt(space);
+    const live = rt.fx.filter(i => (cmd.fx === 'all' || i.fx === cmd.fx) && i.rel == null
+      && !(fxReleaseAt(this.show.fx[i.fx], i) != null && fxReleaseAt(this.show.fx[i.fx], i) <= now));
+    const what = cmd.fx === 'all' ? `FX ${up(space)}` : `FX ${up(this.show.fx[cmd.fx].name)}`;
+    if (!live.length) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
+    for (const i of live) releaseFx(this.show.fx[i.fx], i, now);
+    return { ok: true, message: `${what} OFF` };
+  }
+  // A live rate (tap, BPM from OSC): a new anchor from the current phase, so the FX speeds up or slows down in place.
+  _fxRate(cmd, now) {
+    const X = this.show.fx[cmd.fx];
+    const live = this._fxLive(cmd.fx, now);
+    if (!live.length) return fail(`FX ${up(X.name)} NOT RUNNING`);
+    const hz = rateHz(X, cmd.rate ?? X.rate);
+    for (const i of live) {
+      i.anchor = reanchor(i, now, hz);
+      if (cmd.rate) i.rate = cmd.rate; else delete i.rate;
+    }
+    return { ok: true, message: `FX ${up(X.name)} ${cmd.rate ? `RATE ${Math.round(hz * 1000) / 1000} HZ` : 'RATE FROM SHOW'}` };
   }
 
   _overlayOff(id, now) {

@@ -21,6 +21,7 @@ export function printTargets(show, targets) {
 export function objectText(show, kind, id, { number, palette } = {}) {
   if (kind === 'look') return `LOOK ${id}`;
   if (kind === 'overlay') return `OVERLAY ${id}`;
+  if (kind === 'fx') return `FX ${id}`;
   if (kind === 'group') { const n = number ?? show?.groups?.[id]?.number; return `GROUP ${n ?? id}`; }
   const P = show?.presets?.[id];
   const n = number ?? P?.number, k = palette ?? P?.palette;
@@ -49,6 +50,10 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'fire': return `TAKE LOOK ${cmd.look}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'overlay': return `${cmd.on === false ? 'RELEASE' : 'TAKE'} OVERLAY ${cmd.overlay}`;
     case 'release': return `${pre}RELEASE${all}`;
+    case 'fx':
+      if (cmd.fx === 'all') return `${pre}RELEASE FX`;
+      return `${cmd.on === false ? 'RELEASE' : 'TAKE'} FX ${cmd.fx}`;
+    case 'fxrate': return `RATE FX ${cmd.fx} ${rateText(cmd.rate)}`;
     case 'back': return `${pre}BACK${all}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'panic': return `${pre}SAFE${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;
@@ -67,13 +72,13 @@ export function printCommand(show, cmd, ctx = {}) {
       return `${pre}CLEAR${cmd.layer === layerOf(ctx) ? '' : ` ${cmd.layer.toUpperCase()}`}`;
     case 'record': {
       const sel = cmd.targets?.length ? `${printTargets(show, cmd.targets)} ` : '';
-      const mods = [cmd.replace ? 'REPLACE' : '', cmd.stage ? 'STAGE' : '', cmd.presets === 'preset' ? 'PALETTE' : cmd.presets === 'look' ? 'ONLY' : ''].filter(Boolean);
+      const mods = [cmd.type ? cmd.type.toUpperCase() : '', cmd.param ? cmd.param.toUpperCase() : '', cmd.replace ? 'REPLACE' : '', cmd.stage ? 'STAGE' : '', cmd.presets === 'preset' ? 'PALETTE' : cmd.presets === 'look' ? 'ONLY' : ''].filter(Boolean);
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}`;
     }
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
     case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.to}`;
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;
-    case 'fields': return `${objectText(show, cmd.kind, cmd.id)} ${fieldsText(cmd.set)}`.trim();
+    case 'fields': return `${objectText(show, cmd.kind, cmd.id)} ${cmd.kind === 'fx' ? fxFieldsText(show, cmd.set) : fieldsText(cmd.set)}`.trim();
   }
   return JSON.stringify(cmd);
 }
@@ -100,6 +105,31 @@ function fieldsText(s) {
   if (s.hit === null) out.push('HIT');
   else if (s.hit?.hold != null) out.push(`HIT ${fmt(s.hit.hold)}`);
   if (s.retrigger) out.push(`RETRIGGER ${s.retrigger.toUpperCase()}`);
+  if (s.name != null) out.push(`LABEL ${s.name}`);
+  return out.join(' ');
+}
+
+const rateText = r => (r == null ? 'RESET' : r.bpm != null ? `BPM ${fmt(r.bpm)}` : r.period != null ? `PERIOD ${fmt(r.period)}` : fmt(r.hz));
+
+function fxFieldsText(show, s) {
+  const out = [];
+  if (s.type) out.push(s.type.toUpperCase());
+  if (s.param) out.push(`PARAM ${s.param.toUpperCase()}`);
+  if (s.shape) out.push(`SHAPE ${s.shape.toUpperCase()}`);
+  for (const k of ['low', 'high', 'size']) if (s[k] != null) out.push(`${k.toUpperCase()} ${fmt(s[k])}`);
+  if (s.rate) out.push(s.rate.hz != null ? `RATE ${fmt(s.rate.hz)}` : rateText(s.rate));
+  for (const k of ['spread']) if (s[k] != null) out.push(`${k.toUpperCase()} ${fmt(s[k])}`);
+  if (s.order) out.push(`ORDER ${s.order.toUpperCase()}`);
+  if (s.direction) out.push(`DIRECTION ${s.direction.toUpperCase()}`);
+  for (const k of ['fade', 'smooth', 'seed']) if (s[k] != null) out.push(`${k.toUpperCase()} ${fmt(s[k])}`);
+  if (s.in != null) out.push(`IN ${fmt(s.in)}`);
+  if (s.out != null) out.push(`OUT ${fmt(s.out)}`);
+  if (s.priority != null) out.push(`PRIORITY ${s.priority}`);
+  if (s.duration === null) out.push('LOOP');
+  else if (s.duration != null) out.push(`DURATION ${fmt(s.duration)}`);
+  if (s.stopOnTake != null) out.push(`ONTAKE ${s.stopOnTake ? 'STOP' : 'KEEP'}`);
+  if (s.exclusive !== undefined) out.push(s.exclusive === null ? 'EXCLUSIVE' : `EXCLUSIVE ${s.exclusive}`);
+  if (s.steps) out.push(`STEPS ${s.steps.map(st => (st.preset ? presetRef(show, st.preset) : st.intensity === 100 ? 'FULL' : 'OUT')).join(' ')}`);
   if (s.name != null) out.push(`LABEL ${s.name}`);
   return out.join(' ');
 }

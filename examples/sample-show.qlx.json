@@ -116,6 +116,22 @@
                  "set": { "bg": { "intensity": 100 } } }
   },
 
+  "fx": {
+    "back-pulse": { "name": "Back pulse", "space": "interview", "type": "wave", "targets": ["backs"],
+                    "param": "intensity", "shape": "sine", "size": 20, "period": 2, "spread": 100, "in": 1, "out": 1 },
+    "bg-rainbow": { "name": "BG rainbow", "space": "interview", "type": "wave", "targets": ["bg"], "exclusive": "bg-fx",
+                    "param": "hue", "shape": "ramp", "low": 0, "high": 360, "period": 6, "spread": 100 },
+    "bg-wipe":    { "name": "BG wipe", "space": "interview", "type": "chase", "targets": ["bg"], "exclusive": "bg-fx",
+                    "steps": [{ "preset": "bg-blue", "intensity": 100 }, { "preset": "bg-blue", "intensity": 0 }],
+                    "bpm": 120, "fade": 30, "spread": 100, "direction": "bounce" },
+    "bg-flicker": { "name": "BG flicker", "space": "interview", "type": "random", "targets": ["bg"], "exclusive": "bg-fx",
+                    "param": "intensity", "low": 40, "high": 100, "rate": 8, "smooth": 50, "seed": 7 },
+    "win":        { "name": "Win flash", "space": "interview", "type": "chase", "targets": ["bg"], "priority": 5,
+                    "steps": [{ "intensity": 100, "hue": 0, "sat": 100 }, { "intensity": 100, "hue": 220, "sat": 85 },
+                              { "intensity": 20, "weight": 0.5 }],
+                    "period": 1.25, "fade": 20, "duration": 10, "out": 2, "stopOnTake": true }
+  },
+
   "triggers": {
     "gpi": {
       "1": { "op": "fire", "space": "interview", "look": "day" },
@@ -124,6 +140,8 @@
       "4": { "op": "overlay", "space": "interview", "overlay": "bg-red", "on": false },
       "5": { "op": "overlay", "space": "interview", "overlay": "goal", "on": true },
       "6": { "op": "release", "space": "interview" },
+      "7": { "op": "fx", "space": "interview", "fx": "win", "on": true },
+      "8": { "op": "fx", "space": "interview", "fx": "all", "on": false },
       "9": { "op": "panic", "space": "all" }
     },
     "rosstalk": {

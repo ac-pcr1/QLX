@@ -95,7 +95,7 @@ older record. This is the base for failover (milestone 5).
   KFSN lighting plan yet, so the work look comes up over the current look until someone says otherwise.
 - Each space gets a home palette (`<space>.home`): every variable-CCT type at the space's CCT default (5600 K),
   ready for measured setpoints. A space CCT master's channels rest at its default level through the palette.
-- Not carried yet: chases (FX), the on-air flag, Companion CC triggers.
+- Not carried yet: the on-air flag, Companion CC triggers. (Chases are carried as chase FX from milestone 3.)
 
 Every base look in both station files renders the same DMX as the existing engine to within one step. The one
 intended difference (AC, Dec 6): an unlit fixture rests its other channels at home, so a variable-CCT fixture

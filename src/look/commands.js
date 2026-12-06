@@ -10,6 +10,10 @@
 //   { op: 'panic',    space | 'all', on? }                safe (work light) on, or off with on: false
 //   { op: 'gm',       space | 'all', level, time? }       grand master 0..100, intensity only, under safe
 //   { op: 'blackout', space | 'all', on? }
+//   { op: 'fx',       space?, fx, on }                     FX start / stop (milestone 3); fx: 'all' with on: false and a
+//                                                         space stops every FX there
+//   { op: 'fxrate',   space?, fx, rate }                  live rate for a running FX: { hz } | { bpm } | { period }, or
+//                                                         null for the show file's rate; the phase carries on
 //   { op: 'onair',    space | 'all', on }                 tally: on air keeps the programmer off stage
 // Programming (milestone 2):
 //   { op: 'set',   space, layer: 'programmer'|'manual', targets, values?, presets?, time? }
@@ -18,18 +22,21 @@
 //   { op: 'clear', space, layer, targets? }              empty the layer, or take those fixtures out of it
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
-//   { op: 'fields', kind: 'look'|'overlay', id, set: { ... } }
+//   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
+//   record kind 'fx': the selection becomes its targets; type? ('wave'|'chase'|'random'), param? for a new one
 import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 
-export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'panic', 'gm', 'blackout', 'onair']);
+export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
 export const LAYER_OPS = new Set(['set', 'clear']);
 export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'label', 'fields']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
-export const KINDS = ['look', 'overlay', 'preset', 'group'];
+export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
 // The show-file section each kind lives in.
-export const SECTION = { look: 'looks', overlay: 'overlays', preset: 'presets', group: 'groups' };
+export const SECTION = { look: 'looks', overlay: 'overlays', preset: 'presets', group: 'groups', fx: 'fx' };
+// Kinds that carry fields (timing, priority, ...) and belong to one space.
+export const FIELD_KINDS = ['look', 'overlay', 'fx'];
 // Palette kinds: which parameters a palette records (AC: intensity, colour and presets; no beam/focus yet).
 export const PALETTE_KINDS = ['intensity', 'color', 'all'];
 
@@ -72,6 +79,19 @@ export function checkCommand(show, cmd) {
       return null;
     }
     case 'release': case 'panic': case 'blackout': return checkSpace(show, sp);
+    case 'fx': {
+      if (cmd.fx === 'all') return cmd.on === false ? checkSpace(show, sp, false) : 'only a stop can name all FX';
+      const X = show.fx[cmd.fx];
+      if (!X) return `no FX "${cmd.fx}"`;
+      if (sp && sp !== X.space) return `FX "${cmd.fx}" is in space ${X.space}, not ${sp}`;
+      return null;
+    }
+    case 'fxrate': {
+      const X = show.fx[cmd.fx];
+      if (!X) return `no FX "${cmd.fx}"`;
+      if (sp && sp !== X.space) return `FX "${cmd.fx}" is in space ${X.space}, not ${sp}`;
+      return rateProblem(cmd.rate);
+    }
     case 'back': return checkSpace(show, sp) || (cmd.fade == null || (num(cmd.fade) && cmd.fade >= 0) ? null : 'fade must be seconds, 0 or more');
     case 'onair': return checkSpace(show, sp) || (typeof cmd.on === 'boolean' ? null : 'onair needs on: true or false');
     case 'gm':
@@ -107,10 +127,12 @@ export function checkCommand(show, cmd) {
       if (cmd.number != null && !(Number.isInteger(cmd.number) && cmd.number > 0)) return 'number must be a whole number above 0';
       if (cmd.base != null && !show.looks[cmd.base] && !show.overlays[cmd.base]) return `no look or overlay "${cmd.base}"`;
       if (cmd.presets != null && !['preset', 'look'].includes(cmd.presets)) return 'presets must be "preset" or "look"';
+      if (cmd.type != null && (cmd.kind !== 'fx' || !['wave', 'chase', 'random'].includes(cmd.type))) return 'type must be wave, chase or random (FX only)';
+      if (cmd.param != null && (cmd.kind !== 'fx' || !PARAMS.includes(cmd.param))) return `no parameter "${cmd.param}"`;
       return checkTargets(cmd.targets, cmd.kind === 'group');
     }
     case 'delete': case 'copy': case 'label': case 'fields': {
-      if (!KINDS.includes(cmd.kind) || (cmd.op === 'fields' && !['look', 'overlay'].includes(cmd.kind))) return `can't ${cmd.op} a "${cmd.kind}"`;
+      if (!KINDS.includes(cmd.kind) || (cmd.op === 'fields' && !FIELD_KINDS.includes(cmd.kind))) return `can't ${cmd.op} a "${cmd.kind}"`;
       if (!show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       if (cmd.op === 'copy' && !(typeof cmd.to === 'string' && ID.test(cmd.to))) return `bad ${cmd.kind} id "${cmd.to}"`;
       if (cmd.op === 'label' && !(typeof cmd.name === 'string' && cmd.name.trim())) return 'label needs a name';
@@ -119,6 +141,15 @@ export function checkCommand(show, cmd) {
     }
   }
   return null;
+}
+
+// A rate: exactly one of { hz }, { bpm }, { period }, each above 0; null goes back to the show file's rate.
+export function rateProblem(rate) {
+  if (rate === null) return null;
+  if (!isObj(rate)) return 'rate must be { hz }, { bpm } or { period }';
+  const ks = Object.keys(rate);
+  if (ks.length !== 1 || !['hz', 'bpm', 'period'].includes(ks[0])) return 'rate must be { hz }, { bpm } or { period }';
+  return num(rate[ks[0]]) && rate[ks[0]] > 0 ? null : `${ks[0]} must be above 0`;
 }
 
 // Does this command change the show file? None of these need the Setup PIN: it guards config, triggers, TSL,

@@ -6,7 +6,7 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 ## What it adds
 
 - **Two typing layers per space.** `PROGRAMMER` (EDIT on the bar) and `MANUAL` (RUN on the bar). Resolve order is
-  now home > base look > overlays > (FX, M3) > MANUAL > PROGRAMMER > GM > SAFE.
+  now home > base look > overlays > FX (M3) > MANUAL > PROGRAMMER > GM > SAFE.
   - The programmer reaches stage as you type while the space is off air, with an ON STAGE badge on the bar. On air
     it drops to the stage map only (`resolved(now, { preview: true })`). `ONAIR <space> [OFF]` sets the flag (also
     from RossTalk `ONAIR <space>|ALL [OFF]`).
@@ -53,7 +53,7 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 
 - UNDO of edits; the on-air TAKE rule (ask, allow or block a TAKE while on air).
 - `/api/cmd`, OSC, and RossTalk free-text command lines: the inputs side comes with the web UI (M4).
-- FX (M3), the web UI (M4), failover (M5), the Rust port.
+- FX (milestone 3, `2026-12-06-look-engine-m3.md`), the web UI (M4), failover (M5), the Rust port.
 - Cue words (`CUE`, `GO`, `FOLLOW`...): deferred with cue lists (AC, Dec 6).
 
 ## Tests
