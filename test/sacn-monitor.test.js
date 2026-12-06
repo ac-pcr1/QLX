@@ -124,6 +124,7 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     for (const p of ['/viewer/pack/other.txt', '/viewer/pack/model.glb']) assert.equal((await fetch(base + p)).status, 404, p);
     const v = await (await fetch(base + '/api/viewer')).json();
     assert.deepEqual(v.pack, { name: 'Test', model: false, fixtures: 1, problems: [] });
+    assert.equal((await (await fetch(base + '/api/about')).json()).viewer, true);
     await new Promise(r => setTimeout(r, 400));
     const a = await (await fetch(base + '/api/sacn?universe=1')).json();
     assert.equal(a.ok, true);
@@ -162,6 +163,21 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
   } finally { await s.close(); }
 });
 
+test('server: --no-viewer leaves the studio viewer out', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-noviewer-'));
+  const showFile = path.join(tmp, 'show.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', showFile);
+  const s = await startLookServer({ show: showFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false,
+    updateCheck: false, https: false, viewer: false });
+  const base = `http://127.0.0.1:${s.port}`;
+  try {
+    for (const p of ['/viewer', '/viewer/', '/viewer/viewer.js', '/viewer/pack/rig.json']) assert.equal((await fetch(base + p)).status, 404, p);
+    assert.equal((await (await fetch(base + '/api/viewer')).json()).ok, false);
+    assert.equal((await (await fetch(base + '/api/about')).json()).viewer, false);
+    assert.equal((await fetch(base + '/sacn')).status, 200);
+  } finally { await s.close(); }
+});
+
 test('viewer pack: rig checks and the KGO 3D placement', () => {
   assert.deepEqual(rigProblems({ qlxViewerPack: 1, fixtures: { a: { pos: [0, 0, 0] } } }), []);
   assert.ok(rigProblems({ qlxViewerPack: 1, fixtures: { a: { pos: [0, 0] } } }).length);
@@ -180,6 +196,8 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   assert.deepEqual(rigProblems(rig), []);
   assert.deepEqual(rig.clip, { min: [-11, -2, -17], max: [17, 25.9, 13] }, 'clip: 12 ft round the fixtures, floor to over the pipe');
   assert.ok(rig.show.includes('Studio1_') && rig.hide.includes('SET_fixtures'));
+  assert.deepEqual(Object.keys(rig.layers), ['WALLS', 'GRID']); assert.ok(rig.xray.includes('SET_walls') && !rig.xray.includes('SET_floor'));
+  assert.ok(rigProblems({ ...rig, layers: { WALLS: 'F1_walls' } }).length, 'layers hold lists');
   assert.ok(rigProblems({ ...rig, clip: { min: [0, 0, 0], max: [0, 1, 1] } }).length, 'clip min below max');
   assert.ok(rigProblems({ ...rig, show: 'Studio1_' }).length, 'show is a list');
 });
