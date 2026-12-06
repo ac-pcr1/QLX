@@ -19,6 +19,8 @@
 #cmd .cmdinfo{display:flex;align-items:center;gap:16px;height:18px;min-width:0;font:11px var(--mono)}
 #cmd .cmdinfo > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #cmd .cmdinfo #cmdlayer{flex:0 0 auto;max-width:34%}
+#cmd .cmdinfo #cmdsel{flex:0 1 auto;max-width:30%;color:#cfe4ff;margin-left:-8px}
+#cmd .cmdinfo #cmdsel:empty{display:none}
 #cmd .cmdinfo #cmdhint{flex:0 1 auto;max-width:40%}
 #cmd .cmdinfo .res{flex:1 1 0;max-width:none;text-align:right}
 #cmd .cmdrow{display:flex;align-items:center;gap:10px;min-width:0}

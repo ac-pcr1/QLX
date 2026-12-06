@@ -290,12 +290,15 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; }
       else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; }
     });
+    inp.addEventListener('input', () => showSelection());
+    inp.addEventListener('keyup', () => showSelection());   // Escape, history and Enter change the line without an input event
     // Two fixed rows, one height whatever shows (AC, 12-06): the info row (layer and space, the live check, the
     // last result) runs the full width above; the command line has the whole bottom row and never shrinks. No space
     // picker here: the space is the one the page works in (PLAYBACK and STAGE pick it, or type SPACE x).
     return h('div', { id: 'cmd' },
       h('div', { class: 'cmdinfo' },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
+        h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
         h('span', { class: 'res', id: 'cmdres' })),
       h('div', { class: 'cmdrow' },
@@ -305,11 +308,21 @@
   }
   function renderBar() {
     const el = $('#cmdlayer'); if (!el || !Q.bar) return;
-    // Layer and space only: the selection itself sits on the command line.
     el.textContent = Q.bar.text;
     el.title = Q.bar.selection ? `${Q.bar.text} · ${Q.bar.selection}` : Q.bar.text;
     el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
+    showSelection();
   }
+  // The selection still held, beside the layer, whenever the command line isn't already showing it (cleared, or
+  // typed over): SELECTED GROUP 62. Hidden while the line starts with it, so it never shows twice.
+  function showSelection() {
+    const s = $('#cmdsel'); if (!s) return;
+    const sel = Q.bar?.selection || '', line = ($('#cmdline')?.value || '').trim().toUpperCase();
+    const show = sel && !line.startsWith(sel.toUpperCase());
+    s.textContent = show ? `· SELECTED ${sel}` : '';
+    s.title = show ? `Selected: ${sel}. CLR SEL lets it go.` : '';
+  }
+  Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {
     const res = $('#cmdres'); if (!res) return;
     // "line → result", or the line once when the result only repeats it (a plain selection).
