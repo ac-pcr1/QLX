@@ -26,7 +26,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const key = (f, p) => `${f}\u0000${p}`;
 const unkey = k => k.split('\u0000');
 const up = s => String(s).toUpperCase();
-const round = v => Math.round(v * 1000) / 1000;
+const round = v => (Math.abs(v) < 1 ? Math.round(v * 1e5) / 1e5 : Math.round(v * 1000) / 1000);   // xy keeps 5 places
 const fail = message => ({ ok: false, message });
 
 // Turn per-fixture values back into a readable "set" block: where every member of a group (two or more fixtures,
@@ -61,7 +61,7 @@ export function compactSet(show, space, map) {
 
 // A palette's own "values" (not its by-type "profiles") as one value per fixture and parameter: a fixture's own block
 // wins over a group's, and the first group to name a fixture wins (as the show loader reads it).
-function rawValues(show, values) {
+export function rawValues(show, values) {
   const map = new Map();
   for (const [t, ps] of Object.entries(values || {})) {
     const own = !!show.fixtures[t];
@@ -93,7 +93,14 @@ const label = (kind, id, show) => {
 export const objectLabel = label;
 
 // RECORD / UPDATE. Returns { ok, doc, message, programmer? } or { ok: false, ask } or { ok: false, message }.
+// cmd.name (RECORD GROUP 999 LABEL Test groups, as on Eos) names what was recorded; a REPLACE question keeps it.
 export function record(show, doc, rt, cmd, now) {
+  const r = recordObject(show, doc, rt, cmd, now);
+  const o = r.ok && cmd.name ? r.doc?.[SECTION[cmd.kind]]?.[cmd.id] : null;
+  if (o) { o.name = cmd.name; r.message = `${r.message} · ${up(cmd.name)}`; }
+  return r;
+}
+function recordObject(show, doc, rt, cmd, now) {
   const S = show.spaces[cmd.space];
   const sect = SECTION[cmd.kind];
   const existing = show[sect][cmd.id];
@@ -231,6 +238,39 @@ function retype(o, type, param) {
   return o;
 }
 
+// A palette's stored values edited in place, fixture by fixture (PALETTES > preset detail, AC Dec 6): no programmer
+// round trip. { op: 'palvalue', id, fixtures, param, value }: value sets that parameter on those fixtures, null takes it
+// out; param '*' with null takes the fixtures out of the palette. By-type values (profiles) are left as they are.
+export function paletteValue(show, doc, cmd) {
+  const next = structuredClone(doc);
+  const P = next.presets[cmd.id];
+  const name = label('preset', cmd.id, show);
+  const all = rawValues(show, P.values);
+  let n = 0;
+  if (cmd.gel !== undefined) { if (cmd.gel) P.gel = cmd.gel; else delete P.gel; n++; }
+  if (cmd.set) {
+    for (const [f, vals] of Object.entries(cmd.set)) for (const [p, v] of Object.entries(vals || {})) {
+      if (!show.fixtures[f]?.params.has(p)) continue;
+      const k = key(f, p);
+      if (v === null) { if (all.delete(k)) n++; } else { all.set(k, round(v)); n++; }
+    }
+    if (!n) return fail(`${name}: NOTHING TO CHANGE`);
+    P.values = compactSet(show, null, all);
+    const c = Object.keys(cmd.set).length;
+    return { ok: true, doc: next, message: `${name} ${c === 1 ? `FIX ${up(show.fixtures[Object.keys(cmd.set)[0]]?.label ?? '')}` : `${c} FIXTURES`} ${cmd.gel ? `GEL ${up(cmd.gel)}` : 'COLOUR'}` };
+  }
+  for (const f of cmd.fixtures) {
+    if (cmd.param === '*') { for (const k of [...all.keys()]) if (unkey(k)[0] === f) { all.delete(k); n++; } continue; }
+    if (!show.fixtures[f]?.params.has(cmd.param)) continue;
+    const k = key(f, cmd.param);
+    if (cmd.value === null) { if (all.delete(k)) n++; } else { all.set(k, round(cmd.value)); n++; }
+  }
+  if (!n) return fail(`${name}: NOTHING TO CHANGE`);
+  P.values = compactSet(show, null, all);
+  const who = cmd.fixtures.length === 1 ? `FIX ${up(show.fixtures[cmd.fixtures[0]]?.label ?? cmd.fixtures[0])}` : `${cmd.fixtures.length} FIXTURES`;
+  return { ok: true, doc: next, message: cmd.param === '*' ? `${name}: ${who} REMOVED` : `${name} ${who} ${up(cmd.param)} ${cmd.value === null ? 'TAKEN OUT' : cmd.value}` };
+}
+
 // DELETE, COPY ... TO, LABEL. A delete that would leave a dangling reference (a trigger, a look using a palette)
 // fails when the edited show reloads, and is refused with that error.
 export function housekeeping(show, doc, cmd) {
@@ -243,6 +283,21 @@ export function housekeeping(show, doc, cmd) {
     if (cmd.kind === 'preset' && next.homePalette === cmd.id) return fail(`${name} IS THE HOME PALETTE`);
     return { ok: true, doc: next, message: `DELETED ${name}` };
   }
+  // COPY ... TO n / MOVE ... TO n: the new number, for the same kind (a CP stays a CP). A number already taken needs
+  // REPLACE: COPY then overwrites that one in place (what points at it keeps working); MOVE deletes it first.
+  const holder = n => Object.entries(doc[sect] || {}).find(([id, o]) => id !== cmd.id && o?.number === n
+    && (cmd.kind !== 'preset' || (o.palette ?? 'all') === (doc[sect][cmd.id].palette ?? 'all'))
+    && (cmd.kind !== 'look' || o.space === doc[sect][cmd.id].space))?.[0] ?? null;
+  const numText = n => (cmd.kind === 'preset' ? `${{ color: 'CP', intensity: 'IP' }[doc[sect][cmd.id].palette] ?? 'PR'} ${n}` : `${up(cmd.kind)} ${n}`);
+  if (cmd.op === 'copy' && cmd.number != null) {
+    const h = holder(cmd.number);
+    if (h && !cmd.replace) return fail(`${numText(cmd.number)} EXISTS: ADD REPLACE`);
+    const c = structuredClone(doc[sect][cmd.id]);
+    c.number = cmd.number;
+    const id = h || (doc[sect][cmd.to] ? `${cmd.to}-${Object.keys(doc[sect]).length + 1}` : cmd.to);
+    next[sect][id] = c;
+    return { ok: true, doc: next, message: `COPIED ${name} TO ${numText(cmd.number)}${h ? ' (REPLACED)' : ''}` };
+  }
   if (cmd.op === 'copy') {
     if (doc[sect]?.[cmd.to]) return fail(`${up(cmd.kind)} ${up(cmd.to)} EXISTS`);
     const c = structuredClone(doc[sect][cmd.id]);
@@ -250,6 +305,14 @@ export function housekeeping(show, doc, cmd) {
     c.name = cmd.to;
     next[sect][cmd.to] = c;
     return { ok: true, doc: next, message: `COPIED ${name} TO ${up(cmd.to)}` };
+  }
+  if (cmd.op === 'move') {
+    if (doc[sect][cmd.id].number === cmd.number) return fail(`${name} IS ALREADY ${numText(cmd.number)}`);
+    const h = holder(cmd.number);
+    if (h && !cmd.replace) return fail(`${numText(cmd.number)} EXISTS: ADD REPLACE`);
+    if (h) delete next[sect][h];
+    next[sect][cmd.id].number = cmd.number;
+    return { ok: true, doc: next, message: `MOVED ${name} TO ${numText(cmd.number)}${h ? ' (REPLACED)' : ''}` };
   }
   if (cmd.op === 'label') {
     next[sect][cmd.id].name = cmd.name.trim();

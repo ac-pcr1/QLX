@@ -1,0 +1,288 @@
+// QLX look server (milestone 4): the panel's HTTP and WebSocket API, the Setup PIN, OSC, RossTalk CMD lines,
+// Companion variables, help and the browser modules for the live command-line check.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startLookServer } from '../src/look/server.js';
+import { encodeOsc, decodeOsc, oscRequest } from '../src/look/osc.js';
+import { swatch, spaceSwatches } from '../src/look/swatch.js';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-m4-'));
+const showFile = path.join(tmp, 'show.qlx.json');
+fs.copyFileSync('examples/sample-show.qlx.json', showFile);
+const s = await startLookServer({ show: showFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false, setupPin: '1234' });
+const base = `http://127.0.0.1:${s.port}`;
+test.after(() => s.close());
+
+const get = async (p, headers = {}) => { const r = await fetch(base + p, { headers }); return { status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }; };
+const post = async (p, body, headers = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+
+test('panel pages and the show summary', async () => {
+  for (const p of ['/', '/setup', '/status', '/look/app.js', '/look/look.css', '/look/check.js', '/v2/core.css']) assert.equal((await get(p)).status, 200, p);
+  const { body } = await get('/api/look');
+  assert.deepEqual(body.show.spaces.map(S => S.id), ['interview', 'flash1']);
+  assert.ok(body.show.looks.day && body.state.spaces.interview);
+});
+
+test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
+  for (const p of ['/look/touch.css', '/look/phone.js']) assert.equal((await get(p)).status, 200, p);
+  const html = (await get('/')).body;
+  assert.match(html, /interactive-widget=resizes-content/, 'Android shrinks the page for the on-screen keyboard');
+  assert.ok(html.indexOf('/look/touch.css') > html.indexOf('/look/look.css'), 'touch.css after look.css');
+  assert.ok(html.includes('/look/phone.js'));
+  const css = (await get('/look/touch.css')).body;
+  assert.match(css, /@media \(pointer:coarse\)\{\s*button,select,input[^{]*\{min-height:44px\}/, '44 px touch targets');
+  assert.match(css, /#cmd\{bottom:var\(--kb,0px\)\}/, 'the command bar rides above the keyboard');
+});
+
+test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the screen', async () => {
+  const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
+  assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
+  assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
+  assert.match(run, /FULL SCREEN/);
+  assert.match(app, /Q\.setFull = /);
+  // AC (Dec 6): a bigger screen fills with useful layout, not giant buttons.
+  assert.match(run, /class: 'bleft' }, parts\.lk, parts\.ov, parts\.fx/, 'looks, overlays and FX on the left');
+  assert.match(run, /class: 'bright' }, parts\.live, stats, parts\.go, parts\.gm/, 'LIVE / NEXT, stats, TAKE and GM on the right');
+  assert.match(css, /body\.full \.board \.go button\{[^}]*max-height:96px/, 'TAKE / BACK capped');
+  assert.doesNotMatch(css, /min-height:clamp\(56px,8cqi,150px\)/, 'old giant look buttons gone');
+  assert.match(css, /@container \(max-width:860px\)\{\s*body\.full \.board \.bbody\{grid-template-columns:minmax\(0,1fr\)/, 'narrow boards: one column');
+});
+
+test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
+  const css = (await get('/look/look.css')).body, setup = (await get('/look/setup.js')).body, deck = (await get('/look/deck.js')).body;
+  assert.match(setup, /'OPEN SHOW…'/);
+  assert.match(setup, /'DOWNLOAD A COPY'/);
+  assert.doesNotMatch(setup, /'DOWNLOAD SHOW'/, 'no button that reads like it loads a show');
+  assert.match(css, /\.actbar\{position:sticky;bottom:0/);
+  assert.match(setup, /impgo actbar/);
+  assert.equal((setup.match(/actbar/g) || []).length >= 5, true, 'CONFIG, OUTPUT, PATCH, KIOSK and IMPORT bars');
+  assert.match(deck, /row actbar/);
+  assert.match(css, /#prog\{[^}]*background:var\(--warn\);color:#000/, 'SETUP pill: dark text on amber');
+  assert.match(css, /#nav button,#nav \.navlink,#nav \.lock\{font:600 12px var\(--mono\)/, 'one font across the top bar');
+  assert.doesNotMatch(setup, /AT MOST ONE A MINUTE|for example/i, 'terse helper text');
+  const ex = await fetch(`${base}/api/show/export`);
+  assert.match(ex.headers.get('content-disposition'), /-\d{4}-\d{2}-\d{2}-\d{4}\.qlx\.json"/, 'the download name has the time, so it does not land on an older copy');
+  await ex.arrayBuffer();
+});
+
+test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in one dropdown, groups fold away', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.ok(edit.indexOf('recordBar(),') < edit.indexOf('levelBox(),') && edit.indexOf('levelBox(),') < edit.indexOf("class: 'pgroups'"), 'RECORD, then level, then the folded groups');
+  assert.match(edit, /AT \$\{d > 0 \? '\+' : '-'\}/, 'the wheel sends AT +n / AT -n');
+  assert.match(edit, /id: 'ppal'/);
+  assert.doesNotMatch(edit, /\[3200, 4300, 5600\]/, 'no row of CCT buttons');
+  assert.match(css, /\.precord\{[^}]*position:sticky/);
+});
+
+test('command line: one faint example per page, no running suggestions while typing', async () => {
+  const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
+  assert.match(app, /placeholder: Q\.pageHint\(\)/);
+  assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
+  assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
+});
+
+test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(edit, /class: `rowtap pk-\$\{/, 'each row carries its kind');
+  assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
+  assert.equal((edit.match(/'APPLY'/g) || []).length, 1, 'no APPLY button on every row: one, in the open palette');
+  assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
+  assert.match(edit, /`PRESET \$\{P\.number\}`/, 'presets show as PRESET n');
+  assert.match(edit, /'HOME PALETTE…'/, 'the home palette opens from the toolbar, not under the list');
+  assert.match(css, /\.paltab tr\[class\*=pk-\]:nth-child\(odd\) td/, 'alternating rows');
+  assert.doesNotMatch(css, /\.paltab td\.pref\{font:700 2/, 'no oversized REF');
+  const { body } = await get('/api/look');
+  assert.ok(Object.values(body.show.presets).every(P => !('colour' in P) || P.palette === 'color'), 'a dot only for colour palettes');
+});
+
+test('ABOUT: version, build, ports and the update check (off unless the command line turns it on)', async () => {
+  const { body } = await get('/api/about');
+  assert.equal(body.version, JSON.parse(fs.readFileSync('package.json', 'utf8')).version);
+  assert.equal(body.ports.http, s.port);
+  assert.equal(body.show.name, s.engine.show.name);
+  assert.equal(body.update.message, 'UPDATE CHECK OFF');
+  assert.equal((await post('/api/about/check', {})).body.update.message, 'UPDATE CHECK OFF');
+  const app = (await get('/look/app.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(app, /Q\.addPage\('about'/);
+  assert.match(app, /id: 'aboutnav'/);
+  assert.match(css, /#aboutnav\.upd::after/);
+});
+
+test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light values', async () => {
+  const { body } = await get('/api/look');
+  assert.ok(body.show.spaces.every(S => typeof S.hasSafe === 'boolean'));
+  const run = (await get('/look/run.js')).body;
+  assert.match(run, /S\.hasSafe \|\| st\.safe \? h\('button', \{ class: 'safebtn'/);
+  assert.match(run, /'WORK LIGHTS'/);
+});
+
+test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps a copy, DOWNLOAD is separate', async () => {
+  const before = (await get('/api/show/saved')).body;
+  assert.equal(before.ok, true);
+  assert.equal(before.file, showFile);
+  const r = await post('/api/show/save', {});
+  assert.equal(r.body.ok, true);
+  assert.ok(Date.parse(r.body.at) >= Date.parse(before.at || 0));
+  assert.match(r.body.kept, /__saved\.qlx\.json$/, 'SAVE NOW keeps a copy in HISTORY');
+  assert.ok((await get('/api/look')).body.state.saved.ok, 'the live state carries the save time');
+  const v = await post('/api/show/saveas', { name: 'Before rehearsal' });
+  assert.equal(v.body.ok, true);
+  assert.match(v.body.kept, /__before-rehearsal\.named\.qlx\.json$/);
+  const hist = (await get('/api/show/history')).body.items;
+  assert.ok(hist.some(x => x.named && x.why === 'before rehearsal'), 'a SAVE AS version is listed by name');
+  assert.equal((await post('/api/show/saveas', { name: '  ' })).body.ok, false);
+  const setup = (await get('/look/setup.js')).body;
+  assert.match(setup, /'THIS SHOW'/);
+  assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
+  const app = (await get('/look/app.js')).body;
+  assert.match(app, /id: 'savebtn'/, 'a SAVE button in the top bar (EDIT and SETUP)');
+  assert.match(app, /if \(e\.shiftKey\) Q\.saveShowAs\(\); else Q\.saveShow\(\);/, 'Ctrl+S saves, Ctrl+Shift+S saves as');
+  assert.doesNotMatch(setup, /'SAVE A COPY'/, 'a copy is a download, not a save');
+});
+
+test('typed lines go through the same parser as the CLI; EDIT types into the PROGRAMMER, RUN into MANUAL', async () => {
+  let r = await post('/api/cmd', { client: 't1', mode: 'edit', space: 'interview', line: 'GROUP keys AT 70' });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.bar.layer, 'PROGRAMMER');
+  assert.deepEqual(r.body.bar.targets, ['group:keys']);
+  r = await post('/api/cmd', { client: 't1', mode: 'run', line: 'GROUP keys AT 50' });
+  assert.equal(r.body.bar.layer, 'MANUAL');
+  assert.equal(s.engine.status().interview.manual > 0, true);
+  r = await post('/api/cmd', { client: 't1', line: 'TAKE LOOK day' });
+  assert.equal(r.body.ok, true);
+  assert.equal(s.engine.status().interview.look, 'day');
+  assert.equal(s.engine.status().interview.manual, 0, 'MANUAL clears on TAKE');
+  r = await post('/api/cmd', { client: 't1', line: 'GROUP keys AT 120' });
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.message, 'BAD LEVEL 120');
+  assert.equal(r.body.incomplete, false);
+  r = await post('/api/cmd', { client: 't1', line: 'HELP fx' });
+  assert.match(r.body.message, /^EFFECTS/);
+});
+
+test('buttons send typed commands and get back the line they stand for', async () => {
+  const r = await post('/api/command', { cmds: [{ op: 'overlay', space: 'interview', overlay: 'bg-red', on: true }] });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.echo, 'TAKE OVERLAY bg-red');
+  assert.ok(s.engine.status().interview.overlays.length || s.engine.runtime.spaces.interview.overlays.length);
+  const back = await post('/api/command', { cmd: { op: 'back', space: 'interview' } });
+  assert.equal(back.status, 200);
+});
+
+test('Setup PIN: config needs it; groups, palettes, looks and playback never do', async () => {
+  const cfg = { op: 'config', section: 'output', key: 'sourceName', value: 'QLX TEST' };
+  let r = await post('/api/command', { cmd: cfg });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.message, 'SETUP PIN');
+  // Groups and palettes: no PIN (AC, Dec 6).
+  r = await post('/api/cmd', { client: 't2', mode: 'edit', space: 'interview', line: 'FIX key-l + FIX key-r' });
+  r = await post('/api/cmd', { client: 't2', line: 'RECORD GROUP pair' });
+  assert.equal(r.body.ok, true, r.body.message);
+  assert.ok(s.engine.show.groups.pair);
+  // Unlock, then config works and is saved to the show file.
+  assert.equal((await post('/api/setup/unlock', { pin: '0000' })).body.ok, false);
+  const u = await post('/api/setup/unlock', { pin: '1234' });
+  assert.equal(u.body.ok, true);
+  const key = { 'x-qlx-setup': u.body.key };
+  assert.equal((await get('/api/setup/whoami', key)).body.setup, true);
+  r = await post('/api/command', { cmd: cfg }, key);
+  assert.equal(r.body.ok, true, r.body.message);
+  assert.equal(s.engine.show.output.sourceName, 'QLX TEST');
+  assert.equal(JSON.parse(fs.readFileSync(showFile, 'utf8')).output.sourceName, 'QLX TEST');
+  // A bad patch is refused whole: key-r on top of key-l.
+  const kl = s.engine.doc.fixtures['key-l'];
+  r = await post('/api/command', { cmd: { op: 'config', section: 'fixtures', key: 'key-r', value: { ...s.engine.doc.fixtures['key-r'], universe: kl.universe, address: kl.address } } }, key);
+  assert.equal(r.body.ok, false);
+  assert.match(r.body.message, /overlaps/i);
+  // A trigger typed as a line on the TRIGGERS page: parse (playback only), then save.
+  const p = await post('/api/parse', { line: 'TAKE LOOK night', playback: true, space: 'interview' });
+  assert.equal(p.body.ok, true);
+  r = await post('/api/command', { cmd: { op: 'config', section: 'triggers', key: ['gpi', '9'], value: p.body.commands[0] } }, key);
+  assert.equal(r.body.ok, true, r.body.message);
+  assert.deepEqual(s.engine.show.triggers.gpi['9'], { op: 'fire', space: 'interview', look: 'night' });
+  assert.equal((await post('/api/parse', { line: 'RECORD LOOK x', playback: true })).body.ok, false);
+  assert.deepEqual((await post('/api/print', { cmds: [p.body.commands[0]] })).body.lines, ['TAKE LOOK night']);
+  await post('/api/setup/lock', {}, key);
+  assert.equal((await get('/api/setup/whoami', key)).body.setup, false);
+});
+
+test('preview: what a look would be after TAKE, without taking it', async () => {
+  const live = s.engine.status().interview.look;
+  const r = await get('/api/preview?space=interview&look=night');
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.i.length, s.engine.show.spaces.interview.fixtures.length);
+  assert.equal(s.engine.status().interview.look, live);
+});
+
+test('Companion variables', async () => {
+  await post('/api/command', { cmd: { op: 'fire', look: 'day' } });
+  const { body } = await get('/api/companion');
+  assert.equal(body.interview_look, 'day');
+  assert.equal(body.look_day, 1);
+  assert.equal(body.look_night, 0);
+  assert.ok('interview_onair' in body && 'interview_safe' in body);
+});
+
+test('OSC and RossTalk CMD lines land as the same commands', async () => {
+  const [m] = decodeOsc(encodeOsc('/qlx/fire', ['interview', 'night']));
+  assert.deepEqual(m, { address: '/qlx/fire', args: ['interview', 'night'] });
+  assert.equal(oscRequest(m).cmd.op, 'fire');
+  s.handleOsc(encodeOsc('/qlx/fire', ['night']));
+  assert.equal(s.engine.status().interview.look, 'night');
+  s.handleOsc(encodeOsc('/qlx/cmd', ['interview', 'TAKE LOOK day']));
+  assert.equal(s.engine.status().interview.look, 'day');
+  s.handleOsc(encodeOsc('/qlx/safe', ['interview', 1]));
+  assert.equal(s.engine.status().interview.safe, true);
+  s.remoteLine('rosstalk', 'SAFE OFF', { space: 'interview' });
+  assert.equal(s.engine.status().interview.safe, false);
+  const { body } = await get('/api/log?n=20');
+  assert.ok(body.some(e => e.input.startsWith('OSC /qlx/fire')));
+});
+
+test('WebSocket: hello, state and levels for the spaces a page asks for', async () => {
+  const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`);
+  const seen = new Set();
+  await new Promise((ok, bad) => {
+    const t = setTimeout(() => bad(new Error(`only ${[...seen]}`)), 3000);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'levels', spaces: ['interview'] }));
+    ws.onmessage = e => { const m = JSON.parse(e.data); seen.add(m.type); if (m.type === 'levels') assert.ok(m.spaces.interview.i.length); if (seen.has('hello') && seen.has('state') && seen.has('levels')) { clearTimeout(t); ok(); } };
+  });
+  ws.close();
+});
+
+test('help: cheat sheet, help API and the browser modules for the live check', async () => {
+  const sheet = await get('/help');
+  assert.match(sheet.body, /<h2>Effects<\/h2>/);
+  assert.equal((await get('/api/help?topic=take')).body.ok, true);
+  assert.equal((await get('/api/help?topic=zzz')).body.ok, false);
+  for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js'])
+    assert.equal((await get(`/qlx-src/${m}`)).status, 200, m);
+  for (const m of ['server.js', 'engine.js', '../server.js', 'showfile.js']) assert.equal((await get(`/qlx-src/${m}`)).status, 404, m);
+});
+
+test('home palette: a setpoint per fixture type and per-fixture tweaks, typed, no Setup PIN', async () => {
+  const type = s.engine.show.fixtures['key-l'].profile;
+  let r = await post('/api/cmd', { client: 't3', mode: 'edit', space: 'interview', line: `HOME PROFILE ${type} CCT 5400` });
+  assert.equal(r.body.ok, true, r.body.message);
+  r = await post('/api/cmd', { client: 't3', line: 'HOME FIX key-l CCT 5480' });
+  assert.equal(r.body.ok, true, r.body.message);
+  const pal = s.engine.show.presets[s.engine.show.spaces.interview.homePalette].values;
+  assert.equal(pal['key-l'].cct, 5480);
+  r = await post('/api/cmd', { client: 't3', line: 'HOME FIX key-l CCT DEFAULT' });
+  assert.equal(r.body.ok, true);
+  assert.equal(s.engine.show.presets[s.engine.show.spaces.interview.homePalette].values['key-l'].cct, 5400);
+  r = await post('/api/cmd', { client: 't3', line: 'HOME PROFILE dimmer CCT 3200' });
+  assert.equal(r.body.ok, false);
+});
+
+test('swatch: level and colour for the stage map', () => {
+  const [i, c] = swatch({ intensity: 80, cct: 3200 });
+  assert.equal(i, 80);
+  assert.match(c, /^#[0-9a-f]{6}$/);
+  assert.deepEqual(swatch({}), [0, '']);
+  assert.equal(spaceSwatches(['a'], { a: { intensity: 50 } }).i[0], 50);
+});

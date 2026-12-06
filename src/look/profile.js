@@ -5,7 +5,11 @@
 //   { "name": "Bicolour panel", "modes": { "2ch": { "footprint": 2, "slots": [
 //       { "param": "intensity", "ch": 1, "bits": 16 },           ch is 1-based like a DMX chart; 16-bit fine = ch+1
 //       { "param": "cct", "ch": 3, "min": 2700, "max": 6500 },   physical range mapped to DMX 0..full
-//       { "param": "fan", "ch": 4, "fixed": 0 } ] } } }          a control channel held at one DMX value
+//       { "param": "fan", "ch": 4, "fixed": 0 },                 a control channel held at one DMX value
+//       { "param": "tint", "ch": 5, "points": [[-100, 15], [-99, 21], [-1, 119], [0, 132], [1, 146], [99, 244], [100, 250]] } ] } } }
+//                                                                 a channel that isn't linear: [value, DMX] pairs, values
+//                                                                 rising, DMX in the slot's own resolution (0-255, or 0-65535
+//                                                                 at 16 bits); straight lines between, held flat past the ends
 //   A mode with "warm" and "cool" slots and "bicolour": { "warm": 2700, "cool": 6500 } splits intensity and
 //   CCT into the two emitters. A mode with red/green/blue(/white/amber) slots and no cct/hue slot takes its
 //   colour from whichever model the look used (hue+sat, CCT+tint, or raw emitters).
@@ -13,7 +17,10 @@
 //
 // Eos-style types (station files and config/fixtures) are read too:
 //   { "footprint": 5, "params": [["Red", 1, 1], ["Color_Temperature", 4, 1]], "cct": { "min": 2700, "max": 6200 } }
+//   "ranges": { "<param name as in params>": { min, max, home, fixed, points } } gives a parameter the same
+//   options a native slot has (the Aputure profiles use it for their green/magenta and strobe bands).
 import { EMITTERS, rangeOf, clamp, HOME_DEFAULT } from './params.js';
+import { gamutOf, xyFor } from './colour.js';
 
 const EOS_NAMES = {
   intens: 'intensity', intensity: 'intensity', dimmer: 'intensity',
@@ -22,7 +29,10 @@ const EOS_NAMES = {
   tint: 'tint', green_magenta: 'tint', hue: 'hue', saturation: 'sat', sat: 'sat',
   strobe: 'strobe', shutter_strobe: 'strobe',
 };
+const SLOT_OPTIONS = ['min', 'max', 'home', 'fixed', 'points', 'invert'];
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+// An Eos (or GDTF-style) parameter name as a look-engine parameter: Intens -> intensity, Color_Temperature -> cct.
+export const eosParam = name => EOS_NAMES[slug(name)] || slug(name);
 
 // One normalized mode: { footprint, slots: [{ param, ch, bits, fine, min, max, invert, home, fixed }], bicolour, cct }
 export function normMode(m, where = 'mode') {
@@ -35,6 +45,8 @@ export function normMode(m, where = 'mode') {
       const p = EOS_NAMES[slug(name)] || slug(name);
       const s = { param: p, ch: Number(ch), bits: Number(size) === 2 ? 16 : 8 };
       if (p === 'cct') { s.min = m.cct?.min ?? 2700; s.max = m.cct?.max ?? 6500; }
+      const r = m.ranges?.[name];
+      if (r && typeof r === 'object') for (const k of SLOT_OPTIONS) if (r[k] != null) s[k] = r[k];
       return s;
     });
   } else return { mode: null, errors: [`${where}: needs "slots" (or Eos-style "params")`] };
@@ -46,6 +58,12 @@ export function normMode(m, where = 'mode') {
     s.bits = s.bits === 16 ? 16 : 8;
     if (s.bits === 16) s.fine = s.fine ?? s.ch + 1;
     if (s.min == null || s.max == null) { const [lo, hi] = rangeOf(s.param); s.min ??= lo; s.max ??= hi; }
+    if (s.points != null) {
+      const full = s.bits === 16 ? 65535 : 255, pts = s.points;
+      if (!Array.isArray(pts) || pts.length < 2 || pts.some(q => !Array.isArray(q) || q.length !== 2 || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || q[1] < 0 || q[1] > full))
+        errors.push(`${where}: slot ${s.param} "points" needs two or more [value, DMX 0-${full}] pairs`);
+      else if (pts.some((q, i) => i && q[0] <= pts[i - 1][0])) errors.push(`${where}: slot ${s.param} "points" values must rise`);
+    }
     for (const c of s.bits === 16 ? [s.ch, s.fine] : [s.ch]) {
       if (used.has(c)) errors.push(`${where}: ch ${c} is used by both ${used.get(c)} and ${s.param}`);
       used.set(c, s.param);
@@ -67,7 +85,14 @@ export function modeParams(mode) {
     ps.add(s.param);
   }
   if (mode.slots.some(s => EMITTERS.includes(s.param))) for (const p of ['cct', 'tint', 'hue', 'sat']) ps.add(p);
+  if (gamut(mode).kind) { ps.add('x'); ps.add('y'); }   // a colour as CIE xy (colour.js), for any unit that makes colour
   return ps;
+}
+const gamuts = new WeakMap();
+export function gamut(mode) {
+  let g = gamuts.get(mode);
+  if (!g) gamuts.set(mode, g = gamutOf(mode));
+  return g;
 }
 
 // Where a fixture rests when nothing sets a parameter.
@@ -128,8 +153,19 @@ export function bicolourSplit(bi, cct, intensity) {
   return { warm: intensity * w / k, cool: intensity * (1 - w) / k };
 }
 
+// A slot's DMX fraction (0..1) from its "points" table: straight lines between the pairs, flat past the ends.
+function fromPoints(pts, value, full) {
+  if (value <= pts[0][0]) return pts[0][1] / full;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    if (value <= x1) { const [x0, y0] = pts[i - 1]; return (y0 + (y1 - y0) * (value - x0) / (x1 - x0)) / full; }
+  }
+  return pts.at(-1)[1] / full;
+}
+
 function writeSlot(data, base, s, value) {
-  let n = s.max === s.min ? 0 : clamp((value - s.min) / (s.max - s.min), 0, 1);
+  let n = Array.isArray(s.points) ? fromPoints(s.points, value, s.bits === 16 ? 65535 : 255)
+    : s.max === s.min ? 0 : clamp((value - s.min) / (s.max - s.min), 0, 1);
   if (s.invert) n = 1 - n;
   const i = base + s.ch - 1;
   if (s.bits === 16) {
@@ -143,6 +179,11 @@ function writeSlot(data, base, s, value) {
 // Write one fixture into a 512-slot universe buffer at a 1-based address.
 // values: resolved parameters (intensity 0..100, cct K, ...), after trim.
 export function renderFixture(mode, values, data, address) {
+  // A colour held as xy becomes this unit's own hue/sat or CCT/tint, clamped to what it can make.
+  if (values._cm === 'xy' && values.x != null && values.y != null) {
+    const c = xyFor(gamut(mode), values.x, values.y);
+    if (c) values = { ...values, ...c.values, _cm: c.cm };
+  }
   const base = address - 1;
   const I = clamp(values.intensity ?? 0, 0, 100);
   const hasI = mode.slots.some(s => s.param === 'intensity');

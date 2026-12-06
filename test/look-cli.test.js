@@ -149,6 +149,82 @@ test('bar: REPLACE is asked once; typing the answer line or answer(n) runs it', 
   assert.equal(e.doc.looks.chat.set.keys.intensity, 40);
 });
 
+test('bar: RECORD ... LABEL text names what it records, also through REPLACE and !', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  const r = cl.enter('RECORD GROUP 999 LABEL Test groups');
+  assert.equal(r.ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test groups');
+  assert.equal(e.doc.groups.g999.number, 999);
+  assert.equal(cl.enter('RECORD LOOK chat LABEL Chat two shot').ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat two shot');
+  const q = cl.enter('RECORD LOOK chat LABEL Chat wide');
+  assert.equal(q.ask.answers[0].line, 'RECORD LOOK chat REPLACE LABEL Chat wide');
+  assert.equal(cl.answer(0).ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat wide');
+  assert.equal(cl.enter('RECORD LOOK chat LABEL Chat tight!').ok, true);
+  assert.equal(e.doc.looks.chat.name, 'Chat tight');
+  assert.equal(parse('RECORD GROUP 5 LABEL', { space: 'interview', mode: 'edit', selection: ['fix:key-l'] }, show).message, 'LABEL NEEDS TEXT');
+});
+
+test('bar: GROUP n LABEL text, and LABEL text for the one selected group or the open look', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  cl.enter('RECORD GROUP 999');
+  assert.equal(cl.enter('GROUP 999 LABEL Test groups').ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test groups');
+  cl.enter('GROUP 999');
+  assert.equal(cl.enter('LABEL Test group two').ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test group two');
+  // a group selected and a look open: it asks which, rather than guess
+  cl.enter('LOOK day');
+  assert.match(cl.enter('LABEL Day wide').message, /^LABEL WHAT: LABEL GROUP 999 TEXT, OR LABEL LOOK/);
+  // the open look alone
+  cl.enter('CLEAR');
+  const b = bar();
+  b.cl.enter('LOOK day');
+  assert.equal(b.cl.enter('LABEL Day wide').ok, true);
+  assert.equal(b.e.doc.looks.day.name, 'Day wide');
+  assert.match(cl.enter('GROUP keys + GROUP 999 LABEL x').message, /^LABEL NAMES ONE GROUP/);
+});
+
+test('parse: the Label key with no space after it (LTEST, G999LTEST); command words and their starts stay', () => {
+  const ctx = (selection = []) => ({ space: 'interview', mode: 'edit', selection, open: null });
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60'); cl.enter('RECORD GROUP 999');
+  const p = l => parse(l, ctx(['group:g999']), e.show);
+  assert.equal(p('LTEST GROUP').echo, 'LABEL GROUP 999 TEST GROUP');
+  assert.equal(p('ltest g5a5 keep').echo, 'LABEL GROUP 999 test g5a5 keep');
+  assert.equal(parse('G999LTEST GROUP', ctx(), e.show).echo, 'LABEL GROUP 999 TEST GROUP');
+  assert.equal(parse('g999l Test group', ctx(), e.show).echo, 'LABEL GROUP 999 Test group');
+  assert.equal(parse('GROUP keys RECORD GROUP 998 LNEW ONE', ctx(), e.show).commands[0].name, 'NEW ONE');
+  assert.equal(p('LO').ok, false);                 // on the way to LOOK: not a label
+  assert.equal(parse('LOOK day', ctx(), e.show).ok, true);
+  assert.equal(parse('g1a5', ctx(), e.show).message, 'NO GROUP 1');   // keypad shorthand unchanged
+});
+
+test('bar: a line ending in ! takes the first answer without asking (REPLACE, PALETTE)', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  assert.equal(cl.enter('RECORD LOOK chat').ok, true);
+  cl.enter('GROUP keys AT 40');
+  const r = cl.enter('RECORD LOOK chat!');
+  assert.equal(r.ok, true);
+  assert.equal(r.ask, undefined);
+  assert.match(r.message, /\(! REPLACE\)$/);
+  assert.equal(e.doc.looks.chat.set.keys.intensity, 40);
+  // UPDATE! over a palette reference changes the palette, as the first answer does
+  const b = bar();
+  b.cl.enter('LOOK day');
+  b.cl.enter('GROUP keys AT 50');
+  const u = b.cl.enter('UPDATE!');
+  assert.equal(u.ok, true);
+  assert.deepEqual(b.e.doc.looks.day.set.keys, { preset: 'key-day' });
+  assert.equal(b.e.show.presets['key-day'].values['key-l'].intensity, 50);
+  // without !, it still asks
+  assert.equal(b.cl.enter('RECORD LOOK day').ask.answers[0].label, 'REPLACE');
+});
+
 test('bar: UPDATE over a palette reference asks palette or this look only, and each answer does what it says', () => {
   for (const [answer, expectLook, expectPreset] of [[0, { preset: 'key-day' }, 50], [1, { intensity: 50, cct: { preset: 'key-day' } }, 75]]) {
     const { e, cl } = bar();

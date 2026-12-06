@@ -16,13 +16,40 @@ export function applyTrim(values, trim) {
   return v;
 }
 
+// Dimmer curve on intensity (0..100 in and out), the last thing before the profile writes DMX: after the
+// grand master, safe and trim. linear | s | square | log, or custom [in, out] points (see curveProblem in show.js).
+export function applyCurve(curve, x) {
+  if (curve == null || curve === 'linear') return x;
+  const v = Math.max(0, Math.min(100, x)) / 100;
+  switch (curve) {
+    case 's': return 100 * v * v * (3 - 2 * v);
+    case 'square': return 100 * v * v;
+    case 'log': return 100 * Math.log10(1 + 9 * v);
+  }
+  if (!Array.isArray(curve) || curve.length < 2) return x;
+  const c = curve, xv = v * 100;
+  if (xv >= c[c.length - 1][0]) return c[c.length - 1][1];  // at or past the last point (a step at 100 lands here)
+  if (xv < c[0][0]) return c[0][1];
+  for (let k = 1; k < c.length; k++) {
+    const [a0, b0] = c[k - 1], [a1, b1] = c[k];
+    if (xv < a1) return a1 === a0 ? b1 : b0 + (b1 - b0) * (xv - a0) / (a1 - a0);
+  }
+  return c[c.length - 1][1];
+}
+
+export function shapeFixture(values, F) {
+  const v = applyTrim(values, F.trim);
+  if (v.intensity != null && F.curve && F.curve !== 'linear') return { ...v, intensity: applyCurve(F.curve, v.intensity) };
+  return v;
+}
+
 // { universe: Uint8Array(512) } for every universe a space owns (unpatched slots stay 0).
 export function spaceFrames(show, S, resolved) {
   const out = {};
   for (const u of Object.keys(S.universes)) out[u] = new Uint8Array(512);
   for (const id of S.fixtures) {
     const F = show.fixtures[id];
-    const v = applyTrim(resolved[id] || {}, F.trim);
+    const v = shapeFixture(resolved[id] || {}, F);
     renderFixture(F.mode, v, out[F.universe], F.address);
     for (const A of F.also || []) renderFixture(F.mode, v, out[A.universe], A.address);
   }

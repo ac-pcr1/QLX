@@ -2,14 +2,18 @@
 // Pure JavaScript, no Node imports (loadShowFile/saveShowFile in showfile.js do the disk work).
 //
 // A show file is plain JSON, kept in git:
-//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150 },
+//   { "qlx": 1, "name": "...", "output": { "rateHz": 40, "sourceName": "QLX", "priority": 150, "strobe": "lock" },
+//     (output.strobe: "lock", the default, holds every strobe and shutter at open whatever asks for it; "allow" lets
+//      looks, presets, FX and the programmer strobe. SAFE always holds it open. AC, Dec 6.)
 //     "homePalette": "<preset id>",
 //     "spaces":   { "interview": { "name", "universes": { "6": { "priority": 150 } }, "sync": 6,
 //                                  "fade": { "intensity": 3, "color": 3, "other": 0, "delay": 0 },
+//                                  "backFade": 2 (seconds BACK takes unless typed with TIME; 2 when unset, AC 2026-12-06),
 //                                  "homePalette": "<preset id>" (overrides the show's),
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
-//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 } } },
+//     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 },
+//                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
 //                             "values": { <target>: { <param>: number } } } },
@@ -27,9 +31,10 @@
 // leaves out rests at the profile's slot home. Nothing is a blanket setting: a CCT fixture with no setpoint
 // anywhere rests at 5600 K and the file says so in a warning.
 import { normMode, modeParams } from './profile.js';
-import { PARAMS, rangeOf } from './params.js';
+import { PARAMS, rangeOf, classOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
+import { deckProblems } from './deck.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -53,6 +58,36 @@ export function migrateShow(raw) {
   return { doc, notes };
 }
 
+// TSL UMD out for a space (the multiviewer under-monitor text): { protocol: 'udp'|'tcp', host, port, version: 3.1|5,
+// index, screen?, label? }, or null for none.
+// Dimmer curves (AC, 2026-12-06): set per fixture in the patch; linear unless set. A custom curve is a list of
+// [in, out] points in % with "in" never going down; two points at the same "in" make a step, so
+// [[0, 0], [100, 0], [100, 100]] stays dark until full and then snaps on (a dimmer used as a switched circuit).
+export const CURVES = ['linear', 's', 'square', 'log'];
+export function curveProblem(c) {
+  if (c == null || CURVES.includes(c)) return null;
+  if (!Array.isArray(c)) return `must be ${CURVES.join(', ')} or a list of [in, out] points`;
+  if (c.length < 2) return 'needs at least two points';
+  for (let k = 0; k < c.length; k++) {
+    const pt = c[k];
+    if (!Array.isArray(pt) || pt.length !== 2 || !pt.every(v => num(v) && v >= 0 && v <= 100)) return `point ${k + 1} must be [in, out], each 0..100`;
+    if (k && pt[0] < c[k - 1][0]) return `point ${k + 1} goes back (in must not go down)`;
+    if (k > 1 && pt[0] === c[k - 1][0] && pt[0] === c[k - 2][0]) return `three points at in ${pt[0]}`;
+  }
+  return null;
+}
+
+function tslProblem(t) {
+  if (t == null) return null;
+  if (!isObj(t)) return 'must be { host, port, version, index }';
+  if (t.protocol != null && !['udp', 'tcp'].includes(t.protocol)) return 'protocol must be udp or tcp';
+  if (typeof t.host !== 'string' || !t.host.trim()) return 'needs a host';
+  if (!(Number.isInteger(t.port) && t.port > 0 && t.port < 65536)) return 'port must be 1..65535';
+  if (t.version != null && ![3.1, 5].includes(Number(t.version))) return 'version must be 3.1 or 5';
+  if (!(Number.isInteger(t.index) && t.index >= 0 && t.index <= 65535)) return 'index must be 0..65535';
+  return null;
+}
+
 // Commands (triggers, the CLI, OSC) are checked in commands.js; re-exported here for the engine and triggers.
 export { checkCommand };
 
@@ -61,8 +96,9 @@ export { checkCommand };
 export function compileShow(raw) {
   const errors = [], warnings = [];
   const err = m => errors.push(m), warn = m => warnings.push(m);
-  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, ...(raw.output || {}) },
+  const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
     spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
 
   const each = (key, fn) => {
@@ -92,10 +128,13 @@ export function compileShow(raw) {
       unis[n] = { priority: pr };
     }
     if (!Object.keys(unis).length) err(`Space ${id}: no universes`);
+    if (s.backFade != null && !(num(s.backFade) && s.backFade >= 0)) err(`Space ${id}: backFade must be seconds, 0 or more`);
     if (s.manualOnTake != null && !['clear', 'keep'].includes(s.manualOnTake)) err(`Space ${id}: manualOnTake must be "clear" or "keep"`);
     if (s.sync != null && !(Number.isInteger(s.sync) && s.sync >= 1 && s.sync <= 63999)) err(`Space ${id}: sync must be a universe number for E1.31 sync packets`);
+    const tsl = tslProblem(s.tsl);
+    if (tsl) err(`Space ${id}: tsl ${tsl}`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
-      manualOnTake: s.manualOnTake ?? 'clear', fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
+      backFade: num(s.backFade) && s.backFade >= 0 ? s.backFade : 2, manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
       _rawHome: s.home || {}, _rawSafe: s.safe || {} };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
@@ -143,7 +182,13 @@ export function compileShow(raw) {
     const trim = {};
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
-    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim };
+    // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
+    const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
+    if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+    const curve = curveProblem(f.curve);
+    if (curve) err(`Fixture ${id}: curve ${curve}`);
+    show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim,
+      curve: curve || f.curve == null ? 'linear' : (Array.isArray(f.curve) ? f.curve.map(pt => [...pt]) : f.curve), ...(map ? { map } : {}) };
     S.fixtures.push(id);
   });
 
@@ -165,7 +210,8 @@ export function compileShow(raw) {
     return [...new Set(out)];
   };
   for (const [id, g] of Object.entries(rawGroups)) {
-    if (g.number != null && !(Number.isInteger(g.number) && g.number > 0)) err(`Group ${id}: number must be a whole number above 0`);
+    // Group numbers may be decimal, as on Eos (60.1, 60.2 slot in after 60 without renumbering the sequence).
+    if (g.number != null && !(typeof g.number === 'number' && Number.isFinite(g.number) && g.number > 0)) err(`Group ${id}: number must be a number above 0`);
     show.groups[id] = { id, name: g.name || id, members: expand(id), number: g.number ?? null };
   }
   // Group numbers are what GROUP 3 types; palette numbers are per kind (CP 5, IP 5 and PR 5 are three palettes).
@@ -214,10 +260,13 @@ export function compileShow(raw) {
       }
     }
     for (const o of Object.values(byFix)) for (const k of Object.keys(o)) if (k.startsWith('\u0000')) delete o[k];
+    // A colour picked as xy is the fixture's colour: other colour values from its type or a group don't mix in.
+    for (const o of Object.values(byFix)) if (o.x != null && o.y != null) for (const k of Object.keys(o)) if (k !== 'x' && k !== 'y' && classOf(k) === 'color') delete o[k];
     const number = p.number ?? null;
     if (number != null && !(Number.isInteger(number) && number > 0)) err(`Preset ${id}: number must be a whole number above 0`);
     if (p.palette != null && !['intensity', 'color', 'all'].includes(p.palette)) err(`Preset ${id}: palette must be intensity, color or all`);
-    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null };
+    if (p.gel != null && typeof p.gel !== 'string') err(`Preset ${id}: gel must be a label`);
+    show.presets[id] = { id, name: p.name || id, values: byFix, number, palette: p.palette ?? null, ...(typeof p.gel === 'string' ? { gel: p.gel.slice(0, 40) } : {}) };
   });
 
   dupes(Object.values(show.presets), P => P.palette ?? 'all', 'Palette number');
@@ -305,9 +354,12 @@ export function compileShow(raw) {
   each('looks', (id, L) => {
     if (!show.spaces[L.space]) { err(`Look ${id}: no space "${L.space}"`); return; }
     checkTiming(L.timing, `Look ${id}`);
-    show.looks[id] = { id, name: L.name || id, space: L.space, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
+    // Look numbers (LOOK 12, LK12) are optional and per space; decimals slot in between, as cue numbers do on Eos.
+    if (L.number != null && !(typeof L.number === 'number' && Number.isFinite(L.number) && L.number > 0)) err(`Look ${id}: number must be a number above 0`);
+    show.looks[id] = { id, name: L.name || id, space: L.space, number: L.number ?? null, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
       entries: compileSet(L.set, L.space, `Look ${id}`) };
   });
+  dupes(Object.values(show.looks), L => L.space, 'Look number');
 
   each('overlays', (id, O) => {
     if (!show.spaces[O.space]) { err(`Overlay ${id}: no space "${O.space}"`); return; }
@@ -344,6 +396,59 @@ export function compileShow(raw) {
       if (e) err(`Trigger ${sect} "${k}": ${e}`);
       else show.triggers[sect][k] = cmd;
     }
+  }
+
+  // Kiosks: a locked-down playback page for one space (/kiosk/<id>), firing only the looks, overlays and FX listed.
+  //   "kiosks": { "<id>": { "name", "space", "items": [{ "look" | "overlay" | "fx": id }], "release": true } }   (release: an ALL OFF key)
+  // On air the kiosk is locked (the lockout has no override from a kiosk).
+  // Their keys are not in the show (it is downloadable): they sit with the Setup PIN in <show>.access.json.
+  show.kiosks = {};
+  const K = raw.kiosks ?? {};
+  if (!isObj(K)) err('"kiosks" must be an object');
+  else for (const [id, k] of Object.entries(K)) {
+    if (id.startsWith('_')) continue;
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) { err(`Kiosk "${id}": id must be letters, digits, _ or -`); continue; }
+    if (!isObj(k)) { err(`Kiosk ${id}: must be an object`); continue; }
+    const S = show.spaces[k.space];
+    if (!S) { err(`Kiosk ${id}: no space "${k.space}"`); continue; }
+    const items = [];
+    for (const it of Array.isArray(k.items) ? k.items : []) {
+      const kind = ['look', 'overlay', 'fx'].find(x => it && it[x] != null), ref = kind && String(it[kind]);
+      const sect = { look: 'looks', overlay: 'overlays', fx: 'fx' }[kind];
+      if (!kind) { err(`Kiosk ${id}: an item needs look, overlay or fx`); continue; }
+      const o = show[sect][ref];
+      if (!o) { err(`Kiosk ${id}: no ${kind} "${ref}"`); continue; }
+      if (o.space !== k.space) { err(`Kiosk ${id}: ${kind} ${ref} is in ${o.space}, not ${k.space}`); continue; }
+      items.push({ kind, id: ref });
+    }
+    if (!items.length) warn(`Kiosk ${id}: nothing to fire yet`);
+    // Layout and branding: "style": { title, subtitle, logo (data: URL, png/jpeg/svg), accent, bg (#rrggbb),
+    // tile "S" | "M" | "L", columns (0 = fit), headings (true), labels: { "look:day": "Daytime" } }
+    const st = isObj(k.style) ? k.style : {}, style = {};
+    const hex = (f, v) => { if (v == null || v === '') return; if (/^#[0-9a-f]{6}$/i.test(v)) style[f] = v; else err(`Kiosk ${id}: ${f} must be a colour like #2fd17c`); };
+    for (const f of ['title', 'subtitle']) if (st[f] != null) { if (typeof st[f] === 'string' && st[f].length <= 120) style[f] = st[f]; else err(`Kiosk ${id}: ${f} must be text (120 characters at most)`); }
+    if (st.logo != null && st.logo !== '') {
+      if (typeof st.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$/.test(st.logo) && st.logo.length <= 350_000) style.logo = st.logo;
+      else err(`Kiosk ${id}: logo must be a PNG, JPEG, SVG or WebP image, about 250 KB at most`);
+    }
+    hex('accent', st.accent); hex('bg', st.bg);
+    if (st.tile != null) { if (['S', 'M', 'L'].includes(st.tile)) style.tile = st.tile; else err(`Kiosk ${id}: tile must be S, M or L`); }
+    if (st.columns != null) { if (Number.isInteger(st.columns) && st.columns >= 0 && st.columns <= 8) style.columns = st.columns; else err(`Kiosk ${id}: columns must be 0 (fit) to 8`); }
+    style.headings = st.headings !== false;
+    if (isObj(st.labels)) style.labels = Object.fromEntries(Object.entries(st.labels).filter(([key, v]) => /^(look|overlay|fx):/.test(key) && typeof v === 'string' && v.trim()).map(([key, v]) => [key, v.slice(0, 60)]));
+    show.kiosks[id] = { id, name: k.name || id, space: k.space, items, release: !!k.release, style };
+  }
+
+  // Stream Deck layouts (deck.js): a model, pages of keys, each key one action; checked like any reference.
+  show.decks = {};
+  const D = raw.decks ?? {};
+  if (!isObj(D)) err('"decks" must be an object');
+  else for (const [id, d] of Object.entries(D)) {
+    if (id.startsWith('_')) continue;
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) { err(`Deck "${id}": id must be letters, digits, _ or -`); continue; }
+    const probs = deckProblems(show, id, d);
+    if (probs.length) { probs.forEach(err); continue; }
+    show.decks[id] = { id, name: d.name || id, model: d.model, pages: (d.pages || []).map(p => ({ name: p?.name || '', keys: { ...(p?.keys || {}) } })), dials: [...(d.dials || [])] };
   }
 
   return { show, errors, warnings };

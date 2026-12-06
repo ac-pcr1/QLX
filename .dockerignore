@@ -15,3 +15,5 @@ config/eos/*.report.md
 *.esf3d
 Dockerfile*
 docker-compose.yml
+stations/*/show.*
+examples/*.log.jsonl

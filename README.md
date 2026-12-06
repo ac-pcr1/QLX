@@ -15,6 +15,9 @@ A Rust build of the same controller, with the same config, API and panel, is in 
 
 ## Run it
 
+Windows and Mac: download the one-file look server for your platform from the release, no Node needed, and put the
+panel on tablets as an app over HTTPS. See docs/INSTALL.md.
+
 ```
 node src/server.js --sim                    # the default station (stations/default, KGO here)
 node src/server.js --station=kfsn --sim     # KFSN
@@ -108,6 +111,7 @@ stations/
   kfsn/
     station.json
     brand/logo.svg
+  show/                 the one-show setup for a remote show or small event (see "One-show setup" below)
 ```
 
 The station file holds everything that differs:
@@ -191,6 +195,27 @@ and keep taking fixes from here:
    touch is `stations/default`, and yours wins.
 4. A code change you make that other stations would want: send it back as a pull request against the core, without
    your station folder.
+
+## One-show setup (Aputure Sidus One)
+
+`stations/show/` is a quick start for a remote show or small event: one space, everything on universe 1 at sACN
+priority 100, run on whatever laptop or tablet is there, sending straight to an Aputure Sidus One over its Wi-Fi.
+
+1. On the Sidus One (Sidus Link app or its menu): input sACN, universe 1. It takes one of universes 1 to 4 at a time
+   and passes it on over CRMX and its DMX port. Don't use Art-Net universe 0.
+2. Join the laptop to the Sidus One's network and note its IP address.
+3. Start the controller pointed at it:
+
+   ```
+   node src/server.js --station=show --unicast=<Sidus One IP>
+   ```
+
+   Open `http://localhost:8080/` for the panel and `/setup` to patch. Add `--sim` to start at the Full look.
+4. Set each light's DMX profile and address on the light, and patch the same profile at the same address on PATCH.
+   The Aputure modes are in the library (`config/fixtures/aputure.json`, UNCONFIRMED until checked on the light). The
+   LS 600d Pro is patched at 1/1 to start (5 channels), so the next light starts at address 6.
+
+Looks to start: Full, Half, Work light and Off on the "All lights" group; add the other lights to it on GROUPS.
 
 ## Priority
 
@@ -509,7 +534,7 @@ in the control rooms see STUDIO, B STUDIOS and LOG, nothing else.
   (overlaps channel 909 at 5, runs past 512, no room left, channel already patched). PATCH stays off until all of them
   fit, and the batch is patched all or nothing. Click a patched fixture to see its addresses and groups, edit or
   delete it; LIST shows every fixture in a filterable table. Modes come from the rig and from the profile library in
-  `config/fixtures/`; library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
+  `config/fixtures/` (Aputure and Fluotec so far); library profiles stay marked UNCONFIRMED until checked on a real fixture. DELETE first lists the
   groups it comes out of and the looks that recorded it; those looks get a new version without it, so ROLLBACK brings
   it back.
 - **GROUPS:** create, rename and delete groups, add and take out channels (`101-110, 205`). A group plays on one
@@ -536,17 +561,19 @@ it would touch, nothing changed) and `POST /api/setup/<space>/reset`.
 
 ## Docker
 
-The default `Dockerfile` builds the Rust controller (a static binary, an 18 MB image); `Dockerfile.node` builds the Node version (`docker build -f Dockerfile.node -t qlx:node .`). Saved looks, rig edits, state and the log go in the `/data` volume (`/data/<station>`).
+The default `Dockerfile` (what Launch deploys) runs the **look engine** and its panel (`src/look/server.js --data=/data/<station>`). The first start imports `stations/<LX_STATION>/station.json` into `/data/<station>/show.qlx.json`; the show, live state, trigger log and Setup PIN hash stay in the `/data` volume, so a redeploy keeps them (delete `show.qlx.json` there to import again). `QLX_SETUP_PIN` fixes the Setup PIN; unset, the first unlock sets it.
+
+The Dec 5 cue-list controller is `Dockerfile.dec5` (Rust, a static binary) and `Dockerfile.node` (Node): `docker build -f Dockerfile.dec5 -t qlx:dec5 .`. Its saved looks, rig edits, state and log also go in `/data/<station>`.
 
 ```
 docker compose up -d --build                 # station kgo, host networking
 LX_STATION=kfsn docker compose up -d         # another station
-docker run --rm -p 8080:8080 -e LX_ARGS=--sim qlx   # try the UI (Docker Desktop)
+docker run --rm -p 8080:8080 -e LX_ARGS=--no-sacn qlx   # try the look panel (Docker Desktop)
 ```
 
 - **sACN is multicast.** On a Linux host the compose file uses `network_mode: host`, so sACN, RossTalk (TCP 7788) and closures (UDP 7789) reach the studio network directly. Docker Desktop on Windows or Mac cannot pass multicast to the LAN: use it for `--sim` and the UI only.
-- **Options:** `LX_STATION` picks the station, `LX_PORT` the HTTP port, and `LX_ARGS` passes any other server option (`--sim`, `--node=B --peer=http://A:8080`, `--programmer-pin=...` for a first start).
-- **Two copies:** run one container on each controller with `LX_ARGS="--node=A --peer=http://<B>:8080"` and the reverse.
+- **Options:** `LX_STATION` picks the station, `LX_PORT` the HTTP port, `QLX_SETUP_PIN` the Setup PIN, and `LX_ARGS` passes any other server option (look engine: `--no-sacn`, `--unicast=`, `--setup-timeout=`; Dec 5 images: `--sim`, `--node=B --peer=http://A:8080`, `--programmer-pin=...`).
+- **Two copies (Dec 5 images):** run one container on each controller with `LX_ARGS="--node=A --peer=http://<B>:8080"` and the reverse.
 
 ## Files
 
@@ -589,8 +616,80 @@ looks and triggers the map file names. The same show's USITT ASCII export (`--as
 fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
 exports out of git (`*.csv` and `*.asc` are ignored).
 
+Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
+
+| File | Rig |
+|---|---|
+| `sample-show.qlx.json` | Two spaces: interview (universe 6), flash camera (universe 8) |
+| `remote-show.qlx.json` | Remote production: 9 fixtures on universe 1 (LED panels, fresnels, RGBW tubes, a dimmer) |
+| `film-set.qlx.json` | Film set: 15 Aputure fixtures and a dimmer on universe 1 (Sidus One, `stations/show`) |
+| `news-studio.qlx.json` | News studio: 716 fixtures on universes 1-3, 17 looks, 18 overlays, 6 hits on RossTalk macros. Cleaned-up copy of a real Eos studio show (names, numbers and patch changed) |
+
+`examples/demos.json` lists each demo's id, file, name and description for the demo picker. Add a new demo there too;
+`npm test` fails if a file in `examples/` is missing from it.
+
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
+
+## Look engine web UI (milestone 4)
+
+The look engine's own server and panel. RUN (playback boards with preview before TAKE, a stage map, the trigger
+log), EDIT (programmer, looks, overlays, FX, groups, palettes and the home palette) and SETUP behind the shared
+PIN (config, triggers, TSL, patch). One command bar on every page checks each line as it is typed with the same
+parser as the server; F1 opens the help. Design and choices: `docs/design/2026-12-06-look-engine-m4.md`.
+
+```
+npm run look -- --show=examples/sample-show.qlx.json --setup-pin=1234   # panel on http://localhost:8080/
+```
+
+`/status` is a read-only status page, `/help` the printable cheat sheet, `/api/companion` Companion's variables.
+
+### Stream Decks (SETUP > DECKS, RUN > DECK)
+
+- **SETUP > DECKS**: NEW DECK lays a deck out from a space (its looks, overlays and FX, with ALL OFF, ON AIR and
+  BLACKOUT at the end; more pages when it doesn't fit). Pick the model (Studio 2 × 16 + 2 dials, XL, MK.2, +, Neo,
+  Mini), click any key on the drawing to set what it does (look, overlay or FX on/off, ALL OFF, ON AIR, BLACKOUT, SAFE,
+  go to page, any command line), its label and colour; add pages; point the dials at a space. SAVE, then
+  **COMPANION MAP** downloads the build sheet: per key, the GET Companion sends and the variable that lights it.
+- **RUN > DECK** draws the saved deck live: keys light from what is up, whoever fired it (switcher, panel, kiosk), and
+  a tap presses the key as Companion does. Dials: ◀ ▶ walk the space's looks, PUSH takes the one shown.
+- Companion: each key is `GET /api/deck/press?deck=<id>&page=<n>&key=<n>`; dials `GET /api/deck/dial?deck=&dial=&step=±1`
+  and `&push=1`; feedback polls `/api/companion` (`look_<id>`, `overlay_<id>`, `fx_<id>`, `<space>_onair` …).
+- The layout lives in the show file (`decks`), so it exports, imports and restores with the show. One module
+  (`src/look/deck.js`) draws, presses and writes the sheet, so the three agree.
+
+### Kiosks: locked-down playback screens (SETUP > KIOSKS)
+
+A kiosk is a full-screen touch page for one space, for a lobby screen or a B-studio wall panel: big tiles for the
+looks, overlays and FX it lists (and optionally ALL OFF), nothing else. No menus, no command line, no other spaces.
+- **SETUP > KIOSKS**: NEW KIOSK, pick the space and what it may fire, SAVE, then **MAKE LINK**. The link
+  (`/kiosk/<id>?key=…`) is shown once; open it on the kiosk screen. The screen keeps the key and drops it from the
+  address bar. **NEW LINK** replaces it, **REVOKE LINK** locks the screen out at once.
+- The server checks the key on every tap and fires only what that kiosk lists, in its space. On air the kiosk locks
+  (ON AIR · LOCKED); with no link to the controller it shows NO LINK and retries.
+- Keys live with the Setup PIN in `<show>.access.json`, never in the show file, so exporting a show doesn't give
+  them away. Kiosk fires are ordinary playback (as PLAYBACK's buttons), logged as `kiosk <id>`.
+- For a dedicated screen, run the browser in its own kiosk mode (Chrome `--kiosk <link>`, iPad Guided Access).
+
+### Show files: export, import, history (SETUP > SHOW)
+
+- **Export**: DOWNLOAD SHOW saves the whole show as a QLX show file (`.qlx.json`), everything but the Setup PIN.
+- **Import** (Setup PIN): one review for every format. Nothing changes until APPLY, and a copy of the show is kept first.
+  QLX show (`.qlx.json`), station file (`station.json`), Eos / USITT ASCII export (`.asc`: patch, fixture types, groups
+  with their Eos numbers, CP/IP/PR palettes, and the cue lists you tick as looks, into the space you pick), CSV patch
+  (channel, label, universe, address, type, mode, groups, x, y), GDTF and Open Fixture Library fixture types, MVR scenes
+  (fixtures, addresses, plan positions, the GDTF types inside). Attributes QLX doesn't drive (pan, tilt, zoom, gobos)
+  import as control channels held at their default. Eos native show files (`.esf`, `.esf2`, `.esf3d`) are ETC's own
+  format: export ASCII on the console (File > Export > ASCII) and import that.
+  The review lists, per section, what is new, changed and removed, fixtures that would move from another space (fixture
+  ids are show-wide channel numbers), and the show checker's errors; APPLY stays off until the show would load.
+  MERGE adds and updates; UPDATE SPACE also removes from the imported space what the file no longer has (re-importing an
+  updated Eos show); REPLACE SHOW is for whole QLX shows and station files.
+- **History**: a copy before edits (at most one a minute) and before every import and restore, newest 100 kept in
+  `<show>.history/`. RESTORE puts one back and keeps a copy of what it replaced.
+
+`tools/eos-import.js` (the command line, station file + map) and the panel's IMPORT share one reader, `src/eos-ascii.js`.
+OSC on UDP 8000 (`/qlx/cmd "TAKE LOOK day"`), RossTalk `CMD <line>` on 7788.
 
 ## Not built yet
 

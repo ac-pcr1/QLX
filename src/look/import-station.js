@@ -14,7 +14,7 @@
 //   levels are DMX percent per address  -> parameters in physical units through each slot's range
 //   chases                              -> chase FX, one at a time per space, run time and return fade kept
 // Not carried yet: on-air triggers, Companion CC triggers, sensors, subs.
-import { normMode } from './profile.js';
+import { normMode, eosParam } from './profile.js';
 import { EMITTERS as EMIT } from './params.js';
 import { parseChannels } from '../engine.js';
 
@@ -57,7 +57,7 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       const pid = `${s.id}.${tid}`;
       const r = normMode(t, `type ${tid}`);
       if (r.errors.length) { report.push(`Space ${s.id}: type ${tid} (${t.model}) left out: ${r.errors[0]}`); continue; }
-      show.profiles[pid] = { name: t.model || tid, modes: { std: { footprint: t.footprint, params: t.params, ...(t.cct ? { cct: t.cct } : {}) } } };
+      show.profiles[pid] = { name: t.model || tid, modes: { std: { footprint: t.footprint, params: t.params, ...(t.cct ? { cct: t.cct } : {}), ...(t.ranges ? { ranges: t.ranges } : {}) } } };
     }
     const addFixture = (id, profile, u, a, label) => {
       const mode = profile === 'dimmer' ? normMode(show.profiles.dimmer.modes.std).mode : normMode(show.profiles[profile].modes.std).mode;
@@ -86,9 +86,30 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       return byAddr.get(key);
     };
     const groupAddrs = g => parseChannels(g.ch).map(c => `${g.u ?? s.universe ?? universes[0]}/${c}`);
+    // Groups keep their Eos number (decimals too: 60.1). Station groups that share one Eos number are one Eos group
+    // the station file split per universe ("400s_u2", "400s_u3"); they come back together as one group of those
+    // channels, whatever universe each is on (AC, 12-06). gref maps every station group name to its show group id.
+    const gref = {};
+    const gidOf = g => gref[g] ?? `${s.id}.${g}`;
+    const byEos = new Map();
     for (const [gid, g] of Object.entries(s.groups || {})) {
-      const members = [...new Set(groupAddrs(g).map(k => ensure(k)?.id).filter(Boolean))];
-      show.groups[`${s.id}.${gid}`] = { name: g.label || gid, members };
+      const n = typeof g.eos === 'number' && g.eos > 0 ? g.eos : null;
+      if (n == null) byEos.set(`name:${gid}`, [gid]); else byEos.set(n, [...(byEos.get(n) || []), gid]);
+    }
+    const stem = s => String(s).replace(/_u\d+$/i, '').replace(/\s*\((universe|u)\s*\d+\)\s*$/i, '').trim();
+    for (const [n, gids] of byEos) {
+      const eos = typeof n === 'number' ? n : null;
+      const first = s.groups[gids[0]];
+      let gid = gids[0], name = first.label || gids[0];
+      if (gids.length > 1) {
+        const st = stem(gids[0]);
+        gid = st && !s.groups[st] && !show.groups[`${s.id}.${st}`] && gids.every(x => stem(x) === st) ? st : gids[0];
+        name = stem(first.label || gids[0]) || name;
+        report.push(`Space ${s.id}: groups ${gids.join(', ')} share Eos group ${eos}; merged as ${s.id}.${gid}`);
+      }
+      const members = [...new Set(gids.flatMap(x => groupAddrs(s.groups[x])).map(k => ensure(k)?.id).filter(Boolean))];
+      show.groups[`${s.id}.${gid}`] = { name, ...(eos != null ? { number: eos } : {}), members };
+      for (const x of gids) gref[x] = `${s.id}.${gid}`;
     }
     for (const L of Object.values(s.looks || {})) for (const k of Object.keys(L.channels || {})) ensure(k);
     for (const c of Object.values(s.chases || {})) for (const st of c?.steps || []) for (const k of Object.keys(st.channels || {})) ensure(k);
@@ -104,9 +125,9 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         const m = normMode(show.profiles[pid].modes.std).mode;
         if (m && (m.bicolour || m.slots.some(x => x.param === 'cct'))) profiles[pid] = { cct: white };
       }
-      if (s.cct && show.groups[`${s.id}.${s.cct.group}`]) {
+      if (s.cct && show.groups[gidOf(s.cct.group)]) {
         const c = s.cct, pct = (white - (c.min ?? 2700)) / ((c.max ?? 6500) - (c.min ?? 2700)) * 100;
-        values[`${s.id}.${c.group}`] = { intensity: Math.round(pct * 100) / 100 };
+        values[gidOf(c.group)] = { intensity: Math.round(pct * 100) / 100 };
         report.push(`Space ${s.id}: CCT master channels rest at ${white} K through the home palette (no CCT master command yet)`);
       }
       if (Object.keys(profiles).length || Object.keys(values).length) {
@@ -116,9 +137,48 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       }
     }
 
+    // Eos palettes (CP colour, IP intensity, PR preset) as numbered palettes, as on the console: values per fixture
+    // (or per fixture type for by-type palettes), each Eos parameter turned from DMX percent into the slot's units.
+    {
+      const KIND = { cp: 'color', ip: 'intensity', pr: 'all' };
+      let n = 0;
+      const valuesFor = (pid, o) => {
+        const slots = normMode(show.profiles[pid]?.modes.std || {}).mode?.slots || [];
+        const out = {};
+        for (const [name, pct] of Object.entries(o || {})) {
+          if (typeof pct !== 'number') continue;
+          if (name === '_level') { out.intensity = Math.round(pct * 10) / 10; continue; }
+          const p = eosParam(name), slot = slots.find(x => x.param === p);
+          if (slot && slot.min != null && slot.max != null) out[p] = Math.round(fromPercent(slot, pct) * 1000) / 1000;
+          else if (p === 'intensity') out.intensity = Math.round(pct * 10) / 10;
+        }
+        return out;
+      };
+      for (const [kind, list] of Object.entries(s.palettes || {})) {
+        if (!KIND[kind]) continue;
+        for (const [num, P] of Object.entries(list || {})) {
+          const values = {}, profiles = {};
+          for (const [chan, o] of Object.entries(P.byFixture || {})) {
+            const F = show.fixtures[String(chan)]; if (!F) continue;
+            const v = valuesFor(F.profile, o); if (Object.keys(v).length) values[String(chan)] = v;
+          }
+          for (const [tid, o] of Object.entries(P.byType || {})) {
+            const pid = `${s.id}.${tid}`; if (!show.profiles[pid]) continue;
+            const v = valuesFor(pid, o); if (Object.keys(v).length) profiles[pid] = v;
+          }
+          if (!Object.keys(values).length && !Object.keys(profiles).length) continue;
+          const whole = Number.isInteger(Number(num)) && Number(num) > 0;
+          show.presets[`${s.id}.${kind}${String(num).replace('.', '_')}`] = { name: P.label || `${kind.toUpperCase()} ${num}`, palette: KIND[kind],
+            ...(whole ? { number: Number(num) } : {}), ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(profiles).length ? { profiles } : {}) };
+          n++;
+        }
+      }
+      if (n) report.push(`Space ${s.id}: ${n} Eos palette${n > 1 ? 's' : ''} carried over (CP colour, IP intensity, PR all)`);
+    }
+
     // Safe: the work lights group at full.
     const wl = s.workLights?.group;
-    if (wl && show.groups[`${s.id}.${wl}`]) S.safe = { [`${s.id}.${wl}`]: { intensity: 100 } };
+    if (wl && show.groups[gidOf(wl)]) S.safe = { [gidOf(wl)]: { intensity: 100 } };
 
     // Looks: the first look's layer holds base looks; other layers become overlays.
     const looks = Object.entries(s.looks || {});
@@ -144,18 +204,20 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         if (!slots.some(x => x.param === 'intensity') && EMIT.some(p => ps[p] != null) && ps.intensity == null) ps.intensity = 100;
       }
       for (const [g, pct] of Object.entries(groups || {})) {
-        if (!show.groups[`${s.id}.${g}`]) { report.push(`Space ${s.id}, ${where}: group ${g} unknown; left out`); continue; }
+        if (!show.groups[gidOf(g)]) { report.push(`Space ${s.id}, ${where}: group ${g} unknown; left out`); continue; }
         if (g === wl) continue;
-        set[`${s.id}.${g}`] = { intensity: pct };
+        const k = gidOf(g);
+        if (set[k] && set[k].intensity !== pct) report.push(`Space ${s.id}, ${where}: merged group ${k} was at ${set[k].intensity} and ${pct} per universe; kept ${pct}`);
+        set[k] = { intensity: pct };
       }
       return set;
     };
     for (const [n, L] of looks) {
       const set = toSet(L.channels, L.groups, `look ${n}`);
       // Work lights held at 0 in every look (inLooks "off"): they come up only with SAFE.
-      if (s.workLights?.inLooks === 'off' && show.groups[`${s.id}.${wl}`]) {
-        for (const f of show.groups[`${s.id}.${wl}`].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
-        set[`${s.id}.${wl}`] = { intensity: 0 };
+      if (s.workLights?.inLooks === 'off' && show.groups[gidOf(wl)]) {
+        for (const f of show.groups[gidOf(wl)].members) if (set[f]) { delete set[f].intensity; if (!Object.keys(set[f]).length) delete set[f]; }
+        set[gidOf(wl)] = { intensity: 0 };
       }
       const isWork = L.layer === 'work' || n === 'work';
       const timing = fadeTiming(L.fade);

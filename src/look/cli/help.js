@@ -1,0 +1,144 @@
+// QLX command help: the one source for CLI `HELP <topic>`, the web help panel (F1), the keyboard map and the
+// printable cheat sheet (GET /help on the look server, or `node src/look/cli/help.js > cheat.html`).
+// Pure JavaScript, no Node or DOM imports, so the panel imports this same file.
+//
+// Each topic: title, words (what `HELP <word>` finds it by), syntax lines, examples [line, what it does], notes.
+
+import { shortList, KEY_MAP } from './aliases.js';
+
+export const TOPICS = [
+  {
+    id: 'select', title: 'Select', words: ['SELECT', 'CH', 'GROUP', 'FIX', 'THRU', '+', '-', 'SELECTION'],
+    syntax: ['CH n [THRU n]   or just n, n-n', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
+    examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['+ FIX fill', 'add the fill to the selection'],
+      ['- 105', 'take 105 out of the selection'], ['2/33', 'whatever is patched at universe 2 address 33']],
+    notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it.',
+  },
+  {
+    id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
+    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100, +n, -n', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
+    examples: [['GROUP keys AT 70', 'keys to 70%'], ['AT +10', 'selection up 10'], ['101 FULL', 'channel 101 to full'], ['CCT 5600', 'selection to 5600 K'],
+      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy']],
+    notes: 'EDIT types into the PROGRAMMER (reaches stage only while the space is off air). RUN types into MANUAL (live).',
+  },
+  {
+    id: 'palette', title: 'Palettes', words: ['PALETTE', 'PALETTES', 'CP', 'IP', 'PR', 'PRESET'],
+    syntax: ['[selection] CP n | IP n | PRESET n (PR n)', '[selection] PALETTE name', 'param CP n   (just that parameter)'],
+    examples: [['GROUP keys CP 5', 'colour palette 5 on the keys'], ['PALETTE key-day', 'a named palette'], ['HUE CP 3', 'only the hue from CP 3']],
+    notes: 'CP = colour, IP = intensity, PRESET (PR) = all parameters. Looks keep the reference, so updating a palette updates every look that uses it.',
+  },
+  {
+    id: 'record', title: 'Record and update', words: ['RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY'],
+    syntax: ['RECORD LOOK name [STAGE] [REPLACE]', 'RECORD OVERLAY name | FX name [WAVE|CHASE|RANDOM] [param]', 'RECORD CP n | IP n | PR n | PALETTE name | GROUP n|name',
+      'UPDATE [object] [PALETTE | ONLY]'],
+    examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
+      ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 999 LABEL Test groups', 'record and name it in one line (LABEL goes last)'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
+      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
+    notes: 'Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
+  },
+  {
+    id: 'take', title: 'Looks: take, back, release', words: ['TAKE', 'LOOK', 'BACK', 'RELEASE', 'HOME', 'GO'],
+    syntax: ['TAKE [LOOK] name [TIME t]', 'BACK [ALL] [TIME t]', 'RELEASE [ALL]   (back to HOME)'],
+    examples: [['TAKE LOOK day', 'take look DAY in the bar\'s space'], ['TAKE night TIME 5', 'in 5 seconds'], ['BACK', 'undo the last TAKE'], ['RELEASE', 'release to HOME']],
+    notes: 'A TAKE clears MANUAL unless the space keeps it. Effects keep running unless set ONTAKE STOP.',
+  },
+  {
+    id: 'overlay', title: 'Overlays and hits', words: ['OVERLAY', 'OVERLAYS', 'HIT', 'RETRIGGER'],
+    syntax: ['TAKE OVERLAY name', 'RELEASE OVERLAY name', 'OVERLAY name field...'],
+    examples: [['TAKE OVERLAY bg-red', 'bring an overlay in'], ['RELEASE OVERLAY bg-red', 'take it out'], ['OVERLAY goal HIT 2 RETRIGGER STACK', 'make GOAL a 2 s hit that stacks']],
+    notes: 'Overlay fields: PRIORITY n, LTP, HTP, IN t, OUT t, EXCLUSIVE [name], HIT [hold], RETRIGGER RESTART|IGNORE|STACK, LABEL text.',
+  },
+  {
+    id: 'fx', title: 'Effects', words: ['FX', 'EFFECT', 'EFFECTS', 'RATE', 'BPM', 'WAVE', 'CHASE', 'RANDOM'],
+    syntax: ['TAKE FX name', 'RELEASE FX [name]', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
+    examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space'],
+      ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
+    notes: 'FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
+  },
+  {
+    id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],
+    syntax: ['SAFE [ALL] [OFF]   (PANIC = SAFE)', 'GM [ALL] level [TIME t]', 'BLACKOUT [ALL] [OFF]', 'ONAIR [ALL] [OFF]'],
+    examples: [['SAFE', 'the work look on this space'], ['SAFE ALL OFF', 'SAFE off everywhere'], ['GM 80 TIME 2', 'grand master to 80% in 2 s'], ['ONAIR', 'mark the space on air']],
+    notes: 'SAFE wins only where the work look has values. While a space is on air the PROGRAMMER stays off stage.',
+  },
+  {
+    id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],
+    syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name | n [REPLACE]', 'MOVE object TO n [REPLACE]', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)'],
+    examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['C CP200 TO 210', 'copy CP 200 to CP 210'],
+      ['MV CP200 TO 205', 'renumber CP 200 as CP 205'], ['MOVE G5 TO 6 REPLACE', 'renumber, overwriting group 6'], ['LABEL LOOK day Day interview', 'rename it'],
+      ['GROUP 999 LABEL Test groups', 'name group 999'], ['G999 L Test groups', 'the same, Eos keypad style (L = LABEL)']],
+    notes: 'Objects: LOOK name, OVERLAY name, FX name, CP n, IP n, PR n, PALETTE name, GROUP n|name. The label is the rest of the line, as typed. A taken number needs REPLACE. MOVE renumbers palettes, groups and looks.',
+  },
+  {
+    id: 'undo', title: 'Undo and redo', words: ['UNDO', 'REDO'],
+    syntax: ['UNDO   (Z, Ctrl+Z)', 'REDO   (Y, Ctrl+Y, Ctrl+Shift+Z)'],
+    examples: [['UNDO', 'undo the last show edit'], ['Z', 'the same'], ['REDO', 'put it back']],
+    notes: 'Show edits only: RECORD, UPDATE, DELETE, COPY, MOVE, LABEL, preset cells, patch, groups, palettes. Playback, SAFE and GM are not undone; BACK undoes a TAKE. 50 steps. Opening another show clears the history. A Setup edit needs the PIN to undo.',
+  },
+  {
+    id: 'look', title: 'Look fields', words: ['FIELDS', 'DELAY', 'TAG'],
+    syntax: ['LOOK name TIME t | DELAY t | TAG word... | LABEL text', 't: 3, 3/5 (up/down), 3/, /5'],
+    examples: [['LOOK day TIME 3/5', '3 s up, 5 s down'], ['LOOK day TAG news am', 'tag it'], ['LOOK day LABEL Day interview', 'rename it (LABEL goes last)']],
+    notes: '',
+  },
+  {
+    id: 'space', title: 'Spaces and layers', words: ['SPACE', 'PROGRAMMER', 'MANUAL'],
+    syntax: ['SPACE name   (switch the bar)', 'SPACE name line   (one line in another space)', 'PROGRAMMER line | MANUAL line'],
+    examples: [['SPACE interview', 'the bar now types into INTERVIEW'], ['SPACE greenscreen TAKE LOOK standard', 'take a look in GREEN SCREEN without switching'], ['MANUAL GROUP 1 AT 50', 'straight into MANUAL from EDIT']],
+    notes: 'The bar types into the space the page works in; PLAYBACK and STAGE change it, or SPACE name.',
+  },
+];
+
+// Short forms and keys: one table, in aliases.js.
+export const SHORT = [...shortList(), ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
+
+export const KEYS = [['F1 or ?', 'help (this panel)'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+  ['Enter', 'run the line (an invalid line does not send)'], ['Enter on an empty line', 'recall the last line'], ['Any letter or number', 'typing from anywhere goes to the command line'],
+  ['Tab', 'next field, as usual'], ...KEY_MAP];
+
+const norm = s => String(s ?? '').trim().toUpperCase();
+
+// The topic HELP <word> means, or null.
+export function findTopic(word) {
+  const w = norm(word);
+  if (!w) return null;
+  return TOPICS.find(t => t.id.toUpperCase() === w) || TOPICS.find(t => t.words.includes(w))
+    || TOPICS.find(t => t.title.toUpperCase().split(/[^A-Z]+/).includes(w)) || null;
+}
+
+// Plain text for the terminal and the bar.
+export function topicText(t) {
+  const lines = [t.title.toUpperCase(), ...t.syntax.map(s => `  ${s}`), 'Examples:', ...t.examples.map(([l, d]) => `  ${l.padEnd(34)} ${d}`)];
+  if (t.notes) lines.push(t.notes);
+  return lines.join('\n');
+}
+export function helpIndex() {
+  return ['HELP <topic>: ' + TOPICS.map(t => t.id.toUpperCase()).join(' '), 'Keys: ' + KEYS.map(([k, d]) => `${k} = ${d}`).join('; ')].join('\n');
+}
+// HELP with no word gives the index; HELP <word> the topic, or null when nothing matches.
+export function helpFor(word) {
+  if (!norm(word)) return helpIndex();
+  const t = findTopic(word);
+  return t ? topicText(t) : null;
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// The printable cheat sheet: one page, two columns, prints in black on white.
+export function cheatSheetHtml({ title = 'QLX command line' } = {}) {
+  const topic = t => `<section><h2>${esc(t.title)}</h2><pre>${t.syntax.map(esc).join('\n')}</pre><table>${t.examples.map(([l, d]) => `<tr><td><code>${esc(l)}</code></td><td>${esc(d)}</td></tr>`).join('')}</table>${t.notes ? `<p>${esc(t.notes)}</p>` : ''}</section>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{font:12px/1.35 system-ui,sans-serif;margin:16px;color:#000;background:#fff}h1{font-size:18px;margin:0 0 8px}
+main{columns:2;column-gap:24px}section{break-inside:avoid;margin:0 0 12px}h2{font-size:13px;margin:0 0 4px;border-bottom:1px solid #000}
+pre{margin:0 0 4px;font:11px/1.3 ui-monospace,monospace}table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}code{font:11px ui-monospace,monospace;white-space:nowrap}
+p{margin:2px 0;color:#333}@media print{body{margin:0}}</style></head><body><h1>${esc(title)}</h1><main>
+${TOPICS.map(topic).join('\n')}
+<section><h2>Short forms</h2><table>${SHORT.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</table></section>
+<section><h2>Keys</h2><table>${KEYS.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</table></section>
+</main></body></html>`;
+}
+
+// `node src/look/cli/help.js` writes the cheat sheet; `node src/look/cli/help.js take` prints one topic.
+if (typeof process !== 'undefined' && process.argv?.[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const w = process.argv[2];
+  process.stdout.write(w ? `${helpFor(w) ?? `NO HELP FOR ${norm(w)}`}\n` : cheatSheetHtml());
+}
