@@ -167,6 +167,27 @@ test('bar: RECORD ... LABEL text names what it records, also through REPLACE and
   assert.equal(parse('RECORD GROUP 5 LABEL', { space: 'interview', mode: 'edit', selection: ['fix:key-l'] }, show).message, 'LABEL NEEDS TEXT');
 });
 
+test('bar: GROUP n LABEL text, and LABEL text for the one selected group or the open look', () => {
+  const { e, cl } = bar();
+  cl.enter('GROUP keys AT 60');
+  cl.enter('RECORD GROUP 999');
+  assert.equal(cl.enter('GROUP 999 LABEL Test groups').ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test groups');
+  cl.enter('GROUP 999');
+  assert.equal(cl.enter('LABEL Test group two').ok, true);
+  assert.equal(e.doc.groups.g999.name, 'Test group two');
+  // a group selected and a look open: it asks which, rather than guess
+  cl.enter('LOOK day');
+  assert.match(cl.enter('LABEL Day wide').message, /^LABEL WHAT: LABEL GROUP 999 TEXT, OR LABEL LOOK/);
+  // the open look alone
+  cl.enter('CLEAR');
+  const b = bar();
+  b.cl.enter('LOOK day');
+  assert.equal(b.cl.enter('LABEL Day wide').ok, true);
+  assert.equal(b.e.doc.looks.day.name, 'Day wide');
+  assert.match(cl.enter('GROUP keys + GROUP 999 LABEL x').message, /^LABEL NAMES ONE GROUP/);
+});
+
 test('bar: a line ending in ! takes the first answer without asking (REPLACE, PALETTE)', () => {
   const { e, cl } = bar();
   cl.enter('GROUP keys AT 60');

@@ -317,7 +317,19 @@ export function parse(line, ctx, show) {
       return out([{ op: 'copy', kind: o.kind, id: o.id, to }]);
     }
     if (w === 'LABEL') {
-      next(); const o = object(); if (!o) fail('LABEL WHAT');
+      // LABEL object text, or (as on Eos) LABEL text for what the bar holds: the one selected group, else the open
+      // look or overlay.
+      next();
+      let o = object();
+      if (!o) {
+        const sel = ctx.selection || [];
+        const grp = sel.length === 1 && sel[0].startsWith('group:') ? { kind: 'group', id: sel[0].slice(6) } : null;
+        const opn = ctx.open ? { kind: ctx.open.kind, id: ctx.open.id } : null;
+        // One group selected and a look open: say which, rather than guess.
+        if (grp && opn) fail(`LABEL WHAT: LABEL ${objectText(show, grp.kind, grp.id).toUpperCase()} TEXT, OR LABEL ${objectText(show, opn.kind, opn.id).toUpperCase()} TEXT`);
+        if (grp || opn) o = grp || opn;
+        else fail(sel.length ? 'LABEL WHAT: SELECT ONE GROUP, OR SAY LABEL GROUP n TEXT' : 'LABEL WHAT: SELECT A GROUP OR OPEN A LOOK');
+      }
       const name = rest();
       if (!name) fail('LABEL NEEDS TEXT');
       return out([{ op: 'label', kind: o.kind, id: o.id, name }]);
@@ -486,6 +498,15 @@ export function parse(line, ctx, show) {
     if (end()) {
       if (!selection) fail(`BAD WORD ${String(tokens[0]).toUpperCase()}`);
       return { ok: true, force, commands: [], echo: printTargets(show, selection), selection };
+    }
+
+    // GROUP 999 LABEL text (as on Eos): names the one group the line selects.
+    if (pw() === 'LABEL' && lineTargets) {
+      next();
+      if (!(lineTargets.length === 1 && lineTargets[0].startsWith('group:'))) fail('LABEL NAMES ONE GROUP: GROUP n LABEL TEXT');
+      const name = rest(); i = tokens.length;
+      if (!name) fail('LABEL NEEDS TEXT');
+      return withSel(out([{ op: 'label', kind: 'group', id: lineTargets[0].slice(6), name }]));
     }
 
     // ---- record / update ----
