@@ -276,7 +276,7 @@ export async function startLookServer(opts = {}) {
   };
   // Import options from the review screen: replace only for a whole show; sections and spaces from what was read.
   const importOpts = (imp, b) => ({
-    mode: b.mode === 'replace' && imp.whole ? 'replace' : b.mode === 'sync' ? 'sync' : 'merge',
+    mode: b.mode === 'replace' && imp.whole ? 'replace' : b.mode === 'new' && !imp.whole && (imp.spaces || []).length ? 'new' : b.mode === 'sync' ? 'sync' : 'merge',
     sections: Array.isArray(b.sections) ? b.sections.filter(s => SECTIONS.includes(s)) : SECTIONS,
     spaces: imp.spaces || [],
   });

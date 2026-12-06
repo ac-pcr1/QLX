@@ -105,7 +105,7 @@ function readEos(buf, options, current) {
     ...(Object.keys(eos.effects).length ? [`Effects are not imported as FX yet (${Object.keys(eos.effects).length}); build them in EDIT > LIBRARY`] : []),
     ...r.skipped, ...r.notes, ...(r.warnings || []), ...report,
   ];
-  return { show, report: lines, spaces: [sid], options: { space: sid, lists, picked: [...pick] } };
+  return { show, report: lines, spaces: [sid], title: eos.title || '', options: { space: sid, lists, picked: [...pick] } };
 }
 
 // ---------------------------------------------------------------- CSV patch
@@ -337,8 +337,15 @@ const spaceOf = (sect, id, o) => (['fixtures', 'looks', 'overlays', 'fx'].includ
 
 // mode: replace (the whole show is the import's), merge (add and update the sections picked), sync (merge, then remove
 // from the imported spaces whatever the import doesn't have, in the sections picked).
+// new: a new show made of the import alone (Eos, CSV, MVR): every section the file carries, nothing of the show now.
 export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, spaces = [] } = {}) {
   if (mode === 'replace') return structuredClone(imp.show);
+  if (mode === 'new') {
+    const empty = { qlx: 1, name: imp.title || imp.show.name || 'New show', output: structuredClone(imp.show.output || cur.output || { rateHz: 40, sourceName: 'QLX', priority: 150 }),
+      spaces: {}, profiles: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+    if (!imp.show.profiles?.dimmer && cur.profiles?.dimmer) empty.profiles.dimmer = structuredClone(cur.profiles.dimmer);
+    return mergeShow(empty, imp, { mode: 'merge', sections: SECTIONS, spaces });
+  }
   const next = structuredClone(cur);
   const src = imp.show;
   for (const sect of sections) {

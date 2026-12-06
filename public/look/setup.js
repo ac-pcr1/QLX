@@ -332,8 +332,9 @@
   // Eos, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
   // space, and the show checker's errors -> pick the mode and sections -> APPLY. A copy of the show is kept first.
   const SECT_LABEL = { spaces: 'SPACES', profiles: 'FIXTURE TYPES', fixtures: 'FIXTURES', groups: 'GROUPS', presets: 'PALETTES', looks: 'LOOKS', overlays: 'OVERLAYS', fx: 'FX', triggers: 'TRIGGERS' };
-  const MODES = { replace: ['REPLACE SHOW', 'The whole show becomes the file'], merge: ['MERGE', 'Add and update what the file has; keep everything else'],
-    sync: ['UPDATE SPACE', 'Merge, then remove from the imported space what the file no longer has'] };
+  const MODES = { replace: ['REPLACE SHOW', 'The whole show becomes the file'], new: ['NEW SHOW', 'A new show from the file alone; the show now is kept in HISTORY'],
+    merge: ['MERGE', 'Add and update what the file has; keep everything else'], sync: ['UPDATE SPACE', 'Merge, then remove from the imported space what the file no longer has'] };
+  const whole = m => m === 'replace' || m === 'new'; // the show becomes the file: no sections to pick
   let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false;
   const readFile = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
   async function readImport(options = {}) {
@@ -385,7 +386,7 @@
       }
       // mode
       panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
-        h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
+        h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'new' || (!imp.whole && (imp.spaces || []).length)) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
           h('button', { class: impMode === m ? 'sel' : '', title: t, onclick: () => { impMode = m; reReview(); } }, l))),
         h('span', { class: 'dim m' }, MODES[impMode][1])));
       // what applying does, per section
@@ -394,8 +395,8 @@
       panel.append(h('table', { class: 't imptab' },
         h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
         secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
-          return h('tr', { class: impMode !== 'replace' && !impSections.has(s) ? 'off' : '' },
-            h('td', {}, impMode === 'replace' ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
+          return h('tr', { class: !whole(impMode) && !impSections.has(s) ? 'off' : '' },
+            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
             h('td', { class: 'rowname' }, SECT_LABEL[s]), h('td', { class: 'add' }, ids(L.added || [], c.added)), h('td', { class: 'chg' }, ids(L.changed || [], c.changed)),
             h('td', { class: 'del' }, ids(L.removed || [], c.removed)), h('td', { class: 'dim' }, String(c.same))); })));
       if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} WOULD MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
@@ -403,7 +404,7 @@
       else if (R.warningCount) panel.append(h('div', { class: 'dim m' }, `${R.warningCount} WARNING${R.warningCount > 1 ? 'S' : ''} (THE SHOW LOADS): ${R.warnings.slice(0, 3).join(' · ')}`));
       const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
       panel.append(h('div', { class: 'row impgo' },
-        h('button', { class: 'on', disabled: !!R.errorCount || nothing || (impMode !== 'replace' && !impSections.size), onclick: async () => {
+        h('button', { class: 'on', disabled: !!R.errorCount || nothing || (!whole(impMode) && !impSections.size), onclick: async () => {
           const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
           if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. A copy of the show is kept first, so RESTORE can undo it.`, 'APPLY', impMode !== 'merge')) return;
           const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections] });

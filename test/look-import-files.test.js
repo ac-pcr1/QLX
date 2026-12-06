@@ -78,6 +78,18 @@ test('Eos ASCII: patch, types, groups with Eos numbers, palettes, and the cue li
   assert.equal(r.sections.fixtures.counts.added, Object.keys(imp.show.fixtures).length);
 });
 
+test('NEW SHOW: a show made of the import alone, named after the Eos show', () => {
+  const cur = JSON.parse(fs.readFileSync('examples/sample-show.qlx.json', 'utf8'));
+  const imp = readImport({ name: 'mini.asc', buf: fs.readFileSync('test/fixtures/mini-show.asc'), options: { space: 'studio', lists: ['1'] }, current: cur });
+  const next = mergeShow(cur, imp, { mode: 'new', spaces: imp.spaces });
+  assert.equal(next.name, 'Mini Show');
+  assert.deepEqual(Object.keys(next.spaces), ['studio']);
+  assert.equal(Object.keys(next.looks).length, Object.keys(imp.show.looks).length);
+  const r = review(cur, next);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.sections.looks.counts.removed, Object.keys(cur.looks).length, 'everything of the show now goes');
+});
+
 test('review: a fixture taken from another space is listed; UPDATE SPACE removes what the import no longer has', () => {
   const cur = blank();
   cur.spaces = { a: { name: 'A', universes: { 1: {} } }, b: { name: 'B', universes: { 2: {} } } };
