@@ -1,0 +1,34 @@
+{
+ "qlxRoom": 1, "name": "Example studio", "units": "ft",
+ "spaces": [{
+  "id": "studio", "name": "Studio", "width": 50, "depth": 40, "height": 20, "gridHeight": 15,
+  "walls": { "sides": ["back", "left", "right"] },
+  "cyc": { "side": "back", "width": 30, "height": 14, "at": -8, "cove": 2 },
+  "positions": [
+   { "id": "P1", "type": "pipe", "axis": "x", "at": -14 },
+   { "id": "P2", "type": "pipe", "axis": "x", "at": -6 },
+   { "id": "P3", "type": "pipe", "axis": "x", "at": 2 },
+   { "id": "P4", "type": "pipe", "axis": "x", "at": 10 },
+   { "id": "B1", "type": "boom", "x": 18, "z": 4, "height": 10 }
+  ],
+  "areas": [
+   { "id": "desk", "name": "Desk", "x": 8, "z": 2 },
+   { "id": "chroma", "name": "Chroma", "x": -8, "z": -10 }
+  ],
+  "set": [
+   { "name": "Desk", "type": "desk", "x": 8, "z": 0, "w": 10, "d": 3, "h": 3 },
+   { "name": "Riser", "type": "riser", "x": 8, "z": -1, "w": 14, "d": 8, "h": 0.67 },
+   { "name": "Monitor wall", "type": "screen", "x": 14, "y": 2, "z": -12, "w": 12, "d": 0.4, "h": 7, "rot": -20 },
+   { "name": "Header", "type": "flat", "x": 8, "y": 10, "z": -8, "w": 16, "d": 1, "h": 2 }
+  ]
+ }],
+ "fixtures": [
+  { "id": "101", "space": "studio", "position": "P4", "at": 4, "aim": { "area": "desk" }, "type": "LED soft panel", "label": "Desk key L" },
+  { "id": "102", "space": "studio", "position": "P4", "at": 12, "aim": { "area": "desk" }, "type": "LED soft panel", "label": "Desk key R" },
+  { "id": "103", "space": "studio", "position": "P1", "at": 8, "aim": [8, 5.2, 0], "type": "LED fresnel", "label": "Desk back" },
+  { "id": "104", "space": "studio", "position": "B1", "at": 8, "aim": { "area": "desk" }, "type": "LED ellipsoidal", "label": "Boom side" },
+  { "id": "201", "space": "studio", "position": "P1", "at": -14, "aim": [-14, 7, -19.5], "type": "LED cyc light", "label": "Cyc L" },
+  { "id": "202", "space": "studio", "position": "P1", "at": -2, "aim": [-2, 7, -19.5], "type": "LED cyc light", "label": "Cyc R" },
+  { "id": "301", "space": "studio", "pos": [-8, null, -4], "aim": { "area": "chroma" }, "type": "LED soft panel", "label": "Chroma key" }
+ ]
+}
