@@ -36,13 +36,12 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
   sticky selection, empty Enter recalls the last line, and asks answered by number or by typing the answer.
   `HELP` lists the grammar.
 - **Triggers carry playback commands only.** A trigger with `record`, `set` and so on is a load error.
-- **Headless REPL:** `node src/look/headless.js <show> --cli [--setup-pin 1234]` (or `QLX_SETUP_PIN`). `EDIT`,
-  `RUN`, `UNLOCK <pin>`, `LOCK`.
+- **Headless REPL:** `node src/look/headless.js --show=<show> --cli`. `EDIT` and `RUN` switch layers.
 
 ## Decisions to check (AC)
 
-- **The Setup PIN guards the config pages only** (AC, Dec 6): group and palette edits here, Patch on the server.
-  Recording and editing looks and overlays, playback and typing levels don't need it.
+- **No PIN in the look engine** (AC, Dec 6): looks, overlays, groups and palettes record straight away. The Setup
+  PIN guards config, triggers, TSL, universes and patch on the server.
 - **MANUAL lives in the look engine** with the `manualOnTake` space setting, default clear (AC: fine as built).
 - **BACK un-takes** (AC, Dec 6): the look that was up before the last TAKE or RELEASE comes back with its own
   timing (or `BACK TIME t`); overlays, MANUAL and the programmer stay as they are. From the first TAKE it goes to
@@ -60,6 +59,6 @@ same typed commands as the triggers. Spec: `docs/design/2026-12-06-cli-plan.md` 
 ## Tests
 
 `test/look-program.test.js` (layers, on air, fades, palette refs, record/update/replace, palettes, groups,
-housekeeping, the Setup PIN on groups and palettes) and `test/look-cli.test.js` (golden corpus of ~95 lines in `test/cli/look-corpus.json`,
+housekeeping, BACK) and `test/look-cli.test.js` (golden corpus of ~95 lines in `test/cli/look-corpus.json`,
 round trip, fuzz, the bar, and typed lines to DMX). `npm test`: all pass except
 `server.test.js` "Setup is programmer only", which fails the same way on `dev` before this work.

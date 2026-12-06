@@ -90,7 +90,7 @@ test('channel numbers: THRU skips numbers with no fixture, a single missing one 
   // CH 1 + 3: a bare number after + keeps the item type
   const q = parse(`CH ${a} + ${nums[2]} - ${nums[2]}`, ctx, kgo);
   assert.deepEqual(q.selection, [`fix:${a}`, `fix:${nums[2]}`, `-fix:${nums[2]}`]);
-  const r = e.exec(parse(`CH ${a} THRU ${b} RECORD GROUP 12`, ctx, kgo).commands[0], { setup: true });
+  const r = e.exec(parse(`CH ${a} THRU ${b} RECORD GROUP 12`, ctx, kgo).commands[0]);
   assert.equal(r.ok, true, r.message);
   assert.equal(e.show.groups.g12.number, 12);
   assert.equal(parse('GROUP 12 AT 30', ctx, e.show).echo, 'GROUP 12 AT 30');
@@ -101,9 +101,8 @@ test('channel numbers: THRU skips numbers with no fixture, a single missing one 
 function bar(opts = {}) {
   let t = 1_000_000;
   const e = new LookEngine(show, { doc: loaded.doc, now: () => t });
-  let pin = opts.setup ?? true;
-  const cl = new CommandLine({ engine: e, setup: () => pin, ...opts });
-  return { e, cl, at: ms => { t = 1_000_000 + ms; }, lock: () => { pin = false; } };
+  const cl = new CommandLine({ engine: e, ...opts });
+  return { e, cl, at: ms => { t = 1_000_000 + ms; } };
 }
 const dmx = (e, space, u) => allFrames(e.show, e.resolved())[space][u];
 
@@ -177,17 +176,13 @@ test('bar: RECORD LOOK x with a look open starts from that look', () => {
   assert.ok(L.entries.some(x => x.f === 'bg-1' && x.p === 'hue' && x.v.preset === 'bg-blue'), 'palette references are kept, not copied');
 });
 
-test('bar: palette and group edits need the Setup PIN; looks and typing levels do not', () => {
-  const { e, cl, lock } = bar();
-  lock();
-  assert.equal(cl.enter('GROUP keys AT 50').ok, true);
+test('bar: no PIN for recording looks, palettes or groups', () => {
+  const { e, cl } = bar();
+  assert.equal(cl.enter('GROUP bg AT 50 HUE 200 SAT 50').ok, true);
   assert.equal(cl.enter('RECORD LOOK chat').ok, true);
-  assert.ok(e.show.looks.chat);
-  const r = cl.enter('RECORD CP 3');
-  assert.equal(r.ok, false);
-  assert.equal(r.message, 'SETUP PIN');
-  assert.equal(e.show.presets.cp3, undefined);
-  assert.equal(cl.enter('RECORD GROUP 9').message, 'SETUP PIN');
+  assert.equal(cl.enter('RECORD CP 3').ok, true);
+  assert.equal(cl.enter('FIX fill RECORD GROUP 9').ok, true);
+  assert.ok(e.show.looks.chat && e.show.presets.cp3 && e.show.groups.g9);
 });
 
 test('bar: deleting the open look closes it; a failed line stays recallable', () => {
