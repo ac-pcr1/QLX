@@ -219,7 +219,7 @@ cue is a cue.
 
 ## 7. What this needs from the parser (sent to the CLI plan thread)
 1. `CUE l/q` alone **selects**; only `GOTO` jumps. Today it jumps when the list exists.
-2. Group membership through the selection: `GROUP 7 + CH 106 RECORD GROUP 7` (no ADD/REMOVE words).
+2. Group membership through the selection: `GROUP 7 + CH 106 RECORD GROUP 7` (no ADD/REMOVE words). **Decided: yes (AC, 2026-12-06).**
 3. Objects resolve by **stored number** (D1) for GROUP and SUB, not list position.
 4. Object field setters: `CUE 2/5 TIME 3/5`, `CUE 2/5 FOLLOW 2`, `CUE 2/5 LOOK NIGHT`, `LIST 2 TRACK`, `SUB 4 PRIORITY 8`.
 5. §4: `GO` = advance, takes no name; `TAKE <target>` = jump (`TAKE LOOK NIGHT`, `TAKE CUE 2/5`; GOTO and FIRE aliases).
