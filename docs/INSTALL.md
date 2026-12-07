@@ -11,7 +11,7 @@ Each release (tag `vX.Y.Z`) has one zip per platform on the repository's Release
 
 | Platform | File |
 | --- | --- |
-| Windows 10/11, 64-bit | `qlx-<version>-win-x64.zip` |
+| Windows 10/11, 64-bit | `qlx-<version>-windows-x64.zip` |
 | Mac, Apple silicon (M1 and later) | `qlx-<version>-mac-arm64.zip` |
 | Mac, Intel | `qlx-<version>-mac-x64.zip` |
 | Linux, 64-bit | `qlx-<version>-linux-x64.zip` |
@@ -35,11 +35,12 @@ Where things live (the same for every version, so an upgrade keeps them):
 | HTTPS certificates | `%USERPROFILE%\QLX\tls` | `~/QLX/tls` |
 | Unpacked app (safe to delete) | `%LOCALAPPDATA%\QLX` | `~/Library/Application Support/QLX` (Mac), `~/.local/share/qlx` (Linux) |
 
-Every look-server option works on the file, e.g. `qlx-0.5.0-win-x64.exe --show=C:\Shows\kgo.qlx.json --port=8091`.
+Every look-server option works on the file, e.g. `qlx-0.5.0-windows-x64.exe --show=C:\Shows\kgo.qlx.json --port=8091`.
 `--version` prints the version. To update: quit QLX, unzip the new release, start it.
 
-### From a git checkout (development, Docker)
-`node src/look/server.js --station=kgo` (Node 22). See README.md. To update: `git pull`, restart.
+### From source (no download needed)
+Node 22 or later. Windows steps, the KGO show and options: README.md, Run it, Windows from source.
+To update: `git pull` (or a new source zip), restart.
 
 ## HTTPS and installing the panel on tablets
 

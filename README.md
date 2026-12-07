@@ -18,6 +18,34 @@ A Rust build of the same controller, with the same config, API and panel, is in 
 Windows and Mac: download the one-file look server for your platform from the release, no Node needed, and put the
 panel on tablets as an app over HTTPS. See docs/INSTALL.md. What is done and what comes next: docs/ROADMAP.md.
 
+### Windows from source
+
+For a box without the one-file download. PowerShell, one command per line.
+
+1. Install Node.js LTS (22 or later): `winget install OpenJS.NodeJS.LTS`, or the installer from nodejs.org.
+2. Open a new PowerShell window so `node` and `npm` are found.
+3. Get the source: a clone, or the source zip from the repository page (Code > Download ZIP), unzipped.
+
+```powershell
+git clone https://github.com/ac-pcr1/QLX.git
+cd QLX
+npm install
+New-Item -ItemType Directory -Force shows
+Copy-Item stations\kgo\main.qlx.json shows\kgo.qlx.json
+node src\look\server.js --show=shows\kgo.qlx.json
+```
+
+4. Open http://localhost:8080/ (HTTPS for tablets: https://<box>:8443/, see docs/INSTALL.md).
+
+- The KGO studio show is in the repo at `stations\kgo\main.qlx.json`. The copy in `shows\` is the one the server
+  edits and saves; `shows\` is not tracked by git.
+- sACN goes out live. `--no-sacn` for a dry run.
+- More than one network card: `--iface=10.x.x.x` (the card on the lighting network).
+- Port 8080 in use: `--port=8081`.
+- Setup PIN at start: `--setup-pin=1234`.
+
+### Station server (cue lists, earlier engine)
+
 ```
 node src/server.js --sim                    # the default station (stations/default, KGO here)
 node src/server.js --station=kfsn --sim     # KFSN
