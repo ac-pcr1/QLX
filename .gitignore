@@ -20,3 +20,4 @@ stations/*/main.eos-import.md
 # viewer packs hold station building models: local only (docs/VIEWER-SACN.md)
 *.glb
 viewer-pack/
+*.viewer/

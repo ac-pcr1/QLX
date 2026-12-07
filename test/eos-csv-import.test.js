@@ -256,3 +256,27 @@ test('convert: map groups, home levels and SAFE', () => {
   assert.ok(doc.looks['c1-1'].set['3'], 'no work group: work lights play as the cues have them');
   assert.deepEqual(loadShow(doc).errors, []);
 });
+
+test('convert: a colour temperature shown as a percentage maps onto the kelvin range, DMX unchanged', () => {
+  const pct = text.replaceAll('Color_Temperature,5000.0000', 'Color_Temperature,50.0000');
+  const { doc, report } = eosToQlx(readEosCsv(pct), { layouts: BICOLOUR, workGroup: 5 });
+  assert.equal(doc.presets.cp1.values['20'].cct, 4600); // 2700 + 50 % of 2700..6500
+  assert.ok(report.notes.some(n => /percentage in Eos.*2700-6500 K/.test(n)));
+  // Kelvin exports are left as they are.
+  assert.equal(build().doc.presets.cp1.values['20'].cct, 5000);
+});
+
+test('named looks from palettes and presets, kept to a group', () => {
+  const { doc, report } = build({
+    looks: {
+      warm: { name: 'Warm', palettes: ['CP 1'], chans: { 20: 70 }, fade: 3 },
+      front: { name: 'Front', palettes: ['CP 1'], group: 1, chans: { 2: 40 }, kind: 'overlay' },
+      bad: { name: 'Bad', palettes: ['IP 9'] },
+    },
+  });
+  assert.deepEqual(doc.looks.warm.set, { 20: { intensity: 70 } }); // CP 1 is the home white, so it rests there
+  assert.match(doc.looks.warm.source, /CP 1/);
+  assert.deepEqual(doc.looks.warm.timing, { intensity: 3, color: 3, other: 3 });
+  assert.deepEqual(doc.overlays.front.set, { 2: { intensity: 40 } }); // channel 20 is not in group 1
+  assert.ok(report.unmapped.some(u => /Named look bad: no IP 9/.test(u)));
+});

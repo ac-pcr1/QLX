@@ -1,0 +1,28 @@
+{
+ "qlxRoom": 1, "name": "Example outdoor stage", "units": "ft",
+ "spaces": [{
+  "id": "stage", "name": "Remote stage", "width": 40, "depth": 30,
+  "positions": [
+   { "id": "SL", "type": "stand", "x": -10, "z": 8, "height": 11 },
+   { "id": "SR", "type": "stand", "x": 10, "z": 8, "height": 11 },
+   { "id": "FC", "type": "stand", "x": 0, "z": 12, "height": 9 },
+   { "id": "US", "type": "truss", "axis": "x", "at": -6, "height": 14, "from": -10, "to": 10, "legs": true }
+  ],
+  "areas": [
+   { "id": "host", "name": "Host mark", "x": -2, "y": 7.2, "z": -1 },
+   { "id": "guest", "name": "Guest mark", "x": 2, "y": 7.2, "z": -1 }
+  ],
+  "set": [
+   { "name": "Stage", "type": "riser", "x": 0, "z": -2, "w": 16, "d": 8, "h": 2 },
+   { "name": "Bar table", "type": "desk", "x": 0, "y": 2, "z": -1, "w": 3, "d": 2, "h": 3.5 },
+   { "name": "Banner", "type": "flat", "x": 0, "y": 2, "z": -5.8, "w": 14, "d": 0.3, "h": 6 }
+  ]
+ }],
+ "fixtures": [
+  { "id": "1", "space": "stage", "position": "SL", "aim": { "area": "host" }, "type": "LED soft panel", "label": "Host key" },
+  { "id": "2", "space": "stage", "position": "SR", "aim": { "area": "guest" }, "type": "LED soft panel", "label": "Guest key" },
+  { "id": "3", "space": "stage", "position": "FC", "aim": [0, 7, -1], "type": "LED soft panel", "label": "Fill" },
+  { "id": "4", "space": "stage", "position": "US", "at": -4, "aim": { "area": "host" }, "type": "LED fresnel", "label": "Host back" },
+  { "id": "5", "space": "stage", "position": "US", "at": 4, "aim": { "area": "guest" }, "type": "LED fresnel", "label": "Guest back" }
+ ]
+}
