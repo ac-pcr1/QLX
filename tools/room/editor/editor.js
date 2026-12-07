@@ -5,6 +5,7 @@ import { roomProblems, POSITION_TYPES, SET_TYPES, ROOM_MATS } from '../room.js';
 import {
   blankSpec, normalize, spaceOf, shapeOf, itemOf, unitOf, addSpace, addPosition, addSet, addMark, addFixture, placed,
   dragItem, dropFixture, dropAim, removeItem, setField, retype, packFiles, LINE_TYPES, POINT_TYPES,
+  eosSheets, roomFromEosText, underlayFromEos, underlayFromSvg, fitUnderlay, clearUnderlay,
 } from './model.js';
 
 const $ = s => document.querySelector(s);
@@ -19,7 +20,12 @@ const SET_MAT = { box: 'set', wall: 'flat', screen: 'screen', green: 'green' };
 
 const S = {
   spec: null, space: null, sel: { t: 'space' }, tool: null, view: { x0: -30, z0: -20, s: 10 },
-  hist: [], fut: [], drag: null, pan: null, placed: { fixtures: {}, notes: [], problems: [] }, msg: '',
+  hist: [], fut: [], drag: null, pan: null, placed: { fixtures: {}, notes: [], problems: [] }, msg: '', info: '',
+  eos: null, eosSheets: [], ulUrl: { svg: null, url: '' },
+};
+const ulUrl = svgText => {
+  if (S.ulUrl.svg !== svgText) S.ulUrl = { svg: svgText, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}` };
+  return S.ulUrl.url;
 };
 
 // ---------------------------------------------------------------- state
@@ -74,6 +80,13 @@ function draw() {
   for (let z = Math.ceil(-D / 2 / g) * g; z <= D / 2; z += g) lines.push(`M${-W / 2} ${z}H${W / 2}`);
   out.push(`<path d="${lines.join('')}" stroke="#262a31" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>`);
   out.push(`<path d="M${-px(6)} 0H${px(6)}M0 ${-px(6)}V${px(6)}" stroke="#454c57" vector-effect="non-scaling-stroke"/>`);
+  // Underlay: a reference drawing (magic sheet or SVG), drawn as an image so nothing in it runs or takes clicks.
+  const ul = s.underlay;
+  if (ul?.svg && !ul.hide && Array.isArray(ul.viewBox)) {
+    const [vx, vy, vw, vh] = ul.viewBox;
+    out.push(`<g transform="translate(${N(ul.x) ?? 0} ${N(ul.z) ?? 0}) rotate(${N(ul.rot) ?? 0}) scale(${N(ul.scale) ?? 1})" opacity="${N(ul.opacity) ?? 0.45}" pointer-events="none">`
+      + `<image href="${ulUrl(ul.svg)}" x="${vx}" y="${vy}" width="${vw}" height="${vh}" preserveAspectRatio="none"/></g>`);
+  }
   // Walls and cyc.
   const walls = s.walls === true ? {} : s.walls && typeof s.walls === 'object' ? s.walls : null;
   out.push(lbl(-W / 2, -D / 2 - (walls ? N(walls.thickness) ?? 0.5 * U : 0) - px(5), `${s.name || s.id}  ${W} x ${D} ${S.spec.units}  UPSTAGE`));
@@ -174,6 +187,15 @@ function inspector() {
     h.push(`<h4>WALLS</h4><div class="row">${['back', 'left', 'right', 'front'].map(w => field(w.toUpperCase(), sides.includes(w), `wall.${w}`, 'check')).join('')}</div>`, field('WALL HT', walls?.height, 'wall.height'));
     h.push(`<h4>CYC</h4>`, field('SIDE', s.cyc ? s.cyc.side || 'back' : '', 'cyc.side', 'select', [['', 'NONE'], ['back', 'BACK'], ['left', 'LEFT'], ['right', 'RIGHT'], ['front', 'FRONT']]));
     if (s.cyc) h.push(field('WIDTH', s.cyc.width, 'cyc.width'), field('HEIGHT', s.cyc.height, 'cyc.height'), field('AT', s.cyc.at, 'cyc.at'), field('COVE', s.cyc.cove, 'cyc.cove'));
+    const ul = s.underlay, sheets = S.eos && ul?.sheet != null && S.eosFor === ul.name.replace(/ MS .*$/, '') ? S.eosSheets : null;
+    h.push(`<h4>UNDERLAY</h4>`);
+    if (ul) {
+      h.push(`<div class="row" style="color:var(--dim)">${esc(ul.name || 'drawing')}</div>`);
+      if (sheets) h.push(field('SHEET', ul.sheet, 'ul.sheet', 'select', sheets.map(q => [q.number, `${q.number}${q.label ? ` ${q.label}` : ''}${q.symbols ? ` (${q.symbols} CH)` : ''}`])));
+      h.push(field('OPACITY', ul.opacity, 'ul.opacity'), field('SCALE', ul.scale, 'ul.scale'), field('ROT', ul.rot, 'ul.rot'), field('X', ul.x, 'ul.x'), field('Z', ul.z, 'ul.z'),
+        `<div class="row">${field('SHOW', !ul.hide, 'ul.show', 'check')}</div>`,
+        `<div class="row"><button id="ulfit"${ul.symbols?.length ? '' : ' disabled'} title="Line the sheet up with the placed fixtures">FIT TO RIG</button><button id="ulload">LOAD</button><button id="ulclear">CLEAR</button></div>`);
+    } else h.push(`<div class="row"><button id="ulload" title="Eos ASCII export (.asc) magic sheet, or an SVG">LOAD .ASC / .SVG</button></div>`);
     h.push(`<div class="row"><button id="delspace"${S.spec.spaces.length < 2 ? ' disabled' : ''}>DELETE SPACE</button></div>`);
     if (s.positions.length) h.push(`<h4>POSITIONS</h4><div class="row">${s.positions.map(q => `<button data-pick='${esc(JSON.stringify({ t: 'pos', id: q.id }))}'>${esc(q.id)}</button>`).join('')}</div>`);
   } else if (t === 'pos') {
@@ -208,7 +230,7 @@ function inspector() {
   }
   if (it && t !== 'space') h.push(`<div class="row"><button id="del">DELETE</button></div>`);
   const probs = roomProblems(S.spec), notes = S.placed.notes || [];
-  h.push(`<div id="msgs">${probs.map(p => `<div class="bad">${esc(p)}</div>`).join('')}${notes.map(n => `<div>${esc(n)}</div>`).join('')}${S.msg ? `<div class="bad">${esc(S.msg)}</div>` : ''}</div>`);
+  h.push(`<div id="msgs">${probs.map(p => `<div class="bad">${esc(p)}</div>`).join('')}${notes.map(n => `<div>${esc(n)}</div>`).join('')}${S.msg ? `<div class="bad">${esc(S.msg)}</div>` : ''}${S.info ? `<div>${esc(S.info)}</div>` : ''}</div>`);
   $('#insp').innerHTML = h.join('');
 }
 
@@ -218,6 +240,16 @@ function edit(key, raw, checked) {
   snapshot(); S.msg = '';
   const num = v => (v === '' ? null : N(v));
   const setArr = (obj, k, i, v, len) => { const a = Array.isArray(obj[k]) ? [...obj[k]] : new Array(len).fill(null); a[i] = v; obj[k] = a.every(x => x == null) ? undefined : a; if (obj[k] === undefined) delete obj[k]; };
+  S.info = '';
+  if (key.startsWith('ul.') && s?.underlay) {
+    const ul = s.underlay, k = key.slice(3);
+    if (k === 'show') { if (checked) delete ul.hide; else ul.hide = true; }
+    else if (k === 'sheet') { if (S.eos) { underlayFromEos(S.spec, S.space, S.eos, raw); fitQuiet(); } }
+    else if (k === 'opacity') ul.opacity = Math.min(1, Math.max(0, num(raw) ?? 0.45));
+    else if (k === 'scale') { if (num(raw) > 0) ul.scale = num(raw); else S.msg = 'scale above 0'; }
+    else ul[k] = num(raw) ?? 0;
+    return commit();
+  }
   if (key === 'room.name') S.spec.name = raw;
   else if (key === 'room.units') S.spec.units = raw;
   else if (S.sel.t === 'space' || !it) {
@@ -351,6 +383,9 @@ document.addEventListener('click', e => {
     case 'addspace': snapshot(); S.space = addSpace(S.spec); S.sel = { t: 'space' }; fit(); commit(); break;
     case 'delspace': snapshot(); removeItem(S.spec, S.space, { t: 'space' }); S.space = S.spec.spaces[0].id; S.sel = { t: 'space' }; fit(); commit(); break;
     case 'del': snapshot(); removeItem(S.spec, S.space, S.sel); S.sel = { t: 'space' }; commit(); break;
+    case 'ulload': $('#ulfile').click(); break;
+    case 'ulclear': snapshot(); clearUnderlay(S.spec, S.space); S.info = ''; commit(); break;
+    case 'ulfit': { snapshot(); const f = fitUnderlay(S.spec, S.space, S.placed.fixtures); if (typeof f === 'string') { S.msg = `FIT: ${f}`; S.hist.pop(); inspector(); } else { S.info = fitText(f); commit(); } break; }
     case 'zin': zoom(1.25); break;
     case 'zout': zoom(0.8); break;
     case 'fit': fit(); draw(); break;
@@ -361,8 +396,34 @@ $('#insp').addEventListener('change', e => { const k = e.target.dataset?.k; if (
 $('#file').addEventListener('change', async e => {
   const f = e.target.files?.[0]; e.target.value = '';
   if (!f) return;
-  try { load(normalize(JSON.parse(await f.text()))); commit(); }
+  try {
+    const text = await f.text();
+    if (/^\s*[{[]/.test(text)) { load(normalize(JSON.parse(text))); commit(); return; }
+    const r = roomFromEosText(text);
+    load(r.spec); S.eos = r.eos; S.eosSheets = r.sheets; S.eosFor = r.eos.title || 'show'; S.info = r.notes.join('\n'); commit();
+  }
   catch (err) { S.msg = `OPEN: ${err.message}`; inspector(); }
+});
+const fitText = f => `FIT ${f.used} OF ${f.pairs} POINTS, ${r2(f.rms)} ${S.spec.units} RMS${f.dropped.length ? `, IGNORED ${f.dropped.join(' ')}` : ''}`;
+function fitQuiet() { const f = fitUnderlay(S.spec, S.space, S.placed.fixtures); S.info = typeof f === 'string' ? '' : fitText(f); }
+$('#ulfile').addEventListener('change', async e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  S.msg = ''; S.info = '';
+  try {
+    const text = await f.text();
+    snapshot();
+    if (/\.svg$/i.test(f.name) || /^\s*(<\?xml[^>]*>\s*)?<svg\b/i.test(text)) {
+      if (!underlayFromSvg(S.spec, S.space, f.name, text)) throw new Error('no <svg> element');
+    } else {
+      const { eos, sheets, best } = eosSheets(text);
+      if (!sheets.length) throw new Error('no magic sheets in this file');
+      S.eos = eos; S.eosSheets = sheets; S.eosFor = eos.title || 'show';
+      underlayFromEos(S.spec, S.space, eos, best);
+      fitQuiet();
+    }
+    commit();
+  } catch (err) { S.msg = `UNDERLAY: ${err.message}`; inspector(); }
 });
 document.addEventListener('keydown', e => {
   if (e.target.closest?.('input, select, textarea')) return;

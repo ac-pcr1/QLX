@@ -48,7 +48,7 @@ input[type=checkbox] { width: auto; }
 <div id="top">
   <span class="title">QLX ROOM</span>
   <button id="new" title="New room">NEW</button>
-  <button id="open" title="Open room spec or survey export">OPEN</button>
+  <button id="open" title="Open room spec, survey export or Eos ASCII export (.asc)">OPEN</button>
   <button id="save" title="Download room spec">SAVE</button>
   <button id="pack" title="Download rig.json and model.glb">PACK</button>
   <button id="undo" title="Undo (Ctrl+Z)">UNDO</button>
@@ -56,7 +56,8 @@ input[type=checkbox] { width: auto; }
   <span class="sp"></span>
   <select id="space" title="Space"></select>
   <button id="addspace" title="Add space">SPACE +</button>
-  <input id="file" type="file" accept=".json,application/json" hidden>
+  <input id="file" type="file" accept=".json,.asc,.txt,application/json" hidden>
+  <input id="ulfile" type="file" accept=".asc,.txt,.svg,image/svg+xml" hidden>
 </div>
 <div id="tools">
   <h4>POSITION</h4>

@@ -2,6 +2,7 @@
 // Every edit works in one space's own coordinates (origin at the floor centre, -z upstage) and leaves a plain
 // qlxRoom 1 document, the same one a typed spec or tools/room/room-pack.js reads.
 import { roomSpec, buildRoom, boxesToGlb, POSITION_TYPES, SET_TYPES } from '../room.js';
+import { readEos, roomFromEos, sheetUnderlay, sheetSymbols, symbolPairs, fitSheet } from '../eos.js';
 
 const N = v => (v === '' || v == null ? null : Number.isFinite(+v) ? +v : null);
 const r2 = v => Math.round(v * 100) / 100;
@@ -285,3 +286,62 @@ export function packFiles(spec) {
   if (!r.rig) return { problems: r.problems, notes: r.notes };
   return { room: JSON.stringify(spec, null, 1), rig: JSON.stringify(r.rig, null, 1), glb: boxesToGlb(r.boxes), notes: r.notes, problems: [] };
 }
+
+// ---------------------------------------------------------------- underlay
+// A reference drawing under one space's plan: an Eos magic sheet or any SVG. Kept on the space as `underlay`
+// { name, sheet, svg, viewBox [x, y, w, h], symbols [[chan, x, y]], scale, rot, x, z, opacity, hide }:
+// plan = turn(rot) * scale * drawing + [x, z]. Editor only; the builder ignores it.
+
+// The magic sheets in an Eos ASCII export: [{ number, label, items, symbols }] and the show, for underlayFromEos.
+// best: the sheet with the most channel symbols.
+export function eosSheets(text) {
+  const eos = readEos(text);
+  const sheets = eos.sheets.map(s => ({ number: String(s.number), label: s.label || '', items: s.items.length, symbols: sheetSymbols(s).length }));
+  const best = [...sheets].sort((a, b) => b.symbols - a.symbols)[0]?.number ?? null;
+  return { eos, sheets, best };
+}
+
+// Put a drawing under the space. Without a fit it spans the space's width, centred.
+export function setUnderlay(spec, spaceId, ul) {
+  const sp = spaceOf(spec, spaceId); if (!sp || !ul) return null;
+  const [vx, vy, vw, vh] = ul.viewBox || [0, 0, 100, 100];
+  if (N(ul.scale) == null) {
+    const k = (N(sp.width) || 40) / (vw || 1);
+    Object.assign(ul, { scale: k, rot: 0, x: r2(-(vx + vw / 2) * k), z: r2(-(vy + vh / 2) * k) });
+  }
+  sp.underlay = { opacity: 0.45, ...ul };
+  return sp.underlay;
+}
+// A new room from an Eos export: Augment3d positions and focus, the busiest magic sheet as the underlay.
+export function roomFromEosText(text, opts = {}) {
+  const { eos, sheets, best } = eosSheets(text);
+  if (!Object.keys(eos.channels).length) throw new Error('no patched channels in this file');
+  const r = roomFromEos(eos, { name: eos.title || 'Eos show', spaceId: 'space-1', sheet: best, ...opts });
+  return { spec: normalize(r.spec), notes: r.notes, eos, sheets };
+}
+export function underlayFromEos(spec, spaceId, eos, number) { return setUnderlay(spec, spaceId, sheetUnderlay(eos, number)); }
+
+// Underlay from an SVG file: its viewBox (or width and height) gives the extent.
+export function underlayFromSvg(spec, spaceId, name, text) {
+  const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
+  if (!tag) return null;
+  const attr = k => new RegExp(`\\b${k}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
+  let vb = (attr('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !vb.every(Number.isFinite)) vb = [0, 0, parseFloat(attr('width')) || 100, parseFloat(attr('height')) || 100];
+  return setUnderlay(spec, spaceId, { name, svg: text, viewBox: vb, symbols: [] });
+}
+
+// Line the underlay up with the rig: channel symbols on the sheet onto the fixtures placed in this space.
+// placedFixtures: placed(spec).fixtures. Returns the fit, or a message.
+export function fitUnderlay(spec, spaceId, placedFixtures) {
+  const sp = spaceOf(spec, spaceId), ul = sp?.underlay;
+  if (!ul) return 'no underlay';
+  if (!ul.symbols?.length) return 'no channel symbols on this drawing';
+  const plan = {};
+  for (const [id, f] of Object.entries(placedFixtures || {})) if (f.space === spaceId) plan[id] = [f.pos[0], f.pos[2]];
+  const fit = fitSheet(symbolPairs(ul.symbols.map(([chan, x, y]) => ({ chan: String(chan), x, y })), plan));
+  if (!fit) return 'fewer than two placed fixtures on the sheet';
+  Object.assign(ul, { scale: fit.scale, rot: r2(fit.rot), x: r2(fit.x), z: r2(fit.z) });
+  return fit;
+}
+export function clearUnderlay(spec, spaceId) { const sp = spaceOf(spec, spaceId); if (sp) delete sp.underlay; }

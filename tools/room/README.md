@@ -52,11 +52,30 @@ Open `http://127.0.0.1:8090/editor/` (`?example=studio`, `nave`, `outdoor-stage`
 | drag a fixture | onto the nearest position within reach, else free at that point |
 | drag a fixture's aim handle | onto a mark, else a point at talent height |
 | inspector | every field of the selection; ids rename what refers to them; TYPE keeps the position where it is |
-| OPEN / SAVE | room spec or survey export in, room spec out |
+| OPEN / SAVE | room spec, survey export or Eos ASCII export (`.asc`) in, room spec out |
+| UNDERLAY (space) | LOAD an Eos `.asc` (pick the magic sheet) or any SVG under the plan. FIT TO RIG lines the sheet's channel symbols up with the placed fixtures; OPACITY, SCALE, ROT, X, Z by hand. Saved on the space as `underlay`; the pack ignores it. |
 | PACK | `rig.json` + `model.glb`, built in the page (same output as `room-pack.js` without `--show` / `--model`) |
 | keys | Ctrl+Z / Ctrl+Y, Del, Esc, F fit, R / Shift+R turn a set piece 15 degrees, arrows nudge (Shift x4), Shift while dragging: no snap |
 
 Work in progress saves in the browser (local storage). Fixtures from a show (`--show`) and a site model (`--model`) are added by `room-pack.js`.
+
+## Eos import
+
+`eos-import.js` reads an Eos ASCII export (File > Export > ASCII):
+
+```
+node tools/room/eos-import.js <show.asc> --list
+node tools/room/eos-import.js <show.asc> --svg=<dir> [--sheet=N]
+node tools/room/eos-import.js <show.asc> --room=<out.room.json> [--sheet=N|none] [--name=..] [--space=id] [--units=ft|m]
+```
+
+| Option | Gives |
+|---|---|
+| `--list` | each magic sheet: number, label, items, targets, channel symbols; sheets that look like copies (`v2`, `copy`) marked |
+| `--svg` | one SVG per magic sheet and an `index.html` to look through them |
+| `--room` | room spec from Augment3d: fixtures sharing x and z become vertical pipes (`L1`, `R1`, ... numbered from the house), three or more at one height on a line become a pipe run, focus labels become marks (aim where the beam meets 5.2 ft). The magic sheet with the most channel symbols (or `--sheet`) goes on as the underlay, fitted to the rig; channels on the sheet with no Augment3d position are placed from it, height guessed. |
+
+Augment3d axes: metres, x across, y depth (+ upstage), z up; room: x, y up, z = -y. Magic sheets are often schematic (pipes drawn as elevations), so set pieces traced over one are approximate. Show files and their output are site data: keep them out of this repo.
 
 ## Room spec
 
