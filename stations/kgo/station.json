@@ -9903,6 +9903,7 @@
           "label": "Promo",
           "fade": 2,
           "layer": "talent",
+          "base": true,
           "channels": {
             "1/1": 100,
             "1/15": 100,

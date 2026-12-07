@@ -98,7 +98,7 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .board .go .take.armed{background:var(--next);border-color:var(--next);color:#111}
 .board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
 .board .sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.board .sub .k{width:64px}
+.board .sub .k{width:72px;flex:0 0 auto}
 .board .sub button{padding:7px 10px;font:600 11px var(--mono)}
 .board .sub button.hit{border-style:dashed}
 .board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
