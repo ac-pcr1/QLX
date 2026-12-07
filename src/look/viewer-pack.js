@@ -15,7 +15,8 @@
 //                                     "type": "...", "label": "..." } } }        optional
 //
 // A pack is local to the box (it can hold a building model that is not public): --viewer-pack=dir, QLX_VIEWER_PACK,
-// <--data>/viewer, or ~/QLX/viewer, the first that exists. tools/kgo3d-viewer-pack.js makes one from a kgo3D checkout.
+// <show>.viewer beside the show file (where IMPORT and the room editor write one), <--data>/viewer, or ~/QLX/viewer,
+// the first that exists. tools/kgo3d-viewer-pack.js makes one from a kgo3D checkout.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,7 @@ import path from 'node:path';
 export const VIEWER_PACK_FILES = { 'model.glb': 'model/gltf-binary', 'rig.json': 'application/json; charset=utf-8' };
 
 export function viewerPackDir(opts = {}) {
-  const tries = [opts.viewerPack, opts.data && path.join(opts.data, 'viewer'), opts.viewerPack === undefined && !opts.data ? path.join(os.homedir(), 'QLX', 'viewer') : null];
+  const tries = [opts.viewerPack, opts.showPack, opts.data && path.join(opts.data, 'viewer'), opts.viewerPack === undefined && !opts.data ? path.join(os.homedir(), 'QLX', 'viewer') : null];
   for (const d of tries) if (d && typeof d === 'string' && fs.existsSync(path.join(d, 'rig.json'))) return path.resolve(d);
   return null;
 }

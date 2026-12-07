@@ -5,6 +5,8 @@
 //   station  a station profile (station.json): the whole show, through the station importer
 //   eos      an Eos / USITT ASCII export (.asc): patch, fixture types, groups (Eos numbers), palettes, and the cue lists
 //            picked as looks, into one space
+//   eoscsv   an Eos CSV export (File > Export > CSV), with the same show's .asc beside it if given (DMX layouts, CCT
+//            ranges, macros): patch, groups, palettes, presets, cues, and looks picked from the macros and presets
 //   csv      a patch list: channel, label, universe, address, type, mode, groups, x, y
 //   gdtf     a GDTF fixture type (.gdtf): one profile, every DMX mode
 //   mvr      an MVR scene (.mvr): fixtures, addresses and plan positions, and the GDTF types inside it
@@ -14,11 +16,15 @@
 // default value, so the footprint and the patch stay right.
 import { parseShow, buildSpace } from '../eos-ascii.js';
 import { showFromStation } from './import-station.js';
+import { readEosCsv } from './eos/model.js';
+import { eosToQlx } from './eos/convert.js';
+import { asciiLayouts } from './eos/ascii.js';
+import { eosMacros, macroLooks } from './eos/macros.js';
 import { loadShow } from './show.js';
 import { unzip, zipEntry, parseXml, kid, kids, find, findAll } from './zipxml.js';
 
 export const SECTIONS = ['spaces', 'profiles', 'fixtures', 'groups', 'presets', 'looks', 'overlays', 'fx', 'triggers', 'kiosks', 'decks'];
-export const FORMATS = { qlx: 'QLX show', station: 'Station file', eos: 'Eos ASCII', csv: 'CSV patch', gdtf: 'GDTF fixture type', mvr: 'MVR scene', ofl: 'Open Fixture Library' };
+export const FORMATS = { qlx: 'QLX show', station: 'Station file', eos: 'Eos ASCII', eoscsv: 'Eos CSV export', csv: 'CSV patch', gdtf: 'GDTF fixture type', mvr: 'MVR scene', ofl: 'Open Fixture Library' };
 const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -27,7 +33,7 @@ export function detect(name, buf) {
   const ext = String(name).toLowerCase().replace(/^.*\./, '');
   if (ext === 'gdtf') return 'gdtf';
   if (ext === 'mvr') return 'mvr';
-  if (ext === 'csv' || ext === 'tsv') return 'csv';
+  if (ext === 'csv' || ext === 'tsv') return /^\s*START_(LEVELS|TARGETS|CHANNELS|FIXTURES|PATCH)\b/m.test(buf.subarray(0, 65536).toString('latin1')) ? 'eoscsv' : 'csv';
   if (buf[0] === 0x50 && buf[1] === 0x4b) {
     const files = unzip(buf);
     if (zipEntry(files, 'GeneralSceneDescription.xml')) return 'mvr';
@@ -50,10 +56,20 @@ export function detect(name, buf) {
 
 // ---------------------------------------------------------------- read one file
 // Returns { format, show (a QLX doc, possibly partial), report: [lines], options: { what the review can offer } }.
-export function readImport({ name, buf, options = {}, current }) {
+// files: more files chosen with it ([{ name, buf }]). An Eos CSV export and the same show's .asc read as one import.
+export function readImport({ name, buf, files = [], options = {}, current }) {
+  const all = [{ name, buf }, ...files];
+  if (all.length > 1) {
+    const kinds = all.map(f => ({ ...f, kind: detect(f.name, f.buf) }));
+    const csv = kinds.filter(f => f.kind === 'eoscsv'), asc = kinds.filter(f => f.kind === 'eos');
+    if (csv.length !== 1 || asc.length > 1 || csv.length + asc.length !== all.length)
+      throw new Error('more than one file: only an Eos CSV export with the same show\'s ASCII export (.asc) read together');
+    const out = readEosShow(csv[0].buf, options, current, csv[0].name, asc[0]);
+    return { format: 'eoscsv', label: `${FORMATS.eoscsv}${asc[0] ? ' + ASCII' : ''}`, ...out };
+  }
   const format = options.format || detect(name, buf);
-  if (!format) throw new Error(`can't tell what ${name} is: QLX show, station file, Eos ASCII, CSV, GDTF, MVR or Open Fixture Library`);
-  const reader = { qlx: readQlx, station: readStation, eos: readEos, csv: readCsv, gdtf: readGdtf, mvr: readMvr, ofl: readOfl }[format];
+  if (!format) throw new Error(`can't tell what ${name} is: QLX show, station file, Eos ASCII, Eos CSV, CSV, GDTF, MVR or Open Fixture Library`);
+  const reader = { qlx: readQlx, station: readStation, eos: readEos, eoscsv: readEosShow, csv: readCsv, gdtf: readGdtf, mvr: readMvr, ofl: readOfl }[format];
   if (!reader) throw new Error(`unknown format ${format}`);
   const out = reader(buf, options, current, name);
   return { format, label: FORMATS[format], ...out };
@@ -106,6 +122,51 @@ function readEos(buf, options, current) {
     ...r.skipped, ...r.notes, ...(r.warnings || []), ...report,
   ];
   return { show, report: lines, spaces: [sid], title: eos.title || '', options: { space: sid, lists, picked: [...pick] } };
+}
+
+// ---------------------------------------------------------------- Eos CSV export (+ ASCII)
+// The CSV carries levels (palettes, presets, cues); the ASCII export adds each fixture type's DMX layout and CCT range,
+// and the macros. Looks offered: one per macro that recalls palettes or presets (laid on in order, as the console
+// does), and one per labelled preset. options.looks: the ids picked (all suggested ones the first time);
+// options.macroGroups: keep a macro to its group, as the console does (off: every channel the palettes hold).
+// The .asc text is returned as `asc` for the viewer room (server side only).
+const SKIP_PRESET = /^home$|test|delet|copy|\bold\b|scratch|\d+\/\d+/i;
+function readEosShow(buf, options, current, name = 'export.csv', ascFile = null) {
+  const m = readEosCsv(buf.toString('utf8').replace(/^\uFEFF/, ''));
+  if (!Object.keys(m.channels).length) throw new Error(`${name}: no patched channels in this Eos CSV export (export it with the patch)`);
+  const ascText = ascFile ? ascFile.buf.toString('latin1') : null;
+  const ascii = ascText ? parseShow(ascText) : null;
+  const sid = targetSpace(options, current);
+  const macroGroups = !!options.macroGroups;
+  // Suggested looks: macros, then labelled presets; ids unique and kept stable between reads.
+  const taken = new Set(), suggest = [];
+  const add = (L, pick) => { let id = slug(L.name); if (taken.has(id)) id = `${id}_${slug(L.from)}`; taken.add(id); suggest.push({ id, ...L, pick }); };
+  for (const L of ascText ? macroLooks(eosMacros(ascText), { groups: macroGroups }) : []) add(L, true);
+  // A preset is picked unless a macro look has its name, or it reads as a test, an old copy or a dated variant.
+  const named = new Set(suggest.map(L => L.name.trim().toLowerCase()));
+  for (const P of Object.values(m.presets)) if (P.label && P.levels.size)
+    add({ name: P.label, palettes: [`PR ${P.id}`], from: `preset ${P.id}` }, !SKIP_PRESET.test(P.label.trim()) && !String(P.id).includes('.') && !named.has(P.label.trim().toLowerCase()));
+  const picked = new Set(Array.isArray(options.looks) ? options.looks.map(String) : suggest.filter(L => L.pick).map(L => L.id));
+  const looks = {};
+  for (const L of suggest) if (picked.has(L.id)) looks[L.id] = { name: L.name, palettes: L.palettes, ...(L.group != null ? { group: L.group } : {}), ...(L.fade != null ? { fade: L.fade } : { fade: 3 }) };
+  const spaceName = current?.spaces?.[sid]?.name || options.spaceName || sid;
+  const layouts = ascii ? asciiLayouts(ascii, `USITT ASCII export (${ascFile.name})`) : {};
+  const { doc, report } = eosToQlx(m, { space: sid, spaceName, name: ascii?.title || name.replace(/\.[^.]+$/, ''), sourceName: 'QLX', layouts, looks, fileName: name });
+  // The home palette belongs to the space, so it survives a merge into a show that has others.
+  if (doc.homePalette) { doc.spaces[sid].homePalette = doc.homePalette; delete doc.homePalette; }
+  const groupOf = g => (m.groups[g] ? `group ${g} ${String(m.groups[g].label || '').toUpperCase()} (${m.groups[g].chans.length} ch)` : `group ${g}`);
+  const lines = [
+    `Eos show "${ascii?.title || name}": ${Object.keys(doc.fixtures).length} fixtures, ${Object.keys(doc.groups).length} groups, ${Object.keys(doc.presets).length} palettes and presets`,
+    `Into space ${sid.toUpperCase()}: ${Object.keys(doc.looks).length} looks, ${Object.keys(doc.overlays).length} overlays (cues and the looks picked below)`,
+    ...(ascii ? [] : ['No ASCII export with it: DMX layouts inferred from the CSV, no macros. Choose the .asc with the .csv for both.']),
+    ...report.notes, ...report.unmapped.filter(u => !/^Macros:|^Effects/.test(u)),
+  ];
+  const macroGroupList = ascText ? [...new Set(macroLooks(eosMacros(ascText), { groups: true }).map(L => L.group).filter(g => g != null))].map(groupOf) : [];
+  return {
+    show: doc, report: lines, spaces: [sid], title: ascii?.title || '', asc: ascText,
+    options: { space: sid, looks: suggest.map(L => ({ id: L.id, name: L.name, from: L.from, palettes: L.palettes, ...(L.group != null ? { group: L.group } : {}) })), picked: [...picked].filter(id => suggest.some(L => L.id === id)),
+      macroGroups, macroGroupList },
+  };
 }
 
 // ---------------------------------------------------------------- CSV patch

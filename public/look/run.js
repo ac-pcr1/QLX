@@ -137,7 +137,7 @@
       const spaces = Q.show.spaces.filter(S => filter === 'all' || S.id === filter);
       if (!spaces.length) filter = 'all';
       Q.wantLevels(spaces.map(S => S.id));
-      $('#pfilter').replaceChildren(h('span', { class: 'hd' }, 'PLAYBACK'),
+      $('#pfilter').replaceChildren(...[h('span', { class: 'hd' }, 'PLAYBACK'),
         ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
           h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)),
         h('span', { class: 'sp1' }),
@@ -145,7 +145,7 @@
           Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),
           new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
         Q.phone ? null : h('button', { class: 'fullbtn', title: Q.full ? 'Exit full screen (Escape)' : 'Full-screen playback', onclick: () => Q.setFull(!Q.full) },
-          Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN'));
+          Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN')].filter(Boolean)); // replaceChildren writes a null as the text "null"
       const box = $('#boards');
       // Full screen: as many columns as spaces, while each board keeps about 560 px; rows share the height.
       const n = spaces.length, cols = Math.max(1, Math.min(n, Math.floor((innerWidth - 24) / 560) || 1));

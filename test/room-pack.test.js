@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { roomSpec, roomProblems, buildRoom, fixturesFromShow, boxesToGlb, readGlb, glbBounds, transformGlb, unitScale, kindOf } from '../tools/room/room.js';
@@ -134,8 +135,14 @@ test('generated model: cube per material, rotation as a quaternion, layers for W
   assert.equal(kindOf('Brightline SeriesONE'), 'panel');
 });
 
-test('the controller does not load the room builder', () => {
+// The room builder is part of the viewer add-on: the controller never imports it statically, loads it only through
+// src/look/viewer-room.js when it is installed, and the -core build leaves it out.
+test('the controller loads the room builder only when it is installed', async () => {
   const src = path.join(here, '../src');
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  for (const f of walk(src).filter(f => /\.(m?js|ts)$/.test(f))) assert.ok(!/tools\/room/.test(fs.readFileSync(f, 'utf8')), f);
+  for (const f of walk(src).filter(f => /\.(m?js|ts)$/.test(f))) assert.ok(!/(import|from)\s*\(?\s*['"][^'"]*tools\/room/.test(fs.readFileSync(f, 'utf8')), f);
+  const { roomTools } = await import('../src/look/viewer-room.js');
+  assert.equal(await roomTools(fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-core-'))), null, 'not installed: no room tools');
+  assert.ok(await roomTools(path.join(here, '..')));
+  assert.match(fs.readFileSync(path.join(here, '../tools/sea/build.mjs'), 'utf8'), /noViewer && \(rel\.startsWith\('public\/viewer\/'\) \|\| rel\.startsWith\('tools\/room\/'\)\)/);
 });

@@ -616,6 +616,15 @@ looks and triggers the map file names. The same show's USITT ASCII export (`--as
 fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
 exports out of git (`*.csv` and `*.asc` are ignored).
 
+In the panel, SETUP > SHOW > OPEN SHOW or IMPORT takes the `.csv` and the `.asc` picked together, with no map
+file: macros that recall palettes ("Group 1 Color_Palette 1 Intensity_Palette 2 Time 3") and labelled presets are
+offered as looks, ticked on the review. MACRO LOOKS KEEP THE MACRO'S GROUP limits a macro look to its group, as
+the console does; off, the look holds every channel in its palettes. With the studio viewer installed, the same
+import builds the viewer room from the Augment3d positions and the busiest magic sheet, saved beside the show as
+`<show>.viewer/` (VIEWER ROOM, ticked when the `.asc` has positions). `/viewer` uses it with no flags; EDIT ROOM
+there opens the plan editor, and SAVE TO QLX rebuilds the pack in place (the files it replaces go to `.prev/`).
+A pack made another way (a `--viewer-pack` built from a site model) is never overwritten.
+
 Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
 
 | File | Rig |

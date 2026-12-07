@@ -12,7 +12,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const N = v => (v === '' || v == null ? null : Number.isFinite(+v) ? +v : null);
 const r2 = v => Math.round(v * 100) / 100;
-const STORE = 'qlx-room-editor';
+// Served by a QLX look server (/viewer/room/editor/): opens the show's room and SAVE TO QLX rebuilds its viewer pack.
+const QLX = location.pathname.startsWith('/viewer/room/');
+const STORE = QLX ? 'qlx-room-editor:qlx' : 'qlx-room-editor';
 const KIND_COL = { spot: '#f0a030', fresnel: '#e8cf60', panel: '#8fd0ff' };
 const POS_COL = { pipe: '#8a929e', truss: '#b0b4bc', catwalk: '#6a707a', boom: '#c8ccd4', stand: '#c8ccd4', grid: '#5c636e' };
 const rgb = m => { const c = ROOM_MATS[m] || ROOM_MATS.set; return `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; };
@@ -378,6 +380,7 @@ document.addEventListener('click', e => {
       setTimeout(() => download('model.glb', p.glb, 'model/gltf-binary'), 400);
       break;
     }
+    case 'toqlx': saveToQlx(); break;
     case 'undo': undo(); break;
     case 'redo': redo(); break;
     case 'addspace': snapshot(); S.space = addSpace(S.spec); S.sel = { t: 'space' }; fit(); commit(); break;
@@ -445,9 +448,37 @@ document.addEventListener('keydown', e => {
 });
 new ResizeObserver(() => draw()).observe($('#planwrap'));
 
+// ---------------------------------------------------------------- QLX
+// The setup key is the panel's (sessionStorage 'qlx.setup', same origin); without one the PIN is asked here.
+async function qlxPost(url, body) {
+  const key = sessionStorage.getItem('qlx.setup') || '';
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-qlx-setup': key } : {}) }, body: JSON.stringify(body) });
+  return r.json();
+}
+async function saveToQlx() {
+  const probs = roomProblems(S.spec);
+  if (probs.length) { S.msg = `SAVE TO QLX: ${probs[0]}`; inspector(); return; }
+  S.msg = 'SAVING'; inspector();
+  let r = await qlxPost('/api/viewer/room', { room: S.spec }).catch(e => ({ ok: false, message: e.message }));
+  if (r.setup === false) {
+    const pin = prompt('Setup PIN');
+    if (pin == null) { S.msg = 'SAVE TO QLX: SETUP LOCKED'; inspector(); return; }
+    const u = await qlxPost('/api/setup/unlock', { pin }).catch(e => ({ ok: false, message: e.message }));
+    if (!u.ok) { S.msg = `SAVE TO QLX: ${u.message || 'WRONG PIN'}`; inspector(); return; }
+    if (u.key) sessionStorage.setItem('qlx.setup', u.key);
+    r = await qlxPost('/api/viewer/room', { room: S.spec }).catch(e => ({ ok: false, message: e.message }));
+  }
+  if (r.ok) { S.msg = ''; S.info = `SAVED TO QLX: ${r.fixtures} FIXTURES IN THE VIEWER`; } else S.msg = `SAVE TO QLX: ${r.message || 'FAILED'}`;
+  inspector();
+}
+
 // ---------------------------------------------------------------- start
 let start = null;
-try { start = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
+if (QLX) {
+  $('#toqlx').hidden = false; $('#toviewer').hidden = false;
+  try { const r = await fetch('/api/viewer/room').then(x => x.json()); if (r.ok && r.room) start = r.room; } catch {}
+}
+if (!start) try { start = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
 const ex = new URLSearchParams(location.search).get('example');
 if (ex && /^[a-z0-9-]+$/.test(ex)) {
   try { start = await fetch(`../examples/${ex}.room.json`).then(r => r.json()); } catch {}

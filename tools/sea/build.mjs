@@ -24,12 +24,12 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 const out = path.join(ROOT, 'dist');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-sea-'));
 fs.mkdirSync(out, { recursive: true });
-const noViewer = process.argv.includes('--no-viewer');   // the studio viewer is an add-on: public/viewer only
+const noViewer = process.argv.includes('--no-viewer');   // the studio viewer is an add-on: public/viewer and its room builder (tools/room)
 const target = path.join(out, `qlx-${pkg.version}-${osName}-${process.arch}${noViewer ? '-core' : ''}${exe}`);
 
 // 1. The app's files, as one asset.
-const DIRS = ['src', 'public', 'examples', 'config', 'stations', 'package.json'];
-const tracked = git(['ls-files', '-z', '--', ...DIRS]).split('\0').filter(Boolean).filter(rel => !(noViewer && rel.startsWith('public/viewer/')));
+const DIRS = ['src', 'public', 'examples', 'config', 'stations', 'tools/room', 'package.json'];
+const tracked = git(['ls-files', '-z', '--', ...DIRS]).split('\0').filter(Boolean).filter(rel => !(noViewer && (rel.startsWith('public/viewer/') || rel.startsWith('tools/room/'))));
 const files = {};
 let bytes = 0;
 for (const rel of tracked) {
