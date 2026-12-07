@@ -111,8 +111,15 @@ export function eosToQlx(m, opts = {}) {
     let params = new Set(slots.map(s => s.param));
     const bicolour = params.has('warm') && params.has('cool') && !params.has('red');
     const raw = new Set(), alias = {};
+    let cctPct = null;
     for (const s of slots) {
-      if (s.param === 'cct') { const r = opts.ranges?.[tname]?.cct || known?.cct || CCT_RANGE; s.min = r[0]; s.max = r[1]; }
+      if (s.param === 'cct') {
+        const r = opts.ranges?.[tname]?.cct || known?.cct || CCT_RANGE; s.min = r[0]; s.max = r[1];
+        // A personality with no kelvin calibration shows colour temperature as 0..100 %: map the percentage onto
+        // the slot's kelvin range, so the DMX out matches Eos. Kelvin levels are never 100 or under.
+        const hi = seenMax[`${tname}|Color_Temperature`];
+        if (!known?.cct && hi != null && hi <= 100) cctPct = [s.min, s.max];
+      }
       if (!['intensity', 'cct', 'tint', 'hue', 'sat', 'red', 'green', 'blue', 'white', 'amber', 'lime', 'strobe', 'warm', 'cool'].includes(s.param)
         && (seenMax[`${tname}|${s.eos}`] ?? 0) > 100) raw.add(s.param); // Eos shows it as raw DMX 0..255
       // Warm and cool emitters beside RGB (e.g. a CineLight in its RGBWC mode) are not a bicolour pair: plain slots.
@@ -124,7 +131,7 @@ export function eosToQlx(m, opts = {}) {
     // Cineo Quantum keeps tint as a DMX percentage with neutral at 50 %; the show file's tint is -100..100, 0 neutral.
     const tintCentered = !!opts.tintCentered?.includes(tname) || /cineo_quantum/i.test(tname);
     doc.profiles[pid] = { name: tname.replace(/_/g, ' ').trim(), eos: { type: tname, manufacturer: t.manuf || null, layout: source }, modes: { eos: mode } };
-    info[tname] = { pid, source, params, bicolour, tintCentered, raw, footprint, used, alias };
+    info[tname] = { pid, source, params, bicolour, tintCentered, raw, footprint, used, alias, cctPct };
   }
   counts.fixtureTypes = usedTypes.length;
   counts.profilesBySource = {};
@@ -221,7 +228,8 @@ export function eosToQlx(m, opts = {}) {
       if (q !== 'intensity' && !I.params.has(q)) { const k = `${t}|${name}`; dropped.set(k, (dropped.get(k) || 0) + 1); continue; }
       let x = v.level;
       if (x < 0) { const k = `${t}|${name}`; specials.set(k, (specials.get(k) || 0) + 1); continue; }
-      if (q === 'cct' && x <= 0) continue;
+      if (q === 'cct' && I.cctPct) x = I.cctPct[0] + (x / 100) * (I.cctPct[1] - I.cctPct[0]);
+      else if (q === 'cct' && x <= 0) continue;
       if (q === 'tint' && I.tintCentered) x = (x - 50) * 2;
       if (I.raw.has(q)) x = x * 100 / 255;
       out[q] = round(x);
@@ -305,8 +313,10 @@ export function eosToQlx(m, opts = {}) {
     for (const [t, I] of Object.entries(info)) {
       if (!(I.params.has('cct') || I.bicolour)) continue;
       const seen = new Map();
-      for (const P of whiteCp) for (const [ch, ps] of P.levels) if (m.channels[ch]?.type === t && ps.Color_Temperature?.level > 0) {
-        const k = ps.Color_Temperature.level; seen.set(k, [...(seen.get(k) || []), `CP ${P.id} "${P.label}"`]);
+      const kOf = x => (I.cctPct ? round(I.cctPct[0] + (x / 100) * (I.cctPct[1] - I.cctPct[0])) : x);
+      if (I.cctPct) note(`${t}: colour temperature is a percentage in Eos (no kelvin calibration); mapped onto ${I.cctPct[0]}-${I.cctPct[1]} K so the DMX matches. Set the real range in the profile.`);
+      for (const P of whiteCp) for (const [ch, ps] of P.levels) if (m.channels[ch]?.type === t && (ps.Color_Temperature?.level > 0 || (I.cctPct && ps.Color_Temperature?.level === 0))) {
+        const k = kOf(ps.Color_Temperature.level); seen.set(k, [...(seen.get(k) || []), `CP ${P.id} "${P.label}"`]);
       }
       const best = [...seen].sort((a, b) => b[1].length - a[1].length)[0];
       profiles[I.pid] = { cct: best ? best[0] : opts.white ?? 5600 };
@@ -397,8 +407,10 @@ export function eosToQlx(m, opts = {}) {
   }
 
   // ---------------------------------------------------------------- named looks (operator page)
-  // opts.looks: { id: { name, cues: ["132/1", "6/1"], kind: "base"|"overlay", sub?, chans? } }. Later cues take
-  // precedence per parameter, as the Eos faders do (latest takes precedence). Triggers name these ids.
+  // opts.looks: { id: { name, cues: ["132/1", "6/1"], kind: "base"|"overlay", sub?, palettes?, group?, chans? } }.
+  // Later cues take precedence per parameter, as the Eos faders do (latest takes precedence). palettes: ["CP 1",
+  // "IP 2", "PR 3"] laid on in order, as a macro's "Group 1 Color_Palette 1 Intensity_Palette 2" does; group keeps
+  // only that Eos group's channels. Triggers name these ids.
   counts.namedLooks = 0;
   for (const [id, N] of Object.entries(opts.looks || {})) {
     const st = new Map(); const srcs = [];
@@ -415,6 +427,18 @@ export function eosToQlx(m, opts = {}) {
       const S = m.subs[String(N.sub)];
       if (!S) miss(`Named look ${id}: no sub ${N.sub} in the export`);
       else { for (const [ch, ps] of S.levels) st.set(ch, { ...(st.get(ch) || {}), ...ps }); srcs.push(`sub ${N.sub}`); }
+    }
+    for (const ref of N.palettes || []) {
+      const [, kind, pid] = /^\s*(CP|IP|FP|BP|PR)\s*(\S+)\s*$/i.exec(String(ref)) || [];
+      const P = !kind ? null : kind.toUpperCase() === 'PR' ? m.presets[pid] : m.palettes[kind.toUpperCase()][pid];
+      if (!P) { miss(`Named look ${id}: no ${ref} in the export`); continue; }
+      for (const [ch, ps] of P.levels) st.set(ch, { ...(st.get(ch) || {}), ...ps });
+      srcs.push(String(ref).trim());
+    }
+    if (N.group != null) {
+      const g = m.groups[String(N.group)];
+      if (!g) miss(`Named look ${id}: no group ${N.group} in the export`);
+      else { const keep = new Set(g.chans.map(Number)); for (const ch of [...st.keys()]) if (!keep.has(Number(ch))) st.delete(ch); srcs.push(`group ${N.group}`); }
     }
     for (const [ch, lv] of Object.entries(N.chans || {})) { st.set(Number(ch), { ...(st.get(Number(ch)) || {}), Intens: { level: Number(lv) } }); srcs.push(`channel ${ch} at ${lv}`); }
     const base = (N.kind || 'base') === 'base';
