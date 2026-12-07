@@ -356,3 +356,30 @@ export function fitUnderlay(spec, spaceId, placedFixtures) {
   return fit;
 }
 export function clearUnderlay(spec, spaceId) { const sp = spaceOf(spec, spaceId); if (sp) delete sp.underlay; }
+
+// ---------------------------------------------------------------- side view (heights)
+// A vertical position (pipe on axis y, boom, stand) seen from the side: its span and the fixtures on it at their
+// heights (at). Fixtures with no at hang at the top, as the builder places them. null for any other position.
+export function elevationOf(spec, spaceId, posId) {
+  const s = spaceOf(spec, spaceId), q = s?.positions.find(p => String(p.id) === String(posId)), u = unitOf(spec);
+  if (!q) return null;
+  const t = q.type || 'pipe', vertical = POINT_TYPES.includes(t) || (t === 'pipe' && q.axis === 'y');
+  if (!vertical) return null;
+  const v = POINT_TYPES.includes(t);
+  const lo = v ? N(q.base) ?? 0 : N(q.from) ?? 0, hi = v ? N(q.height) ?? 10 * u : N(q.to) ?? N(q.height) ?? s.gridHeight ?? 12 * u;
+  const fixtures = spec.fixtures.filter(f => f.space === s.id && String(f.position) === String(q.id))
+    .map(f => ({ id: String(f.id), label: f.label || '', at: N(f.at) ?? hi, set: N(f.at) != null }));
+  return { id: String(q.id), type: t, lo, hi, room: N(s.height) ?? Math.max(hi + 2 * u, 12 * u), fixtures };
+}
+
+// A fixture's height on its vertical position, snapped (0.5 ft, or 0.1 m) unless snap is false, kept on the span.
+export function setHeight(spec, spaceId, fixId, y, { snap = true } = {}) {
+  const f = spec.fixtures.find(x => String(x.id) === String(fixId) && x.space === spaceId);
+  const e = f && elevationOf(spec, spaceId, f.position);
+  if (!e) return null;
+  const step = spec.units === 'm' ? 0.1 : 0.5;
+  let at = snap ? Math.round(y / step) * step : y;
+  at = Math.round(Math.min(e.hi, Math.max(e.lo, at)) * 100) / 100;
+  f.at = at;
+  return at;
+}

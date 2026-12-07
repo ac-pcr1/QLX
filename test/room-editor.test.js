@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   blankSpec, normalize, addSpace, addPosition, addSet, addMark, addFixture, placed, dragItem, dropFixture, dropAim,
-  removeItem, setField, retype, packFiles, shapeOf, nearestPosition, itemOf, spaceOf,
+  removeItem, setField, retype, packFiles, shapeOf, nearestPosition, itemOf, spaceOf, elevationOf, setHeight,
 } from '../tools/room/editor/model.js';
 import { roomProblems, readGlb } from '../tools/room/room.js';
 import { roomPack } from '../tools/room/room-pack.js';
@@ -222,4 +222,22 @@ test('the editor server serves the page and its modules, nothing outside tools/r
     assert.match((await fetch(`${base}/room.js`)).headers.get('content-type'), /javascript/);
     for (const p of ['/../../package.json', '/%2e%2e/%2e%2e/package.json', '/room-pack.js/../../../src/look/viewer-pack.js']) assert.equal((await fetch(base + p)).status, 404, p);
   } finally { srv.close(); }
+});
+
+test('side view: a vertical position with its fixtures at their heights; heights snap and stay on the span', () => {
+  const s = example('nave');
+  assert.equal(elevationOf(s, 'nave', 'SL1'), null, 'a horizontal pipe has no side view');
+  const b = elevationOf(s, 'nave', 'BL');
+  assert.deepEqual([b.lo, b.hi, b.fixtures.map(f => [f.id, f.at])], [0, 10, [['bl', 9]]]);
+  s.spaces[0].positions.push({ id: 'V1', type: 'pipe', axis: 'y', x: 15, z: 0, from: 14, to: 28 });
+  s.fixtures.push({ id: 'v1', space: 'nave', position: 'V1', at: 20 }, { id: 'v2', space: 'nave', position: 'V1' });
+  const v = elevationOf(s, 'nave', 'V1');
+  assert.deepEqual(v.fixtures.map(f => [f.id, f.at, f.set]), [['v1', 20, true], ['v2', 28, false]], 'no at: at the top');
+  assert.equal(setHeight(s, 'nave', 'v1', 22.3), 22.5);
+  assert.equal(setHeight(s, 'nave', 'v1', 22.3, { snap: false }), 22.3);
+  assert.equal(setHeight(s, 'nave', 'v1', 40), 28, 'kept on the pipe');
+  assert.equal(setHeight(s, 'nave', 'v1', 2), 14);
+  assert.equal(setHeight(s, 'nave', 'l11', 5), null, 'not on a vertical position');
+  assert.deepEqual(roomProblems(s), []);
+  assert.equal(placed(s).fixtures.v1.pos[1], 14);
 });

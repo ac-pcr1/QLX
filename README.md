@@ -616,7 +616,7 @@ looks and triggers the map file names. The same show's USITT ASCII export (`--as
 fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
 exports out of git (`*.csv` and `*.asc` are ignored).
 
-In the panel, SETUP > SHOW > OPEN SHOW or IMPORT takes the `.csv` and the `.asc` picked together, with no map
+In the panel, SETUP > SHOW > NEW SHOW FROM EOS takes the `.csv` and the `.asc` picked together, with no map
 file: macros that recall palettes ("Group 1 Color_Palette 1 Intensity_Palette 2 Time 3") and labelled presets are
 offered as looks, ticked on the review. MACRO LOOKS KEEP THE MACRO'S GROUP limits a macro look to its group, as
 the console does; off, the look holds every channel in its palettes. With the studio viewer installed, the same

@@ -56,6 +56,7 @@ From a look server: `/viewer` > EDIT ROOM opens the editor on the show's room (`
 | inspector | every field of the selection; ids rename what refers to them; TYPE keeps the position where it is |
 | OPEN / SAVE | room spec, survey export or Eos ASCII export (`.asc`) in, room spec out |
 | UNDERLAY (space) | LOAD an Eos `.asc` (pick the magic sheet) or any SVG under the plan. FIT TO RIG lines the sheet's channel symbols up with the placed fixtures; OPACITY, SCALE, ROT, X, Z by hand. To clean a sheet up, edit the SVG from `eos-import.js --svg` (or ms-N.svg) in a drawing program and LOAD it: same extent keeps the fit, and symbols left with `data-chan` still work for FIT TO RIG. Saved on the space as `underlay`; the pack ignores it. |
+| SIDE VIEW | in the inspector for a vertical pipe, boom or stand (or a fixture on one): its fixtures at their heights; drag one up or down to set AT (0.5 ft snap, Shift: none). The plan stacks them on one point. |
 | SAVE TO QLX | from a look server only: the room to the show's viewer pack, rebuilt in place |
 | PACK | `rig.json` + `model.glb`, built in the page (same output as `room-pack.js` without `--show` / `--model`) |
 | keys | Ctrl+Z / Ctrl+Y, Del, Esc, F fit, R / Shift+R turn a set piece 15 degrees, arrows nudge (Shift x4), Shift while dragging: no snap |

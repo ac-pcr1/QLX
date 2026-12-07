@@ -5,7 +5,7 @@ import { roomProblems, POSITION_TYPES, SET_TYPES, ROOM_MATS } from '../room.js';
 import {
   blankSpec, normalize, spaceOf, shapeOf, itemOf, unitOf, addSpace, addPosition, addSet, addMark, addFixture, placed,
   dragItem, dropFixture, dropAim, removeItem, setField, retype, packFiles, LINE_TYPES, POINT_TYPES,
-  eosSheets, roomFromEosText, underlayFromEos, underlayFromSvg, fitUnderlay, clearUnderlay,
+  eosSheets, roomFromEosText, underlayFromEos, underlayFromSvg, fitUnderlay, clearUnderlay, elevationOf, setHeight,
 } from './model.js';
 
 const $ = s => document.querySelector(s);
@@ -231,10 +231,55 @@ function inspector() {
     h.push(`<div class="row" style="color:var(--dim)">${pl ? `HEAD ${pl.pos.join(', ')}<br>AIM ${pl.target.map(r2).join(', ')}` : 'NOT PLACED'}</div>`);
   }
   if (it && t !== 'space') h.push(`<div class="row"><button id="del">DELETE</button></div>`);
+  // Side view of a vertical pipe, boom or stand: the plan stacks its fixtures on one point, here they drag up and down.
+  const ev = t === 'pos' ? elevationOf(S.spec, S.space, it.id) : (t === 'fix' || t === 'aim') && it?.position != null ? elevationOf(S.spec, S.space, it.position) : null;
+  if (ev) h.push(`<h4>SIDE VIEW ${esc(ev.id)}</h4>`, sideView(ev, t === 'pos' ? null : String(it.id)), `<div class="row" style="color:var(--dim)">DRAG: HEIGHT (AT) · SHIFT: NO SNAP</div>`);
   const probs = roomProblems(S.spec), notes = S.placed.notes || [];
   h.push(`<div id="msgs">${probs.map(p => `<div class="bad">${esc(p)}</div>`).join('')}${notes.map(n => `<div>${esc(n)}</div>`).join('')}${S.msg ? `<div class="bad">${esc(S.msg)}</div>` : ''}${S.info ? `<div>${esc(S.info)}</div>` : ''}</div>`);
   $('#insp').innerHTML = h.join('');
 }
+
+// SVG of one vertical position from the side. Height runs up; fixtures at the same height sit side by side.
+const SV = { w: 240, h: 300, top: 14, bottom: 22 };
+function sideView(ev, selId) {
+  const k = (SV.h - SV.top - SV.bottom) / ev.room, Y = y => r2(SV.h - SV.bottom - y * k), cx = 120, u1 = u();
+  const step = (ev.room / u1 > 40 ? 10 : 5) * u1, out = [];
+  for (let y = 0; y <= ev.room + 1e-6; y += step) out.push(`<line x1="34" x2="${SV.w - 4}" y1="${Y(y)}" y2="${Y(y)}" stroke="#2c313a"/><text x="30" y="${Y(y) + 4}" text-anchor="end" fill="#8a919c" font-size="10">${r2(y)}</text>`);
+  out.push(`<line x1="34" x2="${SV.w - 4}" y1="${Y(0)}" y2="${Y(0)}" stroke="#5c636e" stroke-width="2"/>`);
+  out.push(`<line x1="${cx}" x2="${cx}" y1="${Y(ev.lo)}" y2="${Y(ev.hi)}" stroke="#8a929e" stroke-width="4" stroke-linecap="round"/>`);
+  const byAt = new Map();
+  for (const f of ev.fixtures) { const key = r2(f.at); byAt.set(key, [...(byAt.get(key) || []), f]); }
+  for (const [, row] of byAt) row.forEach((f, i) => {
+    const x = cx + (i - (row.length - 1) / 2) * 26, y = Y(f.at), on = f.id === selId;
+    out.push(`<g data-elev="${esc(f.id)}" style="cursor:ns-resize"><line x1="${cx}" x2="${x}" y1="${y}" y2="${y}" stroke="#8a929e"/>`
+      + `<circle cx="${x}" cy="${y}" r="8" fill="${on ? '#4aa3ff' : '#f0a030'}" stroke="#111" fill-opacity="${f.set ? 1 : 0.5}"/>`
+      + `<text x="${x + 11}" y="${y + 4}" fill="#d6dae1" font-size="10">${esc(f.id)} · ${r2(f.at)}</text></g>`);
+  });
+  return `<svg id="elev" width="100%" viewBox="0 0 ${SV.w} ${SV.h}" data-k="${k}" style="touch-action:none;background:#14171c;border:1px solid var(--line)">${out.join('')}</svg>`;
+}
+// Drag a fixture in the side view: the dot follows, the height is written on release.
+let elevDrag = null;
+const elevY = e => { const svgEl = $('#elev'), r = svgEl.getBoundingClientRect(), k = +svgEl.dataset.k; const py = (e.clientY - r.top) * (SV.h / r.height); return (SV.h - SV.bottom - py) / k; };
+$('#insp').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-elev]'); if (!g) return;
+  e.preventDefault(); g.setPointerCapture?.(e.pointerId);
+  elevDrag = { id: g.dataset.elev, g, moved: false };
+});
+$('#insp').addEventListener('pointermove', e => {
+  if (!elevDrag) return;
+  const y = elevY(e), k = +$('#elev').dataset.k, sy = SV.h - SV.bottom - y * k;
+  const c = elevDrag.g.querySelector('circle'), tx = elevDrag.g.querySelector('text'), ln = elevDrag.g.querySelector('line');
+  c.setAttribute('cy', sy); tx.setAttribute('y', sy + 4); ln.setAttribute('y1', sy); ln.setAttribute('y2', sy);
+  tx.textContent = `${elevDrag.id} · ${r2(y)}`; elevDrag.moved = true; elevDrag.y = y; elevDrag.shift = e.shiftKey;
+});
+const endElev = () => {
+  if (!elevDrag) return;
+  const d = elevDrag; elevDrag = null;
+  if (!d.moved) { S.sel = { t: 'fix', id: d.id }; inspector(); draw(); return; }
+  snapshot(); setHeight(S.spec, S.space, d.id, d.y, { snap: !d.shift }); S.sel = { t: 'fix', id: d.id }; commit();
+};
+$('#insp').addEventListener('pointerup', endElev);
+$('#insp').addEventListener('pointercancel', endElev);
 
 // One inspector field changed.
 function edit(key, raw, checked) {
