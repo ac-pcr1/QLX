@@ -205,6 +205,18 @@ test('output priority follows the role: leader 150, follower 140, syncing sends 
   assert.deepEqual(e.outputs(), {});
 });
 
+test('sACN out BACKUP: a copy that leads still sends at the backup priority', () => {
+  const { e } = make();
+  e.fire('main', 'am', { fade: 0 });
+  e.sacnBackup = true;
+  assert.equal(e.outputRole, 'leader');
+  assert.equal(e.outputs()[2].priority, 140);
+  e.panic('main');
+  assert.equal(e.outputs()[2].priority, 190);
+  e.sacnBackup = false;
+  assert.equal(e.outputs()[2].priority, 200);
+});
+
 // ---------- hits (chases) ----------
 test('a hit chases the set over the look, then fades back to it when its run time is over', () => {
   const { e, log, adv } = make();

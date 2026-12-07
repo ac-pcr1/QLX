@@ -44,6 +44,11 @@ pub struct Server {
     peer_url: Option<String>,
     token: Option<String>,
     sender: Mutex<Option<SacnSender>>,
+    /// sACN out on this machine: mode and NICs (sacn-out.json in the data folder), never sent to the peer.
+    sacn_out: Mutex<crate::sacn::OutCfg>,
+    nics: Mutex<Vec<crate::sacn::Nic>>,
+    sacn_out_file: PathBuf,
+    sacn_on: bool,
     receiver: Option<SacnReceiver>,
     universes: Vec<u16>,
     hit_space: Option<String>,
@@ -147,6 +152,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     let lists_file = data_dir.join("cuelists.json"); // cue lists: cues, moves, times and flags per space
     let log_path = data_dir.join("events.log");
     let state_file = data_dir.join("state.json");
+    let sacn_out_file = data_dir.join("sacn-out.json");
     let http_port: u16 = arg("port").and_then(|p| p.parse().ok()).or(ctl.http_port).unwrap_or(8080);
     let node: String = arg("node").unwrap_or_else(|| "A".into()).to_uppercase().chars().take(1).collect();
     let peer_url = arg("peer").map(|p| p.trim_end_matches('/').to_string());
@@ -188,12 +194,18 @@ pub fn run(argv: Vec<String>) -> i32 {
     let universes: Vec<u16> = engine.spaces.values().flat_map(|s| s.universes.clone()).collect::<BTreeSet<_>>().into_iter().collect();
 
     // ---------- sACN ----------
+    // Output NICs and mode, per machine (see sacn.rs). --iface=<ip> seeds it on a first start.
+    let sacn_out = match fs::read_to_string(&sacn_out_file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+        Some(v) => crate::sacn::normalize_out_cfg(&v),
+        None => crate::sacn::normalize_out_cfg(&arg("iface").map(|i| json!({"nics": [i]})).unwrap_or(json!({}))),
+    };
+    engine.sacn_backup = sacn_out.mode == "backup";
+    let nics_now = crate::sacn::list_nics();
     let (sender, receiver) = if flag("no-sacn") { (None, None) } else {
         let base = ctl.sacn.source_name.clone().unwrap_or_else(|| engine.product["name"].as_str().unwrap_or("LX").to_string());
         let base = base.strip_suffix("-Primary").unwrap_or(&base).to_string();
         let unicast = arg("unicast").and_then(|a| a.parse::<Ipv4Addr>().ok());
-        let iface = arg("iface").and_then(|a| a.parse::<Ipv4Addr>().ok());
-        match SacnSender::new(&format!("{}-{}", base, node), unicast, iface) {
+        match SacnSender::new(&format!("{}-{}", base, node), unicast, crate::sacn::out_targets(&sacn_out, &nics_now).0) {
             Ok(s) => { let r = SacnReceiver::start(&universes, s.cid); (Some(s), Some(r)) }
             Err(e) => { eprintln!("sACN output could not start: {}", e); (None, None) }
         }
@@ -202,10 +214,11 @@ pub fn run(argv: Vec<String>) -> i32 {
     let mut health = Map::new();
     health.insert("started".into(), num(now_ms().floor()));
     let log = OpenOptions::new().create(true).append(true).open(&log_path).ok();
+    let sacn_on = sender.is_some();
     let server = Arc::new(Server {
         core: Mutex::new(Core { e: engine, p: peer, recent: VecDeque::new(), health, state_dirty: true, log }),
         hub: Hub::new(), root: root.clone(), raw: raw.clone(), logo_file: logo_file.clone(), station_id: station_id.clone(), node: node.clone(),
-        peer_url: peer_url.clone(), token, sender: Mutex::new(sender), receiver, universes: universes.clone(),
+        peer_url: peer_url.clone(), token, sender: Mutex::new(sender), sacn_out: Mutex::new(sacn_out), nics: Mutex::new(nics_now), sacn_out_file, sacn_on, receiver, universes: universes.clone(),
         hit_space: default_hit_space(&raw), settings, started: now_ms(), level_seq: AtomicU64::new(0), looks_file, rig_file, lists_file, state_file, sessions: Mutex::new(HashMap::new()), prog_timeout_ms, bad_pins: Mutex::new(HashMap::new()), dials: Mutex::new(HashMap::new()),
         tsl: Mutex::new(if flag("no-tsl") { None } else { Some(crate::tsl::TslOut::new()) }), tsl_on: !flag("no-tsl"),
     });
@@ -521,7 +534,8 @@ impl Server {
         h.insert("peer".into(), c.p.status(c.e.now()));
         h.insert("uptimeSec".into(), num(((now_ms() - self.started) / 1000.0).round()));
         h.insert("sacnOut".into(), match &*self.sender.lock().unwrap_or_else(|e| e.into_inner()) {
-            Some(s) => { let mut o = s.stats(); o["universes"] = json!(self.universes); o["source"] = json!(s.source_name); o }
+            Some(s) => { let mut o = s.stats(); o["universes"] = json!(self.universes); o["source"] = json!(s.source_name);
+                o["mode"] = json!(self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).mode); o["nics"] = self.sacn_out_view(Some(s))["sending"].clone(); o }
             None => json!({"disabled": true}),
         });
         h.insert("sacnIn".into(), match &self.receiver { Some(r) => {
@@ -537,10 +551,12 @@ impl Server {
     fn main_loop(self: &Arc<Self>) {
         let (mut last_levels, mut last_state, mut last_force, mut last_eval) = (0.0, 0.0, 0.0, 0.0);
         let (mut last_tsl, mut last_tsl_force) = (0.0, 0.0);
+        let mut last_nics = now_ms();
         loop {
             if STOP.load(Ordering::SeqCst) { self.shutdown(); return; }
             let t0 = std::time::Instant::now();
             let now = now_ms();
+            if now - last_nics >= 5000.0 { last_nics = now; if self.recheck_nics() { lock(&self.core).state_dirty = true; } }
             let clients = !self.hub.is_empty();
             let any_u = clients && self.hub.any_universes();
             let (outputs, events, levels, state, looks, rig_msgs, tsl) = {
@@ -596,7 +612,8 @@ impl Server {
                 } else { None };
                 (c.e.outputs(), events, levels, state, looks, rig_msgs, tsl)
             };
-            if let Some(s) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            let off = self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).mode == "off";
+            if let Some(s) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|_| !off) {
                 let force = now - last_force > 1000.0;
                 s.send(&outputs, force);
                 if force { last_force = now; }
@@ -618,13 +635,57 @@ impl Server {
             if spent < Duration::from_millis(25) { std::thread::sleep(Duration::from_millis(25) - spent); }
         }
     }
+    fn sacn_out_view(&self, snd: Option<&SacnSender>) -> Value {
+        let cfg = self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let nics = self.nics.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut v = crate::sacn::out_view(&cfg, &nics, &snd.map(|s| s.nic_stats()).unwrap_or_default());
+        v["ok"] = json!(true);
+        v["disabled"] = json!(!self.sacn_on);
+        v["unicast"] = snd.and_then(|s| s.unicast).map(|u| json!(u.to_string())).unwrap_or(Value::Null);
+        v
+    }
+    /// A NIC that was down at start is picked up when it comes up (checked every 5 s by the main loop).
+    fn recheck_nics(&self) -> bool {
+        let n = crate::sacn::list_nics();
+        let mut cur = self.nics.lock().unwrap_or_else(|e| e.into_inner());
+        if *cur == n { return false; }
+        *cur = n.clone();
+        drop(cur);
+        let cfg = self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(s) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { s.set_interfaces(&crate::sacn::out_targets(&cfg, &n).0); }
+        true
+    }
+    fn set_sacn_out(&self, b: &Value, by: &str) -> Value {
+        let nics = self.nics.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let was = self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let next = match crate::sacn::edit_out_cfg(&was, b, &nics) { Ok(n) => n, Err(m) => return json!({"ok": false, "message": m}) };
+        *self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+        let tmp = self.sacn_out_file.with_extension("json.tmp");
+        if fs::write(&tmp, serde_json::to_string_pretty(&crate::sacn::out_cfg_json(&next)).unwrap_or_default()).is_ok() { let _ = fs::rename(&tmp, &self.sacn_out_file); }
+        let mut c = lock(&self.core);
+        c.e.sacn_backup = next.mode == "backup";
+        let mut v = {
+            let mut g = self.sender.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(s) = g.as_mut() {
+                if next.mode == "off" && was.mode != "off" { s.terminate(&self.universes); }
+                s.set_interfaces(&crate::sacn::out_targets(&next, &nics).0);
+            }
+            self.sacn_out_view(g.as_ref())
+        };
+        let sending: Vec<String> = v["sending"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect();
+        let message = format!("sACN out {} · {}", next.mode.to_uppercase(), if sending.is_empty() { "NO NIC".to_string() } else { sending.join(" + ") });
+        c.e.log("setup", json!({"by": by, "message": message}));
+        c.state_dirty = true;
+        v["message"] = json!(message);
+        v
+    }
     fn shutdown(&self) {
         let outputs = {
             let mut c = lock(&self.core);
             c.e.log("system", json!({"message": "Stopping"}));
             let evs: Vec<Value> = c.e.logs.drain(..).collect();
             if let Some(f) = c.log.as_mut() { for ev in evs { let _ = writeln!(f, "{}", ev); } }
-            c.e.outputs()
+            if self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).mode == "off" { std::collections::BTreeMap::new() } else { c.e.outputs() }
         };
         self.hub.close_all();
         if let Some(s) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { s.close(&outputs.keys().copied().collect::<Vec<_>>()); }
@@ -724,6 +785,7 @@ impl Server {
             // MANUAL, PARK, the KGO 3D cue save and capture still ask for it, as in Node, until AC decides.
             let prog_only = match (req.method.as_str(), seg.as_slice()) {
                 ("GET", ["config"]) | ("POST", ["config", "triggers"]) => true,
+                (_, ["sacn", "out"]) => true,
                 ("GET", ["setup", "whoami"]) => false,
                 ("POST", ["setup", "unlock" | "lock" | "pin"]) => false,
                 ("GET", ["setup", _, "rig"]) => false,
@@ -917,6 +979,9 @@ impl Server {
                 ok(json!({"ok": true, "spaces": Value::Object(c.e.tsl_configs()), "status": st, "sending": c.e.output_role == "leader"}))
             }
             ("POST", ["setup", "tsl", sp]) => return sub(json!({"op": "tsl", "space": sp, "tsl": b.get("tsl").cloned().unwrap_or(Value::Null), "source": "panel", "by": "Programmer"})),
+            // sACN out on this machine: mode ON/BACKUP/OFF and which NICs send. Per copy, never sent to the peer.
+            ("GET", ["sacn", "out"]) => { let g = self.sender.lock().unwrap_or_else(|e| e.into_inner()); ok(self.sacn_out_view(g.as_ref())) }
+            ("POST", ["sacn", "out"]) => ok(self.set_sacn_out(&b, "Programmer")),
             ("POST", ["config", "triggers"]) => return sub(json!({"op": "triggers", "triggers": b.get("triggers").cloned().unwrap_or(Value::Null), "source": "panel", "by": "Programmer"})),
             ("GET", ["setup", "universes"]) => ok(json!({"ok": true, "priorities": Value::Object(lock(&self.core).e.universe_priorities())})),
             ("POST", ["setup", "universe", u, "priority"]) => return sub(json!({"op": "universePriority", "universe": u.parse::<i64>().unwrap_or(0), "priority": b["priority"], "source": "panel", "by": "Programmer"})),

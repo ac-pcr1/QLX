@@ -32,10 +32,18 @@ node src/server.js --station=kfsn --sim     # KFSN
 that has one (KGO's rooftop: move it from the Rooftop tab). Without it the controller starts dark and waits for
 triggers.
 
+**sACN out per NIC (SETUP > CONFIG, sACN OUT).** Tick each NIC that sends; each packet goes once on each ticked NIC
+(socket bound to that IP, IP_MULTICAST_IF set), so the 10.x lighting network and the 172.x LAN both get it and the
+control-room VLAN doesn't. No NIC ticked and OS ROUTE: one socket on the OS route (the old behaviour). Mode ON sends at
+the space priority; BACKUP always sends at the backup priority (140), even when this copy leads; OFF sends nothing
+(stream terminated once, so receivers drop it at once). Per machine, in `<data>/sacn-out.json`; never sent to the
+peer. A NIC that is down shows DOWN and is picked up when it comes back. Command line: `SACN`, `SACN ON|BACKUP|OFF`,
+`SACN 10.101.1.5 ON|OFF`, `SACN ROUTE`. API: `GET|POST /api/sacn/out` (programmer PIN).
+
 Other options: `--station=kgo` (or `LX_STATION=kgo`; with neither, the id in `stations/default`),
 `--config=path/to/station.json` (any file in place of a named station), `--port=8080`, `--data=dir` (saved looks,
 state and the event log; default `stations/<station>/data/`, or `data/<station>/` where an older copy already saved),
-`--unicast=10.x.x.x` (send sACN to one node instead of multicast), `--iface=10.x.x.x` (network card for multicast),
+`--unicast=10.x.x.x` (send sACN to one node instead of multicast), `--iface=10.x.x.x` (first-start default for the NIC list below),
 `--no-sacn`, `--token=secret` (require a token on every command; GET commands take `&token=`; both copies need the
 same token), `--programmer-timeout=30` (minutes without Setup work before a programmer tab locks again),
 `--programmer-pin=1234` (sets the Setup PIN at start if none is set yet) and `--clear-programmer-pin` (forgets it; see

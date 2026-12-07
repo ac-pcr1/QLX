@@ -392,3 +392,30 @@ test('the station profile names the product: title, colour, logo, status page an
   assert.equal(s.product.name, prof.product.name);
   assert.equal((await fetch(base + '/../stations/kgo/station.json')).status === 200, false, 'station files are not served');
 });
+
+test('sACN out on this machine: PIN only, BACKUP drops to the backup priority, OFF stops sending, saved in the data folder', async () => {
+  assert.equal(await status('/api/sacn/out'), 403);
+  assert.equal(await status('/api/sacn/out', 'POST'), 403);
+  const v = await get('/api/sacn/out');
+  assert.equal(v.ok, true); assert.equal(v.mode, 'on'); assert.equal(v.osRoute, true); assert.equal(v.unicast, '127.0.0.1');
+  assert.ok(Array.isArray(v.nics) && v.nics.every(n => n.ip && 'on' in n && n.up));
+  const pri = async () => { const s = await get('/api/status', null); return s.universes.find(u => u.sending)?.sending.priority; };
+  const p0 = await pri();
+  let r = await post('/api/sacn/out', { mode: 'backup' });
+  assert.equal(r.mode, 'backup'); assert.match(r.message, /BACKUP/);
+  assert.equal(await pri(), p0 - 10, 'leading, but at the backup priority');
+  r = await post('/api/sacn/out', { mode: 'off' });
+  assert.equal(r.mode, 'off'); assert.deepEqual(r.sending, []);
+  await sleep(200);
+  const n1 = (await get('/api/health')).sacnOut.packets;
+  await sleep(1300);
+  const h = (await get('/api/health')).sacnOut;
+  assert.equal(h.packets, n1, 'nothing sent while OFF'); assert.equal(h.mode, 'off');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'sacn-out.json'), 'utf8')), { mode: 'off', nics: null });
+  assert.equal((await post('/api/sacn/out', { mode: 'loud' })).ok, false);
+  assert.match((await post('/api/sacn/out', { nic: '10.255.255.254', on: true })).message, /No NIC/);
+  r = await post('/api/sacn/out', { mode: 'on' });
+  await sleep(1300);
+  assert.ok((await get('/api/health')).sacnOut.packets > n1, 'sending again');
+  assert.equal(await pri(), p0);
+});

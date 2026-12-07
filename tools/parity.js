@@ -131,6 +131,16 @@ try {
   await both('POST', `/api/setup/tsl/${S.id}`, { tsl: { host: '10.0.0.9', port: 4003, index: 3, label: 'STB' } });
   await both('POST', `/api/setup/tsl/${S.id}`, { tsl: { protocol: 'tcp', host: 'mv-pcr1', version: '5', index: 40, screen: 1 } });
   await both('POST', `/api/setup/tsl/${S.id}`, { tsl: { host: 'bad host!', port: 4003 } }, 'tally: bad host');
+
+  // ---- sACN out on this machine (mode and NICs; --no-sacn here, so the view and the priority it gives) ----
+  await both('GET', '/api/sacn/out');
+  await both('POST', '/api/sacn/out', { mode: 'backup' });
+  await both('GET', '/api/status', undefined, 'sacn out backup: status');
+  await both('POST', '/api/sacn/out', { mode: 'loud' }, 'sacn out: bad mode');
+  await both('POST', '/api/sacn/out', { nic: '10.255.255.254', on: true }, 'sacn out: no such NIC');
+  await both('POST', '/api/sacn/out', { nics: ['x'] }, 'sacn out: bad list');
+  await both('POST', '/api/sacn/out', { mode: 'off' });
+  await both('POST', '/api/sacn/out', { mode: 'on', nics: null });
   await both('POST', `/api/setup/tsl/${S.id}`, { tsl: { host: 'x', index: 127 } }, 'tally: address out of range');
   await checkpoint('after priorities and tally');
 

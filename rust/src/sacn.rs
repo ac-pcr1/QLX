@@ -1,5 +1,6 @@
 //! sACN (ANSI E1.31) sender and receiver, the same packets and timing as src/sacn.js.
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::collections::{BTreeMap, HashMap};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
@@ -80,11 +81,113 @@ pub fn new_cid() -> [u8; 16] {
     cid
 }
 
+// ---------- output NICs ----------
+// As src/sacn.js: one socket per chosen NIC, bound to its IP with IP_MULTICAST_IF set; each packet goes once on each.
+// Kept per machine in the data folder (sacn-out.json): {mode: on|backup|off, nics: [ip, ...] | null}.
+pub const OUT_MODES: [&str; 3] = ["on", "backup", "off"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutCfg { pub mode: String, pub nics: Option<Vec<Ipv4Addr>> }
+impl Default for OutCfg { fn default() -> Self { OutCfg { mode: "on".into(), nics: None } } }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Nic { pub name: String, pub ip: Ipv4Addr }
+
+/// IPv4 NICs on this machine, loopback left out, in IP order.
+pub fn list_nics() -> Vec<Nic> {
+    let mut v: Vec<Nic> = if_addrs::get_if_addrs().unwrap_or_default().into_iter()
+        .filter_map(|i| match i.ip() { std::net::IpAddr::V4(ip) if !ip.is_loopback() => Some(Nic { name: i.name.clone(), ip }), _ => None })
+        .collect();
+    v.sort_by(|a, b| a.ip.cmp(&b.ip).then(a.name.cmp(&b.name)));
+    v.dedup();
+    v
+}
+
+fn ip_list(v: &Value) -> Option<Vec<Ipv4Addr>> {
+    let mut l: Vec<Ipv4Addr> = v.as_array()?.iter().filter_map(|x| x.as_str().and_then(|s| s.parse().ok())).collect();
+    l.sort(); l.dedup();
+    Some(l)
+}
+
+pub fn normalize_out_cfg(c: &Value) -> OutCfg {
+    let mode = c.get("mode").and_then(|m| m.as_str()).filter(|m| OUT_MODES.contains(m)).unwrap_or("on").to_string();
+    OutCfg { mode, nics: c.get("nics").and_then(ip_list) }
+}
+
+pub fn out_cfg_json(c: &OutCfg) -> Value { json!({"mode": c.mode, "nics": c.nics.as_ref().map(|l| l.iter().map(|i| i.to_string()).collect::<Vec<_>>())}) }
+
+/// What the sender binds: [None] for the OS route, else each chosen NIC that is up now; and the chosen ones not up.
+pub fn out_targets(c: &OutCfg, nics: &[Nic]) -> (Vec<Option<Ipv4Addr>>, Vec<Ipv4Addr>) {
+    match &c.nics {
+        None => (vec![None], vec![]),
+        Some(l) => (l.iter().filter(|ip| nics.iter().any(|n| n.ip == **ip)).map(|ip| Some(*ip)).collect(),
+                    l.iter().filter(|ip| !nics.iter().any(|n| n.ip == **ip)).copied().collect()),
+    }
+}
+
+/// The page's view: every NIC with on/off, plus chosen NICs that are not up.
+pub fn out_view(c: &OutCfg, nics: &[Nic], stats: &Map<String, Value>) -> Value {
+    let on = |ip: &Ipv4Addr| c.nics.as_ref().map(|l| l.contains(ip)).unwrap_or(false);
+    let (targets, missing) = out_targets(c, nics);
+    let st = |ip: &str| stats.get(ip).cloned().unwrap_or(json!({"packets": 0, "errors": 0, "lastError": null}));
+    let row = |name: Value, ip: &Ipv4Addr, up: bool| {
+        let mut r = json!({"name": name, "ip": ip.to_string(), "on": on(ip), "up": up});
+        if let (Some(o), Value::Object(s)) = (r.as_object_mut(), st(&ip.to_string())) { o.extend(s); }
+        (*ip, r)
+    };
+    let mut rows: Vec<(Ipv4Addr, Value)> = nics.iter().map(|n| row(json!(n.name), &n.ip, true)).collect();
+    rows.extend(missing.iter().map(|ip| row(Value::Null, ip, false)));
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    let sending: Vec<String> = if c.mode == "off" { vec![] } else { targets.iter().map(|t| t.map(|i| i.to_string()).unwrap_or_else(|| "OS ROUTE".into())).collect() };
+    json!({"mode": c.mode, "osRoute": c.nics.is_none(), "nics": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "sending": sending})
+}
+
+/// One change from the page or the command line: {mode}, {nics: [ip]|null}, or {nic: ip, on: bool}.
+pub fn edit_out_cfg(c: &OutCfg, b: &Value, nics: &[Nic]) -> Result<OutCfg, String> {
+    let mut next = c.clone();
+    if let Some(m) = b.get("mode").filter(|m| !m.is_null()) {
+        let m = m.as_str().map(|s| s.to_string()).unwrap_or_else(|| m.to_string()).to_lowercase();
+        if !OUT_MODES.contains(&m.as_str()) { return Err("Mode is ON, BACKUP or OFF".into()); }
+        next.mode = m;
+    }
+    if let Some(l) = b.get("nics") {
+        if l.is_null() { next.nics = None; }
+        else {
+            let ok = l.as_array().map(|a| a.iter().all(|x| x.as_str().map(|s| s.parse::<Ipv4Addr>().is_ok()).unwrap_or(false))).unwrap_or(false);
+            if !ok { return Err("nics is a list of IPv4 addresses, or null for the OS route".into()); }
+            next.nics = ip_list(l);
+        }
+    }
+    if let Some(n) = b.get("nic").filter(|n| !n.is_null()) {
+        let s = n.as_str().map(|s| s.to_string()).unwrap_or_else(|| n.to_string());
+        let ip: Ipv4Addr = s.parse().map_err(|_| format!("Bad IP {}", s))?;
+        let known = nics.iter().any(|x| x.ip == ip) || next.nics.as_ref().map(|l| l.contains(&ip)).unwrap_or(false);
+        if !known { return Err(format!("No NIC {}", ip)); }
+        let mut l = next.nics.clone().unwrap_or_default();
+        let on = crate::util::truthy(&b["on"]);
+        if on { if !l.contains(&ip) { l.push(ip); } } else { l.retain(|x| *x != ip); }
+        l.sort(); l.dedup();
+        next.nics = Some(l);
+    }
+    Ok(next)
+}
+
+struct Out { sock: Option<UdpSocket>, packets: u64, errors: u64, last_error: Option<String> }
+
+fn open_out(ip: Option<Ipv4Addr>) -> std::io::Result<UdpSocket> {
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    s.set_reuse_address(true)?;
+    s.bind(&SockAddr::from(SocketAddrV4::new(ip.unwrap_or(Ipv4Addr::UNSPECIFIED), 0)))?;
+    s.set_multicast_ttl_v4(8)?;
+    if let Some(i) = ip { s.set_multicast_if_v4(&i)?; }
+    Ok(s.into())
+}
+
 pub struct SacnSender {
     pub cid: [u8; 16],
     pub source_name: String,
-    sock: UdpSocket,
-    unicast: Option<Ipv4Addr>,
+    outs: BTreeMap<Option<Ipv4Addr>, Out>,
+    pub unicast: Option<Ipv4Addr>,
     seq: HashMap<u16, u8>,
     last: HashMap<u16, (u8, [u8; 512])>,
     sent_at: HashMap<u16, f64>,
@@ -95,15 +198,48 @@ pub struct SacnSender {
 
 impl SacnSender {
     /// Sends every universe at least once a second, and as often as the main loop runs while levels change.
-    pub fn new(source_name: &str, unicast: Option<Ipv4Addr>, iface: Option<Ipv4Addr>) -> std::io::Result<SacnSender> {
-        let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
-        s.set_reuse_address(true)?;
-        s.bind(&SockAddr::from(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)))?;
-        s.set_multicast_ttl_v4(8)?;
-        if let Some(i) = iface { s.set_multicast_if_v4(&i)?; }
-        Ok(SacnSender { cid: new_cid(), source_name: source_name.into(), sock: s.into(), unicast, seq: HashMap::new(), last: HashMap::new(), sent_at: HashMap::new(), packets: 0, errors: 0, last_error: None })
+    /// One socket per output NIC (None is the OS route).
+    pub fn new(source_name: &str, unicast: Option<Ipv4Addr>, ifaces: Vec<Option<Ipv4Addr>>) -> std::io::Result<SacnSender> {
+        let mut s = SacnSender { cid: new_cid(), source_name: source_name.into(), outs: BTreeMap::new(), unicast, seq: HashMap::new(), last: HashMap::new(), sent_at: HashMap::new(), packets: 0, errors: 0, last_error: None };
+        s.set_interfaces(&ifaces);
+        Ok(s)
     }
     fn dest(&self, u: u16) -> SocketAddrV4 { SocketAddrV4::new(self.unicast.unwrap_or_else(|| multicast_address(u)), SACN_PORT) }
+    /// Rebinds to these NICs; sockets for NICs still in the list stay open. A NIC taken off hears stream terminated first.
+    pub fn set_interfaces(&mut self, list: &[Option<Ipv4Addr>]) {
+        let want: Vec<Option<Ipv4Addr>> = if self.unicast.is_some() { vec![None] } else { list.to_vec() };
+        let gone: Vec<Option<Ipv4Addr>> = self.outs.keys().filter(|k| !want.contains(k)).copied().collect();
+        for k in gone {
+            if let Some(o) = self.outs.remove(&k) { if let Some(sock) = &o.sock {
+                for (u, s) in self.seq.clone() {
+                    let pkt = build_packet(&self.cid, &self.source_name, 100, s.wrapping_add(1), u, &[0u8; 512], true);
+                    for _ in 0..3 { let _ = sock.send_to(&pkt, self.dest(u)); }
+                }
+            } }
+        }
+        for k in want {
+            if self.outs.contains_key(&k) { continue; }
+            let o = match open_out(k) {
+                Ok(s) => Out { sock: Some(s), packets: 0, errors: 0, last_error: None },
+                Err(e) => { self.errors += 1; self.last_error = Some(e.to_string()); Out { sock: None, packets: 0, errors: 1, last_error: Some(e.to_string()) } }
+            };
+            self.outs.insert(k, o);
+        }
+    }
+    pub fn interfaces(&self) -> Vec<Option<Ipv4Addr>> { self.outs.keys().copied().collect() }
+    pub fn nic_stats(&self) -> Map<String, Value> {
+        self.outs.iter().map(|(k, o)| (k.map(|i| i.to_string()).unwrap_or_default(), json!({"packets": o.packets, "errors": o.errors, "lastError": o.last_error}))).collect()
+    }
+    fn emit(&mut self, pkt: &[u8], u: u16) {
+        let dest = self.dest(u);
+        for o in self.outs.values_mut() {
+            let Some(sock) = &o.sock else { continue };
+            match sock.send_to(pkt, dest) {
+                Ok(_) => { o.packets += 1; self.packets += 1; }
+                Err(e) => { o.errors += 1; o.last_error = Some(e.to_string()); self.errors += 1; self.last_error = Some(e.to_string()); }
+            }
+        }
+    }
     pub fn send(&mut self, outputs: &BTreeMap<u16, OutUniverse>, force: bool) {
         let now = now_ms();
         for (u, o) in outputs {
@@ -114,20 +250,21 @@ impl SacnSender {
             let seq = self.seq.get(u).map(|s| s.wrapping_add(1)).unwrap_or(0);
             self.seq.insert(*u, seq);
             let pkt = build_packet(&self.cid, &self.source_name, o.priority, seq, *u, &o.data, false);
-            match self.sock.send_to(&pkt, self.dest(*u)) {
-                Ok(_) => self.packets += 1,
-                Err(e) => { self.errors += 1; self.last_error = Some(e.to_string()); }
-            }
+            self.emit(&pkt, *u);
+        }
+    }
+    /// Stream terminated, three times, on every NIC: receivers drop this source at once. The sockets stay open.
+    pub fn terminate(&mut self, universes: &[u16]) {
+        for u in universes {
+            let seq = self.seq.get(u).map(|s| s.wrapping_add(1)).unwrap_or(1);
+            self.seq.insert(*u, seq);
+            let pkt = build_packet(&self.cid, &self.source_name, 100, seq, *u, &[0u8; 512], true);
+            for _ in 0..3 { self.emit(&pkt, *u); }
+            self.last.remove(u);
         }
     }
     /// Tell receivers we are leaving (stream terminated), so the other copy takes over at once.
-    pub fn close(&mut self, universes: &[u16]) {
-        for u in universes {
-            let seq = self.seq.get(u).map(|s| s.wrapping_add(1)).unwrap_or(0);
-            let pkt = build_packet(&self.cid, &self.source_name, 100, seq, *u, &[0u8; 512], true);
-            for _ in 0..3 { let _ = self.sock.send_to(&pkt, self.dest(*u)); }
-        }
-    }
+    pub fn close(&mut self, universes: &[u16]) { self.terminate(universes); }
     pub fn stats(&self) -> Value { json!({"packets": self.packets, "errors": self.errors, "lastError": self.last_error}) }
 }
 
@@ -150,7 +287,10 @@ impl SacnReceiver {
                 let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
                 s.set_reuse_address(true)?;
                 s.bind(&SockAddr::from(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, SACN_PORT)))?;
-                for u in &us { if let Err(e) = s.join_multicast_v4(&multicast_address(*u), &Ipv4Addr::UNSPECIFIED) { *err.lock().unwrap() = Some(e.to_string()); } }
+                // join on every NIC, so sources on the lighting network and the LAN both show
+                let nics: Vec<Ipv4Addr> = list_nics().into_iter().map(|n| n.ip).collect();
+                let on: Vec<Ipv4Addr> = if nics.is_empty() { vec![Ipv4Addr::UNSPECIFIED] } else { nics };
+                for u in &us { for ip in &on { if let Err(e) = s.join_multicast_v4(&multicast_address(*u), ip) { *err.lock().unwrap() = Some(e.to_string()); } } }
                 Ok(s.into())
             })();
             let sock = match sock { Ok(s) => s, Err(e) => { *err.lock().unwrap() = Some(e.to_string()); return; } };
@@ -199,4 +339,65 @@ mod tests {
         assert_eq!(multicast_address(258), Ipv4Addr::new(239, 255, 1, 2));
         assert!(parse_packet(&build_packet(&cid, "x", 100, 0, 1, &data, true)).unwrap().terminated);
     }
+    fn nics() -> Vec<Nic> { vec![Nic { name: "LX".into(), ip: "10.101.1.5".parse().unwrap() }, Nic { name: "LAN".into(), ip: "172.16.4.166".parse().unwrap() }, Nic { name: "CR VLAN".into(), ip: "192.168.50.20".parse().unwrap() }] }
+    fn ip(s: &str) -> Ipv4Addr { s.parse().unwrap() }
+
+    #[test]
+    fn out_cfg_as_node() {
+        assert_eq!(normalize_out_cfg(&json!(null)), OutCfg { mode: "on".into(), nics: None });
+        assert_eq!(normalize_out_cfg(&json!({"mode": "loud", "nics": ["172.16.4.166", "x", "10.101.1.5", "10.101.1.5"]})), OutCfg { mode: "on".into(), nics: Some(vec![ip("10.101.1.5"), ip("172.16.4.166")]) });
+        assert_eq!(out_targets(&OutCfg::default(), &nics()), (vec![None], vec![]));
+        assert_eq!(out_targets(&OutCfg { mode: "on".into(), nics: Some(vec![ip("10.0.0.9"), ip("10.101.1.5")]) }, &nics()), (vec![Some(ip("10.101.1.5"))], vec![ip("10.0.0.9")]));
+        let mut c = OutCfg::default();
+        c = edit_out_cfg(&c, &json!({"nic": "172.16.4.166", "on": true}), &nics()).unwrap();
+        c = edit_out_cfg(&c, &json!({"nic": "10.101.1.5", "on": true}), &nics()).unwrap();
+        assert_eq!(out_cfg_json(&c), json!({"mode": "on", "nics": ["10.101.1.5", "172.16.4.166"]}));
+        c = edit_out_cfg(&c, &json!({"mode": "BACKUP"}), &nics()).unwrap();
+        assert_eq!(c.mode, "backup");
+        c = edit_out_cfg(&c, &json!({"nic": "172.16.4.166", "on": false}), &nics()).unwrap();
+        assert_eq!(c.nics, Some(vec![ip("10.101.1.5")]));
+        assert_eq!(edit_out_cfg(&c, &json!({"mode": "loud"}), &nics()).unwrap_err(), "Mode is ON, BACKUP or OFF");
+        assert_eq!(edit_out_cfg(&c, &json!({"nic": "10.9.9.9", "on": true}), &nics()).unwrap_err(), "No NIC 10.9.9.9");
+        assert_eq!(edit_out_cfg(&c, &json!({"nic": "lx", "on": true}), &nics()).unwrap_err(), "Bad IP lx");
+        assert!(edit_out_cfg(&c, &json!({"nics": ["x"]}), &nics()).unwrap_err().contains("list of IPv4"));
+        assert_eq!(edit_out_cfg(&c, &json!({"nics": null}), &nics()).unwrap().nics, None);
+        let down = OutCfg { mode: "on".into(), nics: Some(vec![ip("10.0.0.9")]) };
+        assert_eq!(edit_out_cfg(&down, &json!({"nic": "10.0.0.9", "on": false}), &nics()).unwrap().nics, Some(vec![]));
+        let mut st = Map::new(); st.insert("172.16.4.166".into(), json!({"packets": 5, "errors": 0, "lastError": null}));
+        let v = out_view(&OutCfg { mode: "on".into(), nics: Some(vec![ip("10.0.0.9"), ip("172.16.4.166")]) }, &nics(), &st);
+        let rows: Vec<Value> = v["nics"].as_array().unwrap().iter().map(|n| json!([n["ip"], n["on"], n["up"], n["packets"]])).collect();
+        assert_eq!(rows, vec![json!(["10.0.0.9", true, false, 0]), json!(["10.101.1.5", false, true, 0]), json!(["172.16.4.166", true, true, 5]), json!(["192.168.50.20", false, true, 0])]);
+        assert_eq!(v["sending"], json!(["172.16.4.166"]));
+        assert_eq!(out_view(&OutCfg { mode: "off".into(), nics: None }, &nics(), &Map::new())["sending"], json!([]));
+        assert_eq!(out_view(&OutCfg::default(), &nics(), &Map::new())["sending"], json!(["OS ROUTE"]));
+    }
+
+    /// Real sockets: one packet per NIC, sent from that NIC's address (loopback, plus the first real NIC if any).
+    #[test]
+    fn sends_once_per_nic() {
+        let group = multicast_address(4092);
+        let rx = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).unwrap();
+        rx.set_reuse_address(true).unwrap();
+        rx.bind(&SockAddr::from(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, SACN_PORT))).unwrap();
+        let mut ips = vec![Ipv4Addr::LOCALHOST];
+        ips.extend(list_nics().into_iter().take(1).map(|n| n.ip));
+        let joined: Vec<Ipv4Addr> = ips.into_iter().filter(|i| rx.join_multicast_v4(&group, i).is_ok()).collect();
+        if !joined.contains(&Ipv4Addr::LOCALHOST) { return; }
+        let rx: UdpSocket = rx.into();
+        rx.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        let mut s = SacnSender::new("T", None, joined.iter().map(|i| Some(*i)).collect()).unwrap();
+        let mut out = BTreeMap::new();
+        out.insert(4092u16, OutUniverse { data: [9; 512], priority: 150 });
+        s.send(&out, true);
+        let mut from = vec![];
+        let mut buf = [0u8; 1500];
+        while let Ok((n, a)) = rx.recv_from(&mut buf) {
+            if let Some(p) = parse_packet(&buf[..n]) { if p.universe == 4092 { assert_eq!(p.priority, 150); from.push(a.ip().to_string()); } }
+        }
+        from.sort();
+        let mut want: Vec<String> = joined.iter().map(|i| i.to_string()).collect(); want.sort();
+        assert_eq!(from, want);
+        assert_eq!(s.packets, joined.len() as u64);
+    }
+
 }

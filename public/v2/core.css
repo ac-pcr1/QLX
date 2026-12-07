@@ -32,6 +32,7 @@ input[type=range]{padding:0;accent-color:var(--sel)}
 #stat{margin-left:auto;display:flex;gap:10px;font:11px var(--mono);color:var(--dim);align-items:center}
 #stat .ok::before,#stat .bad::before,#stat .idle::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
 #stat .ok::before{background:var(--live)} #stat .bad::before{background:var(--air)} #stat .idle::before{background:var(--mut)}
+#stat .warn::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;background:var(--warn)} #stat .warn{color:var(--warn)}
 #stat .bad{color:#ff8a80}
 #demo{font:600 10px var(--mono);color:var(--next);border:1px solid var(--next);padding:2px 6px;border-radius:3px}
 #page{height:calc(100% - 48px - 56px);overflow:auto}

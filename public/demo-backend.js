@@ -45,6 +45,7 @@ export function createDemoBackend(config, library = {}, brand = {}) {
     ['POST', /^\/api\/setup\/([^/]+)\/reset$/, (b, m) => engine.editRig(m[1], 'reset', {}, { by: 'programmer', override: !!b.override })],
     ['POST', /^\/api\/setup\/([^/]+)\/([A-Za-z]+)$/, (b, m) => { const { override, by, ...a } = b.args || b; return engine.editRig(m[1], m[2], a, { by: 'programmer', override: !!b.override }); }],
     ['GET', /^\/api\/levels/, () => ({ ...levelsMsg(), universes: Object.fromEntries(Object.entries(engine.outputs()).map(([u, o]) => [u, { priority: o.priority, data: btoa(String.fromCharCode(...o.data)) }])) })],
+    ['GET', /^\/api\/sacn\/out$/, () => ({ ok: true, mode: 'on', osRoute: true, nics: [{ name: 'Ethernet', ip: '10.101.1.5', on: false, up: true, packets: 0, errors: 0, lastError: null }], sending: ['OS ROUTE'], disabled: false, unicast: null })],
     ['GET', /^\/api\/config$/, () => ({ controller: engine.product.name, product: engine.product, station: engine.station, triggers: config.triggers || {}, controllerCfg: config.controller || {}, spaces: config.spaces.map(s => ({ id: s.id, name: s.name, priority: s.priority ?? 150, idleShutoffMin: s.idleShutoffMin || 0, universes: [...engine.space(s.id).universes], looks: Object.keys(s.looks || {}).length })) })],
     ['POST', /^\/api\/spaces\/([^/]+)\/preview$/, (b, m) => engine.setPreview(m[1], b.def || null, { ...P(b), fade: b.fade })],
     ['POST', /^\/api\/spaces\/([^/]+)\/looks\/([^/]+)\/delete$/, (b, m) => engine.deleteLook(m[1], m[2], { by: 'panel' })],

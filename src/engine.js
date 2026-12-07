@@ -174,6 +174,8 @@ export class Engine {
     this.rig = structuredClone(opts.rigState || {});
     // Redundancy: 'leader' sends at each universe's priority, 'follower' 10 lower (see universePriority), 'syncing' nothing.
     this.outputRole = opts.outputRole || 'leader';
+    // sACN out mode BACKUP (Config, per machine): a standby PC sends at the backup priority even when it leads.
+    this.sacnBackup = false;
     this.passive = false; // a follower mirrors the leader: no sensor or shutoff decisions of its own
     this.looksTag = '';      // fingerprint of the saved looks, so a peer knows when to resend them
     this.spaces = new Map();
@@ -2033,7 +2035,7 @@ export class Engine {
   outputs() {
     const out = {};
     if (this.outputRole === 'syncing') return out;
-    const follower = this.outputRole === 'follower';
+    const follower = this.outputRole === 'follower' || this.sacnBackup;
     const pri = {};
     for (const S of this.spaces.values()) {
       for (const u of S.universes) {
