@@ -12,7 +12,7 @@
 // line sends text through the same parser as the terminal CLI (POST /api/cmd), so a button, a typed line, a
 // RossTalk verb and an OSC message all land as the same command in the same trigger log.
 //
-// Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
+// Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=ip[,ip@1+2,ip@3-6] (one or more receivers, each all universes or only those after @), --iface=,
 // --no-tsl, --no-sacn-monitor (or --sacn-monitor with --no-sacn), --no-viewer, --viewer-pack=dir, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
 // --https-port=8443, --no-https, --cert=file --key=file (own certificate), --tls-dir=dir (default ~/QLX/tls), --version.
 //
@@ -176,6 +176,12 @@ export async function startLookServer(opts = {}) {
   const out = opts.sacn === false ? null : new SacnOutput({ show: engine.show, frame: () => { const now = engine.now(); engine.tick(now); return allFrames(engine.show, engine.resolved(now)); },
     unicast: opts.unicast || null, iface: opts.iface, onError: e => { health.sacnError = e.message; }, onPacket: mon ? buf => mon.ingest(buf, {}, { tap: true }) : null });
   if (mon && out) mon.ownCid = out.cid.toString('hex');
+  if (out?.targets) {
+    health.unicast = out.unicast;
+    log(`sACN unicast to ${out.targets.map(t => t.universes ? `${t.ip} (universes ${[...t.universes].join(', ')})` : `${t.ip} (all universes)`).join('; ')}`);
+    const miss = out.unsent();
+    if (miss.length) { health.sacnUnsent = miss; warn(`sACN unicast: no target for universe ${miss.join(', ')}: those universes go nowhere`); }
+  }
   out?.start();
   // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
   // same level feed as any client. Off with --no-viewer, or when public/viewer is not installed (a build without it).
