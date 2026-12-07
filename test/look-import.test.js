@@ -28,9 +28,8 @@ for (const station of ['kgo', 'kfsn']) {
     let compared = 0;
     for (const s of cfg.spaces) for (const [name, L] of Object.entries(s.looks)) {
       const id = `${s.id}.${name}`;
+      // Layered looks without base (talent overlays: couch, weekend) are overlays now, not base looks.
       if (!r.show.looks[id]) continue;
-      const baseLayer = Object.values(s.looks).find(x => x.base)?.layer ?? Object.values(s.looks)[0]?.layer ?? null;
-      if (!L.base && name !== Object.keys(s.looks)[0] && L.layer && L.layer === baseLayer) continue; // was layered on top
       const want = old.renderLook(s.id, name);
       let t = 0;
       const e = new LookEngine(r.show, { now: () => t });
@@ -61,9 +60,63 @@ test('kgo: the imported switcher macros fire the base look and its set overlay t
   const r = handleRossTalkLine(e, 'macro on STUDIO_A-AM');
   assert.equal(r.ok, true);
   assert.equal(e.rt('main').base.look, 'main.am');
-  assert.deepEqual(e.rt('main').overlays.map(i => i.overlay), ['main.set_am']);
+  assert.deepEqual(e.rt('main').overlays.filter(i => i.rel == null).map(i => i.overlay), ['main.set_am']);
   handleRossTalkLine(e, 'macro on STUDIO_A-PM');
   assert.deepEqual(e.rt('main').overlays.filter(i => i.rel == null).map(i => i.overlay), ['main.set_pm'], 'one set look at a time');
+});
+
+test('kgo: talent layer — couch/weekend are overlays; a talent base TAKE clears them', () => {
+  const cfg = JSON.parse(fs.readFileSync('stations/kgo/station.json', 'utf8'));
+  const { show, report } = showFromStation(cfg);
+  const { show: loaded, errors } = loadShow(show);
+  assert.deepEqual(errors, []);
+  assert.ok(!report.some(l => /was layered on top/i.test(l)), report.filter(l => /layered/i.test(l)).join('; '));
+  for (const n of ['couch', 'wknd_am', 'wknd_pm', 'wknd_night']) {
+    assert.ok(loaded.overlays[`main.${n}`], `${n} should be a talent overlay`);
+    assert.equal(loaded.overlays[`main.${n}`].exclusive, 'main.talent');
+    assert.ok(!loaded.looks[`main.${n}`], `${n} must not be a base look`);
+  }
+  assert.ok(loaded.looks['main.promo'], 'promo is an Allfade base look');
+  assert.ok(!loaded.overlays['main.promo']);
+  assert.deepEqual(loaded.looks['main.am'].releaseExclusive, ['main.talent']);
+
+  let t = 0;
+  const e = new LookEngine(loaded, { now: () => t });
+  e.exec({ op: 'fire', look: 'main.am', fade: 0 });
+  e.exec({ op: 'overlay', overlay: 'main.set_am', on: true });
+  e.exec({ op: 'overlay', overlay: 'main.couch', on: true });
+  assert.deepEqual(e.rt('main').overlays.filter(i => i.rel == null).map(i => i.overlay).sort(),
+    ['main.couch', 'main.set_am']);
+  // Panel TAKE of Morning (or the switcher macro) clears the talent overlay and keeps / refreshes scenic.
+  e.exec({ op: 'fire', look: 'main.am', fade: 0 });
+  assert.deepEqual(e.rt('main').overlays.filter(i => i.rel == null).map(i => i.overlay), ['main.set_am'],
+    'talent base TAKE clears couch; scenic set stays until replaced');
+  handleRossTalkLine(e, 'macro on STUDIO_A-AM');
+  assert.deepEqual(e.rt('main').overlays.filter(i => i.rel == null).map(i => i.overlay), ['main.set_am']);
+});
+
+test('layers fixture: talent overlays import and sit over the base look', () => {
+  const cfg = JSON.parse(fs.readFileSync('test/fixtures/layers-station.json', 'utf8'));
+  const { show } = loadShow(showFromStation(cfg).show);
+  assert.ok(show.looks['main.am']);
+  assert.ok(show.overlays['main.couch']);
+  assert.equal(show.overlays['main.couch'].exclusive, 'main.talent');
+  assert.ok(show.overlays['main.set_am']);
+  assert.equal(show.overlays['main.set_am'].exclusive, 'main.scenic');
+  let t = 0;
+  const e = new LookEngine(show, { now: () => t });
+  e.exec({ op: 'fire', look: 'main.am', fade: 0 });
+  e.exec({ op: 'overlay', overlay: 'main.set_am', on: true });
+  e.exec({ op: 'overlay', overlay: 'main.couch', on: true });
+  t = 10_000;
+  const res = e.resolved().main;
+  // Imported as one-channel dimmers d1.<addr>: Morning talent, couch on ch 3, set_am on set.
+  assert.equal(res['d1.1']?.intensity, 80);
+  assert.equal(res['d1.3']?.intensity, 40);
+  assert.equal(res['d1.5']?.intensity, 80);
+  e.exec({ op: 'fire', look: 'main.night', fade: 0 });
+  assert.ok(!e.rt('main').overlays.some(i => i.overlay === 'main.couch' && i.rel == null),
+    'Night (talent base) releases the couch talent overlay');
 });
 
 test('kfsn: the work look becomes SAFE, and PANIC lifts it over the look that is up', () => {

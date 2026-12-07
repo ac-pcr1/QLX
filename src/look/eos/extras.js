@@ -8,13 +8,22 @@ export function applyTriggers(doc, report, triggers) {
   let n = 0;
   for (const sect of ['gpi', 'rosstalk', 'closures']) for (const [k, steps] of Object.entries(triggers[sect] || {})) {
     const cmds = [];
-    for (const s of [].concat(steps)) {
+    const arr = [].concat(steps);
+    for (let i = 0; i < arr.length; i++) {
+      const s = arr[i];
       if (s && typeof s === 'object') cmds.push(s);
       else if (s === '-fx') cmds.push({ op: 'fx', space, fx: 'all', on: false });
       else if (typeof s === 'string' && s.startsWith('-')) {
         const ids = groupOf(s.slice(1));
         if (!ids.length) report.unmapped.push(`Trigger ${sect} "${k}": no overlays in group ${s.slice(1)}`);
         for (const id of ids) cmds.push({ op: 'overlay', space, overlay: id, on: false });
+        // Panel TAKE of the next base look should release the same exclusive group (old talent layer).
+        const next = arr[i + 1];
+        if (typeof next === 'string' && doc.looks[next]) {
+          const g = s.slice(1), L = doc.looks[next];
+          const cur = L.releaseExclusive || [];
+          if (!cur.includes(g)) L.releaseExclusive = [...cur, g];
+        }
       } else if (doc.looks[s]) cmds.push({ op: 'fire', space, look: s });
       else if (doc.overlays[s]) cmds.push({ op: 'overlay', space, overlay: s, on: true });
       else if (doc.fx?.[s]) cmds.push({ op: 'fx', space, fx: s, on: true });

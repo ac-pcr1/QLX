@@ -183,6 +183,13 @@ export class LookEngine {
     rt.base = { look: lookId, at: now, from: this._snapshot(L.space, now), via: 'take', ...(fade != null ? { fade } : {}) };
     // MANUAL is a quick fix for the look that was up; a new look clears it unless the space keeps it.
     if (this.show.spaces[L.space].manualOnTake !== 'keep') rt.manual = [];
+    // Talent layer: a base look releases overlays in its releaseExclusive groups (couch / weekend over Morning).
+    for (const g of L.releaseExclusive || []) {
+      for (const i of rt.overlays) {
+        const o = this.show.overlays[i.overlay];
+        if (o?.exclusive === g) releaseInst(o, i, now);
+      }
+    }
     // FX are a layer and run on over the new look, except those set to stop on a TAKE.
     for (const i of rt.fx) { const X = this.show.fx[i.fx]; if (X?.stopOnTake) releaseFx(X, i, now); }
     return { ok: true, message: `TAKE ${L.name.toUpperCase()}` };

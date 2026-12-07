@@ -65,13 +65,37 @@
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', 'data-run': `via:back:${sid}`, disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
         h('button', { class: 'danger', 'data-run': `via:release:${sid}`, onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
       ov:
-      ovs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'OVERLAYS'),
-        ovs.map(([id, O]) => {
+      (() => {
+        if (!ovs.length) return null;
+        // Group by exclusive layer (talent / scenic / …), as the old TALENT + SCENIC banks did: pick a talent
+        // overlay (couch, weekend) over the base look, or a scenic set look, without mixing the two.
+        const layerOf = O => {
+          const x = O.exclusive || '';
+          const bare = x.includes('.') ? x.slice(x.lastIndexOf('.') + 1) : x;
+          return bare || 'other';
+        };
+        const order = ['talent', 'scenic', 'other'];
+        const groups = new Map();
+        for (const row of ovs) {
+          const g = layerOf(row[1]);
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(row);
+        }
+        const keys = [...groups.keys()].sort((a, b) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)) || a.localeCompare(b));
+        const btn = ([id, O]) => {
           const on = st.overlays?.find(o => o.overlay === id);
           return h('button', { class: (on ? 'on ' : '') + (O.hit ? 'hit' : ''), title: O.hit ? 'Hit: runs in, holds, releases itself' : O.exclusive ? `Exclusive: ${O.exclusive}` : 'Overlay in / out', 'data-run': `ov:${sid}:${id}`,
             onclick: () => send({ op: 'overlay', overlay: id, on: O.hit ? true : !on }) },
             O.name.toUpperCase(), lv(on && pct(on.level), '100%'));
-        })) : null,
+        };
+        if (keys.length === 1 && keys[0] === 'other') {
+          return h('div', { class: 'sub' }, h('span', { class: 'k' }, 'OVERLAYS'), ovs.map(btn));
+        }
+        return keys.map(g => h('div', { class: 'sub' },
+          h('span', { class: 'k', title: g === 'talent' ? 'Talent overlays on the base look (couch, weekend)' : g === 'scenic' ? 'Scenic set overlays' : 'Overlays' },
+            g === 'other' ? 'OVERLAYS' : g.toUpperCase()),
+          groups.get(g).map(btn)));
+      })(),
       fx:
       fxs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'FX'),
         fxs.map(([id, X]) => {

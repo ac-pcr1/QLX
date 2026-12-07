@@ -147,6 +147,7 @@ test('named looks and triggers from the map file', () => {
     { op: 'overlay', space: 'main', overlay: 'couch', on: false },
     { op: 'fire', space: 'main', look: 'am' },
   ]);
+  assert.deepEqual(doc.looks.am.releaseExclusive, ['talent'], 'panel TAKE of Morning clears talent overlays');
   assert.deepEqual(doc.triggers.rosstalk['macro on TALK'], { op: 'overlay', space: 'main', overlay: 'talk', on: true });
   assert.ok(!doc.triggers.rosstalk['macro on X']);
   assert.ok(report.unmapped.some(u => /no look, overlay or FX "nope"/.test(u)));
@@ -161,6 +162,11 @@ test('named looks and triggers from the map file', () => {
   for (const c of [].concat(r.show.triggers.rosstalk['macro on AM'])) assert.ok(E.exec(c).ok);
   t += 10000;
   assert.equal(E.space('main', t)['11'].intensity, 80);
+  // Panel TAKE of Morning also clears a talent overlay that was up.
+  E.exec({ op: 'overlay', overlay: 'couch', on: true });
+  assert.ok(E.rt('main').overlays.some(i => i.overlay === 'couch' && i.rel == null));
+  E.exec({ op: 'fire', look: 'am', fade: 0 });
+  assert.ok(!E.rt('main').overlays.some(i => i.overlay === 'couch' && i.rel == null));
   report.check = { errors: r.errors, warnings: r.warnings };
   assert.match(reportMarkdown(doc, report, { file: 'mini-eos.csv', map: null }), /## Did not carry over/);
 });

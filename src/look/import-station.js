@@ -6,9 +6,11 @@
 //   fixtures [ch, type, u, addr, label] -> fixtures, id = the Eos channel number
 //   addresses no fixture covers         -> a one-channel dimmer each ("d<u>.<addr>"), so nothing is lost
 //   groups { u, ch: "1-3,6" }           -> groups of the fixtures those addresses belong to
-//   looks with layer "scenic" (any layer that is not the space's first look's layer, "work" aside)
-//                                       -> overlays, exclusive per layer, so one set look at a time
-//   other looks                         -> base looks; "then" becomes a trigger list (look, then its overlays)
+//   looks with base: true (or no layer) -> base looks; "then" becomes a trigger list (look, then its overlays).
+//                                         A base look on a named layer (e.g. talent) releases that exclusive
+//                                         overlay group on TAKE — the old talent layer.
+//   looks with a layer and no base      -> overlays, exclusive per layer (talent: couch / weekend; scenic: set /
+//                                         ATG), so one of that layer sits over the base at a time
 //   workLights group                    -> the space's safe values (intensity 100)
 //   CCT fixture types, a CCT master     -> a home palette per space ("<space>.home"), by type, to tune
 //   levels are DMX percent per address  -> parameters in physical units through each slot's range
@@ -180,9 +182,9 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
     const wl = s.workLights?.group;
     if (wl && show.groups[gidOf(wl)]) S.safe = { [gidOf(wl)]: { intensity: 100 } };
 
-    // Looks: the first look's layer holds base looks; other layers become overlays.
+    // Looks: base:true (or no layer) = base looks; a named layer without base = overlay on that exclusive group
+    // (the old talent layer: couch / weekend sit over Morning etc. without blacking out the rest).
     const looks = Object.entries(s.looks || {});
-    const baseLayer = looks.find(([, L]) => L.base)?.[1]?.layer ?? looks[0]?.[1]?.layer ?? null;
     // Station levels (DMX percent per address, and group levels) as a show-file set block.
     const toSet = (channels, groups, where) => {
       const set = {};
@@ -231,15 +233,17 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
         kind[lid(s.id, n)] = 'safe';
         continue;
       }
-      if (L.layer && baseLayer && L.layer !== baseLayer && !L.base) {
-        show.overlays[lid(s.id, n)] = { name: L.label || n, space: s.id, priority: 1, in: timing?.intensity?.up ?? timing?.intensity ?? 0,
+      // Talent / scenic layer without base: overlay on the base look (exclusive per layer), as the Eos macros did.
+      if (L.layer && !L.base) {
+        show.overlays[lid(s.id, n)] = { name: L.label || n, space: s.id, priority: 1, merge: 'ltp',
+          in: timing?.intensity?.up ?? timing?.intensity ?? 0,
           out: timing?.intensity?.down ?? timing?.intensity ?? 0, exclusive: `${s.id}.${L.layer}`, set };
         kind[lid(s.id, n)] = 'overlay';
       } else {
-        show.looks[lid(s.id, n)] = { name: L.label || n, space: s.id, ...(timing ? { timing } : {}), set };
+        const excl = L.layer ? [`${s.id}.${L.layer}`] : null;
+        show.looks[lid(s.id, n)] = { name: L.label || n, space: s.id, ...(timing ? { timing } : {}), set,
+          ...(excl ? { releaseExclusive: excl } : {}) };
         kind[lid(s.id, n)] = 'look';
-        if (L.layer && L.layer !== baseLayer) report.push(`Space ${s.id}: look ${n} (layer ${L.layer}) is a base look now; check it`);
-        if (!L.base && L.layer === baseLayer && n !== looks[0][0]) report.push(`Space ${s.id}: look ${n} was layered on top; as a base look it now sends what it does not set home`);
       }
       if (Array.isArray(L.then)) thenOf[lid(s.id, n)] = L.then.map(t => lid(s.id, t));
     }
@@ -273,8 +277,16 @@ export function showFromStation(config, { spaces: want = null, name = null } = {
       if (k === 'overlay') return { op: 'overlay', space: a.space, overlay: id, on: true };
       if (k === 'safe') return { op: 'panic', space: a.space };
       if (k !== 'look') { report.push(`${where}: look ${a.look} not imported`); return null; }
+      // A talent base look takes out talent overlays first (as the old talent layer / Eos macros did).
+      const clears = [];
+      for (const g of show.looks[id].releaseExclusive || []) {
+        for (const [oid, O] of Object.entries(show.overlays)) {
+          if (O.space === a.space && O.exclusive === g) clears.push({ op: 'overlay', space: a.space, overlay: oid, on: false });
+        }
+      }
       const then = (thenOf[id] || []).filter(t => kind[t] === 'overlay').map(t => ({ op: 'overlay', space: a.space, overlay: t, on: true }));
-      return then.length ? [{ op: 'fire', space: a.space, look: id }, ...then] : { op: 'fire', space: a.space, look: id };
+      const cmds = [...clears, { op: 'fire', space: a.space, look: id }, ...then];
+      return cmds.length === 1 ? cmds[0] : cmds;
     }
     if (a.space && a.chase) {
       if (!show.fx[lid(a.space, a.chase)]) { report.push(`${where}: chase ${a.chase} not imported`); return null; }

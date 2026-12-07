@@ -17,7 +17,8 @@
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
 //                             "values": { <target>: { <param>: number } } } },
-//     "looks":    { "<id>": { "name", "space", "set": { <target>: { <param>: value } }, "timing": {...}, "tags": [] } },
+//     "looks":    { "<id>": { "name", "space", "set": { <target>: { <param>: value } }, "timing": {...}, "tags": [],
+//                             "releaseExclusive": ["talent"] } },  // TAKE releases overlays in these exclusive groups
 //     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
 //                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
 //     "fx":       { "<id>": { "name", "space", "type": "wave"|"chase"|"random", "targets": [...], ... see fx.js } },
@@ -355,8 +356,14 @@ export function compileShow(raw) {
     checkTiming(L.timing, `Look ${id}`);
     // Look numbers (LOOK 12, LK12) are optional and per space; decimals slot in between, as cue numbers do on Eos.
     if (L.number != null && !(typeof L.number === 'number' && Number.isFinite(L.number) && L.number > 0)) err(`Look ${id}: number must be a number above 0`);
+    let releaseExclusive = null;
+    if (L.releaseExclusive != null) {
+      const xs = Array.isArray(L.releaseExclusive) ? L.releaseExclusive : [L.releaseExclusive];
+      if (!xs.every(x => typeof x === 'string' && x)) err(`Look ${id}: releaseExclusive must be a list of exclusive group names`);
+      else releaseExclusive = xs.map(String);
+    }
     show.looks[id] = { id, name: L.name || id, space: L.space, number: L.number ?? null, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
-      entries: compileSet(L.set, L.space, `Look ${id}`) };
+      releaseExclusive, entries: compileSet(L.set, L.space, `Look ${id}`) };
   });
   dupes(Object.values(show.looks), L => L.space, 'Look number');
 
