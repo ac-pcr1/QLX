@@ -19,8 +19,9 @@
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: tests, then one single-file build per platform
 (`tools/sea/build.mjs`, Node's single executable applications), each started and checked (HTTP, HTTPS, the panel),
 zipped and attached to the GitHub release for that tag. Windows x64, Mac arm64 and x64, Linux x64. Not code-signed yet:
-docs/INSTALL.md has the first-start steps. It can also be run by hand (Actions > Release > Run workflow) for test builds,
-which stay as workflow artifacts.
+docs/INSTALL.md has the first-start steps. It can also be run by hand (Actions > Release builds > Run workflow) for test
+builds, which stay as workflow artifacts. Run by hand with a tag (`v0.4.0`) it builds that tag's code and attaches the
+zips to its release: for a tag whose own run didn't finish. A tag is never moved; a fix is a new patch tag.
 
 Building one locally: `node tools/sea/build.mjs` (needs a git checkout; writes `dist/qlx-<version>-<os>-<arch>`).
 
