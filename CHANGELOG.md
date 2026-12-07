@@ -5,6 +5,7 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 ## Unreleased
 - VIEWER (`/viewer`): the rig in 3D on the live levels (LIVE or STAGE), fixture heads, lens glow, beams and light pools from the KGO 3D studios viewer. Room and rig from a local viewer pack (`--viewer-pack`, `tools/kgo3d-viewer-pack.js`), else from the show.
 - SACN (`/sacn`): sACN monitor on the look server. Sources (CID, name, IP), universes, 512-slot levels, priority and winning source per slot, per-address priority, packet rates, sequence errors, sync, universe discovery, this box's stream and whether it is heard on the network. `--no-sacn-monitor`, `--sacn-monitor`.
+- KGO studio show in the repo: `stations/kgo/main.qlx.json` (716 fixtures, 85 looks, 220 overlays), rebuilt from the Eos export with `tools/eos-to-qlx.js`, with its import report.
 
 ## 0.4.0 (milestone 4: web UI)
 - Web panel on the look server: RUN (PLAYBACK, STAGE, DECK, LOG), EDIT (PROGRAMMER, LIBRARY, GROUPS, PALETTES), SETUP (CONFIG, TRIGGERS, TSL, PATCH, KIOSKS, DECKS, SHOW).

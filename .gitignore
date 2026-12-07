@@ -17,6 +17,9 @@ stations/*/show.history/
 shows/
 stations/*/main.qlx.json
 stations/*/main.eos-import.md
+# The KGO studio show is kept in the repo (AC, Dec 7): nothing proprietary in the studio or the plot.
+!stations/kgo/main.qlx.json
+!stations/kgo/main.eos-import.md
 # viewer packs hold station building models: local only (docs/VIEWER-SACN.md)
 *.glb
 viewer-pack/

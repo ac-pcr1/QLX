@@ -614,7 +614,9 @@ with levels) and makes a show: channels become fixtures (a fixture may sit on a 
 groups, colour and intensity palettes, presets, a home palette, one look or overlay per cue, and the operator
 looks and triggers the map file names. The same show's USITT ASCII export (`--ascii`, optional) adds each
 fixture type's DMX layout and CCT range, and the effect steps the map's hits become chase FX from. Keep the
-exports out of git (`*.csv` and `*.asc` are ignored).
+exports out of git (`*.csv` and `*.asc` are ignored). The KGO studio show built this way is in the repo,
+`stations/kgo/main.qlx.json` with its report `main.eos-import.md`: rerun the command above to rebuild it after an
+importer or map change.
 
 Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5 hit, 6 FX, 7 FX off, 8 release, 9 SAFE.
 

@@ -13,7 +13,7 @@ playback model may not use them as first thought.
 | 0.4.0 | 4 | Web panel (RUN, EDIT, SETUP), colour picker, OTHER parameters and strobe lock, button feedback, single-file builds, HTTPS, installable panel, Eos import, Aputure profiles, demo shows |
 
 On main since 0.4.0 (next release): the 3D VIEWER page (layers, X-RAY, the rig lighting the set, viewer as an add-on)
-and the SACN network monitor.
+and the SACN network monitor. The KGO studio show is in the repo at `stations/kgo/main.qlx.json`.
 
 ## In review
 - PR 19: room builder and plan editor (viewer packs for any space, Eos import).
@@ -40,6 +40,5 @@ and the SACN network monitor.
 - KGO 3D lighting panel: revisit.
 
 ## Decisions waiting on AC
-- The real KGO show stays out of this public repo (current practice); confirm where it lives.
-- Branch `qlx-lighting-panel` on this repo holds runtime files from a push meant for kgo3D, including the real KGO show:
+- Branch `qlx-lighting-panel` on this repo holds runtime files from a push meant for kgo3D, including a copy of the KGO show:
   keep or delete.
