@@ -336,7 +336,6 @@ export function compileShow(raw) {
     }
     S.safe = compileSet(S._rawSafe, S.id, `Space ${S.id} safe`);
     delete S._rawHome; delete S._rawSafe;
-    if (!S.safe.length) warn(`Space ${S.id}: no safe (work light) values; SAFE will do nothing there`);
   }
 
   const checkTiming = (t, where) => {
