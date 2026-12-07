@@ -1,12 +1,18 @@
 # Single-file QLX look server for Windows, Mac and Linux, attached to each release tag (vX.Y.Z).
 # Each runner builds for itself with tools/sea/build.mjs, checks the result starts and serves the panel, and zips it
 # (a zip keeps the Mac binary executable). Run by hand (Actions > Release builds > Run workflow) to build without a
-# release: the zips are then kept as workflow artifacts.
+# release: the zips are then kept as workflow artifacts. Run by hand with a tag (e.g. v0.4.0) to build that tag's code
+# and attach the zips to its release, for a tag whose own run didn't finish.
 name: Release builds
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Build this release tag and attach to its release (blank: test build only)'
+        required: false
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -16,7 +22,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: windows-x64 }
-          - { os: macos-14, name: mac-arm64 }
+          - { os: macos-15, name: mac-arm64 }
           - { os: macos-15-intel, name: mac-x64 }
           - { os: ubuntu-latest, name: linux-x64 }
     runs-on: ${{ matrix.os }}
@@ -25,6 +31,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -56,7 +64,8 @@ jobs:
           name: qlx-${{ matrix.name }}
           path: dist/*.zip
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Attaches whatever built, even if one platform failed.
+    if: ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -67,7 +76,7 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "See CHANGELOG.md. Downloads: docs/INSTALL.md."
           gh release upload "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --clobber

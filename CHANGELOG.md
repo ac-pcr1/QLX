@@ -12,6 +12,11 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Home colour editor, BACK fade, dimmer curves, Companion variables, OSC and RossTalk command lines.
 - SHOW: OPEN SHOW and DOWNLOAD A COPY kept apart; downloads named with date and time.
 - ABOUT page and release check. One version for the Node servers and the Rust server.
+- Colour picker: colour stored as CIE xy and made by each fixture at output; xy chart, hue/sat wheel, CCT and tint, gels (Lee, Rosco, GAM and others), emitter sliders. Drag-to-adjust number fields, kept inside each parameter's range. PROG indicator on every page.
+- OTHER parameters (zoom, strobe, shutter…) typed, recorded and set from PROGRAMMER. Strobe lock, on by default: strobe and shutter held open unless the show allows strobe; SAFE always holds them open.
+- Button feedback on playback buttons: tap, sent, a fill for as long as the fade runs, done.
+- Single-file builds for Windows, Mac and Linux on release tags; HTTPS with the box's own CA; panel and kiosks install as apps (docs/INSTALL.md).
+- Eos CSV import, Aputure fixture profiles (22 models, unconfirmed until tested on real lights), demo shows.
 
 ## 0.3.0 (milestone 3: FX)
 - Wave, chase and random effects with clock-anchored phase; hits as overlays.

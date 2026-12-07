@@ -16,7 +16,7 @@ A Rust build of the same controller, with the same config, API and panel, is in 
 ## Run it
 
 Windows and Mac: download the one-file look server for your platform from the release, no Node needed, and put the
-panel on tablets as an app over HTTPS. See docs/INSTALL.md.
+panel on tablets as an app over HTTPS. See docs/INSTALL.md. What is done and what comes next: docs/ROADMAP.md.
 
 ```
 node src/server.js --sim                    # the default station (stations/default, KGO here)
