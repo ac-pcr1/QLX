@@ -165,6 +165,16 @@ test('editor underlay: load, span the space, fit to the rig, SVG files, clear', 
   assert.deepEqual(svgUl.viewBox, [0, 0, 400, 300]);
   assert.equal(fitUnderlay(spec, 'hall', placed(spec).fixtures), 'no channel symbols on this drawing');
   assert.equal(underlayFromSvg(spec, 'hall', 'x.svg', 'not svg'), null);
+  // An edited copy of the exported sheet: same extent keeps the fit, data-chan symbols kept for FIT.
+  const ul2 = underlayFromEos(spec, 'hall', readEos(ASC), '7');
+  fitUnderlay(spec, 'hall', placed(spec).fixtures);
+  const fitted = { ...spec.spaces[0].underlay };
+  const clean = fitted.svg.replace(/<g data-ms="symbol"(?! data-chan)[\s\S]*?<\/g>/g, '');
+  const back = underlayFromSvg(spec, 'hall', 'clean.svg', clean);
+  assert.deepEqual([back.scale, back.rot, back.x, back.z], [fitted.scale, fitted.rot, fitted.x, fitted.z]);
+  assert.deepEqual(back.symbols.map(s => s[0]).sort(), ul2.symbols.map(s => s[0]).sort());
+  assert.deepEqual(back.symbols.slice().sort(), ul2.symbols.slice().sort());
+  assert.equal(typeof fitUnderlay(spec, 'hall', placed(spec).fixtures), 'object');
   assert.ok(setUnderlay(spec, 'hall', { svg: '<svg/>', viewBox: [10, 10, 50, 50], scale: 2, rot: 0, x: 0, z: 0 }).scale === 2);
   clearUnderlay(spec, 'hall');
   assert.ok(!spec.spaces[0].underlay);

@@ -321,14 +321,25 @@ export function roomFromEosText(text, opts = {}) {
 }
 export function underlayFromEos(spec, spaceId, eos, number) { return setUnderlay(spec, spaceId, sheetUnderlay(eos, number)); }
 
-// Underlay from an SVG file: its viewBox (or width and height) gives the extent.
+// Underlay from an SVG file: its viewBox (or width and height) gives the extent. A magic sheet exported by
+// eos-import.js --svg and cleaned up in a drawing program keeps its channel symbols (data-chan), so FIT still works;
+// loaded over the same sheet (same extent) it keeps the current fit.
 export function underlayFromSvg(spec, spaceId, name, text) {
   const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
   if (!tag) return null;
-  const attr = k => new RegExp(`\\b${k}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
-  let vb = (attr('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-  if (vb.length !== 4 || !vb.every(Number.isFinite)) vb = [0, 0, parseFloat(attr('width')) || 100, parseFloat(attr('height')) || 100];
-  return setUnderlay(spec, spaceId, { name, svg: text, viewBox: vb, symbols: [] });
+  const attr = (t, k) => new RegExp(`\\s${k}\\s*=\\s*["']([^"']*)["']`, 'i').exec(t)?.[1];
+  let vb = (attr(tag, 'viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !vb.every(Number.isFinite)) vb = [0, 0, parseFloat(attr(tag, 'width')) || 100, parseFloat(attr(tag, 'height')) || 100];
+  const symbols = [];
+  for (const m of text.matchAll(/<g\b[^>]*\sdata-chan\s*=\s*["']([^"']+)["'][^>]*>\s*<rect\b([^>]*)>/gi)) {
+    const r = ` ${m[2]}`, [x, y, w, h] = ['x', 'y', 'width', 'height'].map(k => parseFloat(attr(r, k)));
+    // A symbol turns about its own centre (rotate(a cx cy)), so the centre stands either way.
+    if ([x, y, w, h].every(Number.isFinite)) symbols.push([m[1], r2(x + w / 2), r2(y + h / 2)]);
+  }
+  const old = spaceOf(spec, spaceId)?.underlay;
+  const same = old && Array.isArray(old.viewBox) && old.viewBox.length === 4 && old.viewBox.every((v, i) => Math.abs(v - vb[i]) < 0.5);
+  const keep = same ? { scale: old.scale, rot: old.rot, x: old.x, z: old.z, opacity: old.opacity } : {};
+  return setUnderlay(spec, spaceId, { name, svg: text, viewBox: vb, symbols: symbols.length ? symbols : same ? old.symbols || [] : [], ...keep });
 }
 
 // Line the underlay up with the rig: channel symbols on the sheet onto the fixtures placed in this space.
