@@ -119,10 +119,13 @@ export class SacnOutput {
   // targets (a sync packet goes to every target that gets one of its space's universes).
   _send(buf, u, universes = [u]) {
     if (this.onPacket) { try { this.onPacket(buf); } catch {} }
-    const to = this.targets ? this.targets.filter(t => !t.universes || universes.some(x => t.universes.has(x))).map(t => t.ip) : [multicastAddress(u)];
+    // A universe no unicast target takes stays on multicast, so receivers can move to unicast one at a time.
+    const to = this.targets ? this.targets.filter(t => !t.universes || universes.some(x => t.universes.has(x))).map(t => t.ip) : [];
+    if (!this.targets || universes.some(x => this._mc.has(x))) to.push(multicastAddress(u));
     for (const ip of to) this.sock.send(buf, SACN_PORT, ip, e => { if (e) this._err(e); else this.stats.packets++; });
   }
-  // Show universes no unicast target receives (empty with multicast).
+  // Show universes no unicast target receives: they go out multicast (empty with no --unicast).
+  _refreshMulticast() { this._mc = new Set(this.unsent()); }   // once a frame: the patch can change while running
   unsent() {
     if (!this.targets) return [];
     const all = [...new Set(Object.values(this.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)))];
@@ -132,6 +135,7 @@ export class SacnOutput {
   tick() {
     const frames = this.frame();
     this.last = frames;
+    this._refreshMulticast();
     this.stats.frames++;
     for (const S of Object.values(this.show.spaces)) {
       const sync = S.sync || 0;
@@ -153,6 +157,7 @@ export class SacnOutput {
   // Stream terminated, three times (E1.31 6.2.6), so a backup takes over at once.
   stop() {
     clearInterval(this.timer); this.timer = null;
+    this._refreshMulticast();
     for (const S of Object.values(this.show.spaces)) for (const u of Object.keys(S.universes)) {
       const pkt = buildPacket({ cid: this.cid, sourceName: this.sourceName, priority: S.universes[u].priority, sequence: ((this.seq[u] ?? 0) + 1) & 0xff, universe: +u, data: new Uint8Array(512), terminated: true });
       for (let i = 0; i < 3; i++) this._send(pkt, +u);

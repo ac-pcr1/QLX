@@ -44,8 +44,18 @@ test('each universe goes to every target that takes it, sync to targets of that 
   assert.deepEqual(out.unsent(), []);
 });
 
-test('unsent lists universes no target gets; multicast still uses 239.255.x.y', () => {
-  assert.deepEqual(rig('10.0.0.2@1').out.unsent(), [2, 3]);
+test('a universe no unicast target gets stays on multicast', () => {
+  const { out, sent } = rig('10.0.0.2@1');
+  assert.deepEqual(out.unsent(), [2, 3]);
+  out.tick();
+  const data = sent.filter(p => !p.sync);
+  assert.deepEqual(data.filter(p => p.ip === '10.0.0.2').map(p => p.universe), [1]);
+  assert.deepEqual(data.filter(p => p.ip.startsWith('239.255.')).map(p => p.universe).sort(), [2, 3]);
+  assert.ok(!data.some(p => p.universe === 1 && p.ip.startsWith('239.')), 'universe 1 is unicast only');
+  assert.equal(sent.filter(p => p.sync && p.ip.startsWith('239.')).length, 1, 'space a sync also multicast, for universe 2');
+});
+
+test('no --unicast: everything multicast', () => {
   const { out, sent } = rig(null);
   out.tick();
   assert.ok(sent.every(p => p.ip.startsWith('239.255.')));

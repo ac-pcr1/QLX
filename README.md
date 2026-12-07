@@ -638,8 +638,9 @@ Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5
 
 `--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header.
 Unicast to several receivers: a comma list, each IP getting every universe, or only those after `@` (`+` between
-universes, `-` for a range): `--unicast=10.101.1.20,10.101.1.21@3,10.101.1.22@4-6+9`. The start log lists the
-targets and warns about any show universe no target gets; `/api/health` shows them as `unicast` and `sacnUnsent`.
+universes, `-` for a range): `--unicast=10.101.1.20,10.101.1.21@3,10.101.1.22@4-6+9`. A universe no target
+gets stays on multicast, so receivers can move to unicast one at a time. The start log lists both; `/api/health`
+shows them as `unicast` and `sacnMulticast`.
 Unicast leaves on whichever NIC Windows (or the OS) routes to each IP. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
 

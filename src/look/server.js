@@ -180,7 +180,7 @@ export async function startLookServer(opts = {}) {
     health.unicast = out.unicast;
     log(`sACN unicast to ${out.targets.map(t => t.universes ? `${t.ip} (universes ${[...t.universes].join(', ')})` : `${t.ip} (all universes)`).join('; ')}`);
     const miss = out.unsent();
-    if (miss.length) { health.sacnUnsent = miss; warn(`sACN unicast: no target for universe ${miss.join(', ')}: those universes go nowhere`); }
+    if (miss.length) { health.sacnMulticast = miss; log(`sACN multicast (no unicast target): universe ${miss.join(', ')}`); }
   }
   out?.start();
   // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
