@@ -1,6 +1,7 @@
 // QLX viewer: the studio rig in 3D, following the look server's live levels. Taken from the KGO 3D studios viewer
 // (src/studios/build/viewer_app.js there): the fixture heads, lens glow and soft additive beam, the perceptual
-// brightness curve (level^0.55) with a per-type gain, and light pools from the brightest fixtures. Everything else
+// brightness curve (level^0.55) with a per-type gain. The set is lit by real spot lights: lit fixtures are banked by
+// where they aim and where from, and each bank becomes one shadowed spot light (see light()). Everything else
 // in that viewer (building, cable, cameras, jib, green screen, cue player) stays in KGO 3D.
 //
 // Where the rig hangs: a viewer pack (/viewer/pack/rig.json and model.glb, see src/look/viewer-pack.js) when the
@@ -15,12 +16,15 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const qs = new URLSearchParams(location.search);
 const FT = 1;                          // scene units are feet (the KGO 3D models are in feet); metre packs are scaled
-const TRIM = 15, TALENT = 5.2, POOLS = 8;
+const TRIM = 15, TALENT = 5.2, LIGHTS = 24, SHADOWS = 4, CELL = 6;   // CELL: bank size at the target, ft
 
 // ---- renderer, scene, camera ----
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#c').append(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x07090b);
@@ -75,13 +79,21 @@ function makeFixture(id, { pos, target, kind, type }) {
   return { id, g, lens, beam, pos: pos.clone(), target: target.clone(), gain: gainOf(type), level: 0, colour: '#ffffff', k: 0 };
 }
 
-// Light pools: the brightest fixtures each throw a real spot light along their aim (KGO 3D: the 8 brightest).
+// Set light: a fixed set of spot lights (a changing light count recompiles every material). The first SHADOWS
+// cast shadows and take the strongest banks. Intensity is level x throw^2, so a fixture at full gives the same
+// light on its target whatever its trim; EXP sets the exposure.
 const pools = [];
-for (let n = 0; n < POOLS; n++) { const L = new THREE.SpotLight(0xffffff, 0, 90, Math.PI / 7, 0.6, 1.2); scene.add(L, L.target); pools.push(L); }
+for (let n = 0; n < LIGHTS; n++) {
+  const L = new THREE.SpotLight(0xffffff, 0, 0, 0.5, 0.5, 2);
+  if (n < SHADOWS) { L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.bias = -0.0005; L.shadow.normalBias = 0.05; L.shadow.radius = 3; L.shadow.camera.near = 3; L.shadow.camera.far = 200; }
+  scene.add(L, L.target); pools.push(L);
+}
+const HALF = { spot: 0.2, fresnel: 0.38, panel: 0.6 };   // beam half angle by kind, rad
+const LUX = 15;                                          // light on the target from one fixture at full
 
 // ---- state ----
 const S = { show: null, space: null, pack: null, rig: null, fx: new Map(), order: [], unplaced: 0, linked: false, src: store.get('qlx.viewer.src') || 'live',
-  beams: store.get('qlx.viewer.beams') !== '0', pools: store.get('qlx.viewer.pools') !== '0', fps: 0, levelsAt: 0, model: null };
+  beams: store.get('qlx.viewer.beams') !== '0', pools: store.get('qlx.viewer.light') !== '0', fps: 0, levelsAt: 0, model: null };
 
 function info() {
   const placed = S.fx.size, n = S.order.length;
@@ -102,7 +114,7 @@ function floorFor(box) {
   if (S.model) return;
   const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const w = Math.max(40, size.x + 20), d = Math.max(30, size.z + 20);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.9 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.9 })); floor.receiveShadow = true;
   floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, 0, c.z); floor.userData.floor = true; world.add(floor);
   const grid = new THREE.GridHelper(Math.max(w, d), Math.round(Math.max(w, d) / 4), 0x3a404a, 0x2e333b); grid.position.set(c.x, 0.02, c.z); grid.userData.floor = true; world.add(grid);
   // Pipe grid at trim (16 ft, as the KGO studio rigging grid).
@@ -171,15 +183,37 @@ function applyLevels(sw) {
     f.beam.material.uniforms.k.value = Math.min(1.4, f.k) * 0.55;
     f.beam.visible = S.beams && f.level > 0;
   });
-  // Pools: the brightest POOLS fixtures.
-  const top = [...S.fx.values()].filter(f => f.level > 0).sort((a, b) => b.k - a.k).slice(0, POOLS);
-  pools.forEach((L, n) => {
-    const f = S.pools ? top[n] : null;
-    if (!f) { L.intensity = 0; return; }
-    L.position.copy(f.pos); L.target.position.copy(f.target); L.color.set(f.colour);
-    L.intensity = 900 * Math.min(1.4, f.k); L.distance = f.pos.distanceTo(f.target) * 3;
-  });
+  light();
   S.levelsAt = Date.now();
+}
+// Bank the lit fixtures: same CELL at the target and the same side it comes from (or straight down), weighted by
+// linear level. The strongest LIGHTS banks become lights; the rest add their level to the nearest of those.
+const lin = new THREE.Color();
+function light() {
+  const banks = new Map();
+  if (S.pools) for (const f of S.fx.values()) {
+    if (!(f.level > 0)) continue;
+    const w = (f.level / 100) * f.gain, dx = f.pos.x - f.target.x, dz = f.pos.z - f.target.z, h = Math.hypot(dx, dz);
+    const side = h < Math.abs(f.pos.y - f.target.y) * 0.35 ? 'T' : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'E' : 'W') : (dz > 0 ? 'S' : 'N');
+    const key = `${Math.floor(f.target.x / CELL)},${Math.floor(f.target.z / CELL)},${side}`;
+    let b = banks.get(key);
+    if (!b) banks.set(key, b = { w: 0, p: new THREE.Vector3(), t: new THREE.Vector3(), c: new THREE.Color(0, 0, 0), half: 0, lo: f.target.clone(), hi: f.target.clone() });
+    lin.set(f.colour);
+    b.w += w; b.p.addScaledVector(f.pos, w); b.t.addScaledVector(f.target, w); b.c.add(lin.multiplyScalar(w)); b.half += HALF[f.kind] * w;
+    b.lo.min(f.target); b.hi.max(f.target);
+  }
+  const all = [...banks.values()].sort((a, b) => b.w - a.w), top = all.slice(0, LIGHTS);
+  for (const b of top) { b.e = b.w; b.p.divideScalar(b.w); b.t.divideScalar(b.w); }
+  for (const b of all.slice(LIGHTS)) { const t = b.t.clone().divideScalar(b.w); let n = top[0], d = Infinity; for (const x of top) { const dd = x.t.distanceTo(t); if (dd < d) { d = dd; n = x; } } n.e += b.w; }
+  pools.forEach((L, n) => {
+    const b = top[n];
+    if (!b) { L.intensity = 0; return; }
+    const d = Math.max(4, b.p.distanceTo(b.t)), r = b.hi.distanceTo(b.lo) / 2;
+    L.position.copy(b.p); L.target.position.copy(b.t);
+    L.color.copy(b.c.multiplyScalar(1 / b.w)); const m = Math.max(L.color.r, L.color.g, L.color.b); if (m > 0) L.color.multiplyScalar(1 / m);
+    L.angle = Math.min(1.25, b.half / b.w + Math.atan(r / d)); L.penumbra = 0.55;
+    L.intensity = LUX * b.e * d * d;
+  });
 }
 
 // ---- feed ----
@@ -206,16 +240,57 @@ function spaces() {
 $('#space').onchange = e => { S.space = e.target.value; store.set('qlx.viewer.space', S.space); S.framed = false; buildRig(); };
 function seg() { for (const b of $('#src').children) b.classList.toggle('sel', b.dataset.v === S.src); }
 for (const b of $('#src').children) b.onclick = () => { S.src = b.dataset.v; store.set('qlx.viewer.src', S.src); seg(); subscribe(); };
-const toggles = () => { $('#beams').classList.toggle('on', S.beams); $('#pools').classList.toggle('on', S.pools); for (const f of S.fx.values()) f.beam.visible = S.beams && f.level > 0; if (!S.pools) pools.forEach(L => { L.intensity = 0; }); };
+const toggles = () => { $('#beams').classList.toggle('on', S.beams); $('#pools').classList.toggle('on', S.pools); for (const f of S.fx.values()) f.beam.visible = S.beams && f.level > 0; light(); };
 $('#beams').onclick = () => { S.beams = !S.beams; store.set('qlx.viewer.beams', S.beams ? '1' : '0'); toggles(); };
-$('#pools').onclick = () => { S.pools = !S.pools; store.set('qlx.viewer.pools', S.pools ? '1' : '0'); toggles(); };
+$('#pools').onclick = () => { S.pools = !S.pools; store.set('qlx.viewer.light', S.pools ? '1' : '0'); toggles(); };
 $('#frame').onclick = () => frame(false);
 const amb = () => { const a = +$('#amb').value / 100; hemi.intensity = 0.05 + 1.4 * a; sun.intensity = 0.05 + 1.0 * a; store.set('qlx.viewer.amb', $('#amb').value); };
 $('#amb').value = store.get('qlx.viewer.amb') || 35; $('#amb').oninput = amb; amb();
+const exp = () => { renderer.toneMappingExposure = Math.pow(2, (+$('#exp').value - 50) / 20); store.set('qlx.viewer.exp', $('#exp').value); };
+$('#exp').value = store.get('qlx.viewer.exp') || 50; $('#exp').oninput = exp; exp();
+// ---- model layers: rig.layers toggles (KGO pack: WALLS, GRID), X-RAY makes rig.xray nodes see-through ----
+S.off = new Set((() => { try { return JSON.parse(store.get('qlx.viewer.off') || '[]'); } catch { return []; } })());
+S.xray = store.get('qlx.viewer.xray') === '1';
+const startsAny = (name, list) => (list || []).some(p => name.startsWith(p));
+const topOf = o => { while (o.parent && o.parent !== S.model) o = o.parent; return o; };
+function modelVis() {
+  if (!S.model) return;
+  const L = Object.entries(S.rig?.layers || {});
+  for (const o of S.model.children) o.visible = o.userData.base !== false && !L.some(([k, ps]) => S.off.has(k) && startsAny(o.name, ps));
+  for (const b of $('#layers').querySelectorAll('[data-layer]')) b.classList.toggle('on', !S.off.has(b.dataset.layer));
+}
+function xray() {
+  $('#xray').classList.toggle('on', S.xray);
+  if (!S.model) return;
+  const list = S.rig?.xray;
+  S.model.traverse(o => {
+    if (!o.isMesh) return;
+    const on = S.xray && (!list || startsAny(topOf(o).name, list));
+    if (on && !o.userData.xmat) {
+      o.userData.xmat = o.material;
+      const see = m => { const c = m.clone(); c.transparent = true; c.opacity = 0.12; c.depthWrite = false; return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(see) : see(o.material);
+    } else if (!on && o.userData.xmat) {
+      [].concat(o.material).forEach(m => m.dispose()); o.material = o.userData.xmat; delete o.userData.xmat;
+    }
+  });
+}
+function layerButtons() {
+  const row = $('#layers'); row.hidden = false;
+  for (const b of row.querySelectorAll('[data-layer]')) b.remove();
+  for (const k of Object.keys(S.rig?.layers || {})) {
+    const b = document.createElement('button'); b.dataset.layer = k; b.textContent = k.toUpperCase(); b.title = `Show or hide ${k.toLowerCase()}`;
+    b.onclick = () => { S.off.has(k) ? S.off.delete(k) : S.off.add(k); store.set('qlx.viewer.off', JSON.stringify([...S.off])); modelVis(); };
+    row.insertBefore(b, $('#xray'));
+  }
+}
+$('#xray').onclick = () => { S.xray = !S.xray; store.set('qlx.viewer.xray', S.xray ? '1' : '0'); xray(); };
+
 addEventListener('keydown', e => {
   if (e.target.closest('input,select')) return;
+  if (e.key === 'x' || e.key === 'X') { $('#xray').click(); return; }
   if (e.key === 'b' || e.key === 'B') $('#beams').click();
-  else if (e.key === 'p' || e.key === 'P') $('#pools').click();
+  else if (e.key === 'l' || e.key === 'L' || e.key === 'p' || e.key === 'P') $('#pools').click();
   else if (e.key === 'f' || e.key === 'F') frame(false);
 });
 
@@ -244,8 +319,8 @@ async function start() {
         // show: name prefixes of the top-level nodes to keep (a building model holds far more than the studio);
         // hide: node names to drop; clip: the box the model is cut to.
         const keep = Array.isArray(S.rig?.show) && S.rig.show.length ? S.rig.show : null, hide = new Set(S.rig?.hide || []);
-        if (keep) for (const o of g.scene.children) if (!keep.some(p => o.name.startsWith(p))) o.visible = false;
-        g.scene.traverse(o => { if (hide.has(o.name)) o.visible = false; });
+        for (const o of g.scene.children) o.userData.base = (!keep || keep.some(p => o.name.startsWith(p))) && !hide.has(o.name);
+        g.scene.traverse(o => { if (o.parent !== g.scene && hide.has(o.name)) o.visible = false; });
         const cl = S.rig?.clip;
         if (cl) {
           const mn = new THREE.Vector3().fromArray(cl.min).multiplyScalar(scale), mx = new THREE.Vector3().fromArray(cl.max).multiplyScalar(scale);
@@ -253,7 +328,9 @@ async function start() {
           renderer.localClippingEnabled = true;
           g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = planes; m.clipShadows = true; } });
         }
+        g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         S.model = g.scene; world.add(g.scene);
+        layerButtons(); modelVis(); xray();
         for (const o of [...world.children]) if (o.userData.floor) world.remove(o);
       }, undefined, err => { S.pack.problems = [...(S.pack.problems || []), `model.glb: ${err.message || err}`]; info(); });
     }

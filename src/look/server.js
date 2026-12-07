@@ -13,7 +13,7 @@
 // RossTalk verb and an OSC message all land as the same command in the same trigger log.
 //
 // Options: --port=8080 --host=, --rosstalk=7788 --closures=7789 --osc=8000 (0 = off), --no-sacn, --unicast=, --iface=,
-// --no-tsl, --no-sacn-monitor (or --sacn-monitor with --no-sacn), --viewer-pack=dir, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
+// --no-tsl, --no-sacn-monitor (or --sacn-monitor with --no-sacn), --no-viewer, --viewer-pack=dir, --state=file, --log=file, --setup-pin=nnnn (or QLX_SETUP_PIN), --setup-timeout=30 (minutes),
 // --https-port=8443, --no-https, --cert=file --key=file (own certificate), --tls-dir=dir (default ~/QLX/tls), --version.
 //
 // The Setup PIN guards the Setup pages only (AC, Dec 6): config, triggers, TSL, universes and patch. Looks,
@@ -177,8 +177,11 @@ export async function startLookServer(opts = {}) {
     unicast: opts.unicast || null, iface: opts.iface, onError: e => { health.sacnError = e.message; }, onPacket: mon ? buf => mon.ingest(buf, {}, { tap: true }) : null });
   if (mon && out) mon.ownCid = out.cid.toString('hex');
   out?.start();
-  // Viewer pack (the VIEWER page's 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
-  const packDir = viewerPackDir(opts);
+  // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
+  // same level feed as any client. Off with --no-viewer, or when public/viewer is not installed (a build without it).
+  // Viewer pack (its 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
+  const viewerOn = opts.viewer !== false && fs.existsSync(path.join(PUBLIC, 'viewer', 'index.html'));
+  const packDir = viewerOn ? viewerPackDir(opts) : null;
   const tsl = opts.tsl === false ? null : new TslOut();
   let tslForce = 0;
   const tslTargets = () => {
@@ -408,7 +411,7 @@ export async function startLookServer(opts = {}) {
     started: new Date(health.started).toISOString(), uptime: Math.round((Date.now() - health.started) / 1000),
     show: { name: engine.show.name, file: showPath || null, station: station ?? null },
     ports: { http: server.address()?.port ?? null, https: secure?.address()?.port ?? null, rosstalk: rtPort || null, closures: ccPort || null, osc: oscPort || null },
-    sacn: !!out, tsl: !!tsl, update: updates.status(),
+    sacn: !!out, tsl: !!tsl, viewer: viewerOn, update: updates.status(),
     https: tlsInfo && { port: secure?.address()?.port ?? null, ca: tlsInfo.caName, fingerprint: tlsInfo.caFingerprint, own: !tlsInfo.caDer, expires: tlsInfo.expires,
       names: [...tlsInfo.names.dns, ...tlsInfo.names.ips], outside: tlsInfo.outside, error: tlsError },
   });
@@ -651,7 +654,7 @@ export async function startLookServer(opts = {}) {
       if (mon.watched.size >= 64 && !mon.watched.has(u)) return { ok: false, message: 'WATCH LIMIT 64 UNIVERSES' };
       return mon.watch(u) ? { ok: true } : { ok: false, message: 'UNIVERSE 1-63999' };
     },
-    'GET /api/viewer': () => ({ ok: true, pack: viewerPackInfo(packDir) }),
+    'GET /api/viewer': () => (viewerOn ? { ok: true, pack: viewerPackInfo(packDir) } : { ok: false, message: 'VIEWER OFF' }),
     'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -702,6 +705,7 @@ export async function startLookServer(opts = {}) {
       if (url.pathname === '/' || url.pathname === '/setup' || url.pathname === '/setup/') return serveFile(res, 'look/index.html');
       if (url.pathname === '/status') return serveFile(res, 'look/status.html');
       if (url.pathname === '/sacn' || url.pathname === '/sacn/') return serveFile(res, 'sacn/index.html');
+      if (!viewerOn && /^\/viewer(\/|$)/.test(url.pathname)) return send(res, 404, 'not found', 'text/plain');
       if (url.pathname === '/viewer' || url.pathname === '/viewer/') return serveFile(res, 'viewer/index.html');
       // The viewer pack: two fixed file names from the pack folder, nothing else from it.
       const pk = url.pathname.match(/^\/viewer\/pack\/([a-z.]+)$/);
@@ -821,7 +825,7 @@ export async function startLookServer(opts = {}) {
   });
   log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, sACN monitor ${mon ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  log(`  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn`);
+  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
   return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 
@@ -832,7 +836,7 @@ export function main(argv) {
   const num = v => (v === undefined ? undefined : +v);
   return startLookServer({
     show: a.show, station: a.station, data: a.data, shows: a.shows ?? process.env.QLX_SHOWS, port: num(a.port), host: a.host, rosstalk: num(a.rosstalk), closures: num(a.closures), osc: num(a.osc),
-    sacn: a['no-sacn'] ? false : undefined, sacnMonitor: a['no-sacn-monitor'] ? false : a['sacn-monitor'] ? true : undefined, viewerPack: a['viewer-pack'] ?? process.env.QLX_VIEWER_PACK, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
+    sacn: a['no-sacn'] ? false : undefined, sacnMonitor: a['no-sacn-monitor'] ? false : a['sacn-monitor'] ? true : undefined, viewer: a['no-viewer'] ? false : undefined, viewerPack: a['viewer-pack'] ?? process.env.QLX_VIEWER_PACK, tsl: a['no-tsl'] ? false : undefined, unicast: a.unicast, iface: a.iface, state: a.state, log: a.log,
     setupPin: a['setup-pin'] ?? process.env.QLX_SETUP_PIN, setupTimeout: a['setup-timeout'], updateCheck: !a['no-update-check'],
     // HTTPS on by default beside HTTP: --no-https, --https-port=8443, --cert=… --key=… (own certificate), --tls-dir=…
     https: !a['no-https'] && process.env.QLX_HTTPS !== '0', httpsPort: num(a['https-port']), cert: a.cert, key: a.key, tlsDir: a['tls-dir'] ?? process.env.QLX_TLS_DIR,
