@@ -262,7 +262,7 @@
       park ? h('span', { class: 'chipp', title: 'Parked addresses. They survive TAKE and CLEAR MANUAL. P = parked.' }, `P PARK ${park}`) : null,
       h('span', { class: lx.connected ? 'ok' : 'bad' }, lx.connected ? 'LINK' : 'NO LINK'),
       h('span', { class: p.standalone ? 'idle' : (p.peer?.alive ? 'ok' : 'bad') }, p.standalone ? 'SINGLE' : `${(p.role || '').toUpperCase()} ${p.node || ''}${p.peer?.alive ? ' · PEER OK' : ' · NO PEER'}`),
-      h('span', { class: out?.disabled ? 'idle' : 'ok' }, out?.disabled ? 'sACN OFF' : 'sACN OUT'),
+      h('span', { class: out?.disabled || out?.mode === 'off' ? 'idle' : out?.mode === 'backup' ? 'warn' : 'ok' }, out?.disabled || out?.mode === 'off' ? 'sACN OFF' : out?.mode === 'backup' ? 'sACN BACKUP' : 'sACN OUT'),
       h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
   }
   let pending = false;
@@ -307,6 +307,15 @@
     { const r = lx.editCmd?.(t.toUpperCase().replace(/\s+/g, ' ')); if (r != null) return r; }
     // the space the page is showing (SUBS, GROUPS, CUES pick one); RUN pages use the panel's studio
     const S = (lx.cmdSpace && lx.space(lx.cmdSpace)) || lx.studio, sp = S?.id, U = t.toUpperCase();
+    // SACN · SACN ON|BACKUP|OFF · SACN 10.101.1.5 ON|OFF · SACN ROUTE (OS route, no NIC list). This machine only.
+    { const q = raw.trim().toUpperCase().replace(/\s+/g, ' '), sm = q.match(/^SACN(?: (ON|BACKUP|OFF|ROUTE)| (\d+\.\d+\.\d+\.\d+) (ON|OFF))?$/);
+      if (/^SACN\b/.test(q)) {
+        if (!sm) return 'SACN · SACN ON|BACKUP|OFF · SACN <ip> ON|OFF · SACN ROUTE';
+        const r = sm[1] || sm[2] ? await backend.call('POST', '/api/sacn/out', sm[2] ? { nic: sm[2], on: sm[3] === 'ON' } : sm[1] === 'ROUTE' ? { nics: null } : { mode: sm[1].toLowerCase() }).catch(e => ({ ok: false, message: e.message }))
+          : await backend.call('GET', '/api/sacn/out').catch(e => ({ ok: false, message: e.message }));
+        lx.sacnOut = r?.ok === false ? lx.sacnOut : r; lx.render?.();
+        return r?.ok === false ? `REFUSED · ${r.message || ''}` : r.message ? r.message.toUpperCase() : `SACN ${String(r.mode).toUpperCase()} · ${r.sending.length ? r.sending.join(' + ') : 'NO NIC'}`;
+      } }
     // CH 101, CH 101 THRU 105 + 110: channel numbers map through the patch to the intensity address.
     const patch = lx._cmdPatch?.[sp] || (lx._cmdPatch = { ...lx._cmdPatch, [sp]: await backend.call('GET', `/api/spaces/${sp}/patch`) })[sp];
     const chAddr = n => {
@@ -1649,11 +1658,35 @@
     dirty();
   }
 
+  // sACN OUT on this machine: mode and the NICs that send. Every click goes through the command line (SACN …).
+  // Per copy: the A and B PCs each keep their own, nothing goes to the peer.
+  let soAt = 0;
+  function drawSacnOut(el) {
+    if (Date.now() - soAt > 3000) { soAt = Date.now(); backend.call('GET', '/api/sacn/out').then(r => { if (r?.ok !== false) { lx.sacnOut = r; schedule(); } }).catch(() => {}); }
+    const o = lx.sacnOut;
+    const k = JSON.stringify(o || null); if (el.dataset.k === k) return; el.dataset.k = k;
+    if (!o) return el.replaceChildren(h('div', { class: 'hd' }, 'sACN OUT'), h('div', { class: 'note' }, 'LOADING…'));
+    const run = line => lx.cmdRun?.(line);
+    el.replaceChildren(
+      h('div', { class: 'hd' }, 'sACN OUT', h('span', { class: 'tag' + (o.mode === 'on' ? '' : ' warn') }, o.disabled ? 'DISABLED' : o.mode.toUpperCase()),
+        h('span', { class: 'r' }, h('div', { class: 'seg' }, [['on', 'ON'], ['backup', 'BACKUP'], ['off', 'OFF']].map(([m, t]) =>
+          h('button', { class: o.mode === m ? 'sel' : '', onclick: () => run(`SACN ${t}`) }, t))))),
+      h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['OUT', 'NIC', 'IP', 'PKTS'].map(x => h('th', {}, x)))),
+        h('tbody', {}, o.nics.map(n => h('tr', { class: n.up ? '' : 'warn' },
+          h('td', {}, h('input', { type: 'checkbox', checked: n.on, disabled: !!o.unicast, onchange: e => run(`SACN ${n.ip} ${e.target.checked ? 'ON' : 'OFF'}`) })),
+          h('td', {}, n.up ? n.name : 'DOWN'), h('td', {}, h('code', {}, n.ip)),
+          h('td', { class: n.errors ? 'warn' : 'dim', title: n.lastError || '' }, n.on || o.osRoute ? `${n.packets}${n.errors ? ` · ${n.errors} ERR` : ''}` : '—'))))),
+      h('div', { class: 'row', style: { marginTop: '6px', fontSize: '12px' } },
+        h('span', { class: o.sending.length ? 'dim' : 'warn' }, `SENDING ${o.sending.length ? o.sending.join(' + ') : 'NONE'}`),
+        o.unicast ? h('span', { class: 'tag warn' }, `UNICAST ${o.unicast}`) : null,
+        o.osRoute ? h('span', { class: 'tag' }, 'OS ROUTE') : h('button', { onclick: () => run('SACN ROUTE') }, 'OS ROUTE')));
+  }
+
   lx.addPage('setup', 'SETUP', (root) => {
     if (!C || !root.contains(C.el)) {
       cfg = null;
-      const st = h('div', { class: 'panel' }), sp = h('div', { class: 'panel' }), tp = h('div', { class: 'panel tpanel' });
-      C = { el: h('div', { class: 'pad cfgp' }, h('div', { class: 'cfgl' }, st, sp), tp), st, sp, tp, key: null, kind: C?.kind || 'rosstalk', draft: null, fired: {} };
+      const st = h('div', { class: 'panel' }), so = h('div', { class: 'panel' }), sp = h('div', { class: 'panel' }), tp = h('div', { class: 'panel tpanel' });
+      C = { el: h('div', { class: 'pad cfgp' }, h('div', { class: 'cfgl' }, st, so, sp), tp), st, so, sp, tp, key: null, kind: C?.kind || 'rosstalk', draft: null, fired: {} };
       root.replaceChildren(C.el);
     }
     if (!cfg) { cfg = {}; loadCfg(); loadFired(); }
@@ -1666,8 +1699,9 @@
         h('span', {}, 'ROLE'), h('b', {}, (lx.state.role || '—').toUpperCase()),
         h('span', {}, 'PEER'), h('b', {}, hl.peer?.standalone ? 'SINGLE' : hl.peer?.peer ? `${hl.peer.peer.node || ''} ${hl.peer.peer.alive ? 'ALIVE' : 'DOWN'}` : '—'),
         h('span', {}, 'ROSSTALK'), h('b', {}, hl.rosstalk ? `${hl.rosstalk.listening ? `LISTENING :${hl.rosstalk.port ?? ''}` : 'DOWN'} · ${hl.rosstalk.clients ?? 0} CLIENTS` : '—'),
-        h('span', {}, 'sACN OUT'), h('b', {}, hl.sacnOut?.disabled ? 'DISABLED' : 'ON'),
+        h('span', {}, 'sACN OUT'), h('b', {}, hl.sacnOut?.disabled ? 'DISABLED' : `${(hl.sacnOut?.mode || 'on').toUpperCase()} · ${(hl.sacnOut?.nics || []).join(' + ') || 'NO NIC'}`),
         h('span', {}, 'sACN IN'), h('b', {}, `${(hl.sacnIn?.sources || []).length} SOURCES`)));
+    drawSacnOut(C.so);
     const live = new Map((lx.state.spaces || []).map(s => [s.id, s]));
     C.sp.replaceChildren(
       h('div', { class: 'hd' }, 'SPACES', h('span', { class: 'r dim' }, 'CLICK TO OPEN')),

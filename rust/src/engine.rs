@@ -244,6 +244,8 @@ pub struct Engine {
     pub now: Clock,
     /// 'leader' sends at the space priority, 'follower' at the backup priority, 'syncing' sends nothing.
     pub output_role: String,
+    /// sACN out mode BACKUP (Config, per machine): a standby PC sends at the backup priority even when it leads.
+    pub sacn_backup: bool,
     /// a follower mirrors the leader: no sensor, shutoff or hit-timer decisions of its own
     pub passive: bool,
     pub looks_tag: String,
@@ -297,7 +299,7 @@ impl Engine {
             return Err(format!("Station file has {} problem{}:\n  {}", n, if n > 1 { "s" } else { "" }, chk.errors.join("\n  ")));
         }
         let mut e = Engine {
-            ctl: config.controller.clone(), now, output_role: "leader".into(), passive: false, looks_tag: String::new(),
+            ctl: config.controller.clone(), now, output_role: "leader".into(), sacn_backup: false, passive: false, looks_tag: String::new(),
             spaces: IndexMap::new(), looks: IndexMap::new(), logs: vec![], changed: true, looks_dirty: false,
             station: crate::station::station_of(&config.raw), panel: crate::station::resolve_panel(&config.raw), warnings: chk.warnings,
             product: { let mut p = crate::station::product_of(&config.raw); p["logo"] = Value::Null; p },
@@ -1354,7 +1356,7 @@ impl Engine {
     pub fn outputs(&self) -> BTreeMap<u16, OutUniverse> {
         let mut out: BTreeMap<u16, OutUniverse> = BTreeMap::new();
         if self.output_role == "syncing" { return out; }
-        let follower = self.output_role == "follower";
+        let follower = self.output_role == "follower" || self.sacn_backup;
         let mut panic_on: std::collections::BTreeSet<u16> = Default::default();
         for s in self.spaces.values() {
             for u in &s.universes {

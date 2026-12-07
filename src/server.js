@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.js';
-import { SacnSender, SacnReceiver } from './sacn.js';
+import { SacnSender, SacnReceiver, listNics, normalizeOutCfg, outTargets, outView, editOutCfg } from './sacn.js';
 import { WsHub } from './ws.js';
 import { startRossTalk, startClosureUdp } from './inputs.js';
 import { execCommand, encodeB64 } from './commands.js';
@@ -141,13 +141,48 @@ health.started = Date.now();
 // ---------- sACN ----------
 const allUniverses = [...new Set([...engine.spaces.values()].flatMap(S => S.universes))].map(Number).sort((a, b) => a - b);
 let sender = null, receiver = null;
+// Output NICs and mode, per machine (not sent to the peer): see sacn.js. --iface=<ip> seeds it on a first start.
+const sacnOutFile = path.join(dataDir, 'sacn-out.json');
+let sacnOut;
+try { sacnOut = normalizeOutCfg(JSON.parse(fs.readFileSync(sacnOutFile, 'utf8'))); }
+catch { sacnOut = normalizeOutCfg(typeof args.iface === 'string' ? { nics: [args.iface] } : {}); }
+engine.sacnBackup = sacnOut.mode === 'backup';
+let nicsNow = listNics();
 if (!args['no-sacn']) {
   sender = new SacnSender({
     sourceName: `${(ctl.sacn?.sourceName || engine.product.name).replace(/-Primary$/, '')}-${nodeName}`,
     unicast: typeof args.unicast === 'string' ? args.unicast : null,
-    iface: typeof args.iface === 'string' ? args.iface : undefined,
+    ifaces: outTargets(sacnOut, nicsNow).targets,
   });
   receiver = new SacnReceiver({ universes: allUniverses, ignoreCid: sender.cid, onError: e => { health.sacnIn = { error: e.message }; } });
+}
+// A NIC that was down at start (cable out, DHCP late) is picked up when it comes up.
+setInterval(() => {
+  const n = listNics();
+  if (JSON.stringify(n) === JSON.stringify(nicsNow)) return;
+  nicsNow = n;
+  sender?.setInterfaces(outTargets(sacnOut, nicsNow).targets);
+  stateDirty = true;
+}, 5000).unref();
+function sacnOutView() {
+  return { ok: true, ...outView(sacnOut, nicsNow, sender?.nicStats() || {}), disabled: !sender, unicast: sender?.unicast || null };
+}
+function setSacnOut(b, by = 'Programmer') {
+  let next;
+  try { next = editOutCfg(sacnOut, b || {}, nicsNow); } catch (e) { return { ok: false, message: e.message }; }
+  const was = sacnOut;
+  sacnOut = next;
+  fs.writeFileSync(sacnOutFile + '.tmp', JSON.stringify(sacnOut, null, 1)); fs.renameSync(sacnOutFile + '.tmp', sacnOutFile);
+  engine.sacnBackup = sacnOut.mode === 'backup';
+  if (sender) {
+    if (sacnOut.mode === 'off' && was.mode !== 'off') sender.terminate(allUniverses);
+    sender.setInterfaces(outTargets(sacnOut, nicsNow).targets);
+  }
+  const v = sacnOutView();
+  const message = `sACN out ${sacnOut.mode.toUpperCase()} · ${v.sending.length ? v.sending.join(' + ') : 'NO NIC'}`;
+  engine.log('setup', { by, message });
+  stateDirty = true;
+  return { ...v, message };
 }
 
 // ---------- inputs ----------
@@ -282,7 +317,7 @@ setInterval(() => {
   }
   const changed = engine.tick();
   const now = Date.now();
-  if (sender) {
+  if (sender && sacnOut.mode !== 'off') {
     const out = engine.outputs();
     sender.send(out, { force: now - lastSacnForce > 1000 });
     if (now - lastSacnForce > 1000) lastSacnForce = now;
@@ -315,7 +350,7 @@ function fullHealth() {
     station: engine.station,
     peer: peer.status(),
     uptimeSec: Math.round((Date.now() - health.started) / 1000),
-    sacnOut: sender ? { ...sender.stats, universes: allUniverses, source: sender.sourceName } : { disabled: true },
+    sacnOut: sender ? { ...sender.stats, universes: allUniverses, source: sender.sourceName, mode: sacnOut.mode, nics: sacnOutView().sending } : { disabled: true },
     sacnIn: receiver ? { sources: receiver.seen() } : { disabled: true },
     wsClients: [...hub.clients].map(c => ({ name: c.name || null, addr: c.addr, since: c.since })),
   };
@@ -369,6 +404,9 @@ route('GET', '/api/spaces/:id/source', (q, p) => engine.sourceOf(p.id, q.get('ad
 route('GET', '/api/looks/:space/:look/history', (q, p) => engine.history(p.space, p.look) || { error: 'not found' });
 
 // ---------- Setup (programmer only): patch, groups, palettes ----------
+// sACN out on this machine: mode ON/BACKUP/OFF and which NICs send. Per copy, never sent to the peer.
+prog('GET', '/api/sacn/out', () => sacnOutView());
+prog('POST', '/api/sacn/out', (q, p, b) => setSacnOut(b));
 route('GET', '/api/setup/whoami', (q, p, b, req) => ({ ok: true, programmer: isProgrammer(req), enabled: true, pinSet: !!engine.programmerAccess(), timeoutMin: progTimeoutMs / 60000 }));
 // Unlock Setup with the shared PIN: the answer carries this tab's session.
 route('POST', '/api/setup/unlock', (q, p, b, req) => {
@@ -609,7 +647,7 @@ server.listen(httpPort, bindHost, () => {
 function shutdown() {
   engine.log('system', { message: 'Stopping' });
   hub.close();
-  if (sender) sender.close(engine.outputs());
+  if (sender) sender.close(sacnOut.mode === 'off' ? {} : engine.outputs());
   setTimeout(() => process.exit(0), 300);
 }
 process.on('SIGINT', shutdown);
