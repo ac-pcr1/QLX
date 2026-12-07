@@ -636,7 +636,12 @@ Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5
 `examples/demos.json` lists each demo's id, file, name and description for the demo picker. Add a new demo there too;
 `npm test` fails if a file in `examples/` is missing from it.
 
-`--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header. State is saved on every
+`--no-sacn`, `--unicast=`, `--iface=`, `--state=`, `--log=` as in the file's header.
+Unicast to several receivers: a comma list, each IP getting every universe, or only those after `@` (`+` between
+universes, `-` for a range): `--unicast=10.101.1.20,10.101.1.21@3,10.101.1.22@4-6+9`. A universe no target
+gets stays on multicast, so receivers can move to unicast one at a time. The start log lists both; `/api/health`
+shows them as `unicast` and `sacnMulticast`.
+Unicast leaves on whichever NIC Windows (or the OS) routes to each IP. State is saved on every
 change and restored at start; every trigger goes to `<show>.log.jsonl`. SIGHUP reloads the show file.
 
 ## Look engine web UI (milestone 4)

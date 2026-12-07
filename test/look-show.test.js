@@ -59,7 +59,7 @@ test('profiles: bicolour needs both emitters, slots must fit the footprint', () 
   has(errorsOf(d => { d.profiles['rgbw-par'].modes['4ch'].slots[1].ch = 1; }), /ch 1 is used by both red and green/);
 });
 
-test('warnings: out-of-range values, parameters a fixture lacks, no safe values', () => {
+test('warnings: out-of-range values, parameters a fixture lacks; a space with no safe values is not one', () => {
   const d = sample();
   d.looks.day.set.backs = { intensity: 140, hue: 20 };
   delete d.spaces.flash1.safe;
@@ -67,7 +67,7 @@ test('warnings: out-of-range values, parameters a fixture lacks, no safe values'
   assert.deepEqual(r.errors, []);
   assert.ok(r.warnings.some(w => /backs\.intensity: 140 is outside 0\.\.100/.test(w)));
   assert.ok(r.warnings.some(w => /backs\.hue: no fixture in backs has a hue parameter/.test(w)));
-  assert.ok(r.warnings.some(w => /Space flash1: no safe/.test(w)));
+  assert.ok(!r.warnings.some(w => /no safe/.test(w)), 'no SAFE values is a normal setup, not a warning');
 });
 
 test('a fixture named alone wins over a group it is in', () => {
