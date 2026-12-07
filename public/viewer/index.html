@@ -16,12 +16,20 @@
   <div class="row"><select id="space" aria-label="Space"></select>
     <div class="seg" id="src"><button data-v="live" title="What goes out">LIVE</button><button data-v="stage" title="With the programmer">STAGE</button></div></div>
   <div class="row"><button id="beams" title="Beams (B)">BEAMS</button><button id="pools" title="Fixtures light the set (L)">LIGHT</button><button id="frame" title="Frame the rig (F)">FRAME</button></div>
+  <div class="row"><button id="fc" title="Footcandle pins: click the set to place (C)">FC</button><button id="map" title="Footcandle map: off, face height toward the view, floor (M)">MAP OFF</button></div>
+  <div id="fcopt" hidden>
+    <div class="row"><span class="lab">DIM</span><div class="seg" id="curve"><button data-v="linear" title="LED output follows level">LIN</button><button data-v="square" title="LED output follows level squared">SQ</button></div>
+      <span class="lab">PIN</span><div class="seg" id="pinh"><button data-v="5.2" title="Pin at 5.2 ft">STAND</button><button data-v="4" title="Pin at 4.0 ft">SIT</button></div></div>
+    <div class="row"><label class="lab" for="cal">CAL ×</label><input id="cal" type="number" min="0.05" max="20" step="0.05" title="Meter / calculated"><button id="clrpins" title="Remove all pins">CLR PINS</button></div>
+  </div>
+  <div id="fcleg" class="m" hidden><div id="fcbar"></div><div class="ticks"><span>0</span><span>50</span><span>100</span><span>150</span><span>200 FC</span></div><div id="fcmax" class="dim"></div><div class="dim">DIRECT ONLY · NO BOUNCE · NO SHADOW</div></div>
   <div class="row" id="layers" hidden><button id="xray" title="See through the set walls (X)">X-RAY</button></div>
   <label class="row">AMB <input type="range" id="amb" min="0" max="100" value="35"></label>
   <label class="row">EXP <input type="range" id="exp" min="0" max="100" value="50" title="Exposure"></label>
   <div id="info" class="m dim"></div>
   <div class="row links"><a href="/sacn">SACN</a><a href="/status">STATUS</a><a href="/">PANEL</a></div>
 </div>
+<div id="pins" hidden></div>
 <div id="tip" class="m" hidden></div>
 <script type="module" src="/viewer/viewer.js"></script>
 </body>

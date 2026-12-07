@@ -17,4 +17,14 @@ html,body{overflow:hidden;font-family:var(--mono)}
 .ok{color:var(--live)} .bad{color:#ff8a80} .warn{color:var(--warn)}
 #tip{position:fixed;pointer-events:none;background:#07090bee;border:1px solid var(--ln);border-radius:4px;padding:4px 8px;font-size:11px;white-space:nowrap;z-index:5}
 #tip .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+#hud .lab{color:var(--mut);font:600 10px var(--mono);letter-spacing:.08em}
+#fcopt{display:flex;flex-direction:column;gap:8px}
+#fcopt[hidden],#fcleg[hidden],#pins[hidden]{display:none}
+#cal{width:64px}
+#fcbar{height:8px;border-radius:2px}
+#fcleg .ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:2px}
+#pins{position:fixed;inset:0;pointer-events:none;z-index:4}
+.pin{position:absolute;left:0;top:0;margin:-11px 0 0 -6px;display:flex;align-items:center;gap:4px;pointer-events:auto;background:#07090bdd;border:1px solid var(--sel);border-radius:4px;padding:2px 4px 2px 8px;font-size:11px;white-space:nowrap}
+.pin::before{content:"";position:absolute;left:-1px;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--sel)}
+.pin button{padding:0 4px;font:600 11px var(--mono);line-height:1.2}
 @media (max-width:600px){#hud{width:auto;right:10px}}
