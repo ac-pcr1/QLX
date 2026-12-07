@@ -35,6 +35,29 @@ Then start the look server with `--viewer-pack=<pack dir>` and open `/viewer`.
 
 Output: `rig.json`, `model.glb`, `boxes.json` (generated boxes, for plot tools).
 
+## Editor
+
+Plan view of one space at a time. Reads and writes the same room spec as `room-pack.js`; typed specs and edited specs are interchangeable.
+
+```
+node tools/room/editor/serve.js
+```
+
+Open `http://127.0.0.1:8090/editor/` (`?example=studio`, `nave`, `outdoor-stage` for a sample). `--port=`, `--host=0.0.0.0` for a tablet on the same network. Separate from the look server; the controller does not load it.
+
+| Control | Does |
+|---|---|
+| POSITION / SET / MARK / FIXTURE | place at the next click (Shift: keep the tool) |
+| drag | move. Line ends and set corners have handles. |
+| drag a fixture | onto the nearest position within reach, else free at that point |
+| drag a fixture's aim handle | onto a mark, else a point at talent height |
+| inspector | every field of the selection; ids rename what refers to them; TYPE keeps the position where it is |
+| OPEN / SAVE | room spec or survey export in, room spec out |
+| PACK | `rig.json` + `model.glb`, built in the page (same output as `room-pack.js` without `--show` / `--model`) |
+| keys | Ctrl+Z / Ctrl+Y, Del, Esc, F fit, R / Shift+R turn a set piece 15 degrees, arrows nudge (Shift x4), Shift while dragging: no snap |
+
+Work in progress saves in the browser (local storage). Fixtures from a show (`--show`) and a site model (`--model`) are added by `room-pack.js`.
+
 ## Room spec
 
 Feet (or `"units": "m"`). Each space: origin at the centre of the floor, y up, -z upstage, +z toward the cameras / audience.

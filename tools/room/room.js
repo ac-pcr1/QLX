@@ -383,7 +383,7 @@ export function boxesToGlb(boxes, mats = ROOM_MATS) {
     for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { for (let k = 0; k < 3; k++) pos.push((n[k] + sa * a[k] + sb * b[k]) / 2); nrm.push(...n); }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  const P = Buffer.from(new Float32Array(pos).buffer), Nn = Buffer.from(new Float32Array(nrm).buffer), I = Buffer.from(new Uint16Array(idx).buffer);
+  const P = bytes(new Float32Array(pos)), Nn = bytes(new Float32Array(nrm)), I = bytes(new Uint16Array(idx));
   gltf.bufferViews.push({ buffer: 0, byteOffset: 0, byteLength: P.length, target: 34962 }, { buffer: 0, byteOffset: P.length, byteLength: Nn.length, target: 34962 },
     { buffer: 0, byteOffset: P.length + Nn.length, byteLength: I.length, target: 34963 });
   gltf.accessors.push({ bufferView: 0, componentType: 5126, count: 24, type: 'VEC3', min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
@@ -395,7 +395,7 @@ export function boxesToGlb(boxes, mats = ROOM_MATS) {
     gltf.scenes[0].nodes.push(gltf.nodes.length);
     gltf.nodes.push(node);
   }
-  const bin = Buffer.concat([P, Nn, I]);
+  const bin = concat([P, Nn, I]);
   gltf.buffers.push({ byteLength: bin.length });
   return packGlb(gltf, bin);
 }
@@ -407,23 +407,28 @@ function quatFromEuler(deg) {
   return [sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz].map(v => Math.round(v * 1e6) / 1e6);
 }
 
+// Bytes without Node's Buffer, so the editor page can build a pack in the browser.
+const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const concat = list => { const o = new Uint8Array(list.reduce((n, b) => n + b.length, 0)); let k = 0; for (const b of list) { o.set(b, k); k += b.length; } return o; };
+const u32 = (b, o) => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(o, true);
+
 function packGlb(gltf, bin) {
-  const pad = (buf, c) => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4, c)]);
-  const J = pad(Buffer.from(JSON.stringify(gltf)), 0x20), B = bin ? pad(bin, 0) : null;
-  const ch = (len, type) => { const h = Buffer.alloc(8); h.writeUInt32LE(len, 0); h.writeUInt32LE(type, 4); return h; };
-  const parts = [ch(J.length, 0x4e4f534a), J, ...(B ? [ch(B.length, 0x004e4942), B] : [])];
-  const hdr = Buffer.alloc(12); hdr.writeUInt32LE(0x46546c67, 0); hdr.writeUInt32LE(2, 4); hdr.writeUInt32LE(12 + parts.reduce((n, p) => n + p.length, 0), 8);
-  return Buffer.concat([hdr, ...parts]);
+  const pad = (b, c) => { const n = (4 - (b.length % 4)) % 4; return n ? concat([b, new Uint8Array(n).fill(c)]) : b; };
+  const J = pad(new TextEncoder().encode(JSON.stringify(gltf)), 0x20), B = bin ? pad(bin, 0) : null;
+  const head = (...v) => { const b = new Uint8Array(v.length * 4), d = new DataView(b.buffer); v.forEach((x, i) => d.setUint32(i * 4, x, true)); return b; };
+  const parts = [head(J.length, 0x4e4f534a), J, ...(B ? [head(B.length, 0x004e4942), B] : [])];
+  return concat([head(0x46546c67, 2, 12 + parts.reduce((n, p) => n + p.length, 0)), ...parts]);
 }
 
 export function readGlb(buf) {
-  if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67 || buf.readUInt32LE(4) !== 2) throw new Error('not a glTF 2.0 binary (.glb)');
-  const jl = buf.readUInt32LE(12);
-  if (buf.readUInt32LE(16) !== 0x4e4f534a) throw new Error('glb: first chunk is not JSON');
-  const json = JSON.parse(buf.subarray(20, 20 + jl).toString('utf8').replace(/[\s\0]+$/, ''));
+  buf = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (buf.length < 20 || u32(buf, 0) !== 0x46546c67 || u32(buf, 4) !== 2) throw new Error('not a glTF 2.0 binary (.glb)');
+  const jl = u32(buf, 12);
+  if (u32(buf, 16) !== 0x4e4f534a) throw new Error('glb: first chunk is not JSON');
+  const json = JSON.parse(new TextDecoder().decode(buf.subarray(20, 20 + jl)).replace(/[\s\0]+$/, ''));
   let bin = null;
   const o = 20 + jl;
-  if (buf.length >= o + 8 && buf.readUInt32LE(o + 4) === 0x004e4942) bin = buf.subarray(o + 8, o + 8 + buf.readUInt32LE(o));
+  if (buf.length >= o + 8 && u32(buf, o + 4) === 0x004e4942) bin = buf.subarray(o + 8, o + 8 + u32(buf, o));
   return { json, bin };
 }
 
