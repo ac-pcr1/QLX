@@ -14,7 +14,11 @@ html.embed #wrap{height:100%}
 #ulist form{display:flex;gap:6px;margin-bottom:10px}
 #ulist input{width:100%;min-width:0}
 #ulist form button{padding:6px 10px;font:600 11px var(--mono)}
-.ur{display:grid;grid-template-columns:48px 1fr auto;gap:2px 8px;width:100%;text-align:left;padding:7px 8px;margin-bottom:4px;font:12px var(--mono);background:var(--p2)}
+.ugroup{margin:12px 2px 4px;font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
+.ugroup:first-child{margin-top:2px}
+#us .ugroup[style]{color:hsl(var(--sh) 22% 62%)}
+.ur{display:grid;grid-template-columns:48px 1fr auto;gap:2px 8px;width:100%;text-align:left;padding:7px 8px;margin-bottom:4px;font:12px var(--mono);background:var(--p2);border-left:3px solid transparent}
+.ur.sp{background:hsl(var(--sh) 18% 15%);border-left-color:hsl(var(--sh) 28% 42%)}
 .ur.sel{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
 .ur .n{font-weight:700;font-size:14px;grid-row:span 2;align-self:center}
 .ur .f{grid-column:2/4;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -10,6 +10,9 @@
   let snap = null, hov = -1, pin = -1, ws = null;
   // Show patch: universe:address -> the fixture and the parameter on that DMX slot.
   let patch = new Map();
+  // Universe -> the space that owns it, so the list can show which universes sit together.
+  let spaceOf = new Map();
+  const SPACE_HUE = [210, 168, 262, 28, 332, 145];
   const hueOf = s => { let n = 0; for (let i = 0; i < String(s).length; i++) n = (n * 33 + String(s).charCodeAt(i)) % 360; return n; };
   const slotsOf = m => {
     if (!m) return [];
@@ -25,7 +28,18 @@
   };
   async function loadPatch() {
     const doc = await fetch('/api/show').then(r => r.json()).catch(() => null);
-    if (!doc?.fixtures) return;
+    if (!doc) return;
+    const owned = new Map();
+    let nSpace = 0;
+    for (const [id, S] of Object.entries(doc.spaces || {})) {
+      if (id.startsWith('_')) continue;
+      const list = Array.isArray(S.universes) ? S.universes : Object.keys(S.universes || {});
+      const hue = SPACE_HUE[nSpace % SPACE_HUE.length];
+      nSpace++;
+      for (const u of list) owned.set(Number(u), { id, name: S.name || id, hue });
+    }
+    spaceOf = owned;
+    if (!doc.fixtures) { if (snap) render(); return; }
     const map = new Map();
     for (const [id, F] of Object.entries(doc.fixtures)) {
       if (id.startsWith('_') || F.universe == null || F.address == null) continue;
@@ -43,7 +57,7 @@
         });
       }
     }
-    patch = map; paint();
+    patch = map; if (snap) render(); else paint();
   }
 
   // One colour per CID, steady across refreshes.
@@ -122,13 +136,19 @@
   function universes() {
     const us = snap.universes;
     if (!sel && us.length) { sel = (us.find(u => u.live) || us[0]).universe; send(); }
-    $('#us').innerHTML = us.map(u => {
+    let prev = null;
+    const rows = us.map(u => {
+      const sp = spaceOf.get(u.universe);
+      const key = sp?.id || '';
+      const head = key !== prev ? `<div class="ugroup"${sp ? ` style="--sh:${sp.hue}"` : ''}>${sp ? esc(sp.name).toUpperCase() : 'NO SPACE'}</div>` : '';
+      prev = key;
       const fl = [u.contention ? '<span class="flag warn">MERGE</span>' : '', u.sources.some(s => s.pap) ? '<span class="flag">PAP</span>' : '',
         u.sources.some(s => s.sync) ? `<span class="flag">SYNC ${u.sources.find(s => s.sync).sync}</span>` : '', u.sources.some(s => s.preview) ? '<span class="flag">PREVIEW</span>' : '',
         !u.sources.length && u.discoveredBy.length ? '<span class="flag">DISC</span>' : '', u.watched && !u.joined ? '<span class="flag bad">NOT JOINED</span>' : ''].join('');
-      return `<button class="ur ${u.universe === sel ? 'sel' : ''} ${u.live ? '' : 'idle'}" data-u="${u.universe}"><span class="n">${u.universe}</span>
+      return `${head}<button class="ur${sp ? ' sp' : ''} ${u.universe === sel ? 'sel' : ''} ${u.live ? '' : 'idle'}" data-u="${u.universe}"${sp ? ` style="--sh:${sp.hue}"` : ''}><span class="n">${u.universe}</span>
         <span>${u.live} SRC${u.topPriority != null ? ` · PRI ${u.topPriority}` : ''}</span><span>${u.pps}/s</span><span class="f">${fl || '&nbsp;'}</span></button>`;
-    }).join('') || '<div class="dim">NO UNIVERSES</div>';
+    });
+    $('#us').innerHTML = rows.join('') || '<div class="dim">NO UNIVERSES</div>';
     for (const b of $('#us').children) if (b.dataset.u) b.onclick = () => { sel = +b.dataset.u; store.set('qlx.sacn.u', sel); send(); render(); };
     $('#sync').innerHTML = snap.syncs.length ? snap.syncs.map(y => `<div class="m">ADDR ${y.address} · ${y.pps}/s · ${y.sources.length} SRC</div>`).join('') : '—';
   }

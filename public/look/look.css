@@ -450,6 +450,11 @@ table.t tr.refused td{color:#ff8a80}
 .pgrid div.clash{background:#4a1714;color:#ffb4ae}
 .pgrid div.sel{outline:2px solid var(--grid);outline-offset:-2px;color:#fff}
 .pgrid div.pin{box-shadow:inset 0 0 0 1px #fff}
+.catchbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
+.catchbar .k{color:var(--dim);letter-spacing:.08em}
+.catchbar input{width:7rem;font:700 16px var(--mono)}
+.catchbar .hit{min-width:0;flex:1 1 16rem}
+.catchbar .hit.free{color:var(--dim)}
 .patchinfo{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:3px 12px;align-items:center;min-height:7.2em;margin-top:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
 .patchinfo .k{color:var(--dim);letter-spacing:.08em}
 .patchinfo .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
