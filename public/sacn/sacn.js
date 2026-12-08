@@ -14,17 +14,11 @@
   let spaceOf = new Map();
   const SPACE_HUE = [210, 168, 262, 28, 332, 145];
   const hueOf = s => { let n = 0; for (let i = 0; i < String(s).length; i++) n = (n * 33 + String(s).charCodeAt(i)) % 360; return n; };
-  const slotsOf = m => {
-    if (!m) return [];
-    if (Array.isArray(m.slots)) return m.slots.map(s => ({ param: s.param, ch: Number(s.ch), bits: s.bits === 16 ? 16 : 8, fine: s.bits === 16 ? Number(s.fine ?? Number(s.ch) + 1) : null, min: s.min, max: s.max }));
-    if (Array.isArray(m.params)) return m.params.map(([name, ch, size]) => ({ param: String(name), ch: Number(ch), bits: Number(size) === 2 ? 16 : 8, fine: Number(size) === 2 ? Number(ch) + 1 : null }));
-    return [];
-  };
-  const DFLT = { intensity: [0, 100, '%'], cct: [1000, 20000, 'K'], tint: [-100, 100, ''], hue: [0, 360, '°'], sat: [0, 100, '%'] };
-  const say = (s, off) => {
-    const d = DFLT[s.param] || [0, 100, '%'];
-    const role = s.bits === 16 ? (s.fine === off ? '16-BIT FINE' : '16-BIT COARSE') : '8-BIT';
-    return `${String(s.param).toUpperCase()} ${s.min ?? d[0]}–${s.max ?? d[1]}${d[2] || '%'} ${role}`;
+  const footprintOf = m => {
+    if (!m) return 1;
+    if (Number(m.footprint) > 0) return Number(m.footprint);
+    const slots = Array.isArray(m.slots) ? m.slots : Array.isArray(m.params) ? m.params : [];
+    return Math.max(1, slots.length);
   };
   async function loadPatch() {
     const doc = await fetch('/api/show').then(r => r.json()).catch(() => null);
@@ -44,18 +38,9 @@
     for (const [id, F] of Object.entries(doc.fixtures)) {
       if (id.startsWith('_') || F.universe == null || F.address == null) continue;
       const mode = doc.profiles?.[F.profile]?.modes?.[F.mode];
-      const list = slotsOf(mode);
-      const fp = Number(mode?.footprint) || Math.max(1, ...list.map(s => (s.bits === 16 ? s.fine : s.ch)));
-      for (let a = Number(F.address); a < Number(F.address) + fp && a <= 512; a++) {
-        const off = a - Number(F.address) + 1;
-        const here = list.filter(s => s.ch === off || s.fine === off);
-        map.set(`${Number(F.universe)}:${a}`, {
-          label: F.label || id, id, hue: hueOf(F.profile || id),
-          type: `${doc.profiles?.[F.profile]?.name || F.profile || ''} ${F.mode || ''}`.trim(),
-          param: here.length ? here.map(s => say(s, off)).join(', ') : `OFFSET ${off}`,
-          map: list.map(s => `${s.ch} ${String(s.param).toUpperCase()}${s.bits === 16 ? `+${s.fine}` : ''}`).join(' · '),
-        });
-      }
+      const fp = footprintOf(mode);
+      const hue = hueOf(F.profile || id);
+      for (let a = Number(F.address); a < Number(F.address) + fp && a <= 512; a++) map.set(`${Number(F.universe)}:${a}`, hue);
     }
     patch = map; if (snap) render(); else paint();
   }
@@ -101,9 +86,9 @@
         else { b.textContent = w === 255 ? '' : String(w + 1); c.style.setProperty('--h', w === 255 ? '0%' : '100%'); }
         c.style.setProperty('--c', cid ? colourOf(cid) : 'transparent');
       }
-      const hit = patch.get(`${sel}:${k + 1}`);
-      c.classList.toggle('fx', !!hit);
-      if (hit) c.style.setProperty('--fh', `hsl(${hit.hue} 72% 62%)`);
+      const hue = patch.get(`${sel}:${k + 1}`);
+      c.classList.toggle('fx', hue != null);
+      if (hue != null) c.style.setProperty('--fh', String(hue));
     }
     slotInfo();
   }
@@ -111,11 +96,8 @@
     const el = $('#slot'); if (!el) return;
     const set = (k, v) => { const n = el.querySelector(`[data-k="${k}"]`); if (n && n.textContent !== v) { n.textContent = v; n.title = v; } };
     const k = hov >= 0 ? hov : pin;
-    if (k < 0) {
-      set('address', '—'); set('fixture', '—'); set('type', '—'); set('param', 'Click a channel'); set('level', '—'); set('source', '—'); set('map', '—');
-      return;
-    }
-    const addr = k + 1, hit = patch.get(`${sel}:${addr}`);
+    if (k < 0) { set('address', '—'); set('level', '—'); set('source', 'HOVER AN ADDRESS'); return; }
+    const addr = k + 1;
     let level = '—', source = '—';
     if (L) {
       const w = L.wn[k], v = L.lv[k], cid = w === 255 ? null : L.src[w];
@@ -124,12 +106,8 @@
       source = w === 255 ? 'NONE' : (s?.name || shortCid(cid));
     }
     set('address', String(addr));
-    set('fixture', hit ? `${hit.label} · ${hit.id}` : 'NOT IN THE PATCH');
-    set('type', hit ? hit.type : '—');
-    set('param', hit ? hit.param : 'No parameter mapped here');
     set('level', level);
     set('source', source);
-    set('map', hit?.map || '—');
   }
 
   // ---- tables ----

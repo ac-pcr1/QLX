@@ -39,10 +39,10 @@ main{padding:12px 14px;overflow:auto}
 #grid i s{text-decoration:none;color:var(--mut);font-size:9px;position:relative}
 #grid i b{font-weight:600;color:var(--tx);position:relative;text-align:right;font-variant-numeric:tabular-nums}
 #grid i.z b{color:var(--mut)}
-#grid i.fx{box-shadow:inset 0 3px 0 var(--fh,#5aa8ff)}
+#grid i.fx{box-shadow:inset 0 1px 0 hsl(var(--fh, 210) 16% 42%)}
 #grid i.hov,#grid i.pin{box-shadow:inset 0 0 0 1px var(--tx)}
-#grid i.fx.hov,#grid i.fx.pin{box-shadow:inset 0 3px 0 var(--fh,#5aa8ff),inset 0 0 0 1px var(--tx)}
-.slotcard{display:grid;grid-template-columns:8.5rem minmax(0,1fr);grid-template-rows:repeat(7,1.35em);gap:0 12px;align-items:center;height:calc(7 * 1.35em + 16px);margin:0 0 10px;padding:8px 12px;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
+#grid i.fx.hov,#grid i.fx.pin{box-shadow:inset 0 1px 0 hsl(var(--fh, 210) 16% 42%),inset 0 0 0 1px var(--tx)}
+.slotcard{display:grid;grid-template-columns:8.5rem minmax(0,1fr);grid-template-rows:repeat(3,1.35em);gap:0 12px;align-items:center;height:calc(3 * 1.35em + 16px);margin:0 0 10px;padding:8px 12px;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
 .slotcard .k{color:var(--dim);letter-spacing:.08em}
 .slotcard .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.t{width:100%;border-collapse:collapse;font:12px var(--mono);font-variant-numeric:tabular-nums}
