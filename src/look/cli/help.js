@@ -9,10 +9,10 @@ import { shortList, KEY_MAP } from './aliases.js';
 export const TOPICS = [
   {
     id: 'select', title: 'Select', words: ['SELECT', 'CH', 'GROUP', 'FIX', 'THRU', '+', '-', 'SELECTION'],
-    syntax: ['CH n [THRU n]   or just n, n-n', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
-    examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['+ FIX fill', 'add the fill to the selection'],
+    syntax: ['CH n [THRU n]   or just n, n-n', 'CH n THRU THRU   or n TT   (n through the highest channel)', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
+    examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['1 TT', 'channel 1 through the highest channel in the show'], ['+ FIX fill', 'add the fill to the selection'],
       ['- 105', 'take 105 out of the selection'], ['2/33', 'whatever is patched at universe 2 address 33']],
-    notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it.',
+    notes: 'THRU THRU, or TT, runs from the channel you named to the highest channel number recorded in the show. Numbers with no fixture are skipped. The selection stays until CLEAR or a new selection. A line that starts with + or - edits it. On a grid: click selects one, Ctrl+click toggles, Shift+click selects from the last click through this one. ONE, ADD and THRU do the same on a touch screen.',
   },
   {
     id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
@@ -34,12 +34,12 @@ export const TOPICS = [
     examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
       ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 999 LABEL Test groups', 'record and name it in one line (LABEL goes last)'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
       ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
-    notes: 'Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
+    notes: 'Looks, overlays and FX recorded by name get an available number in their space. Record by number to pick one. Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
   },
   {
     id: 'take', title: 'Looks: take, back, release', words: ['TAKE', 'LOOK', 'BACK', 'RELEASE', 'HOME', 'GO'],
     syntax: ['TAKE [LOOK] name [TIME t]', 'BACK [ALL] [TIME t]', 'RELEASE [ALL]   (back to HOME)'],
-    examples: [['TAKE LOOK day', 'take look DAY in the bar\'s space'], ['TAKE night TIME 5', 'in 5 seconds'], ['BACK', 'undo the last TAKE'], ['RELEASE', 'release to HOME']],
+    examples: [['TAKE LOOK day', 'take look DAY by name'], ['TAKE LOOK 12', 'take look 12 in the bar\'s space'], ['TAKE night TIME 5', 'in 5 seconds'], ['BACK', 'undo the last TAKE'], ['RELEASE', 'release to HOME']],
     notes: 'A TAKE clears MANUAL unless the space keeps it. Effects keep running unless set ONTAKE STOP.',
   },
   {
@@ -63,11 +63,12 @@ export const TOPICS = [
   },
   {
     id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],
-    syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name | n [REPLACE]', 'MOVE object TO n [REPLACE]', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)'],
+    syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name | n [REPLACE]', 'MOVE object TO n [REPLACE]', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)',
+      'LOOK or OVERLAY ref CHANNEL id AT level | REMOVE'],
     examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['C CP200 TO 210', 'copy CP 200 to CP 210'],
       ['MV CP200 TO 205', 'renumber CP 200 as CP 205'], ['MOVE G5 TO 6 REPLACE', 'renumber, overwriting group 6'], ['LABEL LOOK day Day interview', 'rename it'],
       ['GROUP 999 LABEL Test groups', 'name group 999'], ['G999 L Test groups', 'the same, Eos keypad style (L = LABEL)']],
-    notes: 'Objects: LOOK name, OVERLAY name, FX name, CP n, IP n, PR n, PALETTE name, GROUP n|name. The label is the rest of the line, as typed. A taken number needs REPLACE. MOVE renumbers palettes, groups and looks.',
+    notes: 'LOOK, OVERLAY and FX accept a name or number; numbers are scoped to one kind and space. Quote a name with spaces. The LABEL text is the rest of the line, as typed. MOVE keeps the item ID; a taken number needs REPLACE.',
   },
   {
     id: 'undo', title: 'Undo and redo', words: ['UNDO', 'REDO'],
@@ -85,14 +86,15 @@ export const TOPICS = [
     id: 'space', title: 'Spaces and layers', words: ['SPACE', 'PROGRAMMER', 'MANUAL'],
     syntax: ['SPACE name   (switch the bar)', 'SPACE name line   (one line in another space)', 'PROGRAMMER line | MANUAL line'],
     examples: [['SPACE interview', 'the bar now types into INTERVIEW'], ['SPACE greenscreen TAKE LOOK standard', 'take a look in GREEN SCREEN without switching'], ['MANUAL GROUP 1 AT 50', 'straight into MANUAL from EDIT']],
-    notes: 'The bar types into the space the page works in; PLAYBACK and STAGE change it, or SPACE name.',
+    notes: 'A channel number finds that fixture in any space. The space menu is the home for TAKE, RELEASE, SAFE and a new look, and it is not shown on Patch. SPACE name still switches it, or aims one line.',
   },
 ];
 
 // Short forms and keys: one table, in aliases.js.
 export const SHORT = [...shortList(), ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
 
-export const KEYS = [['F1 or ?', 'help (this panel)'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+export const KEYS = [['F1 or ?', 'help (this panel)'], ['command ?  or  command HELP', 'help for that command'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+  ['Click / Ctrl+click / Shift+click', 'select one, toggle one, select the range'], ['ONE / ADD / THRU', 'the same three, for a touch screen'],
   ['Enter', 'run the line (an invalid line does not send)'], ['Enter on an empty line', 'recall the last line'], ['Any letter or number', 'typing from anywhere goes to the command line'],
   ['Tab', 'next field, as usual'], ...KEY_MAP];
 

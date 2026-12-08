@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/v2/core.css">
 <link rel="stylesheet" href="/look/look.css">
 <link rel="stylesheet" href="/sacn/sacn.css">
+<script>if (new URLSearchParams(location.search).get('embed')) document.documentElement.classList.add('embed')</script>
 </head>
 <body>
 <div id="hdr">
@@ -30,7 +31,11 @@
       <b id="uh">—</b>
       <div class="seg" id="fmt"><button data-f="pct">%</button><button data-f="dec">DMX</button><button data-f="hex">HEX</button></div>
       <div class="seg" id="view"><button data-v="lvl">LEVEL</button><button data-v="pri">PRIORITY</button><button data-v="src">SOURCE</button></div>
-      <span id="slot" class="m dim"></span>
+    </div>
+    <div id="slot" class="slotcard">
+      <span class="k">ADDRESS</span><span class="v" data-k="address">—</span>
+      <span class="k">LEVEL</span><span class="v" data-k="level">—</span>
+      <span class="k">SOURCE</span><span class="v" data-k="source">HOVER AN ADDRESS</span>
     </div>
     <div id="grid" role="grid" aria-label="Universe slots"></div>
     <div class="hd" style="margin-top:12px">SOURCES ON UNIVERSE</div>

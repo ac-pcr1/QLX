@@ -1,7 +1,7 @@
 {
-  "_about": "Demo show: small remote production. Made-up rig, one space, universe 1, 9 fixtures (generic LED panels, fresnels, RGBW tubes, one dimmer). Check: node src/look/headless.js --show=examples/remote-show.qlx.json --check",
+  "_about": "Demo show: small remote. Made-up kit, one space, universe 1, 9 fixtures (LED panels, fresnels, RGBW tubes, one dimmer). Check: node src/look/headless.js --show=examples/remote-show.qlx.json --check",
   "qlx": 1,
-  "name": "Demo: remote production",
+  "name": "Demo: small remote",
   "output": { "rateHz": 40, "sourceName": "QLX remote demo", "priority": 100 },
   "homePalette": "home",
 

@@ -12,6 +12,7 @@
 import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
 import { TOPICS, KEYS, SHORT, findTopic } from '/qlx-src/cli/help.js';
+import { ALIAS } from '/qlx-src/cli/aliases.js';
 
 const Q = window.QLX;
 const { h, $ } = Q;
@@ -40,7 +41,7 @@ Q.check = line => {
   const ctx = { space: Q.bar?.space || Q.space, mode: Q.mode === 'run' ? 'run' : 'edit', selection: Q.bar?.targets || [], open: Q.bar?.open || null };
   let p;
   try { p = parse(line, ctx, compiled); } catch { return { state: 'unknown' }; }
-  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help };
+  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic };
   return { state: p.incomplete ? 'incomplete' : 'error', message: p.message, at: p.at };
 };
 showFor();
@@ -70,12 +71,48 @@ function wire() {
     hint.textContent = r.state === 'error' ? r.message : '';
     hint.title = r.state === 'error' ? r.message : '';
     mark.scrollLeft = inp.scrollLeft;
+    fillAc();
   };
+  const ac = $('#cmdac');
+  const suggestions = line => {
+    const q = String(line || '').trim().toUpperCase();
+    const page = Q.hints?.(line) || [];
+    const syn = [];
+    if (q) for (const t of TOPICS) for (const s of t.syntax) {
+      const one = String(s).split('\n')[0].trim();
+      if (one.toUpperCase().startsWith(q)) syn.push(one);
+    }
+    const seen = new Set(), out = [];
+    for (const s of [...page, ...syn]) {
+      const k = s.toUpperCase();
+      if (seen.has(k) || (q && k === q)) continue;
+      seen.add(k); out.push(s);
+      if (out.length >= 6) break;
+    }
+    return out;
+  };
+  const fillAc = () => {
+    if (!ac) return;
+    const items = document.activeElement === inp ? suggestions(inp.value) : [];
+    ac.hidden = !items.length;
+    ac.replaceChildren(...items.map(s => h('button', { type: 'button', onmousedown: e => {
+      e.preventDefault(); inp.value = s; inp.dispatchEvent(new Event('input')); inp.focus();
+    } }, s)));
+  };
+  inp.addEventListener('focus', fillAc);
+  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; });
   inp.addEventListener('input', paint);
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
   // Runs before app.js's Enter handler (capture): a wrong or unfinished line doesn't send.
   inp.addEventListener('keydown', e => {
-    if (e.key === 'F1' || (e.key === '?' && !inp.value.trim())) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
+    if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
+    if (e.key === '?') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const words = inp.value.trim().split(/\s+/).filter(Boolean);
+      const known = w => { const u = w.toUpperCase(), m = ALIAS[u] || u; return findTopic(m) ? m : (findTopic(u) ? u : null); };
+      openHelp(words.map(known).find(Boolean) || '');
+      return;
+    }
     if (e.key !== 'Enter') return;
     const r = Q.check(inp.value);
     if (r.state === 'error' || r.state === 'incomplete') {
@@ -85,7 +122,7 @@ function wire() {
       if (r.state === 'incomplete') { hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message; }
       return;
     }
-    if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(inp.value.replace(/^\s*(HELP|\?)\s*/i, '')); inp.value = ''; paint(); }
+    if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(r.topic || ''); inp.value = ''; paint(); }
   }, true);
   // After app.js clears or recalls the line.
   inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });

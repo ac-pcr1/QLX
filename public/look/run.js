@@ -9,7 +9,7 @@
   const previewPending = new Map(), blackoutRequests = new Set();
   let filter = Q.store.get('qlx.play.filter') || 'all';
   let timer = null;
-  let blackoutPointer = null, redrawAfterPress = false;
+  let blackoutPointer = null, redrawAfterPress = false, blackoutReleaseTimer = null;
 
   const pct = v => `${Math.round(v)}%`;
   // A level readout that keeps its width when off: the placeholder holds the space, hidden.
@@ -144,10 +144,8 @@
         h('b', {}, S.name.toUpperCase()),
         h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
         h('span', { class: 'sp1' }),
-        st.programmer ? h('span', { class: 'tag ' + (st.onStage ? 'prev' : ''), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}`) : null,
-        st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null,
-        // SAFE (AC, Dec 6): kept, but only where the space has work-light values, and named for what it does.
-        S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
+        h('span', { class: 'tag' + (st.programmer ? (st.onStage ? ' prev' : '') : ' ghost'), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, st.programmer ? `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}` : 'PROG'),
+        h('span', { class: 'tag hit man' + (st.manual ? '' : ' ghost'), title: 'MANUAL: live changes over the look; cleared on TAKE' }, st.manual ? `M ${st.manual}` : 'M')),
       status:
       h('div', { class: 'shot-status', role: 'group', 'aria-label': 'Playback status' },
         h('span', { class: 'program' }, h('span', { class: 'status-key' }, 'PROGRAM'),
@@ -162,7 +160,8 @@
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', 'data-run': `via:back:${sid}`, disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
         h('button', { class: 'danger', 'data-run': `via:release:${sid}`, onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
       ov:
-      ovs.length ? h('div', { class: 'sub overlay-controls' }, h('span', { class: 'k' }, 'OVERLAYS'),
+      ovs.length ? h('div', { class: 'sub overlay-controls' },
+        h('span', { class: 'k' }, 'OVERLAYS ', h('b', { class: 'n' }, String(st.overlays?.length || 0))),
         ovs.map(([id, O]) => {
           const on = st.overlays?.find(o => o.overlay === id);
           return h('button', { class: `run-layer${on ? ' on' : ''}${O.hit ? ' hit' : ''}`, title: O.hit ? 'Hit: runs in, holds, releases itself' : O.exclusive ? `Exclusive: ${O.exclusive}` : 'Overlay in / out', 'data-run': `ov:${sid}:${id}`,
@@ -170,20 +169,23 @@
             O.name.toUpperCase(), lv(on && pct(on.level), '100%'));
         })) : null,
       fx:
-      fxs.length ? h('div', { class: 'sub fx-controls' }, h('span', { class: 'k' }, 'FX'),
+      fxs.length ? h('div', { class: 'sub fx-controls' },
+        h('span', { class: 'k' }, 'FX ', h('b', { class: 'n' }, String(st.fx?.length || 0))),
         fxs.map(([id, X]) => {
           const on = st.fx?.find(o => o.fx === id);
+          const hz = Number(on?.hz);
+          const rate = Number.isFinite(hz) ? `${hz.toFixed(1)} HZ` : '0.0 HZ';
           return h('span', { class: 'fxb' },
             h('button', { class: on ? 'run-layer on' : 'run-layer', title: `${X.type}${X.stopOnTake ? ', stops on TAKE' : ''}`, 'data-run': `fx:${sid}:${id}`, onclick: () => send({ op: 'fx', fx: id, on: !on }) },
-              h('span', { class: 'fx-name' }, X.name.toUpperCase()), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
-            // Always laid out, hidden while the FX is off, so turning it on doesn't reflow the row.
+              h('span', { class: 'fx-name' }, X.name.toUpperCase()), lv(on && `${pct(on.level)} · ${rate}`, '100% · 0.0 HZ', 'fxlv')),
+            // The BPM key stays in the cell when the FX is off, so the row does not reflow.
             h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank = show file rate)', onclick: async () => {
               const v = await Q.prompt(`${X.name}: rate in BPM (blank = show file rate)`, '');
               if (v === null) return;
               send({ op: 'fxrate', fx: id, rate: v === '' ? null : { bpm: Number(v) } });
             } }, 'BPM'));
         }),
-        h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'ALL OFF')) : null,
+        h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'STOP ALL FX')) : null,
       gm:
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
@@ -191,13 +193,21 @@
         h('b', { class: 'm' }, pct(st.gm ?? 100)),
         h('button', { class: 'mini blackout' + (st.blackout ? ' on danger' : ''), disabled: blackoutRequests.has(sid),
           title: st.blackout ? 'Clear blackout' : 'Confirm blackout for this space',
-          onpointerdown: event => { if (event.button === 0) blackoutPointer = event.pointerId; },
+          onpointerdown: event => {
+            if (event.button !== 0) return;
+            clearTimeout(blackoutReleaseTimer);
+            blackoutPointer = event.pointerId;
+          },
           'aria-pressed': String(!!st.blackout), onclick: () => setBlackout(S, !st.blackout) },
           blackoutRequests.has(sid) ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
+      foot:
+      h('div', { class: 'row' },
+        h('button', { class: 'mini', disabled: !st.manual, onclick: () => send({ op: 'clear', layer: 'manual' }) }, 'CLEAR MANUAL'),
+        S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
     };
     const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
     return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
-      h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx));
+      h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.foot));
   }
   // A fader drag sends at most every 80 ms, and the last value always.
   const gmT = {};
@@ -210,10 +220,16 @@
 
   // Full screen keeps the same hierarchy; a wider board gives the shot grid more room.
   const onResize = () => { if (Q.full) Q.render(); };
-  const endBlackoutPress = event => {
-    if (blackoutPointer === null || (event.type === 'blur' ? event.target !== window : event.pointerId !== blackoutPointer)) return;
+  const finishBlackoutPress = () => {
+    clearTimeout(blackoutReleaseTimer);
     blackoutPointer = null;
     if (redrawAfterPress) { redrawAfterPress = false; Q.render(); }
+  };
+  const endBlackoutPress = event => {
+    if (blackoutPointer === null || (event.type === 'blur' ? event.target !== window : event.pointerId !== blackoutPointer)) return;
+    // Let pointerup produce its click before any queued render replaces the button.
+    if (event.type === 'pointerup') blackoutReleaseTimer = setTimeout(finishBlackoutPress, 0);
+    else finishBlackoutPress();
   };
   Q.addPage('playback', {
     mount(root) {
@@ -224,6 +240,7 @@
     },
     leave() {
       clearInterval(timer);
+      clearTimeout(blackoutReleaseTimer);
       removeEventListener('resize', onResize);
       for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, endBlackoutPress, true);
       blackoutPointer = null; redrawAfterPress = false;
@@ -235,7 +252,8 @@
       if (!Q.show.spaces.some(space => space.id === filter)) filter = 'all';
       const spaces = Q.show.spaces.filter(S => filter === 'all' || S.id === filter);
       Q.wantLevels(spaces.map(S => S.id));
-      $('#pfilter').replaceChildren(...[h('span', { class: 'hd' }, 'PLAYBACK'),
+      $('#pfilter').replaceChildren(...[
+        h('span', { class: 'hd' }, 'PLAYBACK'),
         ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
           h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)),
         h('span', { class: 'sp1' }),

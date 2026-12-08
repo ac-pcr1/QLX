@@ -38,12 +38,13 @@ export function targetText(show, s) {
   return `${t.u}/${t.addr}`;
 }
 
-// The fixtures a list of targets means in one space, in order. Errors name the item: NO CH 999, CH 5 NOT IN MAIN.
+// The fixtures a list of targets means, in order. A channel number is the fixture, in whatever space it is patched:
+// pass space only to keep a group or a range inside one space (recording a look). Errors: NO CH 999, CH 5 NOT IN MAIN.
 export function expandTargets(show, space, targets) {
   const errors = [];
   let out = [];
-  const inSpace = f => show.fixtures[f]?.space === space;
-  const spaceName = String(space).toUpperCase();
+  const inSpace = f => space == null || space === 'all' || show.fixtures[f]?.space === space;
+  const spaceName = String(space ?? '').toUpperCase();
   for (const s of targets || []) {
     const t = parseTarget(s);
     if (!t) { errors.push(`BAD TARGET ${s}`); continue; }

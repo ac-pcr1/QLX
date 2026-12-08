@@ -94,6 +94,13 @@ test('channel numbers: THRU skips numbers with no fixture, a single missing one 
   assert.equal(r.ok, true, r.message);
   assert.equal(e.show.groups.g12.number, 12);
   assert.equal(parse('GROUP 12 AT 30', ctx, e.show).echo, 'GROUP 12 AT 30');
+  const hi = Math.max(...Object.keys(kgo.fixtures).filter(id => /^\d+$/.test(id)).map(Number));
+  for (const line of [`${nums[0]} THRU THRU`, `${nums[0]} TT`, `${nums[0]}TT`, `CH ${nums[0]} THRU THRU`]) {
+    const thru = parse(line, ctx, kgo);
+    assert.equal(thru.ok, true, `${line}: ${thru.message}`);
+    assert.equal(thru.echo, `CH ${nums[0]} THRU ${hi}`);
+  }
+  assert.equal(parse(`${hi} TT`, ctx, kgo).echo, `CH ${hi} THRU ${hi}`);
   assert.deepEqual(parse('GROUP 12 + 12', ctx, e.show).selection, ['group:g12', 'group:g12']);
 });
 
@@ -105,6 +112,15 @@ function bar(opts = {}) {
   return { e, cl, at: ms => { t = 1_000_000 + ms; } };
 }
 const dmx = (e, space, u) => allFrames(e.show, e.resolved())[space][u];
+
+test('a channel command finds that fixture in its own space, not the bar space', () => {
+  const { e, cl } = bar();
+  assert.equal(cl.space, 'interview');
+  const r = cl.enter('FIX flash1-key AT 40');
+  assert.equal(r.ok, true, r.message);
+  assert.equal(e.rt('flash1').programmer.some(x => x.f === 'flash1-key' && x.p === 'intensity' && x.v === 40), true);
+  assert.equal(e.rt('interview').programmer.length, 0);
+});
 
 test('bar: Enter on an empty line recalls the last line and runs nothing', () => {
   const { e, cl } = bar();

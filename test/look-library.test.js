@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { loadShow } from '../src/look/show.js';
 import { LookEngine } from '../src/look/engine.js';
 import { parse } from '../src/look/cli/parse.js';
+import { mergeShow } from '../src/look/importers.js';
 
 const sample = () => JSON.parse(readFileSync('examples/sample-show.qlx.json', 'utf8'));
 const ctx = { space: 'interview', mode: 'edit', selection: [] };
@@ -27,12 +28,15 @@ test('library numbers preserve explicit values, are stored, and resolve by kind 
   }
   assert.equal(parse('TAKE LOOK 12', ctx, e.show).commands[0].look, 'day');
   assert.equal(parse('TAKE OVERLAY 12', ctx, e.show).commands[0].overlay, 'goal');
+  assert.equal(parse('TAKE OVERLAY "Goal hit"', ctx, e.show).commands[0].overlay, 'goal');
   assert.equal(parse('TAKE FX 12', ctx, e.show).commands[0].fx, 'back-pulse');
   assert.equal(e.exec({ op: 'copy', kind: 'overlay', id: 'goal', to: 'promo' }).ok, true);
   assert.notEqual(e.doc.overlays.promo.number, 12);
   assert.equal(e.exec({ op: 'move', kind: 'overlay', id: 'promo', number: 12 }).ok, false);
   assert.equal(e.exec({ op: 'move', kind: 'overlay', id: 'goal', number: 22 }).ok, true);
   assert.equal(parse('OVERLAY 22', ctx, e.show).open?.id, 'goal');
+  const updated = mergeShow(e.doc, { show: { overlays: { goal: { ...raw.overlays.goal, number: undefined } } } }, { sections: ['overlays'] });
+  assert.equal(updated.overlays.goal.number, 22, 'a legacy import does not renumber an existing item');
   assert.equal(e.doc.triggers.gpi['5'].overlay, 'goal');
   assert.equal(e.exec(parse('FIX key-l AT 30', ctx, e.show).commands[0]).ok, true);
   assert.equal(e.exec(parse('RECORD LOOK promo', ctx, e.show).commands[0]).ok, true);

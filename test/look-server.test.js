@@ -40,8 +40,8 @@ test('Library exposes numbered items and readable programmed channels and FX ste
 
 test('playback uses labeled purple FX and gold overlays without recoloring main looks', async () => {
   const run = (await get('/look/run.js')).body, css = (await get('/look/look.css')).body;
-  assert.match(run, /sub overlay-controls.*'OVERLAYS'/);
-  assert.match(run, /sub fx-controls.*'FX'/);
+  assert.match(run, /sub overlay-controls[\s\S]*?'OVERLAYS '/);
+  assert.match(run, /sub fx-controls[\s\S]*?'FX '/);
   assert.match(css, /\.board \.overlay-controls\{--layer-color:#e3ca72\}/);
   assert.match(css, /\.board \.fx-controls\{--layer-color:#c5aafb\}/);
   assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 3px 0 var\(--layer-color\)/);
@@ -64,7 +64,7 @@ test('playback prioritizes shots over the compact status, channel preview and se
   assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
-  assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx\)/);
+  assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx, parts\.foot\)/);
   assert.match(run, /class: 'shot-status'[\s\S]*?'PROGRAM'[\s\S]*?'NEXT'/);
   assert.match(run, /'aria-current': onProgram[\s\S]*?'aria-pressed': String\(isQueued\)/);
   assert.match(run, /onProgram \? h\('span', \{ class: 'shot-badge program' \}, 'PGM'\)[\s\S]*?isQueued \? h\('span', \{ class: 'shot-badge next' \}, 'NEXT'\)/);
@@ -128,7 +128,7 @@ test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the too
   const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
   assert.match(edit, /class: `rowtap pk-\$\{/, 'each row carries its kind');
   assert.match(edit, /id: 'palacts'/, 'UPDATE, LABEL and DELETE sit in the toolbar');
-  assert.equal((edit.match(/'APPLY'/g) || []).length, 1, 'no APPLY button on every row: one, in the open palette');
+  assert.equal((edit.match(/'PREVIEW TO STAGE'/g) || []).length, 1, 'one preview action, on the open palette');
   assert.match(css, /\.paltab tr\.pk-color\{--pk:/);
   assert.match(edit, /`PRESET \$\{P\.number\}`/, 'presets show as PRESET n');
   assert.match(edit, /'HOME PALETTE…'/, 'the home palette opens from the toolbar, not under the list');
@@ -178,7 +178,16 @@ test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps 
   assert.match(setup, /'THIS SHOW'/);
   assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
   const app = (await get('/look/app.js')).body;
-  assert.match(app, /id: 'savebtn'/, 'a SAVE button in the top bar (EDIT and SETUP)');
+  assert.match(app, /id: 'savebtn'/, 'SAVE is on the show chip');
+  assert.match(app, /id: 'showchip'/, 'the show name and version replace the SAVE button');
+  const edited = await post('/api/cmd', { client: 'sv', mode: 'edit', line: 'LABEL LOOK day DAY TWO' });
+  assert.equal(edited.body.ok, true);
+  const mid = (await get('/api/look')).body.state.saved;
+  assert.equal(mid.rev, 1);
+  assert.ok(mid.pending >= 1, 'edits since SAVE show as a pending count');
+  const saved = await post('/api/show/save', {});
+  assert.equal(saved.body.pending, 0);
+  assert.ok(saved.body.rev >= 2);
   assert.match(app, /if \(e\.shiftKey\) Q\.saveShowAs\(\); else Q\.saveShow\(\);/, 'Ctrl+S saves, Ctrl+Shift+S saves as');
   assert.doesNotMatch(setup, /'SAVE A COPY'/, 'a copy is a download, not a save');
 });

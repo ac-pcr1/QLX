@@ -6,7 +6,8 @@
 // CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE) and sACN output.
 // TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
 // TSL:      the multiviewer tally (UMD) target per space.
-// PATCH:    a 512-address grid per universe and the fixtures on it.
+// PATCH:    a 512-address grid per universe and the fixtures on it. BY ADDRESS: type 6/14 and see the channel,
+//           or patch a channel onto that address when it is free.
 (() => {
   const Q = window.QLX;
   const { h, $ } = Q;
@@ -80,6 +81,9 @@
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
             h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
               h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
+              h('div', { class: 'full row' },
+                h('button', { onclick: () => Q.openStatus('sacn') }, 'sACN MONITOR'),
+                h('button', { onclick: () => Q.openStatus('log') }, 'TRIGGER LOG')),
               h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: async () => {
                 const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
                 if (strobe === 'allow' && O.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return;
@@ -178,7 +182,10 @@
   });
 
   // ---------- PATCH ----------
-  let uni = null, pick = null, newAt = null;
+  let uni = null, pick = null, newAt = null, pinAddr = null;
+  // The address field stays on the page. U/A is universe/address (3/344). ABS counts from 1: universe 1 is 1–512, so 1366 is 3/342.
+  let catchAbs = false, catchText = '', catchCh = '', catchFocus = null, catchKey = '';
+  const SPACE_HUE = [210, 168, 262, 28, 332, 145];
   // Fixture list: find filters rows in place (no redraw, so typing keeps focus) and keeps its text across redraws.
   let patchQ = '';
   const filterRows = (table, q) => {
@@ -203,7 +210,10 @@
         const list = Array.isArray(S.universes) ? S.universes : Object.keys(S.universes || {});
         for (const u of list) owner[Number(u)] = id;
       }
+      const spaceHue = {};
+      for (const id of Object.keys(doc.spaces || {})) if (!id.startsWith('_') && spaceHue[id] == null) spaceHue[id] = SPACE_HUE[Object.keys(spaceHue).length % SPACE_HUE.length];
       const unis = Object.keys(owner).map(Number).sort((a, b) => a - b);
+      const hueHere = spaceHue[owner[uni]] ?? 210;
       if (!unis.includes(uni)) uni = unis[0] ?? null;
       const profiles = doc.profiles || {};
       const footprint = f => profiles[f.profile]?.modes?.[f.mode]?.footprint
@@ -211,16 +221,91 @@
       const fixtures = Object.entries(doc.fixtures || {}).filter(([id, f]) => !id.startsWith('_') && Number(f.universe) === uni).sort((a, b) => a[1].address - b[1].address);
       const slots = Array(513).fill(null);
       for (const [id, f] of fixtures) for (let a = f.address; a < f.address + footprint(f) && a <= 512; a++) slots[a] = slots[a] ? 'CLASH' : id;
+      // One colour per fixture type, stable for the profile id, so a patched run reads as a block.
+      const hueOf = s => { let n = 0; for (let i = 0; i < s.length; i++) n = (n * 33 + s.charCodeAt(i)) % 360; return n; };
+      const DFLT = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100] };
+      const modeSlots = (profileId, modeId) => {
+        const m = profiles[profileId]?.modes?.[modeId];
+        if (!m) return [];
+        if (Array.isArray(m.slots)) return m.slots.map(s => ({ param: s.param, ch: Number(s.ch), bits: s.bits === 16 ? 16 : 8, fine: s.bits === 16 ? Number(s.fine ?? s.ch + 1) : null, min: s.min, max: s.max, fixed: s.fixed }));
+        if (Array.isArray(m.params)) return m.params.map(([name, ch, size]) => ({ param: String(name), ch: Number(ch), bits: Number(size) === 2 ? 16 : 8, fine: Number(size) === 2 ? Number(ch) + 1 : null }));
+        return [];
+      };
+      const unitOf = p => p === 'cct' ? 'K' : p === 'hue' ? '°' : '%';
+      const rangeOfSlot = s => { const d = DFLT[s.param] || [0, 100]; return `${s.min ?? d[0]}–${s.max ?? d[1]}${unitOf(s.param)}`; };
+      const saySlot = (s, off) => {
+        const fine = s.bits === 16 && s.fine === off;
+        const role = s.fixed != null ? `FIXED ${s.fixed}` : s.bits === 16 ? (fine ? '16-BIT FINE' : '16-BIT COARSE') : '8-BIT';
+        return `${U(s.param)} · ${role} · ${rangeOfSlot(s)}`;
+      };
+      const about = a => {
+        const id = slots[a];
+        if (!id) return { hue: null, mark: String(a), lines: [['ADDRESS', String(a)], ['FIXTURE', 'FREE'], ['TYPE', '—'], ['THIS CHANNEL', 'No fixture is patched here'], ['MAP', '—']] };
+        if (id === 'CLASH') return { hue: null, mark: '!', lines: [['ADDRESS', String(a)], ['FIXTURE', 'CLASH'], ['TYPE', '—'], ['THIS CHANNEL', 'Two fixtures use this address'], ['MAP', '—']] };
+        const F = doc.fixtures[id], off = a - F.address + 1, list = modeSlots(F.profile, F.mode);
+        const here = list.filter(s => s.ch === off || s.fine === off);
+        const map = list.map(s => `${s.ch} ${U(s.param)}${s.bits === 16 ? `+${s.fine}` : ''}`).join(' · ');
+        // A slot can carry several parameters, and one parameter can be several ranges of 0–255. That list lives
+        // in the card under the grid, not in the cell.
+        const slotText = here.length
+          ? here.map(s => {
+            const ranges = (s.ranges || []).map(r => `${r.from ?? r.min ?? ''}–${r.to ?? r.max ?? ''} ${U(r.label || r.name || '')}`.trim()).filter(Boolean);
+            return saySlot(s, off) + (ranges.length ? ` (${ranges.join(', ')})` : '');
+          }).join(' · ')
+          : `Offset ${off}. Nothing mapped in the profile`;
+        return { hue: hueOf(F.profile), lines: [
+          ['ADDRESS', `${a} · CH ${off} OF ${footprint(F)}`],
+          ['FIXTURE', `${U(F.label || id)} · ${id}`],
+          ['TYPE', `${U(profiles[F.profile]?.name || F.profile)} · ${U(F.mode)}`],
+          ['THIS SLOT', slotText],
+          ['MAP', map || '—'],
+        ] };
+      };
+      const info = h('div', { class: 'patchinfo', id: 'patchinfo' });
+      const paintInfo = a => {
+        const d = a ? about(a) : null;
+        const lines = d ? d.lines : [['ADDRESS', '—'], ['FIXTURE', '—'], ['TYPE', '—'], ['THIS CHANNEL', 'Hover or click a DMX address'], ['MAP', '—']];
+        info.replaceChildren(...lines.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', { class: 'v', title: v }, v)]));
+      };
       const grid = h('div', { class: 'pgrid' }, Array.from({ length: 512 }, (_, k) => {
-        const a = k + 1, id = slots[a], F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
-        return h('div', { class: (id ? 'used' : '') + (F && F.address === a ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : ''),
-          title: id ? `${a}: ${id === 'CLASH' ? 'two fixtures' : `${F.label || id} (${F.profile} ${F.mode})`}` : `${a}: free`,
-          onclick: () => { if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; } redrawPatch(); } }, F && F.address === a ? U(F.label || id).slice(0, 6) : id ? '' : String(a));
+        const a = k + 1, id = slots[a], cell = about(a);
+        const F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
+        const startA = F ? Number(F.address) : 0;
+        const span = F ? footprint(F) : 0;
+        const endA = startA + span - 1;
+        const col = k % 32;
+        const start = F && startA === a;
+        // The channel number sits on the first address only. The rest of the fixture is the same block, outlined,
+        // so a 9-address device reads as one shape and a free address reads as a hole.
+        const text = !id ? '' : id === 'CLASH' ? '!' : start && String(id).length <= 4 ? String(id) : '';
+        const edge = cell.hue == null ? null : `hsl(${cell.hue} 62% 58%)`;
+        const on = (yes) => (yes && edge ? edge : 'transparent');
+        return h('div', {
+          class: (F ? 'fx' : id === 'CLASH' ? 'clash' : 'empty') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
+          'data-a': a, title: text || (id === 'CLASH' ? 'Clash' : id ? String(id) : 'Free'),
+          style: F ? {
+            '--h': String(cell.hue),
+            '--bl': on(a === startA || col === 0),
+            '--br': on(a === endA || col === 31),
+            '--bt': on(a - 32 < startA),
+            '--bb': on(a + 32 > endA),
+          } : null,
+          onclick: () => {
+            pinAddr = a;
+            catchText = catchAbs ? String((uni - 1) * 512 + a) : `${uni}/${a}`;
+            catchKey = `${uni}/${a}`;
+            if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; }
+            redrawPatch();
+          } }, text);
       }));
+      const shownAddr = () => pinAddr || (pick && Number(doc.fixtures[pick]?.universe) === uni ? Number(doc.fixtures[pick].address) : null);
+      grid.addEventListener('mouseover', e => { const cell = e.target.closest('[data-a]'); if (cell) paintInfo(+cell.dataset.a); });
+      grid.addEventListener('mouseleave', () => paintInfo(shownAddr()));
+      paintInfo(shownAddr());
       const form = h('div', { class: 'panel', id: 'pform' });
       const edit = (id, address) => {
         const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
-        const x = { id: inp(id || '', { disabled: !!id, placeholder: 'key-l' }), label: inp(f.label), profile: sel(f.profile, Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)])),
+        const x = { id: inp(id || catchCh || '', { disabled: !!id, placeholder: '101' }), label: inp(f.label), profile: sel(f.profile, Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)])),
           mode: h('select'), universe: sel(f.universe ?? uni, unis.map(u => [u, `${u} (${U(owner[u])})`])), address: inp(f.address, { type: 'number', min: 1, max: 512 }),
           mx: inp(f.map?.x, { type: 'number', placeholder: 'x %' }), my: inp(f.map?.y, { type: 'number', placeholder: 'y %' }),
           curve: sel(Array.isArray(f.curve) ? 'custom' : f.curve || 'linear', CURVE_OPTS),
@@ -317,19 +402,146 @@
               id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Remove it from looks and groups first.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
               h('button', { onclick: () => { pick = null; newAt = null; redrawPatch(); } }, 'NEW'))));
       };
-      root.replaceChildren(h('div', { class: 'pad' },
-        h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', { class: u === uni ? 'sel' : '', onclick: () => { uni = u; pick = null; newAt = null; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
-          h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} / 512 USED`)),
-        grid,
-        h('div', { class: 'setup2', style: { marginTop: '12px' } },
-          h('div', { class: 'panel' }, patchFind(), h('table', { class: 't', id: 'patchtab' },
-            h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'FIXTURE'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
+      const covering = (u, a) => {
+        const hits = [];
+        for (const [id, f] of Object.entries(doc.fixtures || {})) {
+          if (id.startsWith('_') || !f) continue;
+          const w = footprint(f);
+          const hit = (universe, address, also) => {
+            if (Number(universe) !== u || a < Number(address) || a >= Number(address) + w) return;
+            hits.push({ id, f, w, off: a - Number(address) + 1, also });
+          };
+          hit(f.universe, f.address, false);
+          for (const A of f.also || []) hit(A.universe, A.address, true);
+        }
+        return hits;
+      };
+      const sayHit = hits => {
+        if (!hits.length) return null;
+        return hits.map(H => {
+          const name = U(H.f.label || H.id), type = U(profiles[H.f.profile]?.name || H.f.profile);
+          const where = H.also ? `ALSO AT ${H.f.universe}/${H.f.address}` : `START ${H.f.universe}/${H.f.address}`;
+          return `CHANNEL ${U(H.id)} · ${name} · ${type} ${U(H.f.mode)} · ${where} · ADDRESS ${H.off} OF ${H.w}`;
+        }).join('   ');
+      };
+      const addrBox = inp(catchText, { id: 'catchaddr', placeholder: catchAbs ? '1366' : '3/344', autocomplete: 'off', spellcheck: 'false',
+        title: catchAbs ? 'Absolute address, counted from 1 across universes of 512. 1366 is universe 3 address 342.' : 'Universe/address. 344 uses the universe tab. 3/344 is universe 3.' });
+      const chBox = inp(catchCh, { id: 'catchch', placeholder: '101', autocomplete: 'off', title: 'Channel to patch at this address' });
+      const hitEl = h('span', { class: 'hit', id: 'catchhit' }, '');
+      const patchBtn = h('button', { class: 'on' }, 'PATCH');
+      const toAbs = (u, a) => (u - 1) * 512 + a;
+      const fromAbs = n => ({ u: Math.floor((n - 1) / 512) + 1, a: ((n - 1) % 512) + 1 });
+      const where = (u, a) => `${u}/${a} · ABS ${toAbs(u, a)}`;
+      const parseAddr = text => {
+        const s = String(text || '').trim().replace(/^address\s+/i, '');
+        if (!s) return null;
+        if (catchAbs) {
+          if (!/^\d+$/.test(s)) return { bad: 'TYPE 1366' };
+          const n = +s;
+          if (n < 1) return { bad: 'COUNT FROM 1' };
+          const { u, a } = fromAbs(n);
+          if (!unis.includes(u)) return { bad: `NO UNIVERSE ${u}` };
+          return { u, a, abs: n };
+        }
+        const both = s.match(/^(\d+)\s*\/\s*(\d+)$/), bare = s.match(/^(\d+)$/);
+        if (!both && !bare) return { bad: 'TYPE 3/344' };
+        if (bare && +bare[1] > 512) return { bad: 'USE 3/344, OR ABS FOR A RUNNING COUNT' };
+        const u = both ? +both[1] : uni, a = both ? +both[2] : +bare[1];
+        if (!unis.includes(u)) return { bad: `NO UNIVERSE ${u}` };
+        if (a < 1 || a > 512) return { bad: 'ADDRESS 1–512' };
+        return { u, a, abs: toAbs(u, a) };
+      };
+      const paintCatch = () => {
+        const p = parseAddr(catchText);
+        chBox.hidden = patchBtn.hidden = true;
+        if (!p) { hitEl.textContent = catchAbs ? 'TYPE AN ABSOLUTE ADDRESS, 1366' : 'TYPE A UNIVERSE/ADDRESS, 3/344'; hitEl.className = 'hit free'; return; }
+        if (p.bad) { hitEl.textContent = p.bad; hitEl.className = 'hit free'; return; }
+        const hits = covering(p.u, p.a);
+        const said = sayHit(hits);
+        if (said) { hitEl.textContent = `${where(p.u, p.a)} · ${said}`; hitEl.className = 'hit'; return; }
+        hitEl.textContent = `${where(p.u, p.a)} IS FREE`;
+        hitEl.className = 'hit free';
+        chBox.hidden = patchBtn.hidden = false;
+      };
+      const flipAbs = abs => {
+        if (abs === catchAbs) return;
+        const p = parseAddr(catchText);
+        catchAbs = abs;
+        if (p && !p.bad) catchText = abs ? String(p.abs) : `${p.u}/${p.a}`;
+        catchKey = ''; catchFocus = 'addr';
+        redrawPatch();
+      };
+      const jump = () => {
+        const p = parseAddr(catchText);
+        if (!p || p.bad) { paintCatch(); return; }
+        const key = `${p.u}/${p.a}`;
+        const hits = covering(p.u, p.a).filter(H => !H.also);
+        const id = hits[0]?.id || null;
+        if (key === catchKey && p.u === uni) { pinAddr = p.a; paintCatch(); for (const cell of grid.querySelectorAll('[data-a]')) cell.classList.toggle('pin', +cell.dataset.a === p.a); paintInfo(p.a); return; }
+        catchKey = key; pinAddr = p.a; uni = p.u;
+        if (id) { pick = id; newAt = null; } else { pick = null; newAt = p.a; }
+        catchFocus = 'addr';
+        redrawPatch();
+      };
+      addrBox.addEventListener('input', () => { catchText = addrBox.value; catchKey = ''; jump(); });
+      addrBox.addEventListener('focus', () => { catchFocus = 'addr'; });
+      addrBox.addEventListener('blur', () => { if (catchFocus === 'addr') catchFocus = null; });
+      addrBox.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!chBox.hidden) chBox.focus(); } });
+      chBox.addEventListener('input', () => { catchCh = chBox.value.trim(); });
+      chBox.addEventListener('focus', () => { catchFocus = 'ch'; });
+      chBox.addEventListener('blur', () => { if (catchFocus === 'ch') catchFocus = null; });
+      const patchHere = async () => {
+        const p = parseAddr(catchText);
+        if (!p || p.bad) return Q.toast(p?.bad || 'TYPE 6/14', true);
+        const id = chBox.value.trim();
+        if (!id) return Q.toast('NEEDS A CHANNEL', true);
+        if (covering(p.u, p.a).length) return Q.toast(`${p.u}/${p.a} IS ALREADY PATCHED`, true);
+        catchCh = id;
+        const existing = doc.fixtures?.[id];
+        if (!existing) { pick = null; newAt = p.a; uni = p.u; catchFocus = null; redrawPatch(); Q.toast(`CHANNEL ${U(id)} IS NEW. SET THE TYPE, THEN SAVE.`); return; }
+        const w = footprint(existing);
+        if (p.a + w - 1 > 512) return Q.toast(`CHANNEL ${U(id)} IS ${w} ADDRESSES AND RUNS PAST 512`, true);
+        if (Number(existing.universe) === p.u && Number(existing.address) === p.a) return Q.toast(`CHANNEL ${U(id)} IS ALREADY AT ${p.u}/${p.a}`);
+        if (!await Q.confirm(`Move channel ${U(id)} from ${existing.universe}/${existing.address} to ${p.u}/${p.a}?`, 'PATCH')) return;
+        const value = { ...existing, universe: p.u, address: p.a, space: owner[p.u] };
+        const r = await save('fixtures', id, value, `CHANNEL ${U(id)}`);
+        if (r.ok) { pick = id; newAt = null; uni = p.u; catchKey = ''; }
+      };
+      patchBtn.addEventListener('click', patchHere);
+      chBox.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); patchHere(); } });
+      paintCatch();
+      const catchBar = h('div', { class: 'catchbar' },
+        h('span', { class: 'seg' },
+          h('button', { class: catchAbs ? '' : 'sel', title: 'Universe/address, 3/344', onclick: () => flipAbs(false) }, 'U/A'),
+          h('button', { class: catchAbs ? 'sel' : '', title: 'Absolute address, counted from 1. 512 ends universe 1. 1366 is 3/342.', onclick: () => flipAbs(true) }, 'ABS')),
+        addrBox, hitEl, chBox, patchBtn);
+      const free = 512 - slots.filter(Boolean).length;
+      const rows = h('div', { class: 'prows', 'aria-hidden': 'true' }, ...Array.from({ length: 16 }, (_, i) => h('span', {}, String(i * 32 + 1))));
+      const listAt = root.querySelector('#patchscroll')?.scrollTop || 0;
+      const formAt = root.querySelector('#pform')?.scrollTop || 0;
+      root.replaceChildren(h('div', { class: 'pad patchpage' },
+        h('div', { class: 'patchhead' },
+          h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', {
+            class: 'utab' + (u === uni ? ' sel' : ''), style: { '--sh': String(spaceHue[owner[u]] ?? 210) },
+            onclick: () => { uni = u; pick = null; newAt = null; catchKey = ''; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
+            h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} USED · ${free} FREE`)),
+          catchBar,
+          h('div', { class: 'pmap' }, rows, grid),
+          info),
+        h('div', { class: 'patchwork' },
+          h('div', { class: 'panel spacewash patchscroll', id: 'patchscroll', style: { '--sh': String(hueHere) } }, patchFind(), h('table', { class: 't', id: 'patchtab' },
+            h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'CHANNEL'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
             patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
-              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; newAt = null; redrawPatch(); } },
-              h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(f.label || id)), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
+              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; pinAddr = Number(f.address); newAt = null; redrawPatch(); } },
+              h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(id), f.label && U(f.label) !== U(id) ? h('span', { class: 'dim' }, `  ${U(f.label)}`) : ''), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
           form)));
+      const sc = root.querySelector('#patchscroll');
+      if (sc) sc.scrollTop = listAt;
       const firstFree = slots.findIndex((v, i) => i > 0 && !v);
       edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
+      form.scrollTop = formAt;
+      const focus = catchFocus === 'ch' ? chBox : catchFocus === 'addr' ? addrBox : null;
+      if (focus) { focus.focus({ preventScroll: true }); const n = focus.value.length; focus.setSelectionRange?.(n, n); }
     }
   });
 
@@ -425,7 +637,12 @@
       }
       // what applying does, per section
       const secs = Object.keys(SECT_LABEL).filter(s => imp.sections.includes(s) || R.sections?.[s]?.counts.removed);
+      const pickable = secs.filter(s => imp.sections.includes(s));
       const ids = (list, n) => (n ? h('details', {}, h('summary', {}, String(n)), h('div', { class: 'ids m' }, list.join(', ') + (n > list.length ? ` … +${n - list.length}` : ''))) : h('span', { class: 'dim' }, '·'));
+      if (!whole(impMode)) panel.append(h('div', { class: 'row impicks' },
+        h('button', { onclick: () => { for (const s of pickable) impSections.add(s); reReview(); } }, 'CHECK ALL'),
+        h('button', { onclick: () => { for (const s of pickable) impSections.delete(s); reReview(); } }, 'UNCHECK ALL'),
+        h('span', { class: 'dim m' }, 'UNCHECKED SECTIONS STAY AS THEY ARE. CLEAR THEM, THEN CHECK THE ONES TO MERGE.')));
       panel.append(h('table', { class: 't imptab' },
         h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
         secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
@@ -473,7 +690,15 @@
               if (!r.ok) return Q.toast(r.message, true);
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
-    root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+    const steps = Q.show?.firstStart ? [
+      ['NAME', !!Q.show.name],
+      ['SPACE', (Q.show.spaces || []).length > 0],
+      ['PATCH', Object.keys(Q.show.fixtures || {}).length > 0],
+      ['LOOK', Object.keys(Q.show.looks || {}).length > 0],
+    ] : null;
+    const checklist = steps ? h('div', { class: 'panel checklist' }, h('div', { class: 'hd' }, 'NEW STATION'),
+      ...steps.map(([l, ok]) => h('div', { class: 'chk' + (ok ? ' ok' : '') }, ok ? '●' : '○', ' ', l))) : null;
+    root.replaceChildren(h('div', { class: 'pad showpage' }, checklist, panel, side));
     savedLine(true);
   });
   // The saved line follows the live state: SAVED 10:46:12 AM, or NOT SAVED with the reason, in red.

@@ -19,6 +19,7 @@ const cmd = async c => (await fetch(base + '/api/command', { method: 'POST', hea
 test('a palette stored by group reads back fixture by fixture', async () => {
   const d = await get('/api/preset?id=key-day');
   assert.equal(d.ok, true);
+  assert.deepEqual(d.usedBy.looks, ['Day']);
   const keys = s.engine.show.groups.keys.members;
   assert.deepEqual(d.rows.map(r => r.f).sort(), [...keys].sort());
   assert.ok(d.params.length && d.rows.every(r => d.params.some(p => r.values[p] != null)));

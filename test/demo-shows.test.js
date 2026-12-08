@@ -12,8 +12,10 @@ const MANIFEST = JSON.parse(fs.readFileSync('examples/demos.json', 'utf8')).demo
 const DEMOS = MANIFEST.map(d => `examples/${d.file}`);
 
 test('examples/demos.json: lists every demo file once, with counts that match', () => {
-  const files = fs.readdirSync('examples').filter(f => f.endsWith('.qlx.json')).sort();
+  // sample-show.qlx.json is the test fixture, not one of the four demos in the picker.
+  const files = fs.readdirSync('examples').filter(f => f.endsWith('.qlx.json') && f !== 'sample-show.qlx.json').sort();
   assert.deepEqual(MANIFEST.map(d => d.file).sort(), files);
+  assert.deepEqual(MANIFEST.map(d => d.name), ['TV studio', 'Small remote', 'Film set', 'Corporate install']);
   assert.equal(new Set(MANIFEST.map(d => d.id)).size, MANIFEST.length);
   for (const d of MANIFEST) {
     assert.match(d.id, /^[a-z0-9-]+$/);

@@ -1,8 +1,8 @@
 {
   "demos": [
-    { "id": "sample", "file": "sample-show.qlx.json", "name": "Sample studio", "description": "Interview set and flash zone. 10 fixtures, 2 spaces.", "fixtures": 10, "universes": [6, 8] },
-    { "id": "remote", "file": "remote-show.qlx.json", "name": "Remote production", "description": "Small remote kit: LED panels, bicolour fresnels, RGBW tubes. 9 fixtures, 1 universe.", "fixtures": 9, "universes": [1] },
+    { "id": "studio", "file": "news-studio.qlx.json", "name": "TV studio", "description": "Anonymized broadcast studio: dimmers, LED, movers, show looks and hits. 716 fixtures, 3 universes.", "fixtures": 716, "universes": [1, 2, 3] },
+    { "id": "remote", "file": "remote-show.qlx.json", "name": "Small remote", "description": "Small remote kit: LED panels, bicolour fresnels, RGBW tubes. 9 fixtures, 1 universe.", "fixtures": 9, "universes": [1] },
     { "id": "film", "file": "film-set.qlx.json", "name": "Film set", "description": "Aputure rig with day, golden hour and night looks, lightning and TV FX. 16 fixtures, 1 universe.", "fixtures": 16, "universes": [1] },
-    { "id": "news", "file": "news-studio.qlx.json", "name": "News studio", "description": "Full broadcast studio: dimmers, LED, movers, show looks and hits. 716 fixtures, 3 universes.", "fixtures": 716, "universes": [1, 2, 3] }
+    { "id": "corporate", "file": "corporate-install.qlx.json", "name": "Corporate install", "description": "Lobby and boardroom: downlights, table panels, a brand wall. 11 fixtures, 1 universe.", "fixtures": 11, "universes": [1] }
   ]
 }

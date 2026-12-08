@@ -1,7 +1,7 @@
 {
-  "_about": "Demo show: news studio. Cleaned-up copy of a real 716-fixture studio rig (Eos import): names, fixture numbers and patch changed. One space, universes 1-3. Check: node src/look/headless.js --show=examples/news-studio.qlx.json --check",
+  "_about": "Demo show: TV studio. Anonymized copy of a real broadcast studio rig: station name, show titles, fixture numbers and patch changed. One space, universes 1-3, 716 fixtures. Check: node src/look/headless.js --show=examples/news-studio.qlx.json --check",
   "qlx": 1,
-  "name": "Demo: news studio",
+  "name": "Demo: TV studio",
   "output": {"rateHz":40,"sourceName":"QLX news demo","priority":150},
   "homePalette": "home-studio",
   "spaces": {

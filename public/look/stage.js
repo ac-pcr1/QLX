@@ -2,7 +2,7 @@
 //   LIVE: what goes out.  STAGE: with the programmer, even on air (where the blind work shows).
 //   NEXT: a look as it would be with TAKE (preview before take).
 // Fixtures sit where the show file's fixtures.<id>.map says ({ x, y } in % of the plan); the rest line up in rows.
-// Tap a fixture to select it on the command line (FIX id); shift-tap adds it (+ FIX id).
+// Tap a fixture to select it. Ctrl toggles, Shift selects through from the last tap. ONE, ADD and THRU match those.
 (() => {
   const Q = window.QLX, { h, $ } = Q;
   let view = Q.store.get('qlx.stage.view') || 'stage', look = null, timer = null, prev = null;
@@ -17,12 +17,26 @@
       return [id, { x: 6 + (88 * (c + 0.5)) / cols, y: 8 + (84 * (r + 0.5)) / Math.max(rows, 1) }];
     }));
   }
+  function selectedIds() {
+    const out = new Set();
+    for (const t of Q.bar?.targets || []) {
+      const minus = t.startsWith('-'), body = t.replace(/^-/, '');
+      const [kind, ref] = body.split(/:(.*)/s);
+      let ids = [];
+      if (kind === 'fix') ids = [ref];
+      else if (kind === 'group') ids = Q.show.groups[ref]?.members || [];
+      else if (kind === 'range') { const [a, b] = ref.split('-').map(Number); for (let n = Math.min(a, b); n <= Math.max(a, b); n++) ids.push(String(n)); }
+      for (const id of ids) minus ? out.delete(id) : out.add(id);
+    }
+    return out;
+  }
   function paint() {
     const S = Q.spaceOf(), map = $('#smap'); if (!S || !map) return;
-    const sw = view === 'next' ? prev : Q.levels[S.id];
+    const sw = view === 'next' ? prev : Q.levels[S.id], sel = selectedIds();
     S.fixtures.forEach((id, k) => {
       const el = map.children[k]; if (!el) return;
       const i = sw?.i[k] ?? 0, c = sw?.c[k] || '#e8e8e8';
+      el.classList.toggle('sel', sel.has(id));
       el.style.setProperty('--c', c); el.style.setProperty('--a', String(0.1 + 0.9 * i / 100));
       el.querySelector('em').textContent = sw ? `${i}` : '';
     });
@@ -45,27 +59,28 @@
       const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === S.id);
       if (look && Q.show.looks[look]?.space !== S.id) look = null;
       // Only rebuild the bar when what it shows changes, never on a level tick (it holds two dropdowns).
-      const bar = $('#sbar'), sig = `${S.id}|${view}|${look}|${Q.show.seq}`;
+      const bar = $('#sbar'), sig = `${S.id}|${view}|${look}|${Q.show.seq}|${Q.selMode}`;
       if (bar.dataset.sig === sig) { paint(); return; }
       bar.dataset.sig = sig;
       // replaceChildren prints null as "null", so the hidden NEXT controls are filtered out.
       bar.replaceChildren(...[
         h('span', { class: 'hd' }, 'STAGE'),
         h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
-        h('div', { class: 'seg' }, [['live', 'LIVE', 'What goes out now'], ['stage', 'STAGE', 'Live plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
+        h('div', { class: 'seg' }, [['live', 'PROGRAM', 'What is on program'], ['stage', 'STAGE', 'Program plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
           h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => { view = id; Q.store.set('qlx.stage.view', id); Q.render(); fetchNext(); } }, l))),
         view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
-        view === 'next' && look ? h('button', { class: 'on', onclick: () => Q.send({ op: 'fire', look }) }, 'TAKE') : null,
-        h('span', { class: 'dim m' }, `${S.fixtures.length} FIXTURES`)].filter(Boolean));
+        view === 'next' ? h('button', { class: look ? 'on' : '', disabled: !look, onclick: () => look && Q.send({ op: 'fire', look }) }, 'TAKE') : null,
+        Q.selModes(),
+        h('span', { class: 'dim m fixn' }, `${S.fixtures.length} FIXTURES`)].filter(Boolean));
       const map = $('#smap');
       if (map.dataset.s !== `${S.id}:${Q.show.seq}`) {
         map.dataset.s = `${S.id}:${Q.show.seq}`;
         const pos = layout(S);
         map.replaceChildren(...S.fixtures.map(id => {
           const F = Q.show.fixtures[id];
-          return h('button', { class: 'fx', style: { left: `${pos[id].x}%`, top: `${pos[id].y}%` }, title: `${F.label} · ${F.universe}/${F.address} · ${F.params.join(' ')}`,
-            onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}FIX ${id}`) }, h('i'), h('span', {}, F.label), h('em'));
+          return h('button', { class: 'fx', style: { left: `${pos[id].x}%`, top: `${pos[id].y}%` }, title: `${Q.chNo(id)} ${F.label} · ${F.universe}/${F.address} · ${F.params.join(' ')}`,
+            onclick: e => Q.pick(e, id, [...S.fixtures].sort((a, b) => Number(Q.chNo(a)) - Number(Q.chNo(b)) || String(a).localeCompare(String(b)))) }, h('i'), h('b', {}, Q.chNo(id)), h('span', {}, F.label), h('em'));
         }));
       }
       paint();

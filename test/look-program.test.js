@@ -93,10 +93,11 @@ test('programmer: palette references follow palette edits; GM and SAFE still win
 });
 
 test('programmer: errors name what was wrong', () => {
-  const { set, run } = rig();
+  const { e, set, run } = rig();
   assert.equal(set(['fix:nope'], { intensity: 5 }).ok, false);
   assert.equal(set(['group:backs'], { hue: 20 }).message, 'NO HUE IN SELECTION');
-  assert.equal(run({ op: 'set', layer: 'programmer', targets: ['fix:flash1-key'], values: { intensity: 5 } }).ok, false);
+  assert.equal(run({ op: 'set', layer: 'programmer', targets: ['fix:flash1-key'], values: { intensity: 5 } }).ok, true);
+  assert.equal(e.rt('flash1').programmer.some(x => x.f === 'flash1-key'), true);
 });
 
 test('triggers carry playback commands only', () => {

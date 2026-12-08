@@ -6,7 +6,7 @@
 // same parser as the terminal CLI (POST /api/cmd). The server prints each command back as the line it stands for,
 // and the bar shows it, so a button reads the same as typing it.
 //
-// RUN: PLAYBACK, STAGE. Typing on RUN pages goes into MANUAL.
+// RUN: PLAYBACK, STAGE, DECK. Typing on RUN pages goes into MANUAL.
 // EDIT: PROGRAMMER, LIBRARY (looks, overlays, FX), GROUPS, PALETTES, STAGE. Typing goes into the PROGRAMMER.
 // SETUP (the shared Setup PIN): CONFIG, TRIGGERS, TSL, PATCH. Nothing else asks for the PIN.
 (() => {
@@ -60,19 +60,31 @@
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); kb();
   }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
-  // One short, faint example per page in the empty command line (AC, Dec 6: no running suggestions; F1 for help).
+  // Page examples feed the autocomplete list above the bar. The field itself only says COMMAND. F1 is help.
   const PAGE_HINT = {
     playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
     programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
     groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
   };
-  Q.pageHint = () => `${PAGE_HINT[Q.page] ? PAGE_HINT[Q.page] + ' · ' : ''}F1 HELP`;
+  Q.pageHint = () => 'COMMAND';
+  Q.hints = line => {
+    const page = (PAGE_HINT[Q.page] || '').split(' · ').map(s => s.trim()).filter(Boolean);
+    const q = String(line || '').trim().toUpperCase();
+    if (!q) return page;
+    return page.filter(s => s.toUpperCase().startsWith(q));
+  };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
-  Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
+  // Only mode pages are remembered. About and Diagnostics are side trips.
+  const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
+  const pageFor = mode => {
+    const id = session.get(`qlx.page.${mode}`);
+    return isModePage(mode, id) ? id : NAV[mode][0][0];
+  };
+  Q.page = pageFor(Q.mode);
 
   // ---------- server ----------
   Q.call = async (method, path, body) => {
@@ -157,7 +169,8 @@
     const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
     if (r.bar) Q.bar = r.bar;
     if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.focus(); } return r; }
-    Q.showResult(r.echo || line, r);
+    if (r.help) Q.help?.(r.topic || '');
+    Q.showResult(r.echo || line, r.help ? { ...r, message: 'HELP' } : r);
     if (r.bar?.space && r.bar.space !== Q.space) Q.setSpace(r.bar.space, false);
     Q.render();
     return r;
@@ -242,6 +255,35 @@
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
+  // How a tap selects. Click replaces. Ctrl toggles one. Shift selects from the last tap through this one.
+  // ONE, ADD and THRU are the same three for a finger, with no modifier keys. Hidden on a mouse (look.css).
+  Q.selMode = ['one', 'add', 'thru'].includes(store.get('qlx.selmode')) ? store.get('qlx.selmode') : 'one';
+  let selAnchor = null;
+  Q.selModes = () => h('div', { class: 'seg selmode', title: 'ONE replaces the selection. ADD toggles one, same as Ctrl+click. THRU selects from the last tap through this one, same as Shift+click.' },
+    [['one', 'ONE', 'Replace the selection'], ['add', 'ADD', 'Toggle one. Same as Ctrl+click'], ['thru', 'THRU', 'From the last tap through this one. Same as Shift+click']].map(([id, label, title]) =>
+      h('button', { class: Q.selMode === id ? 'sel' : '', title, onclick: () => { Q.selMode = id; store.set('qlx.selmode', id); Q.render(); } }, label)));
+  const fixWord = id => (/^\d+$/.test(String(id)) ? `CH ${id}` : `FIX ${id}`);
+  Q.pick = (e, id, order, word = fixWord, on = null) => {
+    const thru = e.shiftKey || (!e.ctrlKey && !e.metaKey && Q.selMode === 'thru');
+    const add = e.ctrlKey || e.metaKey || (!e.shiftKey && Q.selMode === 'add');
+    const list = (order || []).map(String);
+    const at = list.indexOf(String(id));
+    const key = list.join('\0');
+    const anchor = selAnchor && selAnchor.key === key ? list.indexOf(selAnchor.id) : -1;
+    selAnchor = { id: String(id), key };
+    if (thru && anchor >= 0 && at >= 0) {
+      const slice = list.slice(Math.min(anchor, at), Math.max(anchor, at) + 1);
+      const nums = slice.every(x => /^\d+$/.test(x));
+      const consec = nums && slice.every((x, i) => i === 0 || +x === +slice[0] + i);
+      const body = slice.length === 1 ? word(slice[0]) : consec ? `CH ${slice[0]} THRU ${slice[slice.length - 1]}` : slice.map(word).join(' + ');
+      return Q.select((e.ctrlKey || e.metaKey) ? `+ ${body}` : body);
+    }
+    if (add) {
+      const lit = on ? on(id) : (Q.selIds?.() || []).includes(id);
+      return Q.select(lit ? `- ${word(id)}` : ((Q.bar?.targets || []).length ? `+ ${word(id)}` : word(id)));
+    }
+    return Q.select(word(id));
+  };
   // ---------- shared list tools (every table page: find, sort, row tap, "⋯" menu, big numbers) ----------
   // Q.findBox: a search box made once in a page's mount, so live redraws never wipe what is typed.
   Q.findBox = (id, placeholder, onInput = () => Q.render()) => h('input', { type: 'search', class: 'm findbox', id, placeholder, autocomplete: 'off', oninput: onInput });
@@ -356,18 +398,34 @@
   // ---------- modes and setup ----------
   Q.setMode = async mode => {
     Q.mode = mode; session.set('qlx.mode', mode);
-    Q.page = session.get(`qlx.page.${mode}`) || NAV[mode][0][0];
+    Q.page = pageFor(mode);
     built = false; Q.syncBar(); Q.render(true);
   };
-  Q.go = id => { Q.page = id; if (id !== 'diagnostics') session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  Q.go = id => {
+    Q.page = id;
+    if (isModePage(Q.mode, id)) session.set(`qlx.page.${Q.mode}`, id);
+    Q.render(true);
+  };
   let diagnosticsReturn;
-  Q.toggleDiagnostics = () => {
-    if (Q.page === 'diagnostics') {
-      Q.page = diagnosticsReturn || NAV[Q.mode][0][0];
-      Q.render(true);
-    } else {
+  Q.openDiagnostics = (tab = 'overview') => {
+    if (Q.page !== 'diagnostics') {
       diagnosticsReturn = Q.page;
       Q.go('diagnostics');
+    }
+    if (!['overview', 'sacn', 'log'].includes(tab)) return;
+    // Let the workspace mount before using its tab controls.
+    requestAnimationFrame(() => {
+      if (Q.page === 'diagnostics') $(`#diag-tab-${tab}`)?.click();
+    });
+  };
+  // Setup's monitor shortcuts still use this helper name.
+  Q.openStatus = tab => Q.openDiagnostics(tab === 'log' ? 'log' : 'sacn');
+  Q.toggleDiagnostics = () => {
+    if (Q.page === 'diagnostics') {
+      Q.page = diagnosticsReturn || pageFor(Q.mode);
+      Q.render(true);
+    } else {
+      Q.openDiagnostics();
     }
   };
   // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
@@ -387,8 +445,10 @@
   Q.saveShow = async () => {
     const r = await Q.call('POST', '/api/show/save');
     if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    if (Q.state) Q.state.saved = { at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending };
     Q.toast(`SAVED ${new Date(r.at).toLocaleTimeString()}`);
     Q.pages[Q.page]?.saved?.();
+    Q.render();
   };
   // SAVE AS: save, and keep a named version (as Eos SAVE AS) in SETUP > SHOW > HISTORY; OPEN THIS VERSION brings it back.
   Q.saveShowAs = async () => {
@@ -396,8 +456,10 @@
     if (!name) return;
     const r = await Q.call('POST', '/api/show/saveas', { name });
     if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
+    if (Q.state) Q.state.saved = { at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending };
     Q.toast(r.message);
     Q.pages[Q.page]?.saved?.();
+    Q.render();
   };
   addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
@@ -416,8 +478,38 @@
     return r;
   }
 
+  // Show chip: SAVE and HISTORY. Ctrl+S still saves without opening this.
+  async function openShow() {
+    const sv = Q.state?.saved || {};
+    const hist = (await Q.call('GET', '/api/show/history')).items || [];
+    const d = h('dialog', { id: 'showdlg' },
+      h('div', { class: 'hd' }, 'SHOW'),
+      h('div', { class: 'showchipline' }, h('b', {}, (Q.show?.name || '').toUpperCase()), h('span', { class: 'ver' }, `v${sv.rev ?? 1}`), sv.pending ? h('span', { class: 'pend' }, `+${sv.pending}`) : null),
+      h('div', { class: 'row' },
+        h('button', { class: 'on', onclick: async () => { await Q.saveShow(); d.close(); } }, 'SAVE'),
+        h('button', { onclick: async () => { await Q.saveShowAs(); d.close(); } }, 'SAVE AS…')),
+      h('div', { class: 'k' }, 'HISTORY'),
+      h('div', { class: 'histlist' }, hist.length ? hist.slice(0, 12).map(x => h('div', { class: 'histrow' },
+        h('span', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
+        h('span', {}, x.named ? String(x.why || '').toUpperCase() : String(x.why || 'COPY').toUpperCase()),
+        h('button', { onclick: async () => {
+          if (!await Q.confirm(x.named ? `Open version ${String(x.why).toUpperCase()}?` : 'RESTORE THIS COPY?', x.named ? 'OPEN' : 'RESTORE', true)) return;
+          const r = await Q.call('POST', '/api/show/restore', { file: x.file });
+          if (!r.ok) return Q.toast(r.message, true);
+          Q.toast(r.message); d.close();
+        } }, x.named ? 'OPEN' : 'RESTORE'))) : h('div', { class: 'dim m' }, 'NONE')),
+      h('menu', {}, h('button', { onclick: () => d.close() }, 'CLOSE')));
+    d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
+  }
+
   // ---------- shell ----------
   let built = false;
+  const viewerIcon = () => {
+    const a = h('a', { id: 'viewicon', class: 'viewicon', href: '/viewer', target: '_blank', title: 'VIEWER', 'aria-label': 'VIEWER', hidden: Q.about?.viewer !== true });
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>';
+    return a;
+  };
   function build() {
     document.title = `QLX · ${Q.show.name}`;
     document.body.classList.toggle('phone', Q.phone);
@@ -437,16 +529,18 @@
     }
     const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
     document.body.replaceChildren(
-      h('div', { id: 'top' },
-        h('span', { class: 'appmark', title: `QLX ${Q.version || ''}: about`, onclick: () => Q.go('about') }, 'QLX'),
-        h('b', { class: 'showname m' }, Q.show.name.toUpperCase()),
+      h('div', { id: 'top', 'data-mode': Q.mode },
+        h('button', { class: 'appmark', id: 'aboutnav', title: 'ABOUT', onclick: () => Q.go('about') }, 'QLX'),
+        h('button', { class: 'showchip', id: 'showchip', title: 'SAVE AND HISTORY', onclick: () => openShow() },
+          h('b', {}, Q.show.name.toUpperCase()),
+          h('span', { class: 'ver', id: 'showver' }, 'v1'),
+          h('span', { class: 'pend', id: 'showpend' })),
         h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
-          h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
+          h('button', { class: Q.mode === id ? 'sel' : '', 'data-mode': id, title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
-          Q.about?.viewer === false ? null : h('a', { class: 'navlink', href: '/viewer', target: '_blank', title: 'Studio viewer: the rig in 3D, live' }, 'VIEWER'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
-          h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
+        viewerIcon(),
         h('div', { id: 'stat' }),
         diagnosticsButton(),
         h('span', { id: 'panelclock', class: 'm dim' }),
@@ -467,11 +561,15 @@
     const progFix = progSpaces.reduce((n, id) => n + (st[id].programmerFixtures ?? st[id].programmer), 0), live = progSpaces.some(id => st[id].onStage);
     const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
     const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
+    const sv = Q.state?.saved || {};
+    const ver = $('#showver'), pend = $('#showpend');
+    if (ver) ver.textContent = sv.ok === false ? 'NOT SAVED' : `v${sv.rev ?? 1}`;
+    if (pend) pend.textContent = sv.ok !== false && sv.pending ? `+${sv.pending}` : '';
     // replaceChildren prints null as the text "null", so drop the chips that are off.
     el.replaceChildren(...[
       air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
       safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
-      Q.state?.saved && !Q.state.saved.ok ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
+      !ver && sv.ok === false ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
       // The programmer keeps its values on every page until RECORD, CLEAR or RELEASE (AC, Dec 6): say so everywhere.
       progFix ? h('span', { class: 'progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
         h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
@@ -490,7 +588,7 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!['about', 'diagnostics'].includes(Q.page) && !NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
+    if (!['about', 'diagnostics'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
     if (!built || document.body.classList.contains('phone') !== Q.phone) {
       Q.pages[$('#page')?.dataset.p]?.leave?.();
       build();
@@ -498,6 +596,7 @@
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
+    const view = $('#viewicon'); if (view) view.hidden = Q.about?.viewer !== true;
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
     const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
@@ -532,10 +631,40 @@
   };
 
   // ---------- COMMAND BAR ----------
+  // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
+  Q.selIds = () => {
+    const targets = Q.bar?.targets || [], space = Q.bar?.space || Q.space;
+    const fixtures = Q.show?.fixtures || {}, groups = Q.show?.groups || {};
+    let ids = [];
+    for (const raw0 of targets) {
+      const neg = String(raw0).startsWith('-'), raw = neg ? String(raw0).slice(1) : String(raw0);
+      const i = raw.indexOf(':'); if (i < 0) continue;
+      const type = raw.slice(0, i), ref = raw.slice(i + 1);
+      let fx = [];
+      if (type === 'group') fx = (groups[ref]?.members || []).filter(f => fixtures[f]?.space === space);
+      else if (type === 'fix') fx = fixtures[ref]?.space === space ? [ref] : [];
+      else if (type === 'range') {
+        const [a, b] = ref.split('-').map(Number), lo = Math.min(a, b), hi = Math.max(a, b);
+        fx = Object.keys(fixtures).filter(id => /^\d+$/.test(id) && +id >= lo && +id <= hi && fixtures[id].space === space);
+      }
+      if (neg) ids = ids.filter(f => !fx.includes(f));
+      else for (const f of fx) if (!ids.includes(f)) ids.push(f);
+    }
+    return ids;
+  };
+  Q.selCount = () => Q.selIds().length;
+  // Eos stores the channel number as the fixture id. A fixture without one shows its address.
+  Q.chNo = id => {
+    const s = String(id ?? '');
+    if (/^\d+(\.\d+)?$/.test(s)) return s;
+    const a = Q.show?.fixtures?.[id]?.address;
+    return a != null ? String(a) : s;
+  };
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
+    const clearSel = () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { if (r.bar) Q.bar = r.bar; renderBar(); });
     inp.addEventListener('keydown', async e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -548,50 +677,70 @@
       else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; }
     });
     inp.addEventListener('input', () => showSelection());
-    inp.addEventListener('keyup', () => showSelection());   // Escape, history and Enter change the line without an input event
-    // Two fixed rows, one height whatever shows (AC, 12-06): the info row (layer and space, the live check, the
-    // last result) runs the full width above; the command line has the whole bottom row and never shrinks. No space
-    // picker here: the space is the one the page works in (PLAYBACK and STAGE pick it, or type SPACE x).
+    inp.addEventListener('keyup', () => showSelection());
+    // The line is only what you type. Context sits above it, on the left: where it will land, which space,
+    // and the selection it will use. A result or a check sits on that same row, and only when it says
+    // something the line does not already say.
     return h('div', { id: 'cmd' },
-      // No hover tooltips on a touch screen: a tap on the info row shows the whole of it.
+      h('div', { id: 'cmdac', hidden: true }),
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
         h('span', { class: 'res', id: 'cmdres' })),
       h('div', { class: 'cmdrow' },
+        h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { title: 'Clear selection', onclick: () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { Q.bar = r.bar; renderBar(); const i = $('#cmdline'); if (i && i.value === Q.posted) { i.value = ''; i.dispatchEvent(new Event('input')); } }) }, 'CLR SEL')));
+        h('button', { onclick: () => { if (inp.value) { inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); } else clearSel(); } }, 'CLEAR'),
+        h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
+        h('button', { onclick: () => Q.help?.() }, 'F1')));
   }
   function renderBar() {
-    const el = $('#cmdlayer'); if (!el || !Q.bar) return;
-    el.textContent = Q.bar.text;
-    el.title = Q.bar.selection ? `${Q.bar.text} · ${Q.bar.selection}` : Q.bar.text;
-    el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
+    const el = $('#cmdlayer');
+    if (el && Q.bar) {
+      el.textContent = Q.bar.text;
+      el.title = Q.bar.selection ? `${Q.bar.text} · ${Q.bar.selection}` : Q.bar.text;
+      el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
+    }
+    const sel = $('#cmdspace');
+    // Patch, config and the other whole-show pages are not "typed into" one space. The menu stays for
+    // playback and for recording a look, where a command does not already name its target.
+    const wholeShow = ['patch', 'config', 'triggers', 'tsl', 'show', 'diagnostics', 'kiosks'].includes(Q.page);
+    if (sel) sel.hidden = wholeShow;
+    if (el && Q.bar && wholeShow) {
+      el.textContent = Q.page.toUpperCase();
+      el.title = 'This page is the whole show. Type a channel number; it finds that fixture. The space menu is for playback and new looks.';
+    }
+    if (sel && Q.show && !wholeShow) {
+      const key = Q.show.spaces.map(S => S.id).join(',');
+      if (sel.dataset.spaces !== key) {
+        sel.replaceChildren(...Q.show.spaces.map(S => h('option', { value: S.id }, S.name.toUpperCase())));
+        sel.dataset.spaces = key;
+      }
+      if (Q.space && sel.value !== Q.space) sel.value = Q.space;
+    }
     showSelection();
   }
-  // The selection still held, beside the layer, whenever the command line isn't already showing it (cleared, or
-  // typed over): SELECTED GROUP 62. Hidden while the line starts with it, so it never shows twice.
+  // SELECTED CH 101 THRU 501, beside the layer. Hidden while the line already starts with that text.
   function showSelection() {
     const s = $('#cmdsel'); if (!s) return;
     const sel = Q.bar?.selection || '', line = ($('#cmdline')?.value || '').trim().toUpperCase();
     const show = sel && !line.startsWith(sel.toUpperCase());
     s.textContent = show ? `· SELECTED ${sel}` : '';
-    s.title = show ? `Selected: ${sel}. CLR SEL clears.` : '';
+    s.title = show ? `Selected: ${sel}. CLEAR with an empty line clears it.` : '';
   }
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {
     const res = $('#cmdres'); if (!res) return;
-    // "line → result". A line that only selected says nothing new: the selection shows on the command line or as
-    // SELECTED … beside the layer, so the result side stays empty rather than repeat it.
-    const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK'), same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
+    const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK');
+    const same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
     res.textContent = same && r.ok !== false ? '' : `${echo ? echo + '  →  ' : ''}${msg}`.toUpperCase();
     res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
     res.title = r.help || res.textContent;
-    const ask = $('#cmdask'); ask.replaceChildren();
-    if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
-      const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase())));
+    const ask = $('#cmdask'); if (ask) { ask.replaceChildren();
+      if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
+        const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase()))); }
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
 

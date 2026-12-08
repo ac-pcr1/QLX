@@ -36,14 +36,18 @@
   function drawLayers(t) {
     const rows = [...(layers?.programmer || []).map(e => ['PROG', e]), ...(layers?.manual || []).map(e => ['MANUAL', e])];
     t.replaceChildren(h('tr', {}, ['LAYER', 'FIXTURE', 'PARAM', 'VALUE', 'FROM'].map(x => h('th', {}, x))),
-      ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, Q.show.fixtures[e.f]?.label || e.f), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
+      ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, `${Q.chNo(e.f)} ${Q.show.fixtures[e.f]?.label || ''}`.trim()), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
         : [h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'EMPTY: SELECT, THEN AT 70 OR A PALETTE'))]));
   }
   // Channel tiles separate identity, on-stage level, and layer/selection state.
   // The selection posts to the command line, ready for AT 50.
   let chView = Q.store.get('qlx.prog.view') || 'all', chSig = '';
   const CH_VIEWS = [['all', 'ALL'], ['sel', 'SELECTED'], ['prog', 'PROGRAMMER'], ['lit', 'LIT']];
-  const chOrder = ids => [...ids].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const chOrder = ids => [...ids].sort((a, b) => {
+    const na = Number(Q.chNo(a)), nb = Number(Q.chNo(b));
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return String(a).localeCompare(String(b), undefined, { numeric: true });
+  });
   const progFix = () => new Set((layers?.programmer || []).map(e => e.f));
   const manFix = () => new Set((layers?.manual || []).map(e => e.f));
   function paintChannels() {
@@ -60,14 +64,15 @@
       readout.classList.toggle('quiet', !hasLevel || i === 0);
     }
   }
-  function channelTile(fixture, id, { selected, programmed, manual, hasTargets }) {
+  function channelTile(fixture, id, shown, { selected, programmed, manual }) {
+    const number = Q.chNo(id);
     return h('button', {
       class: 'ch' + (selected ? ' sel' : ''), 'data-id': id,
       'aria-pressed': String(selected),
-      title: `${fixture.label} · ${fixture.universe}/${fixture.address}${programmed ? ' · in the programmer' : ''}${manual ? ' · MANUAL' : ''}`,
-      onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : selected ? `- FIX ${id}` : hasTargets ? `+ FIX ${id}` : `FIX ${id}`),
+      title: `${number} ${fixture.label} · ${fixture.universe}/${fixture.address}${programmed ? ' · in the programmer' : ''}${manual ? ' · MANUAL' : ''}. Click selects. Ctrl toggles. Shift selects through.`,
+      onclick: e => Q.pick(e, id, shown),
     },
-    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, id),
+    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, number),
       h('span', { class: 'ch-state', 'aria-hidden': 'true' },
         programmed ? h('span', { class: 'ch-layer' }, 'P') : null,
         manual ? h('span', { class: 'ch-layer' }, 'M') : null,
@@ -163,14 +168,15 @@
           title: lock ? `${U(p)} held open: strobe lock (SETUP > CONFIG)` : `${U(p)} on the selection` }), { p, done: () => go() });
         const go = () => { const v = inp.value.trim(); if (v === '') return; if (!/^-?\d+(\.\d+)?$/.test(v)) return Q.toast('A NUMBER', true); Q.line(`${U(p)} ${v}`); };
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
-        return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, lock ? h('i', {}, 'LOCKED') : null);
+        return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, h('i', { class: lock ? '' : 'ghost' }, 'LOCKED'));
       })));
   }
   Q.addPage('programmer', {
     mount(root) {
       root.append(h('div', { class: 'prog2' },
+        h('div', { class: 'pstrips', id: 'pstrips' }),
         h('div', { class: 'col chcol' },
-          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('span', { class: 'dim m', id: 'chcount' })),
+          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' }), h('span', { class: 'dim m', id: 'chcount' })),
           h('div', { class: 'chgrid', id: 'chgrid' })),
         h('div', { class: 'col pside' },
           recordBar(),
@@ -188,6 +194,11 @@
     render() {
       const S = Q.spaceOf(); if (!S) return;
       const st = Q.spaceState(S.id);
+      const changed = progFix();
+      const strips = $('#pstrips');
+      if (strips) strips.replaceChildren(
+        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), h('span', { class: 'tag air' + (st.onAir ? '' : ' ghost') }, 'ON AIR')),
+        h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), h('span', { class: 'chg' }, changed.size ? `${changed.size} CH CHANGED` : '')));
       Q.wantLevels([S.id], true);
       if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }
       $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';
@@ -198,13 +209,15 @@
       const groups = groupsOf(S).filter(([, G]) => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq))
         .sort(([, a], [, b]) => (a.number ?? Infinity) - (b.number ?? Infinity));
       $('#pgcount').textContent = String(groups.length);
-      $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''), title: `${G.name}: ${G.members.length} channels. Shift adds.`,
-        onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
+      $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''),
+        title: `${G.name}: ${G.members.length} channels. Click selects, Ctrl toggles, Shift selects through.`,
+        onclick: e => Q.pick(e, id, groups.map(([gid]) => gid), groupRef, gid => pickedGroups.has(gid)) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
       // Channels: rebuilt only when what they show changes; levels paint in place.
       $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', {
         class: chView === v ? 'sel' : '', 'aria-pressed': String(chView === v),
         onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); },
       }, l)));
+      const mode = $('#selmode'); if (mode) mode.replaceChildren(Q.selModes());
       const q = Q.findText('chq'), rng = q.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
       const prog = progFix(), man = manFix(), sw = Q.levels[S.id], idx = new Map(S.fixtures.map((id, k) => [id, k]));
       const sig = [S.id, Q.show.seq, chView, q, [...sel].join(','), [...prog].join(','), [...man].join(','), chView === 'lit' ? (sw?.i || []).map(v => (v > 0 ? 1 : 0)).join('') : ''].join('|');
@@ -216,12 +229,13 @@
           if (chView === 'prog' && !prog.has(id) && !man.has(id)) return false;
           if (chView === 'lit' && !(sw?.i[idx.get(id)] > 0)) return false;
           if (!q) return true;
-          if (rng) { const n = Number(id); return Number.isFinite(n) && n >= Math.min(+rng[1], +rng[2]) && n <= Math.max(+rng[1], +rng[2]); }
-          return id.toLowerCase() === q || id.toLowerCase().startsWith(q) || (F[id].label || '').toLowerCase().includes(q);
+          const number = Q.chNo(id);
+          if (rng) { const n = Number(number); return Number.isFinite(n) && n >= Math.min(+rng[1], +rng[2]) && n <= Math.max(+rng[1], +rng[2]); }
+          return number.toLowerCase().startsWith(q) || id.toLowerCase().startsWith(q) || (F[id].label || '').toLowerCase().includes(q);
         });
         $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
-        $('#chgrid').replaceChildren(...shown.map(id => channelTile(F[id], id, {
-          selected: sel.has(id), programmed: prog.has(id), manual: man.has(id), hasTargets: targets.length > 0,
+        $('#chgrid').replaceChildren(...shown.map(id => channelTile(F[id], id, shown, {
+          selected: sel.has(id), programmed: prog.has(id), manual: man.has(id),
         })));
         paintChannels();
       }
@@ -237,6 +251,87 @@
       otherBox();
     },
   });
+
+  // A stored value as a person would say it: INT 100%, CCT 5600K, or the palette it points at.
+  const PARAM_SAY = { intensity: 'INT', cct: 'CCT', tint: 'TINT', hue: 'HUE', sat: 'SAT', red: 'RED', green: 'GREEN', blue: 'BLUE', white: 'WHITE', amber: 'AMBER', lime: 'LIME', strobe: 'STROBE', x: 'X', y: 'Y' };
+  const PARAM_UNIT = { intensity: '%', sat: '%', cct: 'K', hue: '°' };
+  const sayNum = n => String(Math.round(n * 10) / 10);
+  const sayVal = v => {
+    if (v && typeof v === 'object' && v.preset) return palLabel(v.preset);
+    if (typeof v === 'number') return sayNum(v);
+    return v == null ? '' : U(v);
+  };
+  const sayParams = obj => {
+    if (obj == null) return '';
+    if (typeof obj === 'number') return `INT ${sayNum(obj)}%`;
+    if (typeof obj !== 'object') return U(obj);
+    if (obj.preset && Object.keys(obj).every(k => k === 'preset' || k === 'weight' || k === 'fade')) return palLabel(obj.preset);
+    return Object.entries(obj).filter(([k]) => k !== 'weight' && k !== 'fade').map(([p, v]) => {
+      if (p === 'preset') return palLabel(v);
+      const n = typeof v === 'number' ? `${sayNum(v)}${PARAM_UNIT[p] || ''}` : sayVal(v);
+      return `${PARAM_SAY[p] || U(p)} ${n}`;
+    }).join(' · ');
+  };
+  const sayTime = t => {
+    if (t == null) return null;
+    if (typeof t === 'number') return `${sayNum(t)}s`;
+    const up = t.up ?? t.time, down = t.down;
+    if (up != null && down != null && up !== down) return `${sayNum(up)}s UP · ${sayNum(down)}s DOWN`;
+    if (up != null) return `${sayNum(up)}s`;
+    return null;
+  };
+  const sayTiming = t => {
+    if (!t) return 'SHOW DEFAULT';
+    const bits = [['INTENSITY', t.intensity], ['COLOUR', t.color], ['OTHER', t.other]].map(([k, v]) => { const s = sayTime(v); return s ? `${k} ${s}` : null; }).filter(Boolean);
+    if (t.delay) bits.push(`DELAY ${sayNum(t.delay)}s`);
+    return bits.join(' · ') || 'SHOW DEFAULT';
+  };
+  const targetName = tid => {
+    const F = Q.show.fixtures[tid], G = Q.show.groups[tid];
+    if (F) return U(F.label || tid);
+    if (G) return `GROUP ${U(G.name || tid)}`;
+    return U(tid);
+  };
+  const factRows = pairs => {
+    const rows = pairs.filter(([, v]) => v != null && v !== '');
+    return rows.length ? h('div', { class: 'libfacts' }, ...rows.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', {}, v)])) : null;
+  };
+  // Show stored settings alongside the fixture-level channel editor.
+  function libraryFacts(kind, raw) {
+    if (!raw) return null;
+    const rate = raw.bpm != null ? `${sayNum(raw.bpm)} BPM` : raw.period != null ? `${sayNum(raw.period)}s` : raw.rate != null ? `${sayNum(raw.rate)} HZ` : null;
+    return kind === 'fx'
+      ? factRows([
+        ['TYPE', U(raw.type || 'WAVE')],
+        ['ON', (raw.targets || []).map(targetName).join(' · ')],
+        ['PARAMETER', raw.param ? (PARAM_SAY[raw.param] || U(raw.param)) : null],
+        ['SHAPE', raw.shape ? U(raw.shape) : null],
+        ['SIZE', raw.size != null ? sayNum(raw.size) : null],
+        ['RANGE', raw.low != null || raw.high != null ? `${raw.low ?? '—'} – ${raw.high ?? '—'}` : null],
+        ['RATE', rate],
+        ['SPREAD', raw.spread != null ? `${sayNum(raw.spread)}%` : null],
+        ['ORDER', raw.order ? U(raw.order) : null],
+        ['DIRECTION', raw.direction ? U(raw.direction) : null],
+        ['FADE', raw.fade != null ? `${sayNum(raw.fade)}%` : null],
+        ['IN', raw.in != null ? `${sayNum(raw.in)}s` : null],
+        ['OUT', raw.out != null ? `${sayNum(raw.out)}s` : null],
+        ['RUNS', raw.duration != null ? `${sayNum(raw.duration)}s` : 'LOOPS'],
+        ['TAKE', raw.stopOnTake ? 'STOPS' : null],
+        ['EXCLUSIVE', raw.exclusive ? U(raw.exclusive) : null],
+        ['PRIORITY', raw.priority != null ? String(raw.priority) : null],
+      ])
+      : factRows([
+        ['TIME', sayTiming(raw.timing)],
+        ['TAGS', (raw.tags || []).map(U).join(' · ')],
+        ['NUMBER', raw.number != null ? String(raw.number) : null],
+        ['PRIORITY', raw.priority != null ? String(raw.priority) : null],
+        ['MERGE', raw.merge ? U(raw.merge) : null],
+        ['IN', raw.in != null ? `${sayNum(raw.in)}s` : null],
+        ['OUT', raw.out != null ? `${sayNum(raw.out)}s` : null],
+        ['EXCLUSIVE', raw.exclusive ? U(raw.exclusive) : null],
+        ['HIT', raw.hit ? `${raw.hit.hold != null ? `${sayNum(raw.hit.hold)}s HOLD` : 'HIT'}${raw.hit.retrigger ? ` · ${U(raw.hit.retrigger)}` : ''}` : null],
+      ]);
+  }
 
   // ---------- LIBRARY: looks, overlays, FX ----------
   let tab = Q.store.get('qlx.lib.tab') || 'look', open = null;
@@ -296,11 +391,19 @@
         })))) : h('p', { class: 'dim m lib-empty' }, 'NO PROGRAMMED CHANNELS'));
   }
 
-  function libraryEffect(detail, space) {
+  function libraryEffect(detail, space, raw) {
     if (detail.steps) {
       const step = h('select', { 'aria-label': 'Chase step' }, detail.steps.map((_, i) => h('option', { value: i }, `Step ${i + 1}`)));
-      const channels = h('div', {}, libraryChannels(detail.steps[0] || [], space));
-      step.addEventListener('change', () => channels.replaceChildren(libraryChannels(detail.steps[+step.value], space)));
+      const channels = h('div');
+      const renderStep = () => {
+        const index = Number(step.value), stored = raw?.steps?.[index];
+        const settings = stored && [sayParams(stored), stored.weight != null && stored.weight !== 1 ? `WEIGHT ${sayNum(stored.weight)}` : null,
+          stored.fade != null ? `FADE ${sayNum(stored.fade)}%` : null].filter(Boolean).join(' · ');
+        channels.replaceChildren(libraryChannels(detail.steps[index] || [], space));
+        if (settings) channels.prepend(h('p', { class: 'dim m' }, settings));
+      };
+      renderStep();
+      step.addEventListener('change', renderStep);
       return h('section', {}, h('label', { class: 'lib-step m' }, 'CHASE STEP', step), channels);
     }
     return h('section', { class: 'lib-channels' },
@@ -355,7 +458,8 @@
             h('td', { class: 'bignum' }, libNumber(o.number)),
             h('td', {}, h('button', { class: 'lib-item', 'aria-current': open === id ? 'true' : null,
               onclick: e => { e.stopPropagation(); select(id, o); } },
-            h('span', { class: 'rowname' }, U(o.name)), live(id) ? h('span', { class: 'tag live' }, 'UP') : null,
+            h('span', { class: 'rowname' }, U(o.name)),
+            live(id) ? h('span', { class: 'tag ' + (tab === 'fx' ? 'hit' : tab === 'look' ? 'air' : 'live') }, tab === 'look' ? 'PROGRAM' : 'UP') : null,
             h('small', { class: 'dim' }, id + (o.type ? ` · ${o.type}` : '') + (o.hit ? ' · hit' : '') + (o.tags?.length ? ` · ${o.tags.join(' ')}` : '')))),
             h('td', { class: 'acts', onclick: e => e.stopPropagation() },
               h('button', { class: 'take', onclick: () => Q.line(`${live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'} ${ref(o)}`) }, live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'),
@@ -375,14 +479,17 @@
       const loading = h('p', { class: 'dim m lib-empty', role: 'status' }, 'LOADING CHANNELS…');
       box.replaceChildren(loading);
       const query = new URLSearchParams({ kind, id });
-      const detail = await Q.call('GET', `/api/library?${query}`).catch(() => ({ ok: false, message: 'COULD NOT LOAD CHANNELS' }));
+      const [detail, doc] = await Promise.all([
+        Q.call('GET', `/api/library?${query}`).catch(() => ({ ok: false, message: 'COULD NOT LOAD CHANNELS' })),
+        Q.loadDoc().catch(() => null),
+      ]);
       if (!box.isConnected || box.dataset.key !== key || seq !== Q.show.seq) return;
       if (!detail.ok) {
         loading.replaceChildren(detail.message, ' ', h('button', { onclick: () => { delete box.dataset.key; Q.render(); } }, 'RETRY'));
         return;
       }
       if (detail.seq !== seq) return; // the show event will refresh the editor with the matching revision
-      const itemRef = ref(o), actions = menu(id, o).slice(1);
+      const itemRef = ref(o), actions = menu(id, o).slice(1), raw = doc?.[sect]?.[id];
       const fields = h('input', { class: 'm', 'aria-label': 'Additional item fields', placeholder: FIELD_HINT[kind] });
       const number = channelNumber('Item number', o.number, { min: 0, max: Number.MAX_SAFE_INTEGER });
       const message = h('p', { class: 'lib-message m', role: 'status' });
@@ -414,7 +521,8 @@
           h('form', { class: 'lib-number', onsubmit: renumber }, h('label', { class: 'k' }, 'NUMBER', number), h('button', { type: 'submit' }, 'ASSIGN')),
           Q.more(o.name, actions)),
         h('p', { class: 'lib-live m', hidden: !live(id) }, 'UP · SAVING CHANGES CAN AFFECT OUTPUT'),
-        kind === 'fx' ? libraryEffect(detail, S) : libraryChannels(detail.channels, S, saveChannel),
+        libraryFacts(kind, raw),
+        kind === 'fx' ? libraryEffect(detail, S, raw) : libraryChannels(detail.channels, S, saveChannel),
         message,
         h('details', { class: 'lib-fields' }, h('summary', { class: 'm dim' }, 'MORE FIELDS'),
           h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (fields.value.trim()) { Q.line(`${itemRef} ${fields.value}`); fields.value = ''; } } },
@@ -445,7 +553,7 @@
           onclick: () => ask('Record selection as group. Number or name:', v => `RECORD GROUP ${v}`) }, 'RECORD…')),
         h('div', { class: 'gsplit' },
           h('div', { class: 'gtabwrap' }, h('table', { class: 't', id: 'gtab' })),
-          h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')),
+            h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')), h('div', { id: 'gselmode' }),
             h('div', { class: 'row' }, find), h('div', { class: 'gchips', id: 'gchips' })))));
     },
     render() {
@@ -460,8 +568,8 @@
       const all = groupsOf(S), groups = gsort.apply(all.filter(([, G]) => hit(G)));
       $('#gqcount').textContent = gq ? `${groups.length} OF ${all.length}` : `${all.length} GROUPS`;
       $('#gtab').replaceChildren(h('tr', {}, gsort.head('num', '#', 'bignum'), gsort.head('name', 'NAME'), gsort.head('size', 'MEMBERS'), h('th', {})),
-        ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Tap to select, shift-tap to add', onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) },
-          h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => Q.show.fixtures[f]?.label || f).join(', ').slice(0, 140)}`),
+        ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Click selects. Ctrl toggles. Shift selects through.', onclick: e => Q.pick(e, id, groups.map(([gid]) => gid), groupRef, gid => pickedGroups.has(gid)) },
+          h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => `${Q.chNo(f)} ${Q.show.fixtures[f]?.label || ''}`.trim()).join(', ').slice(0, 160)}`),
           h('td', { class: 'acts', onclick: e => e.stopPropagation() }, Q.more(G.name, [
             { label: 'UPDATE FROM SELECTION', run: () => Q.line(`UPDATE ${groupRef(id)}`) },
             { label: 'LABEL…', run: () => ask(`Label for ${groupRef(id)}:`, v => `LABEL ${groupRef(id)} ${v}`, G.name) },
@@ -471,12 +579,13 @@
       const q = ($('#gfind')?.value || '').trim().toLowerCase();
       const box = $('#gchips'), sig = `${S.id}|${Q.show.seq}|${[...sel].join(',')}|${q}`;
       $('#gpcount').textContent = `${sel.size} SELECTED`;
+      const gmode = $('#gselmode'); if (gmode) gmode.replaceChildren(Q.selModes());
       if (box.dataset.sig === sig) return;
       box.dataset.sig = sig;
-      const fx = S.fixtures.filter(id => !q || `${id} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
-      box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
-        onclick: () => Q.select(sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
-        h('b', {}, id), h('span', {}, Q.show.fixtures[id].label))));
+      const fx = chOrder(S.fixtures).filter(id => !q || `${id} ${Q.chNo(id)} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
+      box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.chNo(id)} ${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
+        onclick: e => Q.pick(e, id, fx) },
+        h('b', {}, Q.chNo(id)), h('span', {}, Q.show.fixtures[id].label))));
     },
   });
 
@@ -534,18 +643,30 @@
   // What a palette holds, fixture by fixture, edited in place (AC, Dec 6: "how do I know what's actually in it ... and
   // how do I edit it?"). Each cell saves on Enter or when you leave it; blank takes that value out. Tick rows, then use
   // the TICKED row to set a parameter on all of them at once. x takes a fixture out of the palette. No PIN, no programmer.
-  let detTicked = new Set(), detFor = null;
+  let detTicked = new Set(), detFor = null, palValues = false;
+  // Colour and Values open in the lower half of the palette panel. The channel summary stays in the upper half.
+  const syncPalTools = () => {
+    const tools = $('#pdtools'), table = $('#pdtable'), host = $('#ppick');
+    if (table) table.hidden = !palValues;
+    const colourOn = !!(host && (host.childElementCount || host.dataset.busy === '1'));
+    $('#pdcolour')?.classList.toggle('on', colourOn);
+    $('#pdvalues')?.classList.toggle('on', palValues);
+    tools?.classList.toggle('on', colourOn || palValues);
+  };
   const fmtV = v => (typeof v === 'number' ? String(v) : v == null || v === '' ? '' : JSON.stringify(v));
   async function palDetail(force = false) {
     const box = $('#pdet'); if (!box) return;
     $('#psplit').classList.toggle('open', !!palPick);
-    if (!palPick) { box.hidden = true; box.dataset.s = ''; return; }
+    if (!palPick) { box.hidden = true; box.dataset.s = ''; const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; } return; }
     box.hidden = false;
     const key = `${palPick}:${Q.show.seq}`;
     if (!force && box.dataset.s === key) return;
     if (!force && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     box.dataset.s = key;
-    if (detFor !== palPick) { detTicked = new Set(); detFor = palPick; }
+    if (detFor !== palPick) {
+      detTicked = new Set(); detFor = palPick; palValues = false;
+      const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; host.dataset.busy = ''; }
+    }
     const id = palPick, d = await Q.call('GET', `/api/preset?id=${encodeURIComponent(id)}`);
     if (id !== palPick) return;
     if (!d.ok) { box.replaceChildren(h('p', { class: 'dim m' }, d.message || 'NOT FOUND')); return; }
@@ -559,12 +680,17 @@
     const CLEAR = ['cct', 'tint', 'hue', 'sat', 'red', 'green', 'blue', 'white', 'amber', 'lime'];
     const pick = fs => {
       fs = colourOf(fs); if (!fs.length) return;
+      const host = $('#ppick');
+      const sig = `${id}:${fs.join(',')}`;
+      if (host?.dataset.sig === sig && (host.childElementCount || host.dataset.busy === '1')) return;
+      if (host) { host.dataset.sig = sig; host.dataset.busy = '1'; }
+      syncPalTools();
       const rows = d.rows.filter(r => fs.includes(r.f)), first = rows.find(r => Q.valueSwatch(r.values)) || rows[0];
       const fv = first.values, profiles = {};
       for (const r of rows) profiles[r.profile] = (profiles[r.profile] || 0) + 1;
       const start = fv.x != null && fv.y != null ? [fv.x, fv.y] : null;
       const whole = colourOf(d.rows.map(r => r.f)).every(f => fs.includes(f));
-      Q.picker({ title: `${palLabel(id)} · ${fs.length === 1 ? U(first.label || first.f) : `${fs.length} FIXTURES`}`, profiles, start, startValues: fv, gel: whole ? d.gel : null,
+      Q.picker({ host, title: `${palLabel(id)} · ${fs.length === 1 ? U(first.label || first.f) : `${fs.length} FIXTURES`}`, profiles, start, startValues: fv, gel: whole ? d.gel : null,
         apply: async ({ x, y, gel }) => {
           const set = {};
           for (const r of rows) { set[r.f] = { x, y }; for (const p of CLEAR) if (r.values[p] != null) set[r.f][p] = null; }
@@ -572,7 +698,7 @@
           const r = await Q.send({ op: 'palvalue', id, set, gel: whole ? gel : null });
           if (r.ok !== false) palDetail(true);
           return r;
-        } });
+        } }).finally(() => { if (host?.dataset.sig === sig) host.dataset.busy = ''; syncPalTools(); });
     };
     // A single cell keeps its focus (Tab to the next one); a TICKED set or a take-out redraws the table.
     const send = async (fixtures, param, value, redraw = fixtures.length > 1 || param === '*') => {
@@ -607,7 +733,7 @@
       } }, 'REMOVE')));
     const rows = d.rows.map(r => h('tr', { class: detTicked.has(r.f) ? 'sel' : '' },
       h('td', {}, h('input', { type: 'checkbox', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
-      h('td', { class: 'pf' }, r.f), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
+      h('td', { class: 'pf' }, Q.chNo(r.f)), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
       colourCol ? h('td', {}, Q.show.gamuts?.[r.profile]?.kind ? h('button', { class: 'pdsw', 'data-f': r.f, title: `Colour picker: ${U(r.label || r.f)}`, onclick: () => pick([r.f]),
         style: { background: Q.valueSwatch(r.values) || 'transparent' } }, Q.valueSwatch(r.values) ? '' : '…') : null) : null,
       ...d.params.map(p => h('td', {}, r.params.includes(p)
@@ -618,18 +744,98 @@
     // Column groups over the value columns: INTENSITY, COLOUR, OTHER.
     const CLS_LABEL = { intensity: 'INTENSITY', color: 'COLOUR', other: 'OTHER' }, clsRuns = [];
     for (const p of d.params) { const c = d.classes?.[p] || 'other', last = clsRuns[clsRuns.length - 1]; if (last?.[0] === c) last[1]++; else clsRuns.push([c, 1]); }
-    box.replaceChildren(
-      h('div', { class: 'hd' }, h('b', {}, `${palLabel(id)} · ${U(d.name)}`),
-        h('span', { class: 'r' },
-          h('button', { title: 'Apply to the selected fixtures', disabled: !selectedFixtures().size, onclick: () => Q.line(palRef(id)) }, 'APPLY'),
-          h('button', { class: 'mini', title: 'Close', onclick: () => { palPick = null; Q.render(); } }, '×'))),
-      h('div', { class: 'dim m pdsum' }, `${d.rows.length} FIXTURE${d.rows.length === 1 ? '' : 'S'} · ${d.params.map(U).join(' ') || 'NO VALUES'}${d.gel ? ` · GEL ${d.gel}` : ''}${d.groups.length ? ` · STORED BY ${d.groups.join(', ')}` : ''}`),
+    const own = d.rows.filter(r => Object.keys(r.values).length);
+    const bunches = new Map();
+    for (const r of own) {
+      const key = JSON.stringify(r.values);
+      if (!bunches.has(key)) bunches.set(key, { values: r.values, rows: [] });
+      bunches.get(key).rows.push(r);
+    }
+    const usedBy = d.usedBy || { looks: [], overlays: [], fx: [] };
+    const usedLine = (label, names) => names.length ? h('div', { class: 'm' }, `${label}: ${names.map(U).join(', ')}`) : null;
+    const stored = new Set(own.map(r => r.f));
+    const hasParam = (fid, p) => (Q.show.fixtures[fid]?.params || []).includes(p);
+    const seedFor = fid => {
+      const sample = own[0]?.values || d.byType[0]?.values || {};
+      const copied = Object.fromEntries(Object.entries(sample).filter(([p]) => hasParam(fid, p)));
+      if (Object.keys(copied).length) return copied;
+      if ((kind === 'intensity' || kind === 'all') && hasParam(fid, 'intensity')) return { intensity: 100 };
+      if (hasParam(fid, 'cct')) return { cct: 5600 };
+      if (hasParam(fid, 'hue')) return { hue: 0, ...(hasParam(fid, 'sat') ? { sat: 0 } : {}) };
+      if (hasParam(fid, 'red')) return { red: 100, ...(hasParam(fid, 'green') ? { green: 100 } : {}), ...(hasParam(fid, 'blue') ? { blue: 100 } : {}) };
+      const p = (Q.show.fixtures[fid]?.params || [])[0];
+      return p ? { [p]: 0 } : null;
+    };
+    const addFixtures = async ids => {
+      const set = {};
+      for (const fid of ids) { const vals = seedFor(fid); if (vals) set[fid] = vals; }
+      if (!Object.keys(set).length) return Q.toast('THAT FIXTURE HAS NO PARAMETER THIS PALETTE CAN STORE', true);
+      const r = await Q.send({ op: 'palvalue', id, set });
+      if (r.ok !== false) palDetail(true);
+    };
+    const spaceOf = Q.space;
+    const candidates = Object.entries(Q.show.fixtures).filter(([fid, F]) => !stored.has(fid) && F.space === spaceOf);
+    const findFx = h('input', { placeholder: 'Find a fixture', title: 'Filter the fixtures you can add' });
+    const fxSel = h('select', { title: 'A fixture in this space that is not stored in the palette' }, h('option', { value: '' }, candidates.length ? 'FIXTURE…' : 'EVERY FIXTURE IN THIS SPACE IS IN IT'));
+    const paintFx = () => {
+      const q = findFx.value.trim().toLowerCase();
+      const cur = fxSel.value;
+      fxSel.replaceChildren(h('option', { value: '' }, 'FIXTURE…'), ...candidates.filter(([fid, F]) => !q || fid.toLowerCase().includes(q) || String(F.label || '').toLowerCase().includes(q) || Q.chNo(fid).includes(q)).slice(0, 200).map(([fid, F]) => h('option', { value: fid }, `${Q.chNo(fid)} · ${F.label || fid}`)));
+      if ([...fxSel.options].some(o => o.value === cur)) fxSel.value = cur;
+    };
+    findFx.addEventListener('input', paintFx);
+    paintFx();
+    const selectedExtra = [...selectedFixtures()].filter(fid => Q.show.fixtures[fid] && !stored.has(fid));
+    const members = h('div', { class: 'pdmembers' },
+      h('div', { class: 'hd' }, 'FIXTURES', h('span', { class: 'r' }, String(stored.size))),
+      h('div', { class: 'k' }, 'ADD OR REMOVE'),
+      h('div', { class: 'row' }, findFx, fxSel, h('button', { onclick: () => { if (fxSel.value) addFixtures([fxSel.value]); } }, 'ADD FIXTURE'),
+        selectedExtra.length ? h('button', { title: 'Add the fixtures selected in the programmer', onclick: () => addFixtures(selectedExtra) }, `ADD SELECTED ${selectedExtra.length}`) : null),
+      stored.size ? h('div', { class: 'pdmem' }, own.map(r => h('div', { class: 'pdline' },
+        h('b', {}, `${Q.chNo(r.f)} · ${U(r.label || r.f)}`),
+        h('button', { class: 'mini danger', title: 'Take this fixture out of the palette', onclick: () => send([r.f], '*', null) }, 'REMOVE')))) : h('div', { class: 'dim m' }, 'No fixture is stored on its own.'));
+    const board = h('div', { class: 'pdboard' },
+      h('div', { class: 'hd' }, 'BY FIXTURE TYPE', h('span', { class: 'r' }, String(d.byType.length))),
+      d.byType.length
+        ? d.byType.map(t => h('div', { class: 'pdline' }, h('b', {}, U(t.name)), h('span', {}, Object.entries(t.values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · '))))
+        : h('div', { class: 'dim m' }, 'NONE'),
+      h('div', { class: 'hd' }, 'OVERRIDES', h('span', { class: 'r' }, `${own.length} FIXTURE${own.length === 1 ? '' : 'S'}`)),
+      bunches.size
+        ? [...bunches.values()].map(({ values, rows: rs }) => h('div', { class: 'pdline' },
+          h('b', { title: rs.map(r => r.label || r.f).join(', ') }, `${rs.map(r => r.f).join(', ')} · ${[...new Set(rs.map(r => r.label).filter(Boolean))].join(', ') || 'FIXTURE'}`),
+          h('span', {}, Object.entries(values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · '))))
+        : h('div', { class: 'dim m' }, 'NONE'),
+    );
+    const side = h('div', {},
+      h('div', { class: 'hd' }, 'USED BY', h('span', { class: 'r' }, String(usedBy.looks.length + usedBy.overlays.length + usedBy.fx.length))),
+      usedBy.looks.length || usedBy.overlays.length || usedBy.fx.length
+        ? h('div', {}, usedLine('LOOKS', usedBy.looks), usedLine('OVERLAYS', usedBy.overlays), usedLine('FX', usedBy.fx))
+        : h('div', { class: 'dim m' }, 'NONE'),
+      h('button', { class: 'big', onclick: () => Q.line(palRef(id)) }, 'PREVIEW TO STAGE'),
+      h('button', { class: 'on big', onclick: () => Q.line(`UPDATE ${palRef(id)}`) }, 'UPDATE PALETTE'));
+    const swatch = (own[0] && Q.valueSwatch(own[0].values)) || Q.show.presets[id]?.colour || 'var(--p2)';
+    $('#pdetbody').replaceChildren(
+      h('div', { class: 'pdhead' },
+        h('i', { class: 'psq lg', style: { background: swatch } }),
+        h('div', {}, h('b', {}, palLabel(id)), h('div', { class: 'dim' }, U(d.name))),
+        colourCol ? h('button', { id: 'pdcolour', onclick: () => {
+          const host = $('#ppick'), fs = colourOf(detTicked.size ? [...detTicked] : d.rows.map(r => r.f));
+          const sig = `${id}:${fs.join(',')}`;
+          if (host?.dataset.sig === sig && host.childElementCount) { host.replaceChildren(); host.dataset.sig = ''; syncPalTools(); return; }
+          pick(fs);
+        } }, 'COLOUR') : null,
+        h('button', { id: 'pdvalues', class: palValues ? 'on' : '', onclick: () => { palValues = !palValues; syncPalTools(); } }, 'VALUES')),
+      board,
+      members);
+    $('#pused').replaceChildren(side);
+    $('#pdtable').replaceChildren(
+      h('div', { class: 'hd' }, 'FIXTURES'),
       d.rows.length ? h('div', { class: 'pdscroll' }, h('table', { class: 't pdtab' },
         h('tr', { class: 'pdcls' }, h('th', { colspan: colourCol ? 4 : 3 }, ''), ...clsRuns.map(([c, n]) => h('th', { colspan: n, class: 'c-' + c }, CLS_LABEL[c])), h('th', {}, '')),
         h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), colourCol ? h('th', {}, 'COLOUR') : null, ...d.params.map(p => h('th', { class: 'c-' + (d.classes?.[p] || 'other') }, U(p))), h('th', {}, '')),
-        bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'),
-      d.byType.length ? h('div', { class: 'pdtype' }, h('div', { class: 'k' }, 'BY FIXTURE TYPE'),
-        d.byType.map(t => h('div', { class: 'm' }, `${U(t.name)}: ${Object.entries(t.values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · ')}`))) : null);
+        bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'));
+    if (!colourCol) { const host = $('#ppick'); if (host && host.dataset.sig) { host.replaceChildren(); host.dataset.sig = ''; host.dataset.busy = ''; } }
+    syncPalTools();
   }
 
   // ---------- PALETTES ----------
@@ -641,8 +847,9 @@
   }, { key: 'ref', dir: 1 });
   // PALETTES: tap a row to apply it to the selection; UPDATE, LABEL and DELETE act on the row last tapped.
   // The home palette is not in the list: HOME PALETTE… opens its editor in place of the list (AC, Dec 6).
-  let palPick = null, homeView = false;
+  let palPick = null, homeView = false, palKind = 'color';
   const PAL_KIND = { color: 'COLOUR', intensity: 'INTENSITY', all: 'PRESET' };
+  const PAL_TABS = [['color', 'COLOUR'], ['intensity', 'INTENSITY'], ['all', 'PRESET']];
   Q.addPage('palettes', {
     // Delete key: the palette last tapped (asks first).
     async del() {
@@ -660,7 +867,12 @@
       const acts = h('span', { class: 'palacts', id: 'palacts' });
       root.append(h('div', { class: 'pad' },
         Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, PRESET 5, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
-        h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('table', { class: 't paltab', id: 'ptab' })), h('div', { class: 'panel paldet', id: 'pdet', hidden: true })),
+        h('div', { class: 'seg palkinds', id: 'palkinds' }),
+        h('div', { class: 'hd pprog', id: 'pprog' }),
+        h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('div', { class: 'palgrid', id: 'ptab' })),
+          h('div', { class: 'panel paldet', id: 'pdet', hidden: true },
+            h('div', { class: 'pdsum', id: 'pdsum' }, h('div', { id: 'pdetbody' }), h('div', { class: 'pdside', id: 'pused' })),
+            h('div', { class: 'pdtools', id: 'pdtools' }, h('div', { id: 'ppick' }), h('div', { id: 'pdtable', hidden: true })))),
         h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
       $('#paltitle').textContent = 'PALETTES';
     },
@@ -673,8 +885,20 @@
       const all = Object.entries(Q.show.presets).filter(([id]) => !home.has(id));
       if (palPick && !Q.show.presets[palPick]) palPick = null;
       const kindOf = P => P.palette || 'all';
-      const rows = palSort.apply(all.filter(([id, P]) => !q || palLabel(id).toLowerCase().includes(q) || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || PAL_KIND[kindOf(P)].toLowerCase().includes(q)));
-      $('#palqcount').textContent = q ? `${rows.length} OF ${all.length}` : `${all.length} PALETTE${all.length === 1 ? '' : 'S'}`;
+      const counts = { color: 0, intensity: 0, all: 0 };
+      for (const [, P] of all) counts[kindOf(P)] = (counts[kindOf(P)] || 0) + 1;
+      if (palPick && kindOf(Q.show.presets[palPick]) !== palKind) palKind = kindOf(Q.show.presets[palPick]);
+      $('#palkinds').replaceChildren(
+        ...PAL_TABS.map(([k, l]) => h('button', { class: palKind === k ? 'sel' : '', onclick: () => { palKind = k; if (palPick && kindOf(Q.show.presets[palPick]) !== k) { palPick = null; const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; } } Q.render(); } }, `${l} ${counts[k] || 0}`)),
+        h('button', { disabled: true, class: 'more' }, 'FOCUS'),
+        h('button', { disabled: true, class: 'more' }, 'BEAM'));
+      const sp = Q.show.spaces.find(s => s.id === Q.space), st = Q.spaceState(Q.space);
+      const live = st.look ? (Q.show.looks[st.look]?.name || st.look) : 'OFF';
+      $('#pprog').textContent = `${(sp?.name || Q.space || '').toUpperCase()} · PROGRAM: ${String(live).toUpperCase()}${st.onAir ? ' · ON AIR' : ''}`;
+      const matched = all.filter(([id, P]) => !q || palLabel(id).toLowerCase().includes(q) || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || PAL_KIND[kindOf(P)].toLowerCase().includes(q));
+      const rows = palSort.apply(matched.filter(([, P]) => kindOf(P) === palKind));
+      if (rows.length && (!palPick || kindOf(Q.show.presets[palPick]) !== palKind)) palPick = rows[0][0];
+      $('#palqcount').textContent = `${rows.length} ${PAL_KIND[palKind]}`;
       const P0 = !homeView && palPick && Q.show.presets[palPick], ref0 = P0 && palRef(palPick);
       $('#palacts').replaceChildren(
         h('button', { class: homeView ? 'on' : '', title: 'Resting colour per fixture type for this space', onclick: () => { homeView = !homeView; Q.render(); } }, homeView ? '← ALL PALETTES' : 'HOME PALETTE…'),
@@ -684,15 +908,15 @@
         h('button', { class: 'danger', disabled: !P0, onclick: async () => { if (await Q.confirm(`DELETE ${palLabel(palPick)}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
       if (homeView) return;
       palDetail();
-      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'pref'), palSort.head('name', 'NAME'), palSort.head('kind', 'KIND')),
-        ...rows.map(([id, P]) => { const k = kindOf(P);
-          return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palLabel(id)} to the selection`,
+      const recKind = { color: ['CP', 'a colour palette (CP). Number:'], intensity: ['IP', 'an intensity palette (IP). Number:'], all: ['PRESET', 'a preset. Number:'] }[palKind];
+      $('#ptab').replaceChildren(...rows.map(([id, P]) => { const k = kindOf(P);
+          return h('button', { class: `rowtap pk-${k} palcard` + (id === palPick ? ' sel' : ''),
             // Tap: open what's in it; with fixtures selected, also apply it to them (as before).
             onclick: () => { palPick = id; if (selectedFixtures().size) Q.line(palRef(id)); else Q.render(); },
             oncontextmenu: e => { e.preventDefault(); palPick = id; Q.render(); } },
-            h('td', { class: 'pref' }, P.number != null ? palLabel(id) : ''),
-            h('td', { class: 'pname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name)),
-            h('td', { class: 'pkind' }, PAL_KIND[k] || U(k))); }));
+            h('i', { class: 'psq', style: { background: P.colour || 'var(--p2)' } }),
+            h('span', { class: 'pcopy' }, h('b', {}, P.number != null ? palLabel(id) : ''), h('span', {}, U(P.name)))); }),
+        h('button', { class: 'palcard new', onclick: () => ask(`Record ${recKind[1]}`, v => `RECORD ${recKind[0]} ${v}`) }, '+ NEW'));
     },
   });
 })();

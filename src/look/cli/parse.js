@@ -8,7 +8,7 @@
 //   line      := [SPACE name] [PROGRAMMER | MANUAL] body ['!']
 //   body      := selection [set] | [selection] set | [selection] record | run | house | object field*
 //   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
-//   item      := CH n [THRU n] | n [THRU n] | 101-110 | FIX id | GROUP n|name | u/a
+//   item      := CH n [THRU n | THRU THRU] | n [THRU n | TT] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
 //   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
@@ -36,7 +36,7 @@
 import { PARAMS, rangeOf } from '../params.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
-import { helpFor } from './help.js';
+import { helpFor, findTopic } from './help.js';
 import { ALIAS, KEYPAD } from './aliases.js';
 import { NUMBERED } from '../commands.js';
 import { libraryNumberOk, libraryNumberText } from '../library-numbers.js';
@@ -63,11 +63,12 @@ export function tokenize(line) {
   if (t.endsWith('!')) { force = true; text = t.slice(0, -1); }
   const push = (tok, a, b) => { out.push(tok); spans.push([a, b]); };
   let names = false; // after LABEL the rest is text: nothing is read as shorthand
-  for (const m of text.matchAll(/\S+/g)) {
+  for (const m of text.matchAll(/"[^"]*"|\S+/g)) {
     let w = m[0];
     let a = m.index;
     const b = a + w.length;
     const prev = String(out[out.length - 1] ?? '').toUpperCase();
+    if (!names && /^(LOOK|OVERLAY|FX|TAKE)$/.test(prev) && w.startsWith('"') && w.endsWith('"')) { push(w.slice(1, -1), a, b); continue; }
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
     w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
@@ -91,6 +92,7 @@ export function tokenize(line) {
     }
     if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
+    if (/^TT$/i.test(w)) { push('THRU', a, b); push('THRU', a, b); continue; }
     push(w, a, b);
   }
   // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
@@ -127,6 +129,8 @@ const findLibrary = (section, ref, space) => NUM.test(ref)
 const FX_TYPE_WORDS = ['WAVE', 'CHASE', 'RANDOM'];
 const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true });
 const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
+// THRU THRU (Eos, also TT): from the channel given through the highest channel number recorded in the show.
+const maxChannel = show => Object.keys(show.fixtures || {}).reduce((m, id) => (/^\d+$/.test(id) && +id > m ? +id : m), 0);
 const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
 const PAL_KIND = { CP: 'color', IP: 'intensity', PR: 'all' };
 
@@ -168,7 +172,15 @@ export function parse(line, ctx, show) {
       const topic = rest();
       const text = helpFor(topic);
       if (text == null) fail(`NO HELP FOR ${topic.toUpperCase()}`);
-      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text };
+      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text, topic };
+    }
+    // TAKE ?  or  GROUP HELP: help for that command, not a line that runs it.
+    if (tokens.length > 1 && (word(tokens[tokens.length - 1]) === '?' || word(tokens[tokens.length - 1]) === 'HELP')) {
+      const words = tokens.slice(0, -1).map(t => word(t)).filter(Boolean);
+      const topic = words.find(w => findTopic(w)) || words[0];
+      const text = helpFor(topic);
+      if (text == null) fail(`NO HELP FOR ${String(topic).toUpperCase()}`);
+      return { ok: true, force, commands: [], echo: `HELP ${String(topic).toUpperCase()}`, help: text, topic };
     }
     if (pw() === 'SPACE') {
       next();
@@ -523,7 +535,16 @@ export function parse(line, ctx, show) {
     };
     const numberItem = n => {
       if (lastType === 'group') { const id = findGroup(show, n); if (!id) fail(`NO GROUP ${n}`); return `group:${id}`; }
-      if (pw() === 'THRU') { next(); return chItem(n, next()); }
+      if (pw() === 'THRU') {
+        next();
+        if (pw() === 'THRU') {
+          next();
+          const hi = maxChannel(show);
+          if (!hi) fail('NO CHANNELS');
+          return chItem(n, String(hi));
+        }
+        return chItem(n, next());
+      }
       return chItem(n);
     };
     if (pw() === '+' || pw() === '-' || SIGNED.test(peek() ?? '')) edits = true;
@@ -557,7 +578,7 @@ export function parse(line, ctx, show) {
       selection = edits ? [...(ctx.selection || []), ...items] : items;
       if (edits && !(ctx.selection || []).length && items[0].startsWith('-')) fail('NOTHING SELECTED');
       // Name what isn't there before anything runs: NO CH 999, CH 5 NOT IN MAIN.
-      const { errors } = expandTargets(show, space, items.map(x => x.replace(/^-/, '')));
+      const { errors } = expandTargets(show, null, items.map(x => x.replace(/^-/, '')));
       if (errors.length) fail(errors[0]);
     }
     const lineTargets = selection; // what this line names, if anything
