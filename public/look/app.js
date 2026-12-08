@@ -550,7 +550,7 @@
   // One row: space and selection chips, the field, the live echo, CLEAR, ENTER, F1.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
-  Q.selCount = () => {
+  Q.selIds = () => {
     const targets = Q.bar?.targets || [], space = Q.bar?.space || Q.space;
     const fixtures = Q.show?.fixtures || {}, groups = Q.show?.groups || {};
     let ids = [];
@@ -568,7 +568,15 @@
       if (neg) ids = ids.filter(f => !fx.includes(f));
       else for (const f of fx) if (!ids.includes(f)) ids.push(f);
     }
-    return ids.length;
+    return ids;
+  };
+  Q.selCount = () => Q.selIds().length;
+  // Eos stores the channel number as the fixture id. A fixture without one shows its address.
+  Q.chNo = id => {
+    const s = String(id ?? '');
+    if (/^\d+(\.\d+)?$/.test(s)) return s;
+    const a = Q.show?.fixtures?.[id]?.address;
+    return a != null ? String(a) : s;
   };
   Q.destWord = () => (Q.mode === 'run' || Q.bar?.layer === 'MANUAL') ? 'MANUAL' : 'PREVIEW';
   Q.lastEcho = ''; Q.lastEchoBad = false;
@@ -612,9 +620,11 @@
   }
   function showSelection() {
     const s = $('#cmdsel'); if (!s) return;
-    const n = Q.selCount();
-    s.textContent = n ? `${n} CH` : '';
-    s.hidden = !n;
+    const nums = (Q.selIds?.() || []).map(id => Q.chNo(id));
+    const shown = nums.slice(0, 8).join(' ');
+    s.textContent = nums.length > 8 ? `${shown} +${nums.length - 8}` : shown;
+    s.title = nums.join(' ');
+    s.hidden = !nums.length;
   }
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {

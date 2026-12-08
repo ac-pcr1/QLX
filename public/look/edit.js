@@ -36,7 +36,7 @@
   function drawLayers(t) {
     const rows = [...(layers?.programmer || []).map(e => ['PROG', e]), ...(layers?.manual || []).map(e => ['MANUAL', e])];
     t.replaceChildren(h('tr', {}, ['LAYER', 'FIXTURE', 'PARAM', 'VALUE', 'FROM'].map(x => h('th', {}, x))),
-      ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, Q.show.fixtures[e.f]?.label || e.f), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
+      ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, `${Q.chNo(e.f)} ${Q.show.fixtures[e.f]?.label || ''}`.trim()), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
         : [h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'EMPTY: SELECT, THEN AT 70 OR A PALETTE'))]));
   }
   // Channel view, as on Eos: every channel a fixed-size tile in channel order (number big, label small, the level
@@ -44,7 +44,11 @@
   // group to select it (shift adds). The selection posts to the command line, ready for AT 50.
   let chView = Q.store.get('qlx.prog.view') || 'all', chSig = '';
   const CH_VIEWS = [['all', 'ALL'], ['sel', 'SELECTED'], ['prog', 'PROGRAMMER'], ['lit', 'LIT']];
-  const chOrder = ids => [...ids].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const chOrder = ids => [...ids].sort((a, b) => {
+    const na = Number(Q.chNo(a)), nb = Number(Q.chNo(b));
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return String(a).localeCompare(String(b), undefined, { numeric: true });
+  });
   const progFix = () => new Set((layers?.programmer || []).map(e => e.f));
   const manFix = () => new Set((layers?.manual || []).map(e => e.f));
   function paintChannels() {
@@ -207,9 +211,9 @@
         $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
         $('#chgrid').replaceChildren(...shown.map(id => h('button', {
           class: 'ch' + (sel.has(id) ? ' sel' : '') + (prog.has(id) ? ' prog' : '') + (man.has(id) ? ' man' : ''), 'data-id': id,
-          title: `${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}`,
+          title: `${Q.chNo(id)} ${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}`,
           onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
-          h('i'), h('b', {}, id), h('em'), h('span', {}, F[id].label))));
+          h('i'), h('b', {}, Q.chNo(id)), h('em'), h('span', {}, F[id].label))));
         paintChannels();
       }
       // Palettes: one dropdown, rebuilt only when the show changes.
@@ -337,7 +341,7 @@
       $('#gqcount').textContent = gq ? `${groups.length} OF ${all.length}` : `${all.length} GROUPS`;
       $('#gtab').replaceChildren(h('tr', {}, gsort.head('num', '#', 'bignum'), gsort.head('name', 'NAME'), gsort.head('size', 'MEMBERS'), h('th', {})),
         ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Tap to select, shift-tap to add', onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) },
-          h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => Q.show.fixtures[f]?.label || f).join(', ').slice(0, 140)}`),
+          h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => `${Q.chNo(f)} ${Q.show.fixtures[f]?.label || ''}`.trim()).join(', ').slice(0, 160)}`),
           h('td', { class: 'acts', onclick: e => e.stopPropagation() }, Q.more(G.name, [
             { label: 'UPDATE FROM SELECTION', run: () => Q.line(`UPDATE ${groupRef(id)}`) },
             { label: 'LABEL…', run: () => ask(`Label for ${groupRef(id)}:`, v => `LABEL ${groupRef(id)} ${v}`, G.name) },
@@ -349,10 +353,10 @@
       $('#gpcount').textContent = `${sel.size} SELECTED`;
       if (box.dataset.sig === sig) return;
       box.dataset.sig = sig;
-      const fx = S.fixtures.filter(id => !q || `${id} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
-      box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
+      const fx = chOrder(S.fixtures).filter(id => !q || `${id} ${Q.chNo(id)} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
+      box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.chNo(id)} ${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
         onclick: () => Q.select(sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
-        h('b', {}, id), h('span', {}, Q.show.fixtures[id].label))));
+        h('b', {}, Q.chNo(id)), h('span', {}, Q.show.fixtures[id].label))));
     },
   });
 
@@ -487,7 +491,7 @@
       } }, 'REMOVE')));
     const rows = d.rows.map(r => h('tr', { class: detTicked.has(r.f) ? 'sel' : '' },
       h('td', {}, h('input', { type: 'checkbox', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
-      h('td', { class: 'pf' }, r.f), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
+      h('td', { class: 'pf' }, Q.chNo(r.f)), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
       colourCol ? h('td', {}, Q.show.gamuts?.[r.profile]?.kind ? h('button', { class: 'pdsw', 'data-f': r.f, title: `Colour picker: ${U(r.label || r.f)}`, onclick: () => pick([r.f]),
         style: { background: Q.valueSwatch(r.values) || 'transparent' } }, Q.valueSwatch(r.values) ? '' : '…') : null) : null,
       ...d.params.map(p => h('td', {}, r.params.includes(p)
@@ -534,7 +538,7 @@
     const paintFx = () => {
       const q = findFx.value.trim().toLowerCase();
       const cur = fxSel.value;
-      fxSel.replaceChildren(h('option', { value: '' }, 'FIXTURE…'), ...candidates.filter(([fid, F]) => !q || fid.toLowerCase().includes(q) || String(F.label || '').toLowerCase().includes(q)).slice(0, 200).map(([fid, F]) => h('option', { value: fid }, `${F.label || fid} · ${fid}`)));
+      fxSel.replaceChildren(h('option', { value: '' }, 'FIXTURE…'), ...candidates.filter(([fid, F]) => !q || fid.toLowerCase().includes(q) || String(F.label || '').toLowerCase().includes(q) || Q.chNo(fid).includes(q)).slice(0, 200).map(([fid, F]) => h('option', { value: fid }, `${Q.chNo(fid)} · ${F.label || fid}`)));
       if ([...fxSel.options].some(o => o.value === cur)) fxSel.value = cur;
     };
     findFx.addEventListener('input', paintFx);
@@ -546,7 +550,7 @@
       h('div', { class: 'row' }, findFx, fxSel, h('button', { onclick: () => { if (fxSel.value) addFixtures([fxSel.value]); } }, 'ADD FIXTURE'),
         selectedExtra.length ? h('button', { title: 'Add the fixtures selected in the programmer', onclick: () => addFixtures(selectedExtra) }, `ADD SELECTED ${selectedExtra.length}`) : null),
       stored.size ? h('div', { class: 'pdmem' }, own.map(r => h('div', { class: 'pdline' },
-        h('b', {}, `${U(r.label || r.f)} · ${r.f}`),
+        h('b', {}, `${Q.chNo(r.f)} · ${U(r.label || r.f)}`),
         h('button', { class: 'mini danger', title: 'Take this fixture out of the palette', onclick: () => send([r.f], '*', null) }, 'REMOVE')))) : h('div', { class: 'dim m' }, 'No fixture is stored on its own.'));
     const board = h('div', { class: 'pdboard' },
       h('div', { class: 'hd' }, 'BY FIXTURE TYPE', h('span', { class: 'r' }, String(d.byType.length))),
