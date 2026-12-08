@@ -80,8 +80,9 @@
       if (!L) { b.textContent = ''; c.style.setProperty('--h', '0%'); c.classList.add('z'); }
       else {
         const w = L.wn[k], v = L.lv[k], p = L.pr[k], cid = w === 255 ? null : L.src[w];
-        c.classList.toggle('z', w === 255 || (view === 'lvl' && v === 0));
-        if (view === 'lvl') { b.textContent = w === 255 ? '' : val(v); c.style.setProperty('--h', `${(v * 100 / 255).toFixed(1)}%`); }
+        const quiet = w === 255 || (view === 'lvl' && v === 0);
+        c.classList.toggle('z', quiet);
+        if (view === 'lvl') { b.textContent = quiet ? '' : val(v); c.style.setProperty('--h', quiet ? '0%' : `${(v * 100 / 255).toFixed(1)}%`); }
         else if (view === 'pri') { b.textContent = w === 255 ? '' : String(p); c.style.setProperty('--h', `${(p * 100 / 200).toFixed(1)}%`); }
         else { b.textContent = w === 255 ? '' : String(w + 1); c.style.setProperty('--h', w === 255 ? '0%' : '100%'); }
         c.style.setProperty('--c', cid ? colourOf(cid) : 'transparent');

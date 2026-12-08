@@ -14,7 +14,10 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 .showchip .pend:empty{visibility:hidden}
 .viewicon{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:8px;color:var(--dim);border:1px solid var(--ln);border-radius:6px}
 .viewicon[hidden]{display:none}
-#linkchip{height:32px;width:24ch;padding:0 10px;border-radius:6px;background:var(--p1);border:1px solid var(--ln);font:600 11px var(--mono);letter-spacing:.04em;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#linkchip{height:32px;width:18ch;padding:0 10px;border-radius:6px;background:var(--p1);border:1px solid var(--ln);font:600 11px var(--mono);letter-spacing:.04em;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#linkchip.ok{color:var(--live)}
+#linkchip.bad{color:#ff8a80}
+#linkchip.sel{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);color:var(--tx)}
 #stat .m{display:inline-block;width:8ch;text-align:right}
 #nav button .n{display:inline-block;width:3ch;margin-left:6px;text-align:right}
 #nav button .n:empty{visibility:hidden}

@@ -78,7 +78,12 @@
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['status', 'STATUS'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
-  Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
+  // Status (the readout, sACN, the log) is a side trip. It is not the page a mode comes back to.
+  const pageFor = mode => {
+    const id = session.get(`qlx.page.${mode}`);
+    return id && id !== 'status' && NAV[mode].some(([p]) => p === id) ? id : NAV[mode][0][0];
+  };
+  Q.page = pageFor(Q.mode);
 
   // ---------- server ----------
   Q.call = async (method, path, body) => {
@@ -395,14 +400,16 @@
   // ---------- modes and setup ----------
   Q.setMode = async mode => {
     Q.mode = mode; session.set('qlx.mode', mode);
-    Q.page = session.get(`qlx.page.${mode}`) || NAV[mode][0][0];
+    Q.page = pageFor(mode);
     built = false; Q.syncBar(); Q.render(true);
   };
   Q.go = id => {
     // The nav item STATUS is the readout. The link chip asks for sACN or the log by name, and that choice is kept.
     if (id === 'status' && !Q.statusVia) Q.statusTab = 'board';
     Q.statusVia = false;
-    Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true);
+    Q.page = id;
+    if (id !== 'status') session.set(`qlx.page.${Q.mode}`, id);
+    Q.render(true);
   };
   // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
   // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
@@ -537,7 +544,7 @@
     const universes = Q.health?.sacn?.universes;
     const sacn = Q.health?.sacn?.disabled ? 'sACN OFF' : `sACN ${universes?.length ?? ''}`.trim();
     el.replaceChildren(
-      h('button', { id: 'linkchip', class: Q.connected ? 'ok' : 'bad', title: 'Open Status: the sACN monitor and the trigger log', onclick: () => Q.openStatus('sacn') }, `${Q.connected ? 'LINK' : 'NO LINK'} · ${sacn}`),
+      h('button', { id: 'linkchip', class: (Q.connected ? 'ok' : 'bad') + (Q.page === 'status' ? ' sel' : ''), title: `Status, sACN, and the log. ${sacn}. Run, Edit, and Setup open on their own page when you come back.`, onclick: () => Q.openStatus('sacn') }, `${Q.connected ? 'LINK' : 'NO LINK'} · STATUS`),
       h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
   }
   let pending = false, force = false;
