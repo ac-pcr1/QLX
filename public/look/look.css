@@ -326,6 +326,8 @@ body.full .board .gm b{width:5ch;min-width:5ch}
 .implists{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:2px 12px;max-height:180px;overflow:auto;margin-top:6px;padding:6px 8px;border:1px solid var(--ln);border-radius:6px}
 .implists .chk{font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .impmode{gap:10px;margin-bottom:10px}
+.impicks{gap:8px;margin:0 0 8px;align-items:center}
+.impicks button{height:28px;padding:0 10px;font:600 11px var(--mono);letter-spacing:.06em}
 .imptab{margin:4px 0 10px}
 .imptab td,.imptab th{width:96px}
 .imptab td:nth-child(1),.imptab th:nth-child(1){width:28px}

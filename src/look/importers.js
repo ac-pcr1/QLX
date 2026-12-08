@@ -338,8 +338,10 @@ const spaceOf = (sect, id, o) => (['fixtures', 'looks', 'overlays', 'fx'].includ
 // mode: replace (the whole show is the import's), merge (add and update the sections picked), sync (merge, then remove
 // from the imported spaces whatever the import doesn't have, in the sections picked).
 // new: a new show made of the import alone (Eos, CSV, MVR): every section the file carries, nothing of the show now.
+// conflict, on merge and sync: 'theirs' replaces an id the current show already has; 'mine' leaves it and only adds
+// ids that are missing. Sections left out of the merge stay as they are in the current show.
 // showName / spaceName: what the person called them (NEW SHOW asks both; a new space asks its name), never assumed.
-export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, spaces = [], showName = '', spaceName = '' } = {}) {
+export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, spaces = [], showName = '', spaceName = '', conflict = 'theirs' } = {}) {
   if (mode === 'replace') return structuredClone(imp.show);
   const named = next => {
     if (spaceName && spaces.length === 1 && next.spaces?.[spaces[0]] && (mode === 'new' || !cur.spaces?.[spaces[0]])) next.spaces[spaces[0]].name = spaceName;
@@ -357,12 +359,19 @@ export function mergeShow(cur, imp, { mode = 'merge', sections = SECTIONS, space
     const add = src[sect];
     if (!isObj(add)) continue;
     next[sect] = isObj(next[sect]) ? next[sect] : {};
+    const mine = conflict === 'mine';
     if (sect === 'spaces') {
-      for (const [id, S] of Object.entries(add)) next.spaces[id] = { ...(next.spaces[id] || {}), ...S, universes: { ...(next.spaces[id]?.universes || {}), ...(S.universes || {}) } };
+      for (const [id, S] of Object.entries(add)) {
+        if (mine && next.spaces[id]) continue;
+        next.spaces[id] = { ...(next.spaces[id] || {}), ...S, universes: { ...(next.spaces[id]?.universes || {}), ...(S.universes || {}) } };
+      }
     } else if (sect === 'triggers') {
-      for (const [kind, t] of Object.entries(add)) next.triggers[kind] = { ...(next.triggers[kind] || {}), ...(t || {}) };
+      for (const [kind, t] of Object.entries(add)) {
+        next.triggers[kind] = { ...(next.triggers[kind] || {}) };
+        for (const [n, v] of Object.entries(t || {})) if (!(mine && n in (cur.triggers?.[kind] || {}))) next.triggers[kind][n] = structuredClone(v);
+      }
     } else {
-      for (const [id, v] of Object.entries(add)) next[sect][id] = structuredClone(v);
+      for (const [id, v] of Object.entries(add)) if (!(mine && id in (cur[sect] || {}))) next[sect][id] = structuredClone(v);
       if (mode === 'sync' && spaces.length) {
         for (const [id, v] of Object.entries(cur[sect] || {})) if (!(id in add) && spaces.includes(spaceOf(sect, id, v))) delete next[sect][id];
       }

@@ -472,7 +472,12 @@
       }
       // what applying does, per section
       const secs = Object.keys(SECT_LABEL).filter(s => imp.sections.includes(s) || R.sections?.[s]?.counts.removed);
+      const pickable = secs.filter(s => imp.sections.includes(s));
       const ids = (list, n) => (n ? h('details', {}, h('summary', {}, String(n)), h('div', { class: 'ids m' }, list.join(', ') + (n > list.length ? ` … +${n - list.length}` : ''))) : h('span', { class: 'dim' }, '·'));
+      if (!whole(impMode)) panel.append(h('div', { class: 'row impicks' },
+        h('button', { onclick: () => { for (const s of pickable) impSections.add(s); reReview(); } }, 'CHECK ALL'),
+        h('button', { onclick: () => { for (const s of pickable) impSections.delete(s); reReview(); } }, 'UNCHECK ALL'),
+        h('span', { class: 'dim m' }, 'UNCHECKED SECTIONS STAY AS THEY ARE. CLEAR THEM, THEN CHECK THE ONES TO MERGE.')));
       panel.append(h('table', { class: 't imptab' },
         h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
         secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
