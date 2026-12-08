@@ -149,7 +149,7 @@
           title: lock ? `${U(p)} held open: strobe lock (SETUP > CONFIG)` : `${U(p)} on the selection` }), { p, done: () => go() });
         const go = () => { const v = inp.value.trim(); if (v === '') return; if (!/^-?\d+(\.\d+)?$/.test(v)) return Q.toast('A NUMBER', true); Q.line(`${U(p)} ${v}`); };
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } });
-        return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, lock ? h('i', {}, 'LOCKED') : null);
+        return h('label', { class: 'po' + (lock ? ' lock' : '') }, h('span', {}, U(p)), inp, h('i', { class: lock ? '' : 'ghost' }, 'LOCKED'));
       })));
   }
   Q.addPage('programmer', {
@@ -178,7 +178,7 @@
       const changed = progFix();
       const strips = $('#pstrips');
       if (strips) strips.replaceChildren(
-        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), st.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : null),
+        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), h('span', { class: 'tag air' + (st.onAir ? '' : ' ghost') }, 'ON AIR')),
         h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), h('span', { class: 'chg' }, changed.size ? `${changed.size} CH CHANGED` : '')));
       Q.wantLevels([S.id], true);
       if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }

@@ -83,7 +83,8 @@ body.phone #top select{flex:1;min-width:0;height:40px;font:600 13px var(--mono)}
 .ph .phst.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
 .ph .phst.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
 .ph .phst b{font:700 18px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ph .phst .tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ph .phst .tags{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:22px}
+.ph .phst .tags .tag{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ph .phlooks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;overflow:auto;align-content:start;flex:1 1 auto}
 .ph .phlooks button{min-height:56px;font:600 14px var(--mono);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ph .phlooks button.cur{border-color:var(--program);box-shadow:inset 0 0 0 1px var(--program);color:var(--tx)}

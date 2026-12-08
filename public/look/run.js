@@ -43,8 +43,8 @@
         h('b', {}, S.name.toUpperCase()),
         h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
         h('span', { class: 'sp1' }),
-        st.programmer ? h('span', { class: 'tag ' + (st.onStage ? 'prev' : ''), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}`) : null,
-        st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null),
+        h('span', { class: 'tag' + (st.programmer ? (st.onStage ? ' prev' : '') : ' ghost'), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, st.programmer ? `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}` : 'PROG'),
+        h('span', { class: 'tag hit man' + (st.manual ? '' : ' ghost'), title: 'MANUAL: live changes over the look; cleared on TAKE' }, st.manual ? `M ${st.manual}` : 'M')),
       live:
       h('div', { class: 'live' },
         h('div', { class: 'lr' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', live).toUpperCase()), strip(Q.levels[sid], S.fixtures.length)),
@@ -52,7 +52,7 @@
           h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
           nx === undefined ? h('div', { class: 'strip empty' }) : strip(preview[sid], S.fixtures.length))),
       lk:
-      h('div', { class: 'sec' }, h('span', { class: 'k' }, `LOOKS · ${looks.length}`),
+      h('div', { class: 'sec' }, h('span', { class: 'k' }, 'LOOKS', h('b', { class: 'n' }, String(looks.length))),
       h('div', { class: 'lk' },
         looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`, 'data-run': live === id ? `fade:${sid}` : null,
           onclick: () => { next[sid] = nx === id ? undefined : id; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); },
@@ -104,9 +104,9 @@
     // that grows with the room), what is running, then TAKE / BACK / RELEASE and GM at a capped size.
     const lit = (Q.levels[sid]?.i || []).filter(v => v > 0).length;
     const stats = h('div', { class: 'fstats m' },
-      h('span', {}, h('b', {}, `${lit}`), ` / ${S.fixtures.length} LIT`),
-      h('span', {}, h('b', {}, `${st.overlays?.length || 0}`), ' OVERLAYS'),
-      h('span', {}, h('b', {}, `${st.fx?.length || 0}`), ' FX'));
+      h('span', {}, h('b', {}, String(lit)), ` / ${S.fixtures.length} LIT`),
+      h('span', {}, h('b', {}, String(st.overlays?.length || 0)), ' OVERLAYS'),
+      h('span', {}, h('b', {}, String(st.fx?.length || 0)), ' FX'));
     return h('section', { class: cls + ' fullb', 'data-space': sid }, parts.bh,
       h('div', { class: 'bbody' },
         h('div', { class: 'bleft' }, parts.lk, parts.ov, parts.fx),

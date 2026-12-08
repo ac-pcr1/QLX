@@ -70,9 +70,9 @@
           h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => { view = id; Q.store.set('qlx.stage.view', id); Q.render(); fetchNext(); } }, l))),
         view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
-        view === 'next' && look ? h('button', { class: 'on', onclick: () => Q.send({ op: 'fire', look }) }, 'TAKE') : null,
+        view === 'next' ? h('button', { class: look ? 'on' : '', disabled: !look, onclick: () => look && Q.send({ op: 'fire', look }) }, 'TAKE') : null,
         Q.selModes(),
-        h('span', { class: 'dim m' }, `${S.fixtures.length} FIXTURES`)].filter(Boolean));
+        h('span', { class: 'dim m fixn' }, `${S.fixtures.length} FIXTURES`)].filter(Boolean));
       const map = $('#smap');
       if (map.dataset.s !== `${S.id}:${Q.show.seq}`) {
         map.dataset.s = `${S.id}:${Q.show.seq}`;
