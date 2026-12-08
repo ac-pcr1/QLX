@@ -8,7 +8,7 @@
 //   line      := [SPACE name] [PROGRAMMER | MANUAL] body ['!']
 //   body      := selection [set] | [selection] set | [selection] record | run | house | object field*
 //   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
-//   item      := CH n [THRU n] | n [THRU n] | 101-110 | FIX id | GROUP n|name | u/a
+//   item      := CH n [THRU n | THRU THRU] | n [THRU n | TT] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
 //   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
@@ -89,6 +89,7 @@ export function tokenize(line) {
     }
     if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
+    if (/^TT$/i.test(w)) { push('THRU', a, b); push('THRU', a, b); continue; }
     push(w, a, b);
   }
   // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
@@ -125,6 +126,8 @@ const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
 const FX_TYPE_WORDS = ['WAVE', 'CHASE', 'RANDOM'];
 const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true });
 const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
+// THRU THRU (Eos, also TT): from the channel given through the highest channel number recorded in the show.
+const maxChannel = show => Object.keys(show.fixtures || {}).reduce((m, id) => (/^\d+$/.test(id) && +id > m ? +id : m), 0);
 const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
 const PAL_KIND = { CP: 'color', IP: 'intensity', PR: 'all' };
 
@@ -512,7 +515,16 @@ export function parse(line, ctx, show) {
     };
     const numberItem = n => {
       if (lastType === 'group') { const id = findGroup(show, n); if (!id) fail(`NO GROUP ${n}`); return `group:${id}`; }
-      if (pw() === 'THRU') { next(); return chItem(n, next()); }
+      if (pw() === 'THRU') {
+        next();
+        if (pw() === 'THRU') {
+          next();
+          const hi = maxChannel(show);
+          if (!hi) fail('NO CHANNELS');
+          return chItem(n, String(hi));
+        }
+        return chItem(n, next());
+      }
       return chItem(n);
     };
     if (pw() === '+' || pw() === '-' || SIGNED.test(peek() ?? '')) edits = true;

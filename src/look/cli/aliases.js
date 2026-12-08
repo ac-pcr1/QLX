@@ -11,7 +11,7 @@
 export const SHORT_FORMS = [
   // selection and levels
   { short: '@', word: 'AT', eos: true }, { short: 'A', word: 'AT', glue: true, eos: true },
-  { short: 'T', word: 'THRU', glue: true, eos: true },
+  { short: 'T', word: 'THRU', glue: true, eos: true }, { short: 'TT', word: ['THRU', 'THRU'], glue: true, eos: true },
   { short: 'F', word: 'FULL', glue: true, eos: true }, { short: 'FL', word: 'FULL', glue: true },
   { short: 'O', word: 'OUT', glue: true, eos: true },
   { short: 'AF', word: ['AT', 'FULL'], glue: true }, { short: 'AFL', word: ['AT', 'FULL'], glue: true }, { short: 'AO', word: ['AT', 'OUT'], glue: true },

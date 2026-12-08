@@ -32,7 +32,7 @@ test('HELP and HELP <topic> come from help.js', () => {
 test('every example in the help is real grammar (it parses, or only names a thing this show lacks)', () => {
   for (const t of TOPICS) for (const [line] of t.examples) {
     const r = p(line);
-    assert.ok(r.ok || /^NO (LOOK|OVERLAY|FX|SPACE|GROUP|FIX|FIXTURE|CH|PALETTE|CP|IP|PR)\b/.test(r.message), `${t.id}: ${line} -> ${r.message}`);
+    assert.ok(r.ok || /^NO (LOOK|OVERLAY|FX|SPACE|GROUP|FIX|FIXTURE|CH|CHANNELS|PALETTE|CP|IP|PR)\b/.test(r.message), `${t.id}: ${line} -> ${r.message}`);
   }
 });
 

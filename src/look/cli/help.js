@@ -9,10 +9,10 @@ import { shortList, KEY_MAP } from './aliases.js';
 export const TOPICS = [
   {
     id: 'select', title: 'Select', words: ['SELECT', 'CH', 'GROUP', 'FIX', 'THRU', '+', '-', 'SELECTION'],
-    syntax: ['CH n [THRU n]   or just n, n-n', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
-    examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['+ FIX fill', 'add the fill to the selection'],
+    syntax: ['CH n [THRU n]   or just n, n-n', 'CH n THRU THRU   or n TT   (n through the highest channel)', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
+    examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['1 TT', 'channel 1 through the highest channel in the show'], ['+ FIX fill', 'add the fill to the selection'],
       ['- 105', 'take 105 out of the selection'], ['2/33', 'whatever is patched at universe 2 address 33']],
-    notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it. On a grid: click selects one, Ctrl+click toggles, Shift+click selects from the last click through this one. ONE, ADD and THRU do the same on a touch screen.',
+    notes: 'THRU THRU, or TT, runs from the channel you named to the highest channel number recorded in the show. Numbers with no fixture are skipped. The selection stays until CLEAR or a new selection. A line that starts with + or - edits it. On a grid: click selects one, Ctrl+click toggles, Shift+click selects from the last click through this one. ONE, ADD and THRU do the same on a touch screen.',
   },
   {
     id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
