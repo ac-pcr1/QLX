@@ -218,50 +218,73 @@ export class LookEngine {
   // Type values into a space's programmer or MANUAL. Only fixtures that have the parameter take it; a palette
   // reference only lands where the palette holds a value. Relative values (+10) and fades start from what shows now.
   _set(cmd, now) {
-    const show = this.show, rt = this.rt(cmd.space), S = show.spaces[cmd.space];
-    const { fixtures, errors } = expandTargets(show, cmd.space, cmd.targets);
+    const show = this.show;
+    const { fixtures, errors } = expandTargets(show, null, cmd.targets);
     if (errors.length) return fail(errors[0]);
     if (!fixtures.length) return fail('NOTHING SELECTED');
-    // What shows at this layer now: the programmer sees itself (stage map), MANUAL sees what is under the programmer.
-    const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
-    const cur = resolveSpace(show, S, under, now, { preview: true, masters: false, fx: false });
-    const adds = [];
+    // A channel lives in its own space. The bar's space is not which fixtures the line may touch.
+    const by = new Map();
     for (const f of fixtures) {
-      const F = show.fixtures[f];
-      for (const [p, v] of Object.entries(cmd.values || {})) {
-        if (!F.params.has(p)) continue;
-        const [lo, hi] = rangeOf(p);
-        if (typeof v === 'number') adds.push({ f, p, v: clamp(v, lo, hi) });
-        else if (v.rel != null) adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) + v.rel, lo, hi) });
-        else if (show.presets[v.preset].values[f]?.[p] != null) adds.push({ f, p, v: { preset: v.preset } });
-      }
-      for (const id of cmd.presets || []) for (const p of Object.keys(show.presets[id].values[f] || {})) {
-        if (F.params.has(p)) adds.push({ f, p, v: { preset: id } });
-      }
+      const sp = show.fixtures[f].space;
+      if (!by.has(sp)) by.set(sp, []);
+      by.get(sp).push(f);
     }
-    if (!adds.length) {
+    const addsOf = (sp, fx) => {
+      const rt = this.rt(sp), S = show.spaces[sp];
+      const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
+      const cur = resolveSpace(show, S, under, now, { preview: true, masters: false, fx: false });
+      const adds = [];
+      for (const f of fx) {
+        const F = show.fixtures[f];
+        for (const [p, v] of Object.entries(cmd.values || {})) {
+          if (!F.params.has(p)) continue;
+          const [lo, hi] = rangeOf(p);
+          if (typeof v === 'number') adds.push({ f, p, v: clamp(v, lo, hi) });
+          else if (v.rel != null) adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) + v.rel, lo, hi) });
+          else if (show.presets[v.preset]?.values[f]?.[p] != null) adds.push({ f, p, v: { preset: v.preset } });
+        }
+        for (const id of cmd.presets || []) for (const p of Object.keys(show.presets[id].values[f] || {})) {
+          if (F.params.has(p)) adds.push({ f, p, v: { preset: id } });
+        }
+      }
+      return { rt, cur, adds };
+    };
+    let n = 0;
+    for (const [sp, fx] of by) {
+      const { rt, cur, adds } = addsOf(sp, fx);
+      if (!adds.length) continue;
+      let list = rt[cmd.layer];
+      for (const a of adds) {
+        const e = { ...a, at: now };
+        if (cmd.time != null) { e.from = cur[a.f]?.[a.p] ?? 0; e.t = cmd.time; }
+        list = list.filter(x => !(x.f === a.f && x.p === a.p));
+        list.push(e);
+      }
+      rt[cmd.layer] = list;
+      n += new Set(adds.map(a => a.f)).size;
+    }
+    if (!n) {
       const what = [...Object.keys(cmd.values || {}), ...(cmd.presets || [])].map(up).join(' ');
       return fail(`NO ${what} IN SELECTION`);
     }
-    let list = rt[cmd.layer];
-    for (const a of adds) {
-      const e = { ...a, at: now };
-      if (cmd.time != null) { e.from = cur[a.f]?.[a.p] ?? 0; e.t = cmd.time; }
-      list = list.filter(x => !(x.f === a.f && x.p === a.p));
-      list.push(e);
-    }
-    rt[cmd.layer] = list;
-    const n = new Set(adds.map(a => a.f)).size;
     return { ok: true, message: `${up(cmd.layer)} ${n} FIXTURE${n > 1 ? 'S' : ''}` };
   }
 
   // Empty a layer, or take some fixtures out of it. With release, the only way out of the programmer.
   _clear(cmd) {
-    const rt = this.rt(cmd.space);
-    if (!cmd.targets?.length) { rt[cmd.layer] = []; return { ok: true, message: `CLEARED ${up(cmd.layer)}` }; }
-    const { fixtures, errors } = expandTargets(this.show, cmd.space, cmd.targets);
+    if (!cmd.targets?.length) { this.rt(cmd.space)[cmd.layer] = []; return { ok: true, message: `CLEARED ${up(cmd.layer)}` }; }
+    const { fixtures, errors } = expandTargets(this.show, null, cmd.targets);
     if (errors.length) return fail(errors[0]);
-    rt[cmd.layer] = rt[cmd.layer].filter(e => !fixtures.includes(e.f));
+    const by = new Map();
+    for (const f of fixtures) {
+      const sp = this.show.fixtures[f].space;
+      if (!by.has(sp)) by.set(sp, []);
+      by.get(sp).push(f);
+    }
+    for (const [sp, fx] of by) {
+      const rt = this.rt(sp);
+      rt[cmd.layer] = rt[cmd.layer].filter(e => !fx.includes(e.f));
+    }
     return { ok: true, message: `${up(cmd.layer)} ${fixtures.length} OUT` };
   }
 

@@ -558,7 +558,7 @@ export function parse(line, ctx, show) {
       selection = edits ? [...(ctx.selection || []), ...items] : items;
       if (edits && !(ctx.selection || []).length && items[0].startsWith('-')) fail('NOTHING SELECTED');
       // Name what isn't there before anything runs: NO CH 999, CH 5 NOT IN MAIN.
-      const { errors } = expandTargets(show, space, items.map(x => x.replace(/^-/, '')));
+      const { errors } = expandTargets(show, null, items.map(x => x.replace(/^-/, '')));
       if (errors.length) fail(errors[0]);
     }
     const lineTargets = selection; // what this line names, if anything

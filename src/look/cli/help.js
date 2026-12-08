@@ -85,7 +85,7 @@ export const TOPICS = [
     id: 'space', title: 'Spaces and layers', words: ['SPACE', 'PROGRAMMER', 'MANUAL'],
     syntax: ['SPACE name   (switch the bar)', 'SPACE name line   (one line in another space)', 'PROGRAMMER line | MANUAL line'],
     examples: [['SPACE interview', 'the bar now types into INTERVIEW'], ['SPACE greenscreen TAKE LOOK standard', 'take a look in GREEN SCREEN without switching'], ['MANUAL GROUP 1 AT 50', 'straight into MANUAL from EDIT']],
-    notes: 'The bar types into the space the page works in; PLAYBACK and STAGE change it, or SPACE name.',
+    notes: 'A channel number finds that fixture in any space. The space menu is the home for TAKE, RELEASE, SAFE and a new look, and it is not shown on Patch. SPACE name still switches it, or aims one line.',
   },
 ];
 

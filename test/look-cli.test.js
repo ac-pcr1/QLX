@@ -113,6 +113,15 @@ function bar(opts = {}) {
 }
 const dmx = (e, space, u) => allFrames(e.show, e.resolved())[space][u];
 
+test('a channel command finds that fixture in its own space, not the bar space', () => {
+  const { e, cl } = bar();
+  assert.equal(cl.space, 'interview');
+  const r = cl.enter('FIX flash1-key AT 40');
+  assert.equal(r.ok, true, r.message);
+  assert.equal(e.rt('flash1').programmer.some(x => x.f === 'flash1-key' && x.p === 'intensity' && x.v === 40), true);
+  assert.equal(e.rt('interview').programmer.length, 0);
+});
+
 test('bar: Enter on an empty line recalls the last line and runs nothing', () => {
   const { e, cl } = bar();
   cl.enter('TAKE day');

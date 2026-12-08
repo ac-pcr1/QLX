@@ -638,7 +638,7 @@
         h('span', { id: 'cmdhintslot' }),
         h('span', { class: 'res', id: 'cmdres' })),
       h('div', { class: 'cmdrow' },
-        h('select', { id: 'cmdspace', 'aria-label': 'SPACE', onchange: e => Q.setSpace(e.target.value) }),
+        h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
         h('button', { onclick: () => { if (inp.value) { inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); } else clearSel(); } }, 'CLEAR'),
@@ -653,7 +653,15 @@
       el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
     }
     const sel = $('#cmdspace');
-    if (sel && Q.show) {
+    // Patch, config and the other whole-show pages are not "typed into" one space. The menu stays for
+    // playback and for recording a look, where a command does not already name its target.
+    const wholeShow = ['patch', 'config', 'triggers', 'tsl', 'show', 'status', 'kiosks'].includes(Q.page);
+    if (sel) sel.hidden = wholeShow;
+    if (el && Q.bar && wholeShow) {
+      el.textContent = Q.page.toUpperCase();
+      el.title = 'This page is the whole show. Type a channel number; it finds that fixture. The space menu is for playback and new looks.';
+    }
+    if (sel && Q.show && !wholeShow) {
       const key = Q.show.spaces.map(S => S.id).join(',');
       if (sel.dataset.spaces !== key) {
         sel.replaceChildren(...Q.show.spaces.map(S => h('option', { value: S.id }, S.name.toUpperCase())));

@@ -99,7 +99,7 @@
   {"line":"GROUP keys TINT -10","echo":"GROUP keys TINT -10","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"tint":-10}}],"selection":["group:keys"]},
   {"line":"GROUP keys TINT -200","error":"BAD TINT -200"},
   {"line":"6/99 AT 50","error":"NO FIXTURE AT 6/99"},
-  {"line":"SPACE flash1 FIX key-l AT 50","error":"FIX key-l NOT IN FLASH1"},
+  {"line":"SPACE flash1 FIX key-l AT 50","echo":"SPACE flash1 FIX key-l AT 50","commands":[{"op":"set","space":"flash1","layer":"programmer","targets":["fix:key-l"],"values":{"intensity":50}}],"selection":["fix:key-l"]},
   {"line":"SPACE nowhere RELEASE","error":"NO SPACE NOWHERE"},
   {"line":"GROUP keys AT 50 + FIX fill","error":"BAD WORD +"},
   {"line":"TAKE FX back-pulse","echo":"TAKE FX back-pulse","commands":[{"op":"fx","space":"interview","fx":"back-pulse","on":true}]},
