@@ -89,7 +89,8 @@ test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in 
 test('PROGRAMMER channel tiles distinguish selection from layer ownership and live level', async () => {
   const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
   assert.match(edit, /'aria-pressed': String\(selected\)/);
-  assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-level'[\s\S]*?class: 'ch-name'[\s\S]*?class: 'ch-state'/);
+  assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-state'[\s\S]*?class: 'ch-level quiet'[\s\S]*?class: 'ch-name'/);
+  assert.match(css, /\.ch-level\{[^}]*font:700 21px\/22px/);
   assert.match(edit, /programmed \? h\('span', \{ class: 'ch-layer' \}, 'P'\)[\s\S]*?manual \? h\('span', \{ class: 'ch-layer' \}, 'M'\)[\s\S]*?selected \? h\('span', \{ class: 'ch-check' \}, '✓'\)/);
   assert.match(css, /\.chgrid \.ch\.sel\{box-shadow:inset 3px 0 var\(--sel\)/);
 });

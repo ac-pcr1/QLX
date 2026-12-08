@@ -52,11 +52,12 @@
     const idx = new Map(S.fixtures.map((id, k) => [id, k]));
     for (const el of grid.children) {
       const k = idx.get(el.dataset.id); if (k == null) continue;
-      const i = sw.i[k] ?? 0;
-      el.style.setProperty('--c', sw.c[k] || '#e8e8e8'); el.style.setProperty('--a', String(i / 100));
+      const i = sw.i[k], hasLevel = Number.isFinite(i);
+      el.style.setProperty('--c', sw.c[k] || '#e8e8e8'); el.style.setProperty('--a', String(hasLevel ? i / 100 : 0));
       const readout = el.querySelector('.ch-level');
-      const levelText = i > 0 ? (i >= 100 ? 'FL' : `${Math.round(i)}%`) : '';
+      const levelText = hasLevel ? `${Math.round(i)}%` : '—';
       if (readout.textContent !== levelText) readout.textContent = levelText;
+      readout.classList.toggle('quiet', !hasLevel || i === 0);
     }
   }
   function channelTile(fixture, id, { selected, programmed, manual, hasTargets }) {
@@ -66,12 +67,13 @@
       title: `${fixture.label} · ${fixture.universe}/${fixture.address}${programmed ? ' · in the programmer' : ''}${manual ? ' · MANUAL' : ''}`,
       onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : selected ? `- FIX ${id}` : hasTargets ? `+ FIX ${id}` : `FIX ${id}`),
     },
-    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, id), h('span', { class: 'ch-level' })),
+    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, id),
+      h('span', { class: 'ch-state', 'aria-hidden': 'true' },
+        programmed ? h('span', { class: 'ch-layer' }, 'P') : null,
+        manual ? h('span', { class: 'ch-layer' }, 'M') : null,
+        selected ? h('span', { class: 'ch-check' }, '✓') : null)),
+    h('span', { class: 'ch-level quiet' }, '—'),
     h('span', { class: 'ch-name' }, fixture.label),
-    h('span', { class: 'ch-state', 'aria-hidden': 'true' },
-      programmed ? h('span', { class: 'ch-layer' }, 'P') : null,
-      manual ? h('span', { class: 'ch-layer' }, 'M') : null,
-      selected ? h('span', { class: 'ch-check' }, '✓') : null),
     h('span', { class: 'ch-swatch', 'aria-hidden': 'true' }));
   }
   // RECORD actions: first in the side column, so they're in view without scrolling.

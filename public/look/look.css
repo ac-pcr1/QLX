@@ -206,11 +206,13 @@ body.full .board .go button{font-size:clamp(13px,1.4cqi,18px);min-height:44px}
 .prog2 .findrow .hd{margin:0}
 .prog2 #chq{max-width:300px}
 .chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,96px),1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;align-content:start}
-.chgrid .ch{position:relative;display:grid;grid-template-rows:17px 13px 15px;gap:1px;min-width:0;height:60px;padding:5px 7px;overflow:hidden;text-align:left;background:var(--p2)}
+.chgrid .ch{position:relative;display:grid;grid-template-rows:16px 22px 13px;gap:1px;min-width:0;min-height:66px;padding:5px 7px;overflow:hidden;text-align:left;background:var(--p2)}
 .ch-top,.ch-state{display:flex;align-items:center;gap:4px;min-width:0}
+.ch-state{margin-left:auto;flex:none}
 .ch-number,.ch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-number{font:700 15px/17px var(--mono);color:var(--tx)}
-.ch-level{margin-left:auto;color:var(--dim);font:11px var(--mono);font-variant-numeric:tabular-nums}
+.ch-number{font:700 13px/16px var(--mono);color:var(--tx)}
+.ch-level{color:var(--tx);font:700 21px/22px var(--mono);font-variant-numeric:tabular-nums}
+.ch-level.quiet{color:var(--dim)}
 .ch-name{color:var(--dim);font:10px/13px var(--mono)}
 .ch-layer{border-radius:2px;padding:0 3px;background:var(--p3);color:var(--dim);font:600 9px/12px var(--mono)}
 .ch-check{margin-left:auto;color:var(--sel);font:700 13px/15px var(--sans)}
