@@ -75,11 +75,11 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--mut)}
 .playpage .board{--play-accent:var(--sel)}
 .playpage .board.air{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
-.shot-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font:11px var(--mono)}
-.shot-status > span{min-width:0;display:flex;align-items:baseline;gap:5px}
+.shot-status{display:grid;grid-template-columns:repeat(2,minmax(0,22rem));gap:4px 16px;padding:3px 0;font:clamp(14px,1.3cqi,18px) var(--mono)}
+.shot-status > span{min-width:0;display:flex;align-items:baseline;gap:8px}
 .shot-status b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shot-status .status-mark{color:var(--dim)}
-.shot-status .queued .status-mark{color:var(--play-accent)}
+.shot-status .status-key{flex:none;color:var(--dim);font:700 .75em var(--mono);letter-spacing:.07em}
+.shot-status .program .status-key,.shot-status .queued .status-key{color:var(--play-accent)}
 .channel-preview{display:grid;gap:5px;min-width:0;padding:4px 0}
 .channel-caption{display:flex;flex-wrap:wrap;gap:3px 12px;font:10px var(--mono)}
 .channel-map{display:flex;flex-wrap:wrap;gap:3px;max-height:62px;overflow:auto;padding:2px}
@@ -120,10 +120,14 @@ body,button,input,select,textarea{font-family:var(--mono)}
 @media(pointer:coarse){#linkchip,.diag-header button{min-height:44px}}
 /* The shot grid gets the board width. Status and preview stay compact at every screen size. */
 .board .lk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
-.board .lk button{min-width:0;min-height:52px;padding:12px;font:700 clamp(14px,1.6cqi,22px) var(--mono);text-align:left;overflow-wrap:anywhere}
-.board .lk button.cur{box-shadow:inset 3px 0 var(--play-accent);background:var(--p3)}
-.board .lk button.nx{color:var(--play-accent);background:color-mix(in srgb,var(--play-accent) 9%,var(--p2))}
+.board .lk button{display:grid;align-content:center;gap:4px;min-width:0;min-height:56px;padding:8px 12px;font:700 clamp(14px,1.5cqi,20px) var(--mono);text-align:left;overflow-wrap:anywhere}
+.board .lk button.cur{box-shadow:inset 4px 0 var(--play-accent);background:color-mix(in srgb,var(--play-accent) 20%,var(--p2))}
+.board .lk button.nx:not(.cur){background:color-mix(in srgb,var(--play-accent) 8%,var(--p2))}
 .board .lk button.home:not(.cur,.nx){color:var(--dim)}
+.shot-badges{display:flex;flex-wrap:wrap;gap:4px;min-height:17px}
+.shot-badge{align-self:start;border:1px solid var(--play-accent);border-radius:3px;padding:1px 5px;font:700 10px/13px var(--mono);letter-spacing:.05em}
+.shot-badge.program{background:var(--play-accent);color:var(--bg)}
+.shot-badge.next{color:color-mix(in srgb,var(--play-accent) 62%,var(--tx))}
 .board .go{display:flex;gap:6px}
 .board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
 .board .go .take{flex:2}
@@ -162,7 +166,7 @@ body.full .board > *{flex:none}
 body.full .board .bh{font-size:clamp(14px,1.8cqi,26px)}
 body.full .board .airbtn,body.full .board .safebtn{font-size:clamp(11px,1.1cqi,16px);padding:.5em 1em}
 body.full .board .lk{grid-template-columns:repeat(auto-fit,minmax(min(100%,clamp(150px,18cqi,240px)),1fr))}
-body.full .board .lk button{font-size:clamp(16px,2.2cqi,28px);min-height:clamp(64px,11cqi,128px)}
+body.full .board .lk button{font-size:clamp(16px,2cqi,26px);min-height:clamp(64px,11cqi,128px)}
 body.full .board .go button{font-size:clamp(13px,1.4cqi,18px);min-height:44px}
 
 /* stage map */

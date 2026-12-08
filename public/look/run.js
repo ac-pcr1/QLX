@@ -123,6 +123,21 @@
       Q.render();
       return send(c);
     };
+    const shot = (id, name) => {
+      const onProgram = live === (id || null), isQueued = nx === id;
+      return h('button', {
+        class: [!id && 'home', onProgram && 'cur', isQueued && 'nx'].filter(Boolean).join(' '),
+        title: id ? `${name}: select for NEXT` : 'RELEASE to home',
+        'aria-current': onProgram ? 'true' : null,
+        'aria-pressed': String(isQueued),
+        'data-run': onProgram ? `fade:${sid}` : null,
+        onclick: () => queue(id),
+        ...(id ? { ondblclick: () => take(id) } : {}),
+      }, h('span', { class: 'shot-name' }, name.toUpperCase()),
+      h('span', { class: 'shot-badges', 'aria-hidden': 'true' },
+        onProgram ? h('span', { class: 'shot-badge program' }, 'PGM') : null,
+        isQueued ? h('span', { class: 'shot-badge next' }, 'NEXT') : null));
+    };
     const parts = {
       bh:
       h('div', { class: 'bh' },
@@ -135,19 +150,12 @@
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
       status:
       h('div', { class: 'shot-status', role: 'group', 'aria-label': 'Playback status' },
-        h('span', {}, h('span', { class: 'status-mark', 'aria-hidden': 'true' }, '●'), h('span', { class: 'k' }, 'PGM'),
+        h('span', { class: 'program' }, h('span', { class: 'status-key' }, 'PROGRAM'),
           h('b', { title: Q.name('look', live) }, Q.name('look', live).toUpperCase())),
-        h('span', { class: nx === undefined ? '' : 'queued' }, h('span', { class: 'status-mark', 'aria-hidden': 'true' }, '▸'),
-          h('span', { class: 'k' }, 'NEXT'),
+        h('span', { class: nx === undefined ? '' : 'queued' }, h('span', { class: 'status-key' }, 'NEXT'),
           h('b', { title: nx === undefined ? '' : Q.name('look', nx || null) }, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()))),
       lk:
-      h('div', { class: 'lk' },
-        looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`,
-          'aria-pressed': String(nx === id), 'data-run': live === id ? `fade:${sid}` : null,
-          onclick: () => queue(id),
-          ondblclick: () => take(id) }, L.name.toUpperCase())),
-        h('button', { class: 'home' + (live === null ? ' cur' : '') + (nx === '' ? ' nx' : ''), title: 'RELEASE to home',
-          'aria-pressed': String(nx === ''), 'data-run': live === null ? `fade:${sid}` : null, onclick: () => queue('') }, 'HOME')),
+      h('div', { class: 'lk' }, looks.map(([id, look]) => shot(id, look.name)), shot('', 'HOME')),
       go:
       h('div', { class: 'go' },
         h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), 'data-run': `via:take:${sid} via:release:${sid}`, onclick: () => take() }, 'TAKE'),

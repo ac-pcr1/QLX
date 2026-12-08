@@ -44,7 +44,9 @@ test('playback prioritizes shots over the compact status, channel preview and se
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
   assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx\)/);
-  assert.match(run, /class: 'shot-status'[\s\S]*?'PGM'[\s\S]*?'NEXT'/);
+  assert.match(run, /class: 'shot-status'[\s\S]*?'PROGRAM'[\s\S]*?'NEXT'/);
+  assert.match(run, /'aria-current': onProgram[\s\S]*?'aria-pressed': String\(isQueued\)/);
+  assert.match(run, /onProgram \? h\('span', \{ class: 'shot-badge program' \}, 'PGM'\)[\s\S]*?isQueued \? h\('span', \{ class: 'shot-badge next' \}, 'NEXT'\)/);
   assert.match(run, /class: 'channel-map'[\s\S]*?space\.fixtures\.map/);
   assert.match(css, /body\.full \.board \.lk\{grid-template-columns:repeat\(auto-fit,/);
   assert.match(css, /\.playpage \.board \[data-run\]\.running::before\{opacity:\.08\}/, 'subtle fade wash');
