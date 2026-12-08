@@ -231,6 +231,109 @@
     },
   });
 
+  // A stored value as a person would say it: INT 100%, CCT 5600K, or the palette it points at.
+  const PARAM_SAY = { intensity: 'INT', cct: 'CCT', tint: 'TINT', hue: 'HUE', sat: 'SAT', red: 'RED', green: 'GREEN', blue: 'BLUE', white: 'WHITE', amber: 'AMBER', lime: 'LIME', strobe: 'STROBE', x: 'X', y: 'Y' };
+  const PARAM_UNIT = { intensity: '%', sat: '%', cct: 'K', hue: '°' };
+  const sayNum = n => String(Math.round(n * 10) / 10);
+  const sayVal = v => {
+    if (v && typeof v === 'object' && v.preset) return palLabel(v.preset);
+    if (typeof v === 'number') return sayNum(v);
+    return v == null ? '' : U(v);
+  };
+  const sayParams = obj => {
+    if (obj == null) return '';
+    if (typeof obj === 'number') return `INT ${sayNum(obj)}%`;
+    if (typeof obj !== 'object') return U(obj);
+    if (obj.preset && Object.keys(obj).every(k => k === 'preset' || k === 'weight' || k === 'fade')) return palLabel(obj.preset);
+    return Object.entries(obj).filter(([k]) => k !== 'weight' && k !== 'fade').map(([p, v]) => {
+      if (p === 'preset') return palLabel(v);
+      const n = typeof v === 'number' ? `${sayNum(v)}${PARAM_UNIT[p] || ''}` : sayVal(v);
+      return `${PARAM_SAY[p] || U(p)} ${n}`;
+    }).join(' · ');
+  };
+  const sayTime = t => {
+    if (t == null) return null;
+    if (typeof t === 'number') return `${sayNum(t)}s`;
+    const up = t.up ?? t.time, down = t.down;
+    if (up != null && down != null && up !== down) return `${sayNum(up)}s UP · ${sayNum(down)}s DOWN`;
+    if (up != null) return `${sayNum(up)}s`;
+    return null;
+  };
+  const sayTiming = t => {
+    if (!t) return 'SHOW DEFAULT';
+    const bits = [['INTENSITY', t.intensity], ['COLOUR', t.color], ['OTHER', t.other]].map(([k, v]) => { const s = sayTime(v); return s ? `${k} ${s}` : null; }).filter(Boolean);
+    if (t.delay) bits.push(`DELAY ${sayNum(t.delay)}s`);
+    return bits.join(' · ') || 'SHOW DEFAULT';
+  };
+  const sayWho = tid => {
+    const F = Q.show.fixtures[tid], G = Q.show.groups[tid];
+    if (F) return { no: Q.chNo(tid), name: U(F.label || tid) };
+    if (G) return { no: G.number != null ? String(G.number) : '', name: `GROUP ${U(G.name || tid)}` };
+    return { no: /^\d/.test(String(tid)) ? String(tid) : '', name: U(tid) };
+  };
+  const factRows = pairs => {
+    const rows = pairs.filter(([, v]) => v != null && v !== '');
+    return rows.length ? h('div', { class: 'libfacts' }, ...rows.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', {}, v)])) : null;
+  };
+  // LIBRARY detail: the stored channels and settings, not the show-file JSON.
+  function libDetail(kind, raw) {
+    const rate = raw.bpm != null ? `${sayNum(raw.bpm)} BPM` : raw.period != null ? `${sayNum(raw.period)}s` : raw.rate != null ? `${sayNum(raw.rate)} HZ` : null;
+    const facts = kind === 'fx'
+      ? factRows([
+        ['TYPE', U(raw.type || 'WAVE')],
+        ['ON', (raw.targets || []).map(t => sayWho(t).name).join(' · ')],
+        ['PARAMETER', raw.param ? (PARAM_SAY[raw.param] || U(raw.param)) : null],
+        ['SHAPE', raw.shape ? U(raw.shape) : null],
+        ['SIZE', raw.size != null ? sayNum(raw.size) : null],
+        ['RANGE', raw.low != null || raw.high != null ? `${raw.low ?? '—'} – ${raw.high ?? '—'}` : null],
+        ['RATE', rate],
+        ['SPREAD', raw.spread != null ? `${sayNum(raw.spread)}%` : null],
+        ['ORDER', raw.order ? U(raw.order) : null],
+        ['DIRECTION', raw.direction ? U(raw.direction) : null],
+        ['FADE', raw.fade != null ? `${sayNum(raw.fade)}%` : null],
+        ['IN', raw.in != null ? `${sayNum(raw.in)}s` : null],
+        ['OUT', raw.out != null ? `${sayNum(raw.out)}s` : null],
+        ['RUNS', raw.duration != null ? `${sayNum(raw.duration)}s` : 'LOOPS'],
+        ['TAKE', raw.stopOnTake ? 'STOPS' : null],
+        ['EXCLUSIVE', raw.exclusive ? U(raw.exclusive) : null],
+        ['PRIORITY', raw.priority != null ? String(raw.priority) : null],
+      ])
+      : factRows([
+        ['TIME', sayTiming(raw.timing)],
+        ['TAGS', (raw.tags || []).map(U).join(' · ')],
+        ['NUMBER', raw.number != null ? String(raw.number) : null],
+        ['PRIORITY', raw.priority != null ? String(raw.priority) : null],
+        ['MERGE', raw.merge ? U(raw.merge) : null],
+        ['IN', raw.in != null ? `${sayNum(raw.in)}s` : null],
+        ['OUT', raw.out != null ? `${sayNum(raw.out)}s` : null],
+        ['EXCLUSIVE', raw.exclusive ? U(raw.exclusive) : null],
+        ['HIT', raw.hit ? `${raw.hit.hold != null ? `${sayNum(raw.hit.hold)}s HOLD` : 'HIT'}${raw.hit.retrigger ? ` · ${U(raw.hit.retrigger)}` : ''}` : null],
+      ]);
+    const steps = kind === 'fx' && Array.isArray(raw.steps) && raw.steps.length
+      ? h('div', { class: 'libsteps' }, h('div', { class: 'hd' }, 'STEPS', h('span', { class: 'r' }, String(raw.steps.length))),
+        ...raw.steps.map((st, i) => {
+          const extra = [st.weight != null && st.weight !== 1 ? `WEIGHT ${sayNum(st.weight)}` : null, st.fade != null ? `FADE ${sayNum(st.fade)}%` : null].filter(Boolean);
+          return h('div', { class: 'pdline' }, h('b', {}, String(i + 1)), h('span', {}, [sayParams(st), ...extra].filter(Boolean).join(' · ') || '—'));
+        }))
+      : null;
+    const block = kind === 'fx' ? null : (raw.set || raw.sel || null);
+    const entries = block && typeof block === 'object' ? Object.entries(block) : [];
+    entries.sort((a, b) => {
+      const na = Number(sayWho(a[0]).no), nb = Number(sayWho(b[0]).no);
+      if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+      return sayWho(a[0]).name.localeCompare(sayWho(b[0]).name);
+    });
+    const table = kind === 'fx' ? null : h('div', {},
+      h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r' }, String(entries.length))),
+      entries.length ? h('table', { class: 't libvals' },
+        h('tr', {}, h('th', { class: 'bignum' }, '#'), h('th', {}, 'CHANNEL'), h('th', {}, 'VALUES')),
+        ...entries.map(([tid, vals]) => {
+          const w = sayWho(tid);
+          return h('tr', {}, h('td', { class: 'bignum' }, w.no), h('td', { class: 'rowname' }, w.name), h('td', {}, sayParams(vals) || '—'));
+        })) : h('p', { class: 'dim m' }, kind === 'look' ? 'NOTHING STORED. A LOOK WITH NO CHANNELS PLAYS THE SPACE HOME.' : 'NOTHING STORED.'));
+    return h('div', { class: 'libread' }, facts, steps, table);
+  }
+
   // ---------- LIBRARY: looks, overlays, FX ----------
   let tab = Q.store.get('qlx.lib.tab') || 'look', open = null;
   const KIND = { look: ['looks', 'LOOK'], overlay: ['overlays', 'OVERLAY'], fx: ['fx', 'FX'] };
@@ -299,8 +402,8 @@
           h('button', { onclick: () => ask('Copy to (new id):', v => `COPY ${word} ${id} TO ${v}`) }, 'COPY…'),
           h('button', { onclick: () => ask(`Label for ${word} ${U(id)}:`, v => `LABEL ${word} ${id} ${v}`, Q.show[sect][id].name) }, 'LABEL…'),
           h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`DELETE ${word} ${U(id)}?`, 'DELETE', true)) { open = null; Q.line(`DELETE ${word} ${id}`); } } }, 'DELETE')),
-        h('div', { class: 'row', style: { margin: '10px 0' } }, h('span', { class: 'k' }, 'FIELDS'), fieldInp),
-        h('pre', { class: 'json' }, JSON.stringify(raw, null, 1)));
+        libDetail(tab, raw),
+        h('div', { class: 'row', style: { margin: '10px 0' } }, h('span', { class: 'k' }, 'FIELDS'), fieldInp));
     },
   });
 

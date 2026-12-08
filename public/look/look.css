@@ -410,6 +410,12 @@ td.acts button.more:hover{color:var(--tx)}
 .rowmenu button:hover,.rowmenu button:focus-visible{background:#12263d;outline:0}
 .rowmenu button.danger{color:#ffb4ae}
 .lib{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1fr);gap:12px;align-items:start}
+.lib #libobj{max-height:calc(100vh - 150px);overflow:auto}
+.libfacts{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:4px 10px;margin:10px 0;font:600 12px var(--mono)}
+.libfacts .k{align-self:center}
+.libfacts span:nth-child(even){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libsteps{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.libvals td:last-child{white-space:normal}
 .lib tr.sel td{background:#12263d}
 td.acts{white-space:nowrap;text-align:right}
 td.acts button{padding:3px 8px;font:600 10px var(--mono);margin-left:4px}
