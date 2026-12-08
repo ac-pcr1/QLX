@@ -270,10 +270,11 @@
         const a = k + 1, id = slots[a], cell = about(a);
         const F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
         const start = F && Number(F.address) === a;
-        // Colour shows the fixture. The first cell can hold a short channel number. Nothing else goes in the box:
-        // a parameter name, or several ranges of one slot, does not fit. Hover or a click fills the card under the grid.
-        const text = !id ? String(a) : id === 'CLASH' ? '!' : start && String(id).length <= 4 ? String(id) : '';
-        return h('div', { class: (id ? 'used' : 'empty') + (start ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
+        const span = F ? footprint(F) : 0;
+        // A cell is a colour, not a caption. The channel number is drawn only on a multi-address fixture's first
+        // cell, and on the one fixture open in the editor. An empty address stays dark, so a gap is a hole.
+        const text = !id ? '' : id === 'CLASH' ? '!' : (id === pick || (start && span > 1 && String(id).length <= 4)) ? String(id) : '';
+        return h('div', { class: (id ? 'used' : 'empty') + (start && span > 1 ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
           'data-a': a, style: cell.hue == null ? null : { '--h': String(cell.hue) },
           onclick: () => {
             pinAddr = a;
@@ -283,9 +284,10 @@
             redrawPatch();
           } }, text);
       }));
+      const shownAddr = () => pinAddr || (pick && Number(doc.fixtures[pick]?.universe) === uni ? Number(doc.fixtures[pick].address) : null);
       grid.addEventListener('mouseover', e => { const cell = e.target.closest('[data-a]'); if (cell) paintInfo(+cell.dataset.a); });
-      grid.addEventListener('mouseleave', () => paintInfo(pinAddr));
-      paintInfo(pinAddr);
+      grid.addEventListener('mouseleave', () => paintInfo(shownAddr()));
+      paintInfo(shownAddr());
       const form = h('div', { class: 'panel', id: 'pform' });
       const edit = (id, address) => {
         const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
@@ -500,19 +502,22 @@
           h('button', { class: catchAbs ? 'sel' : '', title: 'Absolute address, counted from 1. 512 ends universe 1. 1366 is 3/342.', onclick: () => flipAbs(true) }, 'ABS')),
         addrBox, hitEl, chBox, patchBtn);
       const free = 512 - slots.filter(Boolean).length;
-      root.replaceChildren(h('div', { class: 'pad' },
+      const rows = h('div', { class: 'prows', 'aria-hidden': 'true' }, ...Array.from({ length: 16 }, (_, i) => h('span', {}, String(i * 32 + 1))));
+      root.replaceChildren(h('div', { class: 'pad patchpage' },
         h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', {
           class: 'utab' + (u === uni ? ' sel' : ''), style: { '--sh': String(spaceHue[owner[u]] ?? 210) },
           onclick: () => { uni = u; pick = null; newAt = null; catchKey = ''; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
           h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} USED · ${free} FREE`)),
-        catchBar,
-        grid, info,
-        h('div', { class: 'patchsplit' },
-          h('div', { class: 'panel spacewash', style: { '--sh': String(hueHere) } }, patchFind(), h('table', { class: 't', id: 'patchtab' },
-            h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'CHANNEL'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
-            patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
-              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; newAt = null; redrawPatch(); } },
-              h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(id), f.label && U(f.label) !== U(id) ? h('span', { class: 'dim' }, `  ${U(f.label)}`) : ''), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
+        h('div', { class: 'patchmain' },
+          h('div', { class: 'patchmapcol' },
+            catchBar,
+            h('div', { class: 'pmap' }, rows, grid),
+            info,
+            h('div', { class: 'panel spacewash', style: { '--sh': String(hueHere) } }, patchFind(), h('table', { class: 't', id: 'patchtab' },
+              h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'CHANNEL'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
+              patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
+                class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; pinAddr = Number(f.address); newAt = null; redrawPatch(); } },
+                h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(id), f.label && U(f.label) !== U(id) ? h('span', { class: 'dim' }, `  ${U(f.label)}`) : ''), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`)))))),
           form)));
       const firstFree = slots.findIndex((v, i) => i > 0 && !v);
       edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
