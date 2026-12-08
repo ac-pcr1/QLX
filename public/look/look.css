@@ -72,16 +72,20 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .board .airbtn,.board .safebtn{padding:4px 9px;font:700 10px var(--mono);letter-spacing:.08em}
 .board .airbtn.on{background:var(--air);border-color:var(--air);color:#fff}
 .board .safebtn.on{background:var(--warn);border-color:var(--warn);color:#111}
-.board .live{display:flex;flex-direction:column;gap:4px}
-.board .lr{display:grid;grid-template-columns:44px 120px 1fr;gap:8px;align-items:center;font:12px var(--mono)}
-.board .lr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--mut)}
-.k.live{color:var(--live)} .k.next{color:var(--next)}
-/* Stable frames: nothing on a board changes size when it's clicked. Strips are always four rows tall (filled or
-   empty), labels that toggle have room for their longer word, and level readouts keep their space when off. */
-.strip{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;height:38px;overflow:hidden;box-sizing:border-box}
-.strip i{width:8px;height:8px;border-radius:2px;background:var(--p3)}
-.strip.empty{border:1px dashed var(--ln);border-radius:3px}
+.playpage .board{--play-accent:var(--sel)}
+.playpage .board.air{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
+.shot-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font:11px var(--mono)}
+.shot-status > span{min-width:0;display:flex;align-items:baseline;gap:5px}
+.shot-status b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shot-status .status-mark{color:var(--dim)}
+.shot-status .queued .status-mark{color:var(--play-accent)}
+.channel-preview{display:grid;gap:5px;min-width:0;padding:4px 0}
+.channel-caption{display:flex;flex-wrap:wrap;gap:3px 12px;font:10px var(--mono)}
+.channel-map{display:flex;flex-wrap:wrap;gap:3px;max-height:62px;overflow:auto;padding:2px}
+.channel-map i{flex:none;width:8px;height:8px;border-radius:2px;background:var(--p3)}
+.channel-map i::before{content:'';display:block;width:100%;height:100%;border-radius:inherit;background:var(--swatch);opacity:var(--level)}
+.channel-map i.changed{outline:1px solid var(--play-accent);outline-offset:1px}
 .ghost{visibility:hidden}
 .board .airbtn{min-width:10ch}
 .board .safebtn{min-width:10ch}
@@ -114,25 +118,28 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .diag-monitor{display:block;width:100%;height:100%;border:0}
 @media(max-width:1100px){#panelclock{display:none}}
 @media(pointer:coarse){#linkchip,.diag-header button{min-height:44px}}
-/* Look buttons in a grid that grows with the board: wider board, wider and larger buttons (cqi = % of the board). */
-.board .lk{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(86px,14cqi),1fr));gap:6px}
-.board .lk button{min-width:0;padding:10px 10px;font:600 clamp(12px,1.3cqi,18px) var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.board .lk button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
-.board .lk button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
-.board .lk button.home{color:var(--dim)}
+/* The shot grid gets the board width. Status and preview stay compact at every screen size. */
+.board .lk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.board .lk button{min-width:0;min-height:52px;padding:12px;font:700 clamp(14px,1.6cqi,22px) var(--mono);text-align:left;overflow-wrap:anywhere}
+.board .lk button.cur{box-shadow:inset 3px 0 var(--play-accent);background:var(--p3)}
+.board .lk button.nx{color:var(--play-accent);background:color-mix(in srgb,var(--play-accent) 9%,var(--p2))}
+.board .lk button.home:not(.cur,.nx){color:var(--dim)}
 .board .go{display:flex;gap:6px}
 .board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
-.board .go .take.armed{background:var(--next);border-color:var(--next);color:#111}
+.board .go .take{flex:2}
+.board .go .take.armed{background:var(--play-accent);border-color:var(--play-accent);color:var(--bg)}
 .board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
-.board .sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.play-secondary{display:grid;gap:10px;border-top:1px solid var(--ln);padding-top:10px}
+.board .sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .board .sub .k{width:64px}
-.board .sub button{padding:7px 10px;font:600 11px var(--mono)}
+.board .sub button{padding:6px 9px;font:600 11px var(--mono);background:transparent}
 .board .sub button.hit{border-style:dashed}
-.board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
+.board .sub button.on{box-shadow:inset 2px 0 var(--play-accent);background:var(--p2)}
 .board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
-.board .fxb .lv.fxlv{min-width:13ch;white-space:nowrap;overflow-wrap:normal}
+.board .fxb .lv.fxlv{display:block;margin:2px 0 0;min-width:0;font-size:10px;text-align:left;overflow-wrap:anywhere}
 .board .fxb{display:inline-flex;gap:2px;max-width:min(100%,272px)}
 .board .fxb > button:first-child{min-width:0;max-width:224px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.board .fxb .fx-name{display:block}
 .board .fxb > .mini{flex:none}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
@@ -149,39 +156,14 @@ body.full #page{height:100%;overflow:hidden}
 body.full .playpage{height:100%;display:flex;flex-direction:column;padding:10px}
 body.full .playpage #pfilter{flex:0 0 auto;margin-bottom:10px}
 body.full #boards{flex:1 1 auto;min-height:0}
-body.full .board{min-height:0;overflow:hidden;padding:clamp(10px,1vw,20px);gap:clamp(8px,1cqi,16px)}
-/* Sizes are capped: a bigger screen gives more room around the controls, not giant TAKE and BACK buttons. */
+body.full .board{min-height:0;overflow:auto;padding:clamp(10px,1vw,20px);gap:clamp(8px,1cqi,16px)}
+body.full .board > *{flex:none}
+/* Full-screen uses the same order and gives the shot grid the extra width. */
 body.full .board .bh{font-size:clamp(14px,1.8cqi,26px)}
 body.full .board .airbtn,body.full .board .safebtn{font-size:clamp(11px,1.1cqi,16px);padding:.5em 1em}
-body.full .board .k{font-size:clamp(10px,1cqi,15px)}
-body.full .board .bbody{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:clamp(10px,1.4cqi,24px)}
-body.full .board .bleft,body.full .board .bright{min-height:0;display:flex;flex-direction:column;gap:clamp(8px,1cqi,16px)}
-body.full .board .bleft{overflow:auto}
-body.full .board .bright{background:var(--p2,#0f1317);border:1px solid var(--ln);border-radius:6px;padding:clamp(8px,1cqi,16px)}
-/* LIVE / NEXT stacked in the right column: name on its own line, level map under it that takes the spare height. */
-body.full .board .live{flex:1 1 auto;min-height:0;gap:clamp(8px,1cqi,14px)}
-body.full .board .lr{flex:1 1 0;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px 10px;align-items:center;font-size:clamp(13px,1.6cqi,24px)}
-body.full .board .lr .strip{grid-column:1/-1;height:100%;min-height:38px;max-height:220px;gap:3px;align-content:flex-start}
-body.full .strip i{width:clamp(8px,.9cqi,13px);height:clamp(8px,.9cqi,13px)}
-body.full .board .fstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:clamp(10px,.95cqi,14px);color:var(--dim)}
-body.full .board .fstats span{border:1px solid var(--ln);border-radius:4px;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.full .board .fstats b{display:block;font-size:clamp(16px,1.9cqi,28px);color:var(--tx)}
-body.full .board .lk{align-content:start;grid-template-columns:repeat(auto-fill,minmax(clamp(130px,13cqi,230px),1fr));gap:clamp(6px,.7cqi,12px)}
-body.full .board .lk button{font-size:clamp(13px,1.5cqi,22px);min-height:clamp(52px,5.5cqi,88px);border-width:2px}
-body.full .board .go button{font-size:clamp(13px,1.5cqi,22px);min-height:clamp(52px,5cqi,84px);max-height:96px}
-body.full .board .sub button,body.full .board .mini{font-size:clamp(11px,1.05cqi,16px);min-height:clamp(34px,3cqi,48px)}
-body.full .board .sub .k{width:auto;min-width:5em}
-body.full .board .gm{font-size:clamp(12px,1.1cqi,17px)}
-body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
-body.full .board .gm b{width:auto;min-width:3.5em}
-/* A narrow board (several spaces side by side) falls back to one column. */
-@container (max-width:860px){
-  body.full .board .bbody{grid-template-columns:minmax(0,1fr);overflow:auto}
-  body.full .board .bright{order:-1}
-  body.full .board .lr{grid-template-columns:auto minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto}
-  body.full .board .lr .strip{grid-column:auto;height:clamp(38px,4cqi,60px)}
-  body.full .board .fstats{display:none}
-}
+body.full .board .lk{grid-template-columns:repeat(auto-fit,minmax(min(100%,clamp(150px,18cqi,240px)),1fr))}
+body.full .board .lk button{font-size:clamp(16px,2.2cqi,28px);min-height:clamp(64px,11cqi,128px)}
+body.full .board .go button{font-size:clamp(13px,1.4cqi,18px);min-height:44px}
 
 /* stage map */
 .stage #sbar{margin-bottom:10px}
@@ -552,6 +534,11 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
 [data-run].sent{box-shadow:inset 0 0 0 2px var(--live)}
 [data-run].bad{box-shadow:inset 0 0 0 2px var(--air);animation:qlxbad .15s linear 3}
 [data-run].done::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--live);animation:qlxdone .7s ease-out forwards}
+.playpage .board [data-run].running::before{opacity:.08}
+.playpage .board [data-run].running::after{height:1px;background:var(--play-accent);opacity:.65}
+.playpage .board [data-run].sent{box-shadow:inset 2px 0 var(--play-accent)}
+.playpage .board [data-run].bad{box-shadow:inset 2px 0 var(--air)}
+.playpage .board [data-run].done::before{background:color-mix(in srgb,var(--live) 18%,transparent)}
 @keyframes qlxrun{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes qlxrunout{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @keyframes qlxdone{from{opacity:.55}to{opacity:0}}

@@ -37,18 +37,25 @@ test('tablets and phones: the panel loads the touch styles and the phone view', 
   assert.match(css, /#cmd\{bottom:var\(--kb,0px\)\}/, 'the command bar rides above the keyboard');
 });
 
-test('big monitors: PLAYBACK boards share the width, and FULL SCREEN fills the screen', async () => {
+test('playback prioritizes shots over the compact status, channel preview and secondary controls', async () => {
   const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
   assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
   assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
-  // AC (Dec 6): a bigger screen fills with useful layout, not giant buttons.
-  assert.match(run, /class: 'bleft' }, parts\.lk, parts\.ov, parts\.fx/, 'looks, overlays and FX on the left');
-  assert.match(run, /class: 'bright' }, parts\.live, stats, parts\.go, parts\.gm/, 'LIVE / NEXT, stats, TAKE and GM on the right');
-  assert.match(css, /body\.full \.board \.go button\{[^}]*max-height:96px/, 'TAKE / BACK capped');
-  assert.doesNotMatch(css, /min-height:clamp\(56px,8cqi,150px\)/, 'old giant look buttons gone');
-  assert.match(css, /@container \(max-width:860px\)\{\s*body\.full \.board \.bbody\{grid-template-columns:minmax\(0,1fr\)/, 'narrow boards: one column');
+  assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx\)/);
+  assert.match(run, /class: 'shot-status'[\s\S]*?'PGM'[\s\S]*?'NEXT'/);
+  assert.match(run, /class: 'channel-map'[\s\S]*?space\.fixtures\.map/);
+  assert.match(css, /body\.full \.board \.lk\{grid-template-columns:repeat\(auto-fit,/);
+  assert.match(css, /\.playpage \.board \[data-run\]\.running::before\{opacity:\.08\}/, 'subtle fade wash');
+  assert.doesNotMatch(css, /body\.full \.board \.(bright|bleft)/, 'no boxed full-screen preview column');
+});
+
+test('playback blackout waits for confirmation before sending to the selected space', async () => {
+  const run = (await get('/look/run.js')).body;
+  assert.match(run, /if \(on && !await Q\.confirm\([^;\n]*'CONFIRM BLACKOUT'[^;\n]*\)\) return;[\s\S]*?Q\.send\(\{ op: 'blackout', space: space\.id, on \}\)/);
+  assert.match(run, /Work lights stay on while WORK LIGHTS is active/);
+  assert.match(run, /if \(blackoutPointer !== null\) \{ redrawAfterPress = true; return; \}/);
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {

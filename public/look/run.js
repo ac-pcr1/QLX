@@ -1,26 +1,101 @@
-// QLX web UI: PLAYBACK, one board per space. Preview before TAKE: tapping a look makes it NEXT (amber) and the
-// board's NEXT strip shows what the space would look like; TAKE puts it up. No Live/Blind: the programmer is the
+// QLX web UI: PLAYBACK, one board per space. Tapping a look makes it NEXT and the channel preview
+// shows what would change; TAKE puts it up. No Live/Blind: the programmer is the
 // only blind place, and the stage map shows it.
 // Every button is one typed command; the bar shows the line it stands for (TAKE LOOK day, TAKE OVERLAY goal...).
 (() => {
   const Q = window.QLX, { h, $ } = Q;
   const next = {};            // space -> previewed look id ('' = home)
-  const preview = {};         // space -> { look, i, c } from /api/preview
+  const preview = {};         // space -> { look, frame } from /api/preview
+  const previewPending = new Map(), blackoutRequests = new Set();
   let filter = Q.store.get('qlx.play.filter') || 'all';
   let timer = null;
+  let blackoutPointer = null, redrawAfterPress = false;
 
   const pct = v => `${Math.round(v)}%`;
-  const dot = (i, c) => h('i', { style: { background: c || '#d8d8d8', opacity: String(0.12 + 0.88 * (i || 0) / 100) }, title: `${i}%` });
-  const strip = (sw, n) => h('div', { class: 'strip' }, (sw ? sw.i : Array(n).fill(0)).map((i, k) => dot(i, sw?.c[k])));
   // A level readout that keeps its width when off: the placeholder holds the space, hidden.
   const lv = (text, room, cls = '') => h('span', { class: `lv ${cls}` + (text ? '' : ' ghost') }, text || room);
 
   async function refreshPreviews() {
-    for (const [sp, look] of Object.entries(next)) {
-      const r = await Q.call('GET', `/api/preview?space=${encodeURIComponent(sp)}&look=${encodeURIComponent(look || '')}`);
-      if (r.ok) preview[sp] = r; else { delete next[sp]; delete preview[sp]; }
+    await Promise.all(Object.entries(next).map(async ([space, look]) => {
+      if (previewPending.get(space)?.look === look) return;
+      const request = { look };
+      previewPending.set(space, request);
+      let frame = null;
+      try {
+        const result = await Q.call('GET', `/api/preview?space=${encodeURIComponent(space)}&look=${encodeURIComponent(look)}`);
+        if (result.ok) frame = result;
+      } catch {
+        // Keep the selected shot armed and retry on the next preview poll.
+      }
+      if (previewPending.get(space) !== request) return;
+      previewPending.delete(space);
+      if (next[space] !== look) return;
+      preview[space] = { look, frame };
+      if (Q.page === 'playback') updateChannelPreview(Q.show.spaces.find(item => item.id === space));
+    }));
+  }
+
+  function paintChannelPreview(element, space) {
+    const live = Q.levels[space.id], queued = next[space.id];
+    const armed = queued !== undefined;
+    const result = preview[space.id]?.look === queued ? preview[space.id] : null;
+    const frame = armed ? result?.frame : live;
+    const [caption, map] = element.children;
+    let changing = 0, lit = 0;
+    for (const [index, fixture] of space.fixtures.entries()) {
+      const level = frame?.i[index] ?? 0, previous = live?.i[index] ?? 0;
+      const colour = frame?.c[index], previousColour = live?.c[index];
+      const colourChanged = colour !== previousColour;
+      const changed = !!(armed && frame && live && (level !== previous || colourChanged));
+      if (changed) changing++;
+      if (level > 0) lit++;
+      const dot = map.children[index];
+      const patch = Q.show.fixtures[fixture];
+      const name = patch?.label || fixture;
+      const location = patch?.universe && patch?.address ? ` · ${patch.universe}/${patch.address}` : '';
+      const levelText = !frame ? 'no level' : changed && level !== previous ? `${pct(previous)} → ${pct(level)}` : pct(level);
+      const title = `${name}${location} · ${levelText}${changed && colourChanged ? ' · COLOR CHANGE' : ''}`;
+      if (dot.title !== title) dot.title = title;
+      dot.classList.toggle('changed', changed);
+      dot.style.setProperty('--swatch', colour || 'var(--dim)');
+      dot.style.setProperty('--level', String(.12 + .88 * level / 100));
     }
-    Q.render();
+    const summary = armed ? (frame && live ? `${changing} / ${space.fixtures.length} CHANGING` :
+      result && !frame ? 'PREVIEW UNAVAILABLE' : 'WAITING FOR PREVIEW') :
+      (live ? `${lit} / ${space.fixtures.length} LIT · PROGRAM` : 'WAITING FOR PROGRAM');
+    if (caption.lastChild.textContent !== summary) caption.lastChild.textContent = summary;
+  }
+
+  function updateChannelPreview(space) {
+    if (!space) return;
+    const element = $(`.board[data-space="${CSS.escape(space.id)}"] .channel-preview`);
+    if (element && element.lastChild.childElementCount === space.fixtures.length) paintChannelPreview(element, space);
+  }
+
+  function channelPreview(space) {
+    const element = h('div', { class: 'channel-preview' },
+      h('div', { class: 'channel-caption' }, h('span', { class: 'k' }, 'CHANNEL PREVIEW'),
+        h('span', { class: 'dim', title: 'Compares the displayed level and color for each fixture' })),
+      h('div', { class: 'channel-map', 'aria-hidden': 'true' }, space.fixtures.map(() => h('i'))));
+    paintChannelPreview(element, space);
+    return element;
+  }
+
+  async function setBlackout(space, on) {
+    if (blackoutRequests.has(space.id)) return;
+    blackoutRequests.add(space.id);
+    try {
+      const state = Q.spaceState(space.id);
+      const workLights = state.safe ? ' Work lights stay on while WORK LIGHTS is active.' : '';
+      if (on && !await Q.confirm(`Black out ${space.name}?${workLights}`, 'CONFIRM BLACKOUT', true)) return;
+      Q.render();
+      await Q.send({ op: 'blackout', space: space.id, on });
+    } catch {
+      Q.toast('BLACKOUT REQUEST FAILED · CHECK LINK', true);
+    } finally {
+      blackoutRequests.delete(space.id);
+      Q.render();
+    }
   }
 
   function board(S) {
@@ -31,10 +106,21 @@
     const nx = next[sid];
     const live = st.look || null;
     const send = c => Q.send({ ...c, space: c.space ?? sid });
-    const take = () => {
-      if (nx === undefined) return Q.toast('PICK A LOOK FIRST: TAP IT, THEN TAKE', true);
-      const c = nx ? { op: 'fire', look: nx } : { op: 'release', space: sid };
+    const clearPreview = () => {
       delete next[sid]; delete preview[sid];
+      previewPending.delete(sid);
+    };
+    const queue = look => {
+      const alreadyQueued = next[sid] === look;
+      clearPreview();
+      if (!alreadyQueued) { next[sid] = look; refreshPreviews(); }
+      Q.render();
+    };
+    const take = (look = next[sid]) => {
+      if (look === undefined) return Q.toast('PICK A LOOK FIRST: TAP IT, THEN TAKE', true);
+      const c = look ? { op: 'fire', look } : { op: 'release', space: sid };
+      clearPreview();
+      Q.render();
       return send(c);
     };
     const parts = {
@@ -47,21 +133,24 @@
         st.manual ? h('span', { class: 'tag hit', title: 'MANUAL: live changes over the look; cleared on TAKE' }, `M ${st.manual}`) : null,
         // SAFE (AC, Dec 6): kept, but only where the space has work-light values, and named for what it does.
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
-      live:
-      h('div', { class: 'live' },
-        h('div', { class: 'lr' }, h('span', { class: 'k live' }, 'LIVE'), h('b', {}, Q.name('look', live).toUpperCase()), strip(Q.levels[sid], S.fixtures.length)),
-        h('div', { class: 'lr' }, h('span', { class: 'k next' }, 'NEXT'),
-          h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
-          nx === undefined ? h('div', { class: 'strip empty' }) : strip(preview[sid], S.fixtures.length))),
+      status:
+      h('div', { class: 'shot-status', role: 'group', 'aria-label': 'Playback status' },
+        h('span', {}, h('span', { class: 'status-mark', 'aria-hidden': 'true' }, '●'), h('span', { class: 'k' }, 'PGM'),
+          h('b', { title: Q.name('look', live) }, Q.name('look', live).toUpperCase())),
+        h('span', { class: nx === undefined ? '' : 'queued' }, h('span', { class: 'status-mark', 'aria-hidden': 'true' }, '▸'),
+          h('span', { class: 'k' }, 'NEXT'),
+          h('b', { title: nx === undefined ? '' : Q.name('look', nx || null) }, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()))),
       lk:
       h('div', { class: 'lk' },
-        looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`, 'data-run': live === id ? `fade:${sid}` : null,
-          onclick: () => { next[sid] = nx === id ? undefined : id; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); },
-          ondblclick: () => { next[sid] = id; take(); } }, L.name.toUpperCase())),
-        h('button', { class: 'home' + (nx === '' ? ' nx' : ''), title: 'RELEASE to home', 'data-run': live === null ? `fade:${sid}` : null, onclick: () => { next[sid] = nx === '' ? undefined : ''; if (next[sid] === undefined) delete next[sid]; refreshPreviews(); Q.render(); } }, 'HOME')),
+        looks.map(([id, L]) => h('button', { class: (live === id ? 'cur ' : '') + (nx === id ? 'nx' : ''), title: `${L.name}: select for NEXT`,
+          'aria-pressed': String(nx === id), 'data-run': live === id ? `fade:${sid}` : null,
+          onclick: () => queue(id),
+          ondblclick: () => take(id) }, L.name.toUpperCase())),
+        h('button', { class: 'home' + (live === null ? ' cur' : '') + (nx === '' ? ' nx' : ''), title: 'RELEASE to home',
+          'aria-pressed': String(nx === ''), 'data-run': live === null ? `fade:${sid}` : null, onclick: () => queue('') }, 'HOME')),
       go:
       h('div', { class: 'go' },
-        h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), 'data-run': `via:take:${sid} via:release:${sid}`, onclick: take }, 'TAKE'),
+        h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), 'data-run': `via:take:${sid} via:release:${sid}`, onclick: () => take() }, 'TAKE'),
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', 'data-run': `via:back:${sid}`, disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
         h('button', { class: 'danger', 'data-run': `via:release:${sid}`, onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
       ov:
@@ -78,7 +167,7 @@
           const on = st.fx?.find(o => o.fx === id);
           return h('span', { class: 'fxb' },
             h('button', { class: on ? 'on' : '', title: `${X.type}${X.stopOnTake ? ', stops on TAKE' : ''}`, 'data-run': `fx:${sid}:${id}`, onclick: () => send({ op: 'fx', fx: id, on: !on }) },
-              X.name.toUpperCase(), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
+              h('span', { class: 'fx-name' }, X.name.toUpperCase()), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
             // Always laid out, hidden while the FX is off, so turning it on doesn't reflow the row.
             h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank = show file rate)', onclick: async () => {
               const v = await Q.prompt(`${X.name}: rate in BPM (blank = show file rate)`, '');
@@ -92,21 +181,15 @@
         h('span', { class: 'k' }, 'GM'),
         h('input', { type: 'range', min: 0, max: 100, value: st.gm ?? 100, oninput: e => gm(sid, +e.target.value), onchange: e => gm(sid, +e.target.value, true) }),
         h('b', { class: 'm' }, pct(st.gm ?? 100)),
-        h('button', { class: 'mini' + (st.blackout ? ' on danger' : ''), onclick: () => send({ op: 'blackout', on: !st.blackout }) }, st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
+        h('button', { class: 'mini blackout' + (st.blackout ? ' on danger' : ''), disabled: blackoutRequests.has(sid),
+          title: st.blackout ? 'Clear blackout' : 'Confirm blackout for this space',
+          onpointerdown: event => { if (event.button === 0) blackoutPointer = event.pointerId; },
+          'aria-pressed': String(!!st.blackout), onclick: () => setBlackout(S, !st.blackout) },
+          blackoutRequests.has(sid) ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
     };
     const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
-    if (!Q.full) return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.live, parts.lk, parts.go, parts.ov, parts.fx, parts.gm);
-    // FULL SCREEN (AC, Dec 6): looks, overlays and FX on the left; on the right what is up (LIVE, NEXT, a level map
-    // that grows with the room), what is running, then TAKE / BACK / RELEASE and GM at a capped size.
-    const lit = (Q.levels[sid]?.i || []).filter(v => v > 0).length;
-    const stats = h('div', { class: 'fstats m' },
-      h('span', {}, h('b', {}, `${lit}`), ` / ${S.fixtures.length} LIT`),
-      h('span', {}, h('b', {}, `${st.overlays?.length || 0}`), ' OVERLAYS'),
-      h('span', {}, h('b', {}, `${st.fx?.length || 0}`), ' FX'));
-    return h('section', { class: cls + ' fullb', 'data-space': sid }, parts.bh,
-      h('div', { class: 'bbody' },
-        h('div', { class: 'bleft' }, parts.lk, parts.ov, parts.fx),
-        h('div', { class: 'bright' }, parts.live, stats, parts.go, parts.gm)));
+    return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
+      h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx));
   }
   // A fader drag sends at most every 80 ms, and the last value always.
   const gmT = {};
@@ -117,27 +200,34 @@
     else gmT[space].t = setTimeout(() => gm(space, level, true), 90);
   }
 
-  // FULL SCREEN (AC, Dec 6): a control-room monitor given over to playback. The boards fill the screen, one column
-  // per space as far as the width allows (about 560 px a board). A wide board splits in two: looks, overlays and FX
-  // on the left, LIVE / NEXT level maps, counts, TAKE and GM on the right. Sizes are capped, so a bigger screen gives
-  // more room, not giant buttons. Every control stays (not a kiosk). The top bar and the command line go; EXIT or
-  // Escape brings them back.
+  // Full screen keeps the same hierarchy; a wider board gives the shot grid more room.
   const onResize = () => { if (Q.full) Q.render(); };
+  const endBlackoutPress = event => {
+    if (blackoutPointer === null || (event.type === 'blur' ? event.target !== window : event.pointerId !== blackoutPointer)) return;
+    blackoutPointer = null;
+    if (redrawAfterPress) { redrawAfterPress = false; Q.render(); }
+  };
   Q.addPage('playback', {
     mount(root) {
       root.append(h('div', { class: 'pad playpage' }, h('div', { class: 'row tabs', id: 'pfilter' }), h('div', { class: 'boards', id: 'boards' })));
       clearInterval(timer); timer = setInterval(() => { if (Object.keys(next).length) refreshPreviews(); }, 500);
       addEventListener('resize', onResize);
+      for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, endBlackoutPress, true);
     },
-    leave() { clearInterval(timer); removeEventListener('resize', onResize); },
+    leave() {
+      clearInterval(timer);
+      removeEventListener('resize', onResize);
+      for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, endBlackoutPress, true);
+      blackoutPointer = null; redrawAfterPress = false;
+    },
     render() {
       // One space: no ALL SPACES button, the board is that space.
       const single = Q.show.spaces.length === 1;
       if (single) filter = Q.show.spaces[0].id;
+      if (!Q.show.spaces.some(space => space.id === filter)) filter = 'all';
       const spaces = Q.show.spaces.filter(S => filter === 'all' || S.id === filter);
-      if (!spaces.length) filter = 'all';
       Q.wantLevels(spaces.map(S => S.id));
-      $('#pfilter').replaceChildren(h('span', { class: 'hd' }, 'PLAYBACK'),
+      $('#pfilter').replaceChildren(...[h('span', { class: 'hd' }, 'PLAYBACK'),
         ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
           h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)),
         h('span', { class: 'sp1' }),
@@ -145,21 +235,20 @@
           Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),
           new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
         Q.phone ? null : h('button', { class: 'fullbtn', title: Q.full ? 'Exit full screen (Escape)' : 'Full-screen playback', onclick: () => Q.setFull(!Q.full) },
-          Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN'));
+          Q.full ? 'EXIT FULL SCREEN' : 'FULL SCREEN')].filter(Boolean));
       const box = $('#boards');
       // Full screen: as many columns as spaces, while each board keeps about 560 px; rows share the height.
       const n = spaces.length, cols = Math.max(1, Math.min(n, Math.floor((innerWidth - 24) / 560) || 1));
       box.style.gridTemplateColumns = Q.full ? `repeat(${cols}, minmax(0, 1fr))` : '';
-      box.style.gridTemplateRows = Q.full ? `repeat(${Math.ceil(n / cols)}, minmax(0, 1fr))` : '';
+      box.style.gridTemplateRows = Q.full && n ? `repeat(${Math.ceil(n / cols)}, minmax(0, 1fr))` : '';
+      // Replacing a button between pointerdown and click can swallow the press.
+      if (blackoutPointer !== null) { redrawAfterPress = true; return; }
       // Don't redraw under a finger on the GM fader.
       if (box.contains(document.activeElement) && document.activeElement.type === 'range') return;
       box.replaceChildren(...spaces.map(board));
     },
     onLevels() {
-      for (const S of Q.show.spaces) {
-        const el = document.querySelector(`.board[data-space="${CSS.escape(S.id)}"] .live .lr:first-child .strip`);
-        if (el && Q.levels[S.id]) el.replaceWith(strip(Q.levels[S.id], S.fixtures.length));
-      }
+      for (const space of Q.show.spaces) updateChannelPreview(space);
     },
   });
 })();
