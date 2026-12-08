@@ -130,8 +130,10 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .board .sub button.hit{border-style:dashed}
 .board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
 .board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
-.board .fxb .lv.fxlv{min-width:13ch}
-.fxb{display:inline-flex;gap:2px}
+.board .fxb .lv.fxlv{min-width:13ch;white-space:nowrap;overflow-wrap:normal}
+.board .fxb{display:inline-flex;gap:2px;max-width:min(100%,272px)}
+.board .fxb > button:first-child{min-width:0;max-width:224px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.board .fxb > .mini{flex:none}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
 .board .gm{display:flex;gap:8px;align-items:center}
