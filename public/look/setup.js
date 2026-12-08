@@ -80,6 +80,9 @@
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
             h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
               h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
+              h('div', { class: 'full row' },
+                h('button', { onclick: () => Q.openStatus('sacn') }, 'sACN MONITOR'),
+                h('button', { onclick: () => Q.openStatus('log') }, 'TRIGGER LOG')),
               h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: async () => {
                 const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
                 if (strobe === 'allow' && O.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return;
@@ -178,7 +181,7 @@
   });
 
   // ---------- PATCH ----------
-  let uni = null, pick = null, newAt = null;
+  let uni = null, pick = null, newAt = null, pinAddr = null;
   // Fixture list: find filters rows in place (no redraw, so typing keeps focus) and keeps its text across redraws.
   let patchQ = '';
   const filterRows = (table, q) => {
@@ -211,12 +214,56 @@
       const fixtures = Object.entries(doc.fixtures || {}).filter(([id, f]) => !id.startsWith('_') && Number(f.universe) === uni).sort((a, b) => a[1].address - b[1].address);
       const slots = Array(513).fill(null);
       for (const [id, f] of fixtures) for (let a = f.address; a < f.address + footprint(f) && a <= 512; a++) slots[a] = slots[a] ? 'CLASH' : id;
+      // One colour per fixture type, stable for the profile id, so a patched run reads as a block.
+      const hueOf = s => { let n = 0; for (let i = 0; i < s.length; i++) n = (n * 33 + s.charCodeAt(i)) % 360; return n; };
+      const SHORT = { intensity: 'INT', cct: 'CCT', tint: 'TIN', hue: 'HUE', sat: 'SAT', red: 'R', green: 'G', blue: 'B', white: 'W', amber: 'A', lime: 'L', strobe: 'STR', warm: 'WRM', cool: 'CL' };
+      const DFLT = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100] };
+      const modeSlots = (profileId, modeId) => {
+        const m = profiles[profileId]?.modes?.[modeId];
+        if (!m) return [];
+        if (Array.isArray(m.slots)) return m.slots.map(s => ({ param: s.param, ch: Number(s.ch), bits: s.bits === 16 ? 16 : 8, fine: s.bits === 16 ? Number(s.fine ?? s.ch + 1) : null, min: s.min, max: s.max, fixed: s.fixed }));
+        if (Array.isArray(m.params)) return m.params.map(([name, ch, size]) => ({ param: String(name), ch: Number(ch), bits: Number(size) === 2 ? 16 : 8, fine: Number(size) === 2 ? Number(ch) + 1 : null }));
+        return [];
+      };
+      const unitOf = p => p === 'cct' ? 'K' : p === 'hue' ? '°' : '%';
+      const rangeOfSlot = s => { const d = DFLT[s.param] || [0, 100]; return `${s.min ?? d[0]}–${s.max ?? d[1]}${unitOf(s.param)}`; };
+      const saySlot = (s, off) => {
+        const fine = s.bits === 16 && s.fine === off;
+        const role = s.fixed != null ? `FIXED ${s.fixed}` : s.bits === 16 ? (fine ? '16-BIT FINE' : '16-BIT COARSE') : '8-BIT';
+        return `${U(s.param)} · ${role} · ${rangeOfSlot(s)}`;
+      };
+      const about = a => {
+        const id = slots[a];
+        if (!id) return { hue: null, mark: String(a), lines: [['ADDRESS', String(a)], ['FIXTURE', 'FREE'], ['TYPE', '—'], ['THIS CHANNEL', 'No fixture is patched here'], ['MAP', '—']] };
+        if (id === 'CLASH') return { hue: null, mark: '!', lines: [['ADDRESS', String(a)], ['FIXTURE', 'CLASH'], ['TYPE', '—'], ['THIS CHANNEL', 'Two fixtures use this address'], ['MAP', '—']] };
+        const F = doc.fixtures[id], off = a - F.address + 1, list = modeSlots(F.profile, F.mode);
+        const here = list.filter(s => s.ch === off || s.fine === off);
+        const mark = here[0] ? (SHORT[here[0].param] || U(here[0].param).slice(0, 4)) + (here[0].fine === off ? '·' : '') : String(off);
+        const map = list.map(s => `${s.ch} ${U(s.param)}${s.bits === 16 ? `+${s.fine}` : ''}`).join(' · ');
+        return { hue: hueOf(F.profile), mark, lines: [
+          ['ADDRESS', `${a} · CH ${off} OF ${footprint(F)}`],
+          ['FIXTURE', `${U(F.label || id)} · ${id}`],
+          ['TYPE', `${U(profiles[F.profile]?.name || F.profile)} · ${U(F.mode)}`],
+          ['THIS CHANNEL', here.length ? here.map(s => saySlot(s, off)).join('  ') : `Offset ${off}, no slot in the profile`],
+          ['MAP', map || '—'],
+        ] };
+      };
+      const info = h('div', { class: 'patchinfo', id: 'patchinfo' });
+      const paintInfo = a => {
+        const d = a ? about(a) : null;
+        const lines = d ? d.lines : [['ADDRESS', '—'], ['FIXTURE', '—'], ['TYPE', '—'], ['THIS CHANNEL', 'Hover or click a DMX address'], ['MAP', '—']];
+        info.replaceChildren(...lines.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', { class: 'v', title: v }, v)]));
+      };
       const grid = h('div', { class: 'pgrid' }, Array.from({ length: 512 }, (_, k) => {
-        const a = k + 1, id = slots[a], F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
-        return h('div', { class: (id ? 'used' : '') + (F && F.address === a ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : ''),
-          title: id ? `${a}: ${id === 'CLASH' ? 'two fixtures' : `${F.label || id} (${F.profile} ${F.mode})`}` : `${a}: free`,
-          onclick: () => { if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; } redrawPatch(); } }, F && F.address === a ? U(F.label || id).slice(0, 6) : id ? '' : String(a));
+        const a = k + 1, id = slots[a], cell = about(a);
+        const F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
+        return h('div', { class: (id ? 'used' : '') + (F && F.address === a ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
+          'data-a': a, style: cell.hue == null ? null : { '--h': String(cell.hue) },
+          onclick: () => { pinAddr = a; if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; } redrawPatch(); } }, cell.mark);
       }));
+      grid.addEventListener('mouseover', e => { const cell = e.target.closest('[data-a]'); if (cell) paintInfo(+cell.dataset.a); });
+      grid.addEventListener('mouseleave', () => paintInfo(pinAddr));
+      paintInfo(pinAddr);
       const form = h('div', { class: 'panel', id: 'pform' });
       const edit = (id, address) => {
         const f = id ? doc.fixtures[id] : { profile: Object.keys(profiles)[0], mode: Object.keys(Object.values(profiles)[0]?.modes || {})[0], universe: uni, address };
@@ -320,8 +367,8 @@
       root.replaceChildren(h('div', { class: 'pad' },
         h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', { class: u === uni ? 'sel' : '', onclick: () => { uni = u; pick = null; newAt = null; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
           h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} / 512 USED`)),
-        grid,
-        h('div', { class: 'setup2', style: { marginTop: '12px' } },
+        grid, info,
+        h('div', { class: 'patchsplit' },
           h('div', { class: 'panel' }, patchFind(), h('table', { class: 't', id: 'patchtab' },
             h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'FIXTURE'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
             patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {

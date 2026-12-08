@@ -76,7 +76,7 @@
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
-    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
+    setup: [['config', 'CONFIG'], ['status', 'STATUS'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
 
@@ -532,7 +532,7 @@
     const universes = Q.health?.sacn?.universes;
     const sacn = Q.health?.sacn?.disabled ? 'sACN OFF' : `sACN ${universes?.length ?? ''}`.trim();
     el.replaceChildren(
-      h('button', { id: 'linkchip', class: Q.connected ? 'ok' : 'bad', onclick: () => Q.go('status') }, `${Q.connected ? 'LINK' : 'NO LINK'} · ${sacn}`),
+      h('button', { id: 'linkchip', class: Q.connected ? 'ok' : 'bad', title: 'Open Status: the sACN monitor and the trigger log', onclick: () => Q.openStatus('sacn') }, `${Q.connected ? 'LINK' : 'NO LINK'} · ${sacn}`),
       h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
   }
   let pending = false, force = false;
@@ -685,7 +685,13 @@
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
 
-  // ---------- STATUS (sACN and the log; opened from the link chip, not the nav) ----------
+  // ---------- STATUS (sACN monitor and the trigger log) ----------
+  Q.statusTab = 'sacn';
+  Q.openStatus = tab => {
+    Q.statusTab = tab === 'log' ? 'log' : 'sacn';
+    if (Q.page === 'status' && Q.statusShow) { Q.statusShow(Q.statusTab); return; }
+    Q.go('status');
+  };
   const paintLog = t => {
     if (!t) return;
     t.replaceChildren(h('tr', {}, ['TIME', 'INPUT', 'FROM', 'COMMAND', 'RESULT'].map(x => h('th', {}, x))),
@@ -698,14 +704,25 @@
       const tabs = [['sacn', 'SACN'], ['log', 'LOG']];
       const bar = h('div', { class: 'seg stattabs' });
       const show = tab => {
+        Q.statusTab = tab;
         for (const b of bar.querySelectorAll('button')) b.classList.toggle('sel', b.dataset.t === tab);
         if (tab === 'log') { body.replaceChildren(h('div', { class: 'pad' }, h('table', { class: 't log', id: 'logt' }))); paintLog($('#logt')); }
         else body.replaceChildren(h('iframe', { class: 'sacnframe', src: '/sacn?embed=1', title: 'sACN' }));
       };
+      Q.statusShow = show;
       bar.replaceChildren(...tabs.map(([id, l]) => h('button', { 'data-t': id, onclick: () => show(id) }, l)));
-      root.append(h('div', { class: 'statpage' }, h('div', { class: 'pad hdrow' }, h('div', { class: 'hd' }, 'STATUS'), bar), body));
-      show('sacn');
+      root.append(h('div', { class: 'statpage' },
+        h('div', { class: 'pad hdrow' },
+          h('div', { class: 'crumbs' },
+            h('button', { onclick: () => (Q.mode === 'setup' ? Q.go('config') : Q.setMode('setup')) }, 'SETUP'),
+            h('span', {}, '›'),
+            h('span', { class: 'here' }, 'STATUS'),
+            h('span', {}, '›')),
+          bar),
+        body));
+      show(Q.statusTab === 'log' ? 'log' : 'sacn');
     },
+    leave() { Q.statusShow = null; },
     render() { paintLog($('#logt')); },
     onEvent() { paintLog($('#logt')); },
   });

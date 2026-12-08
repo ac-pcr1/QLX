@@ -7,7 +7,44 @@
   const qs = new URLSearchParams(location.search);
   let sel = +(qs.get('u') || store.get('qlx.sacn.u') || 0) || null;
   let fmt = store.get('qlx.sacn.fmt') || 'pct', view = store.get('qlx.sacn.view') || 'lvl';
-  let snap = null, hov = -1, ws = null;
+  let snap = null, hov = -1, pin = -1, ws = null;
+  // Show patch: universe:address -> the fixture and the parameter on that DMX slot.
+  let patch = new Map();
+  const hueOf = s => { let n = 0; for (let i = 0; i < String(s).length; i++) n = (n * 33 + String(s).charCodeAt(i)) % 360; return n; };
+  const slotsOf = m => {
+    if (!m) return [];
+    if (Array.isArray(m.slots)) return m.slots.map(s => ({ param: s.param, ch: Number(s.ch), bits: s.bits === 16 ? 16 : 8, fine: s.bits === 16 ? Number(s.fine ?? Number(s.ch) + 1) : null, min: s.min, max: s.max }));
+    if (Array.isArray(m.params)) return m.params.map(([name, ch, size]) => ({ param: String(name), ch: Number(ch), bits: Number(size) === 2 ? 16 : 8, fine: Number(size) === 2 ? Number(ch) + 1 : null }));
+    return [];
+  };
+  const DFLT = { intensity: [0, 100, '%'], cct: [1000, 20000, 'K'], tint: [-100, 100, ''], hue: [0, 360, '°'], sat: [0, 100, '%'] };
+  const say = (s, off) => {
+    const d = DFLT[s.param] || [0, 100, '%'];
+    const role = s.bits === 16 ? (s.fine === off ? '16-BIT FINE' : '16-BIT COARSE') : '8-BIT';
+    return `${String(s.param).toUpperCase()} ${s.min ?? d[0]}–${s.max ?? d[1]}${d[2] || '%'} ${role}`;
+  };
+  async function loadPatch() {
+    const doc = await fetch('/api/show').then(r => r.json()).catch(() => null);
+    if (!doc?.fixtures) return;
+    const map = new Map();
+    for (const [id, F] of Object.entries(doc.fixtures)) {
+      if (id.startsWith('_') || F.universe == null || F.address == null) continue;
+      const mode = doc.profiles?.[F.profile]?.modes?.[F.mode];
+      const list = slotsOf(mode);
+      const fp = Number(mode?.footprint) || Math.max(1, ...list.map(s => (s.bits === 16 ? s.fine : s.ch)));
+      for (let a = Number(F.address); a < Number(F.address) + fp && a <= 512; a++) {
+        const off = a - Number(F.address) + 1;
+        const here = list.filter(s => s.ch === off || s.fine === off);
+        map.set(`${Number(F.universe)}:${a}`, {
+          label: F.label || id, id, hue: hueOf(F.profile || id),
+          type: `${doc.profiles?.[F.profile]?.name || F.profile || ''} ${F.mode || ''}`.trim(),
+          param: here.length ? here.map(s => say(s, off)).join(', ') : `OFFSET ${off}`,
+          map: list.map(s => `${s.ch} ${String(s.param).toUpperCase()}${s.bits === 16 ? `+${s.fine}` : ''}`).join(' · '),
+        });
+      }
+    }
+    patch = map; paint();
+  }
 
   // One colour per CID, steady across refreshes.
   const PAL = ['#2d8cff', '#2fd27a', '#f0b429', '#a26bff', '#ff6b9a', '#3fd0d4', '#ff9f0a', '#c3e14b', '#e36bff', '#8bb8ff'];
@@ -25,6 +62,7 @@
   }
   grid.addEventListener('pointermove', e => { const k = +(e.target.closest('i')?.dataset.k ?? -1); if (k !== hov) { cells[hov]?.classList.remove('hov'); hov = k; cells[k]?.classList.add('hov'); slotInfo(); } });
   grid.addEventListener('pointerleave', () => { cells[hov]?.classList.remove('hov'); hov = -1; slotInfo(); });
+  grid.addEventListener('click', e => { const k = +(e.target.closest('i')?.dataset.k ?? -1); if (k < 0) return; pin = pin === k ? -1 : k; cells.forEach((c, i) => c.classList.toggle('pin', i === pin)); slotInfo(); });
 
   function seg(id, cur, set) {
     for (const b of $(id).children) { b.classList.toggle('sel', (b.dataset.f || b.dataset.v) === cur); b.onclick = () => { set(b.dataset.f || b.dataset.v); seg(id, b.dataset.f || b.dataset.v, set); paint(); }; }
@@ -40,22 +78,44 @@
   function paint() {
     for (let k = 0; k < 512; k++) {
       const c = cells[k], b = c.lastChild;
-      if (!L) { b.textContent = ''; c.style.setProperty('--h', '0%'); c.classList.add('z'); continue; }
-      const w = L.wn[k], v = L.lv[k], p = L.pr[k], cid = w === 255 ? null : L.src[w];
-      c.classList.toggle('z', w === 255 || (view === 'lvl' && v === 0));
-      if (view === 'lvl') { b.textContent = w === 255 ? '' : val(v); c.style.setProperty('--h', `${(v * 100 / 255).toFixed(1)}%`); }
-      else if (view === 'pri') { b.textContent = w === 255 ? '' : String(p); c.style.setProperty('--h', `${(p * 100 / 200).toFixed(1)}%`); }
-      else { b.textContent = w === 255 ? '' : String(w + 1); c.style.setProperty('--h', w === 255 ? '0%' : '100%'); }
-      c.style.setProperty('--c', cid ? colourOf(cid) : 'transparent');
+      if (!L) { b.textContent = ''; c.style.setProperty('--h', '0%'); c.classList.add('z'); }
+      else {
+        const w = L.wn[k], v = L.lv[k], p = L.pr[k], cid = w === 255 ? null : L.src[w];
+        c.classList.toggle('z', w === 255 || (view === 'lvl' && v === 0));
+        if (view === 'lvl') { b.textContent = w === 255 ? '' : val(v); c.style.setProperty('--h', `${(v * 100 / 255).toFixed(1)}%`); }
+        else if (view === 'pri') { b.textContent = w === 255 ? '' : String(p); c.style.setProperty('--h', `${(p * 100 / 200).toFixed(1)}%`); }
+        else { b.textContent = w === 255 ? '' : String(w + 1); c.style.setProperty('--h', w === 255 ? '0%' : '100%'); }
+        c.style.setProperty('--c', cid ? colourOf(cid) : 'transparent');
+      }
+      const hit = patch.get(`${sel}:${k + 1}`);
+      c.classList.toggle('fx', !!hit);
+      if (hit) c.style.setProperty('--fh', `hsl(${hit.hue} 72% 62%)`);
     }
     slotInfo();
   }
   function slotInfo() {
-    if (hov < 0 || !L) { $('#slot').textContent = ''; return; }
-    const w = L.wn[hov], v = L.lv[hov], cid = w === 255 ? null : L.src[w];
-    const s = cid && snap.sources.find(x => x.cid === cid);
-    $('#slot').textContent = w === 255 ? `SLOT ${hov + 1} · NO SOURCE`
-      : `SLOT ${hov + 1} · ${v} · ${Math.round(v * 100 / 255)}% · 0x${v.toString(16).toUpperCase().padStart(2, '0')} · PRI ${L.pr[hov]} · ${s?.name || shortCid(cid)}`;
+    const el = $('#slot'); if (!el) return;
+    const k = hov >= 0 ? hov : pin;
+    const line = (name, value) => `<span class="k">${esc(name)}</span><span class="v" title="${esc(value)}">${esc(value)}</span>`;
+    if (k < 0) {
+      el.innerHTML = line('ADDRESS', '—') + line('FIXTURE', '—') + line('TYPE', '—') + line('THIS CHANNEL', 'Click a channel') + line('LEVEL', '—') + line('SOURCE', '—');
+      return;
+    }
+    const addr = k + 1, hit = patch.get(`${sel}:${addr}`);
+    let level = '—', source = '—';
+    if (L) {
+      const w = L.wn[k], v = L.lv[k], cid = w === 255 ? null : L.src[w];
+      const s = cid && snap.sources.find(x => x.cid === cid);
+      level = w === 255 ? 'NO SOURCE' : `${Math.round(v * 100 / 255)}% · DMX ${v} · 0x${v.toString(16).toUpperCase().padStart(2, '0')} · PRI ${L.pr[k]}`;
+      source = w === 255 ? 'NONE' : (s?.name || shortCid(cid));
+    }
+    el.innerHTML = line('ADDRESS', String(addr))
+      + line('FIXTURE', hit ? `${hit.label} · ${hit.id}` : 'NOT IN THE PATCH')
+      + line('TYPE', hit ? hit.type : '—')
+      + line('THIS CHANNEL', hit ? hit.param : 'No parameter mapped here')
+      + line('LEVEL', level)
+      + line('SOURCE', source)
+      + line('MAP', hit?.map || '—');
   }
 
   // ---- tables ----
@@ -115,4 +175,7 @@
     else $('#tot').innerHTML = `<span class="warn">${esc(r.message)}</span>`;
   };
   connect();
+  slotInfo();
+  loadPatch();
+  setInterval(loadPatch, 15000);
 })();

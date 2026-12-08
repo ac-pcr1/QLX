@@ -23,6 +23,9 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #showdlg .pend{color:var(--warn);font:700 12px var(--mono)}
 #showdlg .histrow{display:flex;gap:10px;align-items:center;padding:4px 0}
 #showdlg .histlist{max-height:280px;overflow:auto}
+.crumbs{display:flex;align-items:center;gap:8px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--dim)}
+.crumbs button{background:none;border:0;padding:0;color:var(--sel);font:inherit;letter-spacing:inherit;cursor:pointer}
+.crumbs .here{color:var(--tx)}
 .statpage{display:flex;flex-direction:column;height:100%}
 .statpage .hdrow{display:flex;align-items:center;gap:12px}
 .stattabs{margin:0}
@@ -438,12 +441,24 @@ table.t tr.refused td{color:#ff8a80}
 .trow input.cl.bad{border-color:var(--air)}
 .trow .echo{font:11px var(--mono);color:var(--dim)}
 .trow .echo.bad{color:#ff8a80}
-.pgrid{display:grid;grid-template-columns:repeat(32,1fr);gap:1px;background:var(--ln);border:1px solid var(--ln);font:9px var(--mono);max-width:1200px}
-.pgrid div{background:#3a4652;height:22px;display:flex;align-items:center;justify-content:center;color:var(--dim);overflow:hidden;white-space:nowrap}
-.pgrid div.used{background:#1c2a3d;color:#5aa8ff}
-.pgrid div.start{box-shadow:inset 2px 0 0 #5aa8ff}
+.pgrid{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:1px;background:var(--ln);border:1px solid var(--ln);font:600 8px var(--mono);width:100%}
+.pgrid div{min-width:0;background:#3a4652;height:22px;display:flex;align-items:center;justify-content:center;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 1px}
+.pgrid div.used{background:hsl(var(--h,210) 42% 26%);color:#e8eef4}
+.pgrid div.start{box-shadow:inset 0 3px 0 hsl(var(--h,210) 75% 64%)}
 .pgrid div.clash{background:#4a1714;color:#ffb4ae}
-.pgrid div.sel{background:var(--grid-fill);outline:2px solid var(--grid);outline-offset:-2px;color:var(--tx)}
+.pgrid div.sel{outline:2px solid var(--grid);outline-offset:-2px;color:#fff}
+.pgrid div.pin{box-shadow:inset 0 0 0 1px #fff}
+.patchinfo{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:3px 12px;align-items:center;min-height:7.2em;margin-top:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
+.patchinfo .k{color:var(--dim);letter-spacing:.08em}
+.patchinfo .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.patchsplit{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,420px);gap:12px;align-items:start;margin-top:12px}
+.patchsplit>.panel{min-width:0;overflow:hidden}
+.patchsplit .findrow{flex-wrap:nowrap;min-width:0}
+.patchsplit .findrow .findbox{flex:1 1 auto;min-width:0;max-width:none}
+#patchtab{width:100%;table-layout:fixed}
+#patchtab th,#patchtab td{overflow:hidden;text-overflow:ellipsis}
+#patchtab .bignum{width:5.5ch;font-size:14px}
+#patchtab th:nth-child(4),#patchtab td:nth-child(4){width:4.5ch}
 
 @media (max-width:900px){.edit3,.lib,.setup2{grid-template-columns:1fr}.boards{grid-template-columns:1fr}}
 /* Action bars (SAVE, APPLY…): pinned to the bottom of the page while a long form or table scrolls under them. */
