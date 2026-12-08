@@ -175,24 +175,60 @@
     const syncEl = $('#sync');
     if (syncEl.textContent !== sync) syncEl.textContent = sync;
   }
+  // Rebuild a table only when the rows change. A packet count updates the cell, so the columns do not move.
+  function liveTable(el, key, heads, rows) {
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.innerHTML = `<thead><tr>${heads.map(h => `<th class="${h[1] || ''}">${h[0]}</th>`).join('')}</tr></thead><tbody></tbody>`;
+    }
+    const tb = el.tBodies[0];
+    const want = rows.map(r => r.key).join('|');
+    const put = (tr, r) => {
+      tr.className = r.cls || '';
+      [...tr.children].forEach((td, i) => {
+        const c = r.cells[i];
+        if (td.dataset.h !== c.html) { td.dataset.h = c.html; td.innerHTML = c.html; }
+        td.className = c.cls || '';
+      });
+    };
+    if (tb.dataset.keys !== want) {
+      tb.dataset.keys = want;
+      tb.replaceChildren(...(rows.length ? rows.map(r => {
+        const tr = document.createElement('tr');
+        tr.dataset.k = r.key;
+        tr.innerHTML = r.cells.map(() => '<td></td>').join('');
+        put(tr, r);
+        return tr;
+      }) : [Object.assign(document.createElement('tr'), { innerHTML: `<td colspan="${heads.length}" class="dim">NO SOURCES</td>` })]));
+      return;
+    }
+    for (const r of rows) { const tr = tb.querySelector(`[data-k="${CSS.escape(r.key)}"]`); if (tr) put(tr, r); }
+  }
+  const cell = (html, cls = '') => ({ html: String(html), cls });
+  const num = (v, cls = '') => cell(v, `num ${cls}`.trim());
   function uSources() {
     const u = snap.universes.find(x => x.universe === sel);
     $('#uh').textContent = sel ? `UNIVERSE ${sel}` : '—';
     const rows = (u?.sources || []).map(t => {
       const s = snap.sources.find(x => x.cid === t.cid) || {};
-      return `<tr class="${t.live ? '' : 'off'}"><td><span class="sw" style="background:${colourOf(t.cid)}"></span>${esc(t.name || '—')}</td><td>${esc(s.ip || '')}</td>
-        <td>${t.priority ?? '—'}${t.pap ? ' · PAP' : ''}</td><td>${t.pps}</td><td>${t.packets}</td><td class="${t.seqErrors ? 'bad' : ''}">${t.seqErrors}</td>
-        <td>${t.sync || '—'}</td><td>${t.slots}</td><td>${t.terminated ? '<span class="bad">TERMINATED</span>' : t.preview ? 'PREVIEW' : t.live ? '<span class="ok">LIVE</span>' : 'LOST'}</td>
-        <td>${age(t.ageMs)}</td><td class="cid">${shortCid(t.cid)}</td></tr>`;
-    }).join('');
-    $('#usrc').innerHTML = `<tr><th>SOURCE</th><th>IP</th><th>PRI</th><th>PKT/S</th><th>PKTS</th><th>SEQ ERR</th><th>SYNC</th><th>SLOTS</th><th>STATE</th><th>LAST</th><th>CID</th></tr>${rows || '<tr><td colspan="11" class="dim">NO SOURCES</td></tr>'}`;
+      const state = t.terminated ? '<span class="bad">TERMINATED</span>' : t.preview ? 'PREVIEW' : t.live ? '<span class="ok">LIVE</span>' : 'LOST';
+      return { key: t.cid, cls: t.live ? '' : 'off', cells: [
+        cell(`<span class="sw" style="background:${colourOf(t.cid)}"></span>${esc(t.name || '—')}`),
+        cell(esc(s.ip || '')), num(t.priority ?? '—'), num(rate(t.pps)), num(t.packets), num(t.seqErrors, t.seqErrors ? 'bad' : ''),
+        cell(t.sync || '—', 'num'), num(t.slots), cell(state, 'st'), cell(age(t.ageMs), 'num'), cell(esc(shortCid(t.cid)), 'cid'),
+      ] };
+    });
+    liveTable($('#usrc'), 'u', [['SOURCE'], ['IP'], ['PRI', 'num'], ['PKT/S', 'num'], ['PKTS', 'num'], ['SEQ ERR', 'num'], ['SYNC', 'num'], ['SLOTS', 'num'], ['STATE', 'st'], ['LAST', 'num'], ['CID']], rows);
   }
   function sources() {
-    const rows = snap.sources.map(s => `<tr class="${s.online ? '' : 'off'}"><td><span class="sw" style="background:${colourOf(s.cid)}"></span>${esc(s.name || '—')}${s.own ? ' <span class="flag">THIS BOX</span>' : ''}</td>
-      <td>${esc(s.ip)}</td><td>${esc(s.universes.join(', '))}</td><td>${s.discovered ? esc(s.discovered.join(', ')) : '—'}</td><td>${s.pps}</td><td>${s.packets}</td>
-      <td class="${s.seqErrors ? 'bad' : ''}">${s.seqErrors}</td><td>${s.own ? (s.onWire ? '<span class="ok">YES</span>' : '<span class="warn">NOT HEARD</span>') : '—'}</td>
-      <td>${s.online ? '<span class="ok">ONLINE</span>' : 'OFFLINE'}</td><td>${age(s.ageMs)}</td><td class="cid">${shortCid(s.cid)}</td></tr>`).join('');
-    $('#src').innerHTML = `<tr><th>SOURCE</th><th>IP</th><th>UNIVERSES</th><th>DISCOVERY</th><th>PKT/S</th><th>PKTS</th><th>SEQ ERR</th><th>ON WIRE</th><th>STATE</th><th>LAST</th><th>CID</th></tr>${rows || '<tr><td colspan="11" class="dim">NO SOURCES</td></tr>'}`;
+    const rows = snap.sources.map(s => ({ key: s.cid, cls: s.online ? '' : 'off', cells: [
+      cell(`<span class="sw" style="background:${colourOf(s.cid)}"></span>${esc(s.name || '—')}${s.own ? ' <span class="flag">THIS BOX</span>' : ''}`),
+      cell(esc(s.ip)), cell(esc(s.universes.join(', '))), cell(s.discovered ? esc(s.discovered.join(', ')) : '—'),
+      num(rate(s.pps)), num(s.packets), num(s.seqErrors, s.seqErrors ? 'bad' : ''),
+      cell(s.own ? (s.onWire ? '<span class="ok">YES</span>' : '<span class="warn">NOT HEARD</span>') : '—', 'st'),
+      cell(s.online ? '<span class="ok">ONLINE</span>' : 'OFFLINE', 'st'), cell(age(s.ageMs), 'num'), cell(esc(shortCid(s.cid)), 'cid'),
+    ] }));
+    liveTable($('#src'), 'all', [['SOURCE'], ['IP'], ['UNIVERSES'], ['DISCOVERY'], ['PKT/S', 'num'], ['PKTS', 'num'], ['SEQ ERR', 'num'], ['ON WIRE', 'st'], ['STATE', 'st'], ['LAST', 'num'], ['CID']], rows);
   }
   function render() {
     if (!snap) return;

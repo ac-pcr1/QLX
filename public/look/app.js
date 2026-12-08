@@ -398,7 +398,12 @@
     Q.page = session.get(`qlx.page.${mode}`) || NAV[mode][0][0];
     built = false; Q.syncBar(); Q.render(true);
   };
-  Q.go = id => { Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  Q.go = id => {
+    // The nav item STATUS is the readout. The link chip asks for sACN or the log by name, and that choice is kept.
+    if (id === 'status' && !Q.statusVia) Q.statusTab = 'board';
+    Q.statusVia = false;
+    Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true);
+  };
   // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
   // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
   Q.full = store.get('qlx.full') === '1';
@@ -693,29 +698,79 @@
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
 
-  // ---------- STATUS (sACN monitor and the trigger log) ----------
-  Q.statusTab = 'sacn';
+  // ---------- STATUS ----------
+  // STATUS is the readout (spaces, output, inputs, tally, show). SACN and LOG are the two monitors beside it.
+  // The link chip opens SACN; it does not replace this page.
+  Q.statusTab = 'board';
   Q.openStatus = tab => {
     Q.statusTab = tab === 'log' ? 'log' : 'sacn';
-    if (Q.page === 'status' && Q.statusShow) { Q.statusShow(Q.statusTab); return; }
+    Q.statusVia = true;
+    if (Q.page === 'status' && Q.statusShow) { Q.statusVia = false; Q.statusShow(Q.statusTab); return; }
     Q.go('status');
   };
+  const agoMs = t => (t ? `${Math.max(0, Math.round((Date.now() - t) / 1000))} s ago` : 'never');
   const paintLog = t => {
     if (!t) return;
+    const rows = (Array.isArray(Q.events) ? Q.events : []).slice(-300).reverse();
     t.replaceChildren(h('tr', {}, ['TIME', 'INPUT', 'FROM', 'COMMAND', 'RESULT'].map(x => h('th', {}, x))),
-      ...Q.events.slice(-300).reverse().map(e => h('tr', { class: e.ok ? '' : 'refused' },
-        h('td', {}, new Date(e.at).toLocaleTimeString()), h('td', {}, e.input), h('td', { class: 'dim' }, e.by), h('td', {}, e.line), h('td', {}, e.message))));
+      ...(rows.length ? rows.map(e => h('tr', { class: e.ok ? '' : 'refused' },
+        h('td', {}, e.at ? new Date(e.at).toLocaleTimeString() : '—'), h('td', {}, e.input || ''), h('td', { class: 'dim' }, e.by || ''), h('td', {}, e.line || ''), h('td', {}, e.message || '')))
+        : [h('tr', {}, h('td', { colspan: '5', class: 'dim' }, 'NOTHING LOGGED YET'))]));
+  };
+  const loadLog = async () => {
+    const r = await Q.call('GET', '/api/log?n=300');
+    if (Array.isArray(r)) Q.events = r;
+    paintLog($('#logt'));
+  };
+  const setCell = (id, text) => { const n = document.getElementById(id); if (n && n.textContent !== text) n.textContent = text; };
+  const paintBoard = () => {
+    const box = $('#statboard'); if (!box || !Q.show) return;
+    const st = Q.state?.spaces || {}, hl = Q.health || {};
+    const nameOf = (sect, id) => (id == null ? 'HOME' : String(Q.show[sect]?.[id]?.name || id).toUpperCase());
+    const spaces = $('#stspaces');
+    if (spaces) spaces.replaceChildren(...(Q.show.spaces || []).map(sp => {
+      const s = st[sp.id] || {};
+      return h('tr', {},
+        h('td', {}, h('b', {}, String(sp.name || sp.id).toUpperCase())),
+        h('td', {}, nameOf('looks', s.look)),
+        h('td', {}, s.onAir ? 'ON AIR' : 'OFF AIR'),
+        h('td', {}, [s.safe ? 'SAFE' : '', s.blackout ? 'BLACKOUT' : ''].filter(Boolean).join(' ') || '—'),
+        h('td', { class: 'num' }, `${s.gm ?? 100}%`),
+        h('td', {}, (s.overlays || []).map(o => `${nameOf('overlays', o.overlay)} ${o.level}%`).join(', ') || '—'),
+        h('td', {}, (s.fx || []).map(o => `${nameOf('fx', o.fx)} ${o.hz} Hz`).join(', ') || '—'),
+        h('td', {}, [s.programmer ? `PROG ${s.programmer}${s.onStage ? ' ON STAGE' : ''}` : '', s.manual ? `MANUAL ${s.manual}` : ''].filter(Boolean).join(' ') || '—'));
+    }));
+    const sacn = hl.sacn || {};
+    setCell('stsacn', sacn.disabled ? 'sACN OFF' : `${sacn.rateHz ?? '—'} FPS · UNIVERSES ${(sacn.universes || []).join(', ') || '—'} · ${sacn.frames ?? 0} FRAMES · ${sacn.packets ?? 0} PACKETS · ${sacn.errors ?? 0} ERRORS${sacn.lastError ? ` · ${sacn.lastError}` : ''}`);
+    const line = (label, x) => x ? `${label} ${x.port} · ${x.listening ? 'LISTENING' : 'NOT LISTENING'} · LAST ${agoMs(x.last)}${x.lastText ? ` · ${x.lastText}` : ''}${x.clients != null ? ` · ${x.clients} CLIENTS` : ''}${x.error ? ` · ${x.error}` : ''}` : `${label} OFF`;
+    setCell('stin', [line('ROSSTALK', hl.rosstalk), line('CLOSURES', hl.closures), line('OSC', hl.osc), `${hl.clients ?? 0} PANELS`].join('\n'));
+    const tsl = hl.tsl || {};
+    setCell('sttsl', tsl.disabled ? 'TSL OFF' : Object.values(tsl.destinations || {}).map(d => `${String(d.space || '').toUpperCase()} ${d.ok ? `SENDING · ${d.text}` : d.error || ''}`).join('\n') || 'NO TSL TARGET');
+    const warns = Q.show.warnings || [];
+    setCell('stshow', [hl.showFile || Q.show.name || '', warns.length ? warns.join('\n') : 'NO WARNINGS'].filter(Boolean).join('\n'));
   };
   Q.addPage('status', {
     mount(root) {
       const body = h('div', { id: 'statbody' });
-      const tabs = [['sacn', 'SACN'], ['log', 'LOG']];
+      const tabs = [['board', 'STATUS'], ['sacn', 'SACN'], ['log', 'LOG']];
       const bar = h('div', { class: 'seg stattabs' });
       const show = tab => {
         Q.statusTab = tab;
         for (const b of bar.querySelectorAll('button')) b.classList.toggle('sel', b.dataset.t === tab);
-        if (tab === 'log') { body.replaceChildren(h('div', { class: 'pad' }, h('table', { class: 't log', id: 'logt' }))); paintLog($('#logt')); }
-        else body.replaceChildren(h('iframe', { class: 'sacnframe', src: '/sacn?embed=1', title: 'sACN' }));
+        if (tab === 'log') {
+          body.replaceChildren(h('div', { class: 'pad' }, h('table', { class: 't log', id: 'logt' })));
+          paintLog($('#logt')); loadLog();
+        } else if (tab === 'sacn') body.replaceChildren(h('iframe', { class: 'sacnframe', src: '/sacn?embed=1', title: 'sACN' }));
+        else {
+          body.replaceChildren(h('div', { class: 'pad stgrid', id: 'statboard' },
+            h('div', { class: 'panel wide' }, h('div', { class: 'hd' }, 'SPACES'),
+              h('table', { class: 't' }, h('tr', {}, ['SPACE', 'LOOK', 'AIR', 'SAFE', 'GM', 'OVERLAYS', 'FX', 'PROGRAMMER / MANUAL'].map(x => h('th', {}, x))), h('tbody', { id: 'stspaces' }))),
+            h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'SACN OUTPUT'), h('div', { id: 'stsacn', class: 'm' }, '—')),
+            h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'INPUTS'), h('div', { id: 'stin', class: 'm pre' }, '—')),
+            h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'TSL TALLY'), h('div', { id: 'sttsl', class: 'm pre' }, '—')),
+            h('div', { class: 'panel' }, h('div', { class: 'hd' }, 'SHOW'), h('div', { id: 'stshow', class: 'm pre' }, '—'))));
+          paintBoard();
+        }
       };
       Q.statusShow = show;
       bar.replaceChildren(...tabs.map(([id, l]) => h('button', { 'data-t': id, onclick: () => show(id) }, l)));
@@ -728,10 +783,10 @@
             h('span', {}, '›')),
           bar),
         body));
-      show(Q.statusTab === 'log' ? 'log' : 'sacn');
+      show(Q.statusTab === 'log' ? 'log' : Q.statusTab === 'sacn' ? 'sacn' : 'board');
     },
     leave() { Q.statusShow = null; },
-    render() { paintLog($('#logt')); },
+    render() { if (Q.statusTab === 'board') paintBoard(); else if (Q.statusTab === 'log') paintLog($('#logt')); },
     onEvent() { paintLog($('#logt')); },
   });
 

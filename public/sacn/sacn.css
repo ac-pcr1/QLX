@@ -45,7 +45,9 @@ main{padding:12px 14px;overflow:auto}
 .slotcard{display:grid;grid-template-columns:8.5rem minmax(0,1fr);grid-template-rows:repeat(7,1.35em);gap:0 12px;align-items:center;height:calc(7 * 1.35em + 16px);margin:0 0 10px;padding:8px 12px;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
 .slotcard .k{color:var(--dim);letter-spacing:.08em}
 .slotcard .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-table.t{width:100%;border-collapse:collapse;table-layout:fixed;font:12px var(--mono);font-variant-numeric:tabular-nums}
+table.t{width:100%;border-collapse:collapse;font:12px var(--mono);font-variant-numeric:tabular-nums}
+table.t .num{width:8ch;text-align:right;font-variant-numeric:tabular-nums}
+table.t .st{width:9ch}
 table.t th{font:600 10px var(--mono);letter-spacing:.08em;color:var(--dim);text-align:left;padding:4px 8px;border-bottom:1px solid var(--ln)}
 table.t td{padding:5px 8px;border-bottom:1px solid var(--p2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.t td.cid{font-size:10px;color:var(--dim)}
