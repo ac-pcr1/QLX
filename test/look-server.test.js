@@ -139,7 +139,16 @@ test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps 
   assert.match(setup, /'THIS SHOW'/);
   assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
   const app = (await get('/look/app.js')).body;
-  assert.match(app, /id: 'savebtn'/, 'a SAVE button in the top bar (EDIT and SETUP)');
+  assert.match(app, /id: 'savebtn'/, 'SAVE is on the show chip');
+  assert.match(app, /id: 'showchip'/, 'the show name and version replace the SAVE button');
+  const edited = await post('/api/cmd', { client: 'sv', mode: 'edit', line: 'LABEL LOOK day DAY TWO' });
+  assert.equal(edited.body.ok, true);
+  const mid = (await get('/api/look')).body.state.saved;
+  assert.equal(mid.rev, 1);
+  assert.ok(mid.pending >= 1, 'edits since SAVE show as a pending count');
+  const saved = await post('/api/show/save', {});
+  assert.equal(saved.body.pending, 0);
+  assert.ok(saved.body.rev >= 2);
   assert.match(app, /if \(e\.shiftKey\) Q\.saveShowAs\(\); else Q\.saveShow\(\);/, 'Ctrl+S saves, Ctrl+Shift+S saves as');
   assert.doesNotMatch(setup, /'SAVE A COPY'/, 'a copy is a download, not a save');
 });

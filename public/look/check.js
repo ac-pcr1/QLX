@@ -69,8 +69,48 @@ function wire() {
     hint.className = 'm ' + r.state;
     hint.textContent = r.state === 'error' ? r.message : '';
     hint.title = r.state === 'error' ? r.message : '';
+    const echo = $('#cmdecho');
+    if (echo && document.activeElement === inp) {
+      if (r.state === 'error') { echo.textContent = r.message || ''; echo.className = 'bad'; }
+      else if (r.state === 'ok') {
+        const n = Q.selCount?.() || 0;
+        const bits = [r.echo, n ? `${n} CH` : '', Q.destWord?.()].filter(Boolean);
+        echo.textContent = bits.length ? `→ ${bits.join(' · ')}` : '';
+        echo.className = '';
+      } else if (!line.trim()) { echo.textContent = Q.lastEcho || ''; echo.className = Q.lastEchoBad ? 'bad' : ''; }
+      else { echo.textContent = ''; echo.className = ''; }
+    }
     mark.scrollLeft = inp.scrollLeft;
+    fillAc();
   };
+  const ac = $('#cmdac');
+  const suggestions = line => {
+    const q = String(line || '').trim().toUpperCase();
+    const page = Q.hints?.(line) || [];
+    const syn = [];
+    if (q) for (const t of TOPICS) for (const s of t.syntax) {
+      const one = String(s).split('\n')[0].trim();
+      if (one.toUpperCase().startsWith(q)) syn.push(one);
+    }
+    const seen = new Set(), out = [];
+    for (const s of [...page, ...syn]) {
+      const k = s.toUpperCase();
+      if (seen.has(k) || (q && k === q)) continue;
+      seen.add(k); out.push(s);
+      if (out.length >= 6) break;
+    }
+    return out;
+  };
+  const fillAc = () => {
+    if (!ac) return;
+    const items = document.activeElement === inp ? suggestions(inp.value) : [];
+    ac.hidden = !items.length;
+    ac.replaceChildren(...items.map(s => h('button', { type: 'button', onmousedown: e => {
+      e.preventDefault(); inp.value = s; inp.dispatchEvent(new Event('input')); inp.focus();
+    } }, s)));
+  };
+  inp.addEventListener('focus', fillAc);
+  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; });
   inp.addEventListener('input', paint);
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
   // Runs before app.js's Enter handler (capture): a wrong or unfinished line doesn't send.
@@ -82,7 +122,10 @@ function wire() {
       e.preventDefault(); e.stopImmediatePropagation();
       inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
       held = true;
-      if (r.state === 'incomplete') { hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message; }
+      if (r.state === 'incomplete') {
+        hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message;
+        const echo = $('#cmdecho'); if (echo) { echo.textContent = r.message || ''; echo.className = ''; }
+      }
       return;
     }
     if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(inp.value.replace(/^\s*(HELP|\?)\s*/i, '')); inp.value = ''; paint(); }

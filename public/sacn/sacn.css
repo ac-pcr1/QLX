@@ -8,6 +8,8 @@ body{overflow:hidden}
 #hdr .sp{flex:1}
 .ok{color:var(--live)} .bad{color:#ff8a80} .warn{color:var(--warn)}
 #wrap{display:grid;grid-template-columns:260px 1fr;height:calc(100% - 44px)}
+html.embed #hdr{display:none}
+html.embed #wrap{height:100%}
 #ulist{border-right:1px solid var(--ln);padding:12px;overflow:auto;background:var(--p1)}
 #ulist form{display:flex;gap:6px;margin-bottom:10px}
 #ulist input{width:100%;min-width:0}

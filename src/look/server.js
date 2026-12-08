@@ -112,6 +112,12 @@ export async function startLookServer(opts = {}) {
   // Show history: the show as it was before an edit (at most one copy a minute) and before every IMPORT and RESTORE,
   // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
   const histDir = `${base}.history`;
+  // Show chip: vN is the revision at the last SAVE. Edits since then are pending, shown as +N (amber text).
+  const revPath = `${base}.rev.json`;
+  const loadedRev = readJson(revPath);
+  let revInfo = loadedRev && Number.isInteger(loadedRev.rev) && Number.isInteger(loadedRev.saved) && loadedRev.rev >= loadedRev.saved ? loadedRev : { rev: 1, saved: 1 };
+  const writeRev = () => { try { writeJsonAtomic(revPath, revInfo); } catch (e) { warn(`rev: ${e.message}`); } };
+  const revFields = () => ({ rev: revInfo.saved, pending: Math.max(0, revInfo.rev - revInfo.saved) });
   let lastDoc = loaded.doc, lastSnap = 0;
   // A named version (SAVE AS) ends .named.qlx.json and is never pruned; the rest keep the newest 100.
   const snapshot = (doc, why = 'auto', named = false) => {
@@ -144,7 +150,7 @@ export async function startLookServer(opts = {}) {
   const dialPos = new Map();
 
   // Every change is written to the show file as it happens. ABOUT and SETUP > SHOW say when, and say so if it failed.
-  let saveInfo = { at: (() => { try { return fs.statSync(showPath).mtime.toISOString(); } catch { return null; } })(), ok: true, message: null };
+  let saveInfo = { at: (() => { try { return fs.statSync(showPath).mtime.toISOString(); } catch { return null; } })(), ok: true, message: null, ...revFields() };
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
     onLog: e => {
@@ -155,7 +161,8 @@ export async function startLookServer(opts = {}) {
       warnings = w;
       if (lastDoc && lastDoc !== d && Date.now() - lastSnap > 60_000) snapshot(lastDoc, 'auto');
       lastDoc = d;
-      try { writeJsonAtomic(showPath, d); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      revInfo.rev++; writeRev();
+      try { writeJsonAtomic(showPath, d); saveInfo = { at: new Date().toISOString(), ok: true, message: null, ...revFields() }; }
       catch (e) { warn(`Show not saved: ${e.message}`); saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; }
       showChanged();
     },
@@ -565,7 +572,7 @@ export async function startLookServer(opts = {}) {
     // SAVE: write the show file again and keep a copy in HISTORY. No PIN: it changes nothing.
     'GET /api/show/saved': () => ({ ok: true, file: showPath, ...saveInfo }),
     'POST /api/show/save': () => {
-      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      try { writeJsonAtomic(showPath, engine.doc); revInfo.saved = revInfo.rev; writeRev(); saveInfo = { at: new Date().toISOString(), ok: true, message: null, ...revFields() }; }
       catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
       const kept = snapshot(engine.doc, 'saved');
       lastState = -1;
@@ -575,7 +582,7 @@ export async function startLookServer(opts = {}) {
     'POST /api/show/saveas': (q, b) => {
       const name = String(b.name ?? '').trim().slice(0, 48);
       if (!/[a-z0-9]/i.test(name)) return { ok: false, message: 'NAME REQUIRED' };
-      try { writeJsonAtomic(showPath, engine.doc); saveInfo = { at: new Date().toISOString(), ok: true, message: null }; }
+      try { writeJsonAtomic(showPath, engine.doc); revInfo.saved = revInfo.rev; writeRev(); saveInfo = { at: new Date().toISOString(), ok: true, message: null, ...revFields() }; }
       catch (e) { saveInfo = { ...saveInfo, ok: false, message: `NOT SAVED: ${e.code || e.message}` }; lastState = -1; return { ok: false, message: saveInfo.message }; }
       const kept = snapshot(engine.doc, name, true);
       lastState = -1;
