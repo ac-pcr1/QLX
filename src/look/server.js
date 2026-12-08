@@ -544,7 +544,15 @@ export async function startLookServer(opts = {}) {
       const order = new Map(Object.values(engine.show.spaces).flatMap(S => S.fixtures).map((f, i) => [f, i]));
       const fixtures = Object.keys(per).filter(f => engine.show.fixtures[f]).sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
       const used = new Set(fixtures.flatMap(f => [...Object.keys(per[f]), ...Object.keys(byTypeOf(f))]));
+      const mentions = (node, pid) => {
+        if (!node || typeof node !== 'object') return false;
+        if (node.preset === pid) return true;
+        return (Array.isArray(node) ? node : Object.values(node)).some(v => mentions(v, pid));
+      };
+      const named = (bag, only) => Object.entries(bag || {}).filter(([, v]) => mentions(only ? v?.[only] : v, id)).map(([, v]) => v.name).filter(Boolean);
+      const doc = engine.doc || {};
       return { ok: true, id, name: P.name ?? id, number: P.number ?? null, palette: P.palette ?? 'all', gel: P.gel ?? null,
+        usedBy: { looks: named(doc.looks, 'set'), overlays: named(doc.overlays, 'set'), fx: named(doc.fx) },
         // Columns grouped INTENSITY, COLOUR, OTHER (zoom, strobe, raw slots…), each in a set order.
         params: [...used].sort((a, b) => CLS[classOf(a)] - CLS[classOf(b)] || (PARAMS.indexOf(a) + 1 || 99) - (PARAMS.indexOf(b) + 1 || 99) || a.localeCompare(b)),
         classes: Object.fromEntries([...used].map(p => [p, classOf(p)])),
