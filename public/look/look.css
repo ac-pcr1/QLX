@@ -87,6 +87,33 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .board .safebtn{min-width:10ch}
 .board .gm .mini{min-width:15ch}
 #stat{white-space:nowrap}
+#linkchip{flex:none;padding:6px 8px;white-space:nowrap;font:600 10px var(--mono);letter-spacing:.04em}
+#linkchip::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--air)}
+#linkchip[data-connected=true]::before{background:var(--live)}
+#linkchip[aria-pressed=true]{border-color:var(--sel);color:var(--tx)}
+#panelclock{white-space:nowrap;font-size:11px}
+.diagnostics{height:100%;display:flex;flex-direction:column;min-width:0}
+.diag-header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.diag-header .hd{margin:0;color:var(--tx)}
+.diag-header button{min-height:32px;white-space:nowrap}
+.diag-body{flex:1;min-height:0;min-width:0;overflow:auto}
+.diag-body:focus-visible{outline:1px solid var(--sel);outline-offset:-1px}
+.diagnostics h2.hd{margin:0 0 8px;text-transform:none}
+.diag-overview,.diag-health{display:grid;gap:12px}
+.diag-health{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.diag-health .panel{min-width:0;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
+.diag-scroll{overflow:auto}
+.diag-scroll table{min-width:640px}
+.diag-scroll tbody th{color:var(--tx);letter-spacing:normal}
+.diag-scroll .diag-num{text-align:right;font-variant-numeric:tabular-nums}
+.diag-scroll .tag+.tag{margin-left:4px}
+.diag-note{margin-bottom:8px;font-size:11px}
+.diag-note:empty{margin:0}
+.diag-error{color:#ff8a80}
+.diag-warn{color:var(--warn)}
+.diag-monitor{display:block;width:100%;height:100%;border:0}
+@media(max-width:1100px){#panelclock{display:none}}
+@media(pointer:coarse){#linkchip,.diag-header button{min-height:44px}}
 /* Look buttons in a grid that grows with the board: wider board, wider and larger buttons (cqi = % of the board). */
 .board .lk{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(86px,14cqi),1fr));gap:6px}
 .board .lk button{min-width:0;padding:10px 10px;font:600 clamp(12px,1.3cqi,18px) var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

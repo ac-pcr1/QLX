@@ -5,6 +5,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
   const qs = new URLSearchParams(location.search);
+  if (qs.get('embed') === '1') document.body.classList.add('sacn-embed');
   let sel = +(qs.get('u') || store.get('qlx.sacn.u') || 0) || null;
   let fmt = store.get('qlx.sacn.fmt') || 'pct', view = store.get('qlx.sacn.view') || 'lvl';
   let snap = null, hov = -1, ws = null;
@@ -106,7 +107,7 @@
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'sacn') { snap = m; render(); } };
     ws.onclose = () => { $('#link').innerHTML = '<span class="bad">NO SERVER</span>'; setTimeout(connect, 1500); };
   }
-  fetch('/api/sacn').then(r => r.json()).then(r => { if (!r.ok) $('#tot').innerHTML = `<span class="warn">${esc(r.message)}</span>`; }).catch(() => {});
+  fetch('/api/sacn').then(r => r.json()).then(r => { if (!r.ok) $('#tot').innerHTML = `<span class="warn">${esc(r.message === 'SACN MONITOR OFF' ? 'sACN MONITOR OFF' : r.message)}</span>`; }).catch(() => {});
   $('#watch').onsubmit = async e => {
     e.preventDefault();
     const u = +$('#wu').value;

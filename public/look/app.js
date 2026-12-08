@@ -6,8 +6,8 @@
 // same parser as the terminal CLI (POST /api/cmd). The server prints each command back as the line it stands for,
 // and the bar shows it, so a button reads the same as typing it.
 //
-// RUN: PLAYBACK, STAGE, LOG. Typing on RUN pages goes into MANUAL.
-// EDIT: PROGRAMMER, LIBRARY (looks, overlays, FX), GROUPS, PALETTES, STAGE, LOG. Typing goes into the PROGRAMMER.
+// RUN: PLAYBACK, STAGE. Typing on RUN pages goes into MANUAL.
+// EDIT: PROGRAMMER, LIBRARY (looks, overlays, FX), GROUPS, PALETTES, STAGE. Typing goes into the PROGRAMMER.
 // SETUP (the shared Setup PIN): CONFIG, TRIGGERS, TSL, PATCH. Nothing else asks for the PIN.
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -32,7 +32,7 @@
 
   const Q = {
     $, h, store, client,
-    show: null, state: null, connected: false, events: [], levels: {}, levelsStage: false,
+    show: null, state: null, connected: false, levels: {}, levelsStage: false,
     mode: session.get('qlx.mode') || (/\/setup\/?$/.test(location.pathname) ? 'setup' : 'run'),
     page: null, setupKey: session.get('qlx.setup'), setupOk: false,
     space: store.get('qlx.space'),
@@ -68,8 +68,8 @@
   };
   Q.pageHint = () => `${PAGE_HINT[Q.page] ? PAGE_HINT[Q.page] + ' · ' : ''}F1 HELP`;
   const NAV = {
-    run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK'], ['log', 'LOG']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE'], ['log', 'LOG']],
+    run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   Q.page = session.get(`qlx.page.${Q.mode}`) || NAV[Q.mode][0][0];
@@ -337,7 +337,6 @@
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
-      else if (m.type === 'event') { Q.events.push(m.event); if (Q.events.length > 500) Q.events.shift(); Q.pages[Q.page]?.onEvent?.(m.event); }
       else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
     };
     ws.onclose = () => { Q.connected = false; renderStat(); setTimeout(connect, 1500); };
@@ -347,7 +346,6 @@
     Q.show = r.show; Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
-    if (!Q.events.length) Q.events = await Q.call('GET', '/api/log?n=300');
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     built = false; Q.syncBar(); Q.render(true);
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
@@ -361,7 +359,17 @@
     Q.page = session.get(`qlx.page.${mode}`) || NAV[mode][0][0];
     built = false; Q.syncBar(); Q.render(true);
   };
-  Q.go = id => { Q.page = id; session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  Q.go = id => { Q.page = id; if (id !== 'diagnostics') session.set(`qlx.page.${Q.mode}`, id); Q.render(true); };
+  let diagnosticsReturn;
+  Q.toggleDiagnostics = () => {
+    if (Q.page === 'diagnostics') {
+      Q.page = diagnosticsReturn || NAV[Q.mode][0][0];
+      Q.render(true);
+    } else {
+      diagnosticsReturn = Q.page;
+      Q.go('diagnostics');
+    }
+  };
   // FULL SCREEN playback (run.js). Kept per browser, so a monitor given over to lighting comes back to it after a
   // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
   Q.full = store.get('qlx.full') === '1';
@@ -421,7 +429,8 @@
           h('span', { class: 'appmark' }, 'QLX'),
           spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
             spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
-          h('div', { id: 'stat' })),
+          h('div', { id: 'stat' }),
+          diagnosticsButton()),
         h('div', { id: 'page' }));
       built = true;
       return;
@@ -435,17 +444,20 @@
           h('button', { class: Q.mode === id ? 'sel' : '', title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
         h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
           Q.about?.viewer === false ? null : h('a', { class: 'navlink', href: '/viewer', target: '_blank', title: 'Studio viewer: the rig in 3D, live' }, 'VIEWER'),
-          h('a', { class: 'navlink', href: '/sacn', target: '_blank', title: 'sACN on the network: sources, universes, levels' }, 'SACN'),
-          h('a', { class: 'navlink', href: '/status', target: '_blank' }, 'STATUS'),
           h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
           h('button', { class: 'navlink', 'data-p': 'about', id: 'aboutnav', title: 'Version, build and updates', onclick: () => Q.go('about') }, 'ABOUT'),
           Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
         h('div', { id: 'stat' }),
+        diagnosticsButton(),
+        h('span', { id: 'panelclock', class: 'm dim' }),
         Q.mode !== 'run' ? h('button', { id: 'savebtn', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null,
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
       h('div', { id: 'page' }),
       cmdBar());
     built = true;
+  }
+  function diagnosticsButton() {
+    return h('button', { id: 'linkchip', type: 'button', onclick: Q.toggleDiagnostics });
   }
   function renderStat() {
     const el = $('#stat'); if (!el) return;
@@ -466,22 +478,31 @@
       progFix ? h('span', { class: 'progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
         h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
         h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×')) : null,
-      man ? h('span', { class: 'chipm' }, `M ${man}`) : null,
-      h('span', { class: Q.connected ? 'ok' : 'bad' }, Q.connected ? 'LINK' : 'NO LINK'),
-      h('span', { class: 'm' }, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))].filter(Boolean));
+      man ? h('span', { class: 'chipm' }, `M ${man}`) : null].filter(Boolean));
+    const chip = $('#linkchip'), active = Q.page === 'diagnostics';
+    const linkLabel = `${Q.connected ? 'LINK' : 'NO LINK'} · DIAGNOSTICS`;
+    if (chip.textContent !== linkLabel) chip.textContent = linkLabel;
+    chip.dataset.connected = String(Q.connected);
+    chip.setAttribute('aria-pressed', String(active));
+    chip.title = active ? 'Return to the previous panel' : 'Open Diagnostics';
+    const clock = $('#panelclock');
+    if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
   let pending = false, force = false;
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (Q.page !== 'about' && !NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
-    if (!built || document.body.classList.contains('phone') !== Q.phone) build();
+    if (!['about', 'diagnostics'].includes(Q.page) && !NAV[Q.mode].some(([id]) => id === Q.page)) Q.page = NAV[Q.mode][0][0];
+    if (!built || document.body.classList.contains('phone') !== Q.phone) {
+      Q.pages[$('#page')?.dataset.p]?.leave?.();
+      build();
+    }
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -575,18 +596,6 @@
       const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase())));
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
-
-  // ---------- LOG ----------
-  Q.addPage('log', {
-    mount(root) { root.append(h('div', { class: 'pad' }, h('div', { class: 'hd' }, 'TRIGGER LOG', h('span', { class: 'r' }, 'every input, mapped or not')), h('table', { class: 't log', id: 'logt' }))); },
-    render() {
-      const t = $('#logt'); if (!t) return;
-      t.replaceChildren(h('tr', {}, ['TIME', 'INPUT', 'FROM', 'COMMAND', 'RESULT'].map(x => h('th', {}, x))),
-        ...Q.events.slice(-300).reverse().map(e => h('tr', { class: e.ok ? '' : 'refused' },
-          h('td', {}, new Date(e.at).toLocaleTimeString()), h('td', {}, e.input), h('td', { class: 'dim' }, e.by), h('td', {}, e.line), h('td', {}, e.message))));
-    },
-    onEvent() { Q.render(); },
-  });
 
   // ---------- ABOUT ----------
   // Version, build, where it runs, and the release check (AC, Dec 6). The check only reads the git remote.

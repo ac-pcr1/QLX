@@ -157,9 +157,15 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     assert.equal(msgs.render[0].look, look); assert.equal(msgs.render[0].i.length, sp.fixtures.length); assert.equal(msgs.render[0].c.length, sp.fixtures.length);
     assert.equal(msgs.render[1].error, 'NO SUCH SPACE OR LOOK');
     const html = await (await fetch(base + '/')).text();
-    assert.ok(html.includes('/look/app.js'));
+    assert.ok(html.includes('/look/diagnostics.js'));
     const app = await (await fetch(base + '/look/app.js')).text();
-    assert.match(app, /href: '\/viewer'/); assert.match(app, /href: '\/sacn'/);
+    assert.match(app, /href: '\/viewer'/);
+    assert.match(app, /· DIAGNOSTICS/);
+    const diagnostics = await (await fetch(base + '/look/diagnostics.js')).text();
+    assert.match(diagnostics, /src: '\/sacn\?embed=1'/);
+    const embed = await fetch(base + '/sacn?embed=1');
+    assert.equal(embed.status, 200);
+    assert.match(await embed.text(), /id="grid" role="grid"/);
   } finally { await s.close(); }
 });
 

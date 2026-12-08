@@ -1,6 +1,6 @@
-# VIEWER and SACN pages
+# Viewer and sACN
 
-Both run on the look server (`node src/look/server.js`), open from the panel's top bar (VIEWER, SACN) or directly, and are read only.
+Both run on the look server (`node src/look/server.js`) and can be opened directly. In the panel, VIEWER opens the rig in 3D. LINK · DIAGNOSTICS opens Overview, with sACN and Trigger Log beside it. Diagnostics does not change lighting output.
 
 ## VIEWER: `/viewer`
 The rig in 3D, on the look server's live levels (`{ type: 'levels' }` on `/ws`, 10 per second).
@@ -35,7 +35,7 @@ fixtures, floor to just over the steel). Rerun the tool after an update to get t
 HUD: WALLS and GRID hide the studio walls and the grid and steel; X-RAY (X) makes the walls, grid and set scenery
 see-through, leaving the floor and desks solid so the light landing on them shows.
 
-## SACN: `/sacn`
+## sACN: `/sacn`
 sACN View style monitor. The look server listens on UDP 5568: the show's universes, any universe added with WATCH, and the discovery group (239.255.250.214). This box's own stream comes from the output tap, so it shows with unicast output too; ON WIRE says whether it is also heard on the network.
 - UNIVERSES: live sources, top priority, packets/s; MERGE (two or more sources at the top priority), PAP, SYNC, PREVIEW, DISC (announced, not heard).
 - Slot grid: LEVEL (%, DMX, HEX), PRIORITY (per slot, after per-address priority), SOURCE (winning source). Merge as a receiver: highest priority, HTP between equals, PAP 0 = not driven.
