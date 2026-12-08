@@ -10,7 +10,7 @@
 //   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
 //   item      := CH n [THRU n | THRU THRU] | n [THRU n | TT] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
-//   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
+//   level     := n | +n | -n | +n% | -n% | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
@@ -46,6 +46,7 @@ import { libraryNumberOk, libraryNumberText } from '../library-numbers.js';
 const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity' && p !== 'x' && p !== 'y').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
 const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
+const SIGNED_PERCENT = /^[+-](\d+(\.\d*)?|\.\d+)%$/;
 const RANGE = /^(\d+)-(\d+)$/;
 const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -74,7 +75,7 @@ export function tokenize(line) {
     w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
     // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
-    // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.
+    // A sign before a digit keeps its meaning: AT +10 / -10 nudges by points, 101-110 is a range.
     // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
     const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@|\+|-(?=[A-Za-z])/g)];
     const last = all[all.length - 1]?.[0] ?? '';
@@ -90,7 +91,9 @@ export function tokenize(line) {
       if (tail) { push(tail[0], a + tail.index, b); if (/^l$/i.test(tail[0])) names = true; }
       continue;
     }
-    if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
+    if (/^@./.test(w) || (/^a/i.test(w) && SIGNED_PERCENT.test(w.slice(1)))) {
+      push(w[0], a, a + 1); w = w.slice(1); a += 1;
+    }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
     if (/^TT$/i.test(w)) { push('THRU', a, b); push('THRU', a, b); continue; }
     push(w, a, b);
@@ -203,6 +206,10 @@ export function parse(line, ctx, show) {
       if (u === 'OUT') return 0;
       if (tok != null && NUM.test(tok)) { const v = +tok; if (v > 100) fail(`BAD LEVEL ${tok}`); return v; }
       if (allowRel && tok != null && SIGNED.test(tok)) return { rel: +tok };
+      if (allowRel && SIGNED_PERCENT.test(tok)) {
+        const percent = Number(tok.slice(0, -1));
+        if (Number.isFinite(percent)) return { relPercent: percent || 0 };
+      }
       fail(`BAD LEVEL ${tok == null ? '' : tok.toUpperCase()}`.trim());
     };
     const time = tok => {
@@ -581,7 +588,7 @@ export function parse(line, ctx, show) {
         next(); lastType = 'ch';
         const a = next();
         if (a == null) fail('FIX WHAT');
-        if (/^\d+$/.test(a)) item = numberItem(a);
+        if (/^\d+$/.test(a)) item = pw() !== 'THRU' && Object.hasOwn(show.fixtures, a) ? `fix:${a}` : numberItem(a);
         else { const id = findFixture(show, a); if (!id) fail(`NO FIX ${a.toUpperCase()}`); item = `fix:${id}`; }
       } else if (k === 'GROUP') {
         next(); lastType = 'group';

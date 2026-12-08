@@ -93,10 +93,10 @@
     if (r.status === 403 && out.setup === false && Q.setupOk) Q.lock('SETUP LOCKED: UNLOCK AGAIN');
     return out;
   };
-  // Run typed commands (what every button does). The result and the line it stands for go on the bar.
+  // Structured control commands use the server's canonical print path, just like typed commands.
   Q.send = async (cmds, { quiet = false } = {}) => {
     const list = Array.isArray(cmds) ? cmds : [cmds], k = tapKey;
-    const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel' });
+    const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel', mode: Q.mode, space: Q.space });
     if (k) mark(k, r.ok === false ? 'bad' : 'sent', r.ok === false ? 1200 : 600);
     if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
     return r;
@@ -166,27 +166,49 @@
   }, true);
   // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
   let barQueue = Promise.resolve();
-  const barRequest = (fields = {}) => {
+  const barRequest = (fields = {}, shouldSend = () => true) => {
     const body = { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...fields };
-    const request = barQueue.then(() => Q.call('POST', '/api/cmd', body));
+    const request = barQueue.then(() => shouldSend() ? Q.call('POST', '/api/cmd', body) : null);
     barQueue = request.catch(() => {});
     return request;
   };
-  Q.line = async (line, extra = {}) => {
+  Q.line = async (line, extra = {}, { quiet = false, shouldSend } = {}) => {
     const space = Q.space;
-    const r = await barRequest({ line, ...extra });
+    const r = await barRequest({ line, ...extra }, shouldSend);
+    if (!r) return null;
     if (r.bar) Q.bar = r.bar;
     if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.dispatchEvent(new Event('input')); i.focus(); } return r; }
     if (r.help) Q.help?.(r.topic || '');
-    Q.showResult(r.echo || line, r.help ? { ...r, message: 'HELP' } : r);
+    if (!quiet || r.ok === false) Q.showResult(r.echo ?? line, r.help ? { ...r, message: 'HELP' } : r);
+    renderQuestion(r.ask);
     if (Q.space === space && r.bar?.space && r.bar.space !== space) Q.setSpace(r.bar.space, false);
     if (r.opened && r.bar?.space === Q.space) Q.pages.library?.onOpen(r.opened);
     Q.render();
     return r;
   };
   Q.parse = (line, opts = {}) => Q.call('POST', '/api/parse', { line, space: Q.space, ...opts });
-  Q.syncBar = async fields => { const r = await barRequest(fields); if (r.bar) { Q.bar = r.bar; Q.render(); } };
-  Q.setSpace = (id, sync = true) => { Q.space = id; store.set('qlx.space', id); if (sync) Q.syncBar(); Q.render(true); };
+  Q.syncBar = async fields => { const r = await barRequest(fields); if (r.bar) { Q.bar = r.bar; Q.render(); } return r; };
+  let latestLibrarySelection;
+  Q.syncLibrarySelection = async (librarySelection, { expectedOpen, expectedShow, isCurrent }) => {
+    const token = latestLibrarySelection = {};
+    const current = () => token === latestLibrarySelection && isCurrent();
+    const input = $('#cmdline');
+    if (input?.value && input.value === Q.posted) {
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    }
+    try {
+      const r = await barRequest({ mode: undefined, space: undefined, librarySelection, expectedOpen, expectedShow }, current);
+      if (!r || !current()) return;
+      if (r.bar) { Q.bar = r.bar; Q.render(); }
+      if (!r.ok) Q.toast(r.message || 'COULD NOT SELECT CHANNELS', true);
+    } catch { if (current()) Q.toast('COULD NOT SELECT CHANNELS — CHECK CONNECTION', true); }
+  };
+  Q.setSpace = (id, sync = true, announce = sync) => {
+    const changed = Q.space !== id;
+    Q.space = id; store.set('qlx.space', id); if (sync) Q.syncBar(); Q.render(true);
+    if (announce && changed) Q.feedback(`HOME SPACE · ${Q.spaceOf()?.name || id}`);
+  };
   Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
   Q.toast = (msg, err = false) => {
     let t = $('#toast'); if (!t) document.body.append(t = h('div', { id: 'toast', class: 'toast', hidden: true }));
@@ -270,7 +292,10 @@
   let selAnchor = null;
   Q.selModes = () => h('div', { class: 'seg selmode', title: 'ONE replaces the selection. ADD toggles one, same as Ctrl+click. THRU selects from the last tap through this one, same as Shift+click.' },
     [['one', 'ONE', 'Replace the selection'], ['add', 'ADD', 'Toggle one. Same as Ctrl+click'], ['thru', 'THRU', 'From the last tap through this one. Same as Shift+click']].map(([id, label, title]) =>
-      h('button', { class: Q.selMode === id ? 'sel' : '', title, onclick: () => { Q.selMode = id; store.set('qlx.selmode', id); Q.render(); } }, label)));
+      h('button', { class: Q.selMode === id ? 'sel' : '', title, onclick: () => {
+        if (Q.selMode === id) return;
+        Q.selMode = id; store.set('qlx.selmode', id); Q.feedback(`SELECTION MODE · ${label}`); Q.render();
+      } }, label)));
   const fixWord = id => (/^\d+$/.test(String(id)) ? `CH ${id}` : `FIX ${id}`);
   Q.pick = (e, id, order, word = fixWord, on = null) => {
     const thru = e.shiftKey || (!e.ctrlKey && !e.metaKey && Q.selMode === 'thru');
@@ -308,7 +333,11 @@
     if (!cols[st.key]) st = dflt;
     return {
       head: (key, label, cls = '') => h('th', { class: `sort ${cls}` + (st.key === key ? ' on' : ''), title: `Sort by ${label.toLowerCase()}`,
-        onclick: () => { st = { key, dir: st.key === key ? -st.dir : 1 }; store.set(`qlx.sort.${name}`, JSON.stringify(st)); redraw(); } },
+        onclick: () => {
+          st = { key, dir: st.key === key ? -st.dir : 1 };
+          store.set(`qlx.sort.${name}`, JSON.stringify(st));
+          Q.feedback(`${name} SORT · ${label} ${st.dir === 1 ? 'ASCENDING' : 'DESCENDING'}`); redraw();
+        } },
         label, h('i', {}, st.key === key ? (st.dir > 0 ? ' ▲' : ' ▼') : '')),
       apply: rows => rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => st.dir * cols[st.key](a, b) || i - j).map(([r]) => r),
     };
@@ -349,13 +378,14 @@
     const r = await Q.call('GET', '/api/demos');
     if (!r.ok) return Q.toast(r.message || 'NO DEMOS', true);
     first = first && r.firstStart;
-    const done = async (res, d) => {
+    const done = (label, res, d) => {
+      Q.actionResult(label, res);
       if (!res.ok) return Q.toast(res.message, true);
       d.close(); Q.toast(res.message); Q.doc = null; Q.render(true);
     };
     const open = async (x, d) => {
       if (!first && !await Q.confirm(`Open demo ${x.name.toUpperCase()}? Current show saved to HISTORY.`, 'OPEN', true)) return;
-      done(await Q.call('POST', '/api/show/demo', { id: x.id }), d);
+      done('OPEN DEMO', await Q.call('POST', '/api/show/demo', { id: x.id }), d);
     };
     const showName = h('input', { class: 'm', placeholder: 'SHOW NAME' }), spaceName = h('input', { class: 'm', placeholder: 'SPACE NAME (STUDIO, STAGE)' });
     const d = h('dialog', { class: 'demos' },
@@ -366,7 +396,7 @@
         h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
         r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
       first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
-        h('button', { class: 'on', onclick: async () => done(await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
+        h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
@@ -374,27 +404,63 @@
   Q.name = (kind, id) => (id == null ? 'HOME' : ({ look: Q.show.looks, overlay: Q.show.overlays, fx: Q.show.fx, group: Q.show.groups, preset: Q.show.presets }[kind]?.[id]?.name || id));
   Q.spaceState = id => Q.state?.spaces[id] || {};
 
-  // ---------- live feed ----------
-  let ws, wantLevels = null;
-  Q.wantLevels = (spaces, stage = false) => {
-    wantLevels = spaces?.length ? { spaces, stage } : null;
-    Q.levelsStage = stage;
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage }));
+  // Swatches may fall back to emitter brightness on fixtures without an intensity parameter.
+  Q.hasIntensity = id => Q.show?.fixtures[id]?.params.includes('intensity');
+  Q.intensityDirection = (before, now) => !Number.isFinite(before) || !Number.isFinite(now) || before === now
+    ? '' : now > before ? 'up' : 'down';
+  Q.intensityMark = direction => direction === 'up' ? '↑' : direction === 'down' ? '↓' : '';
+  Q.intensityLabel = direction => direction === 'up' ? 'Intensity rising' : direction === 'down' ? 'Intensity falling' : '';
+  Q.paintIntensity = (el, text, direction) => {
+    if (el.dataset.levelText === text && (el.dataset.intensityDirection || '') === direction) return;
+    el.dataset.levelText = text;
+    if (direction) el.dataset.intensityDirection = direction;
+    else delete el.dataset.intensityDirection;
+    el.replaceChildren(text);
+    if (direction) el.append(h('span', { 'aria-hidden': 'true' }, ` ${Q.intensityMark(direction)}`),
+      h('span', { class: 'intensity-sr' }, `, ${Q.intensityLabel(direction)}`));
   };
+
+  // ---------- live feed ----------
+  let ws, wantLevels = null, levelKey = '';
+  const resetLevels = () => { Q.levels = {}; Q.priorLevels = {}; };
+  resetLevels();
+  Q.wantLevels = (spaces, stage = false) => {
+    const subscription = spaces?.length ? { spaces, stage } : null;
+    const key = subscription ? JSON.stringify(subscription) : '';
+    if (key === levelKey) return;
+    levelKey = key; wantLevels = subscription;
+    resetLevels();
+    sendLevelSubscription();
+  };
+  function sendLevelSubscription() {
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage: wantLevels?.stage ?? false }));
+  }
+  function receiveLevels(frame) {
+    if (!wantLevels || frame.stage !== wantLevels.stage) return false;
+    const spaces = Object.fromEntries(wantLevels.spaces.filter(id => Object.hasOwn(frame.spaces, id)).map(id => [id, frame.spaces[id]]));
+    if (!Object.keys(spaces).length) return false;
+    Q.priorLevels = Q.levels;
+    Q.levels = spaces;
+    return true;
+  }
+  function setShow(show) {
+    if (show.seq !== Q.show?.seq) resetLevels();
+    Q.show = show;
+  }
   const connect = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { Q.connected = true; if (wantLevels) Q.wantLevels(wantLevels.spaces, wantLevels.stage); load(); };
+    ws.onopen = () => { Q.connected = true; sendLevelSubscription(); load(); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
-      else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
-      else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
+      else if (m.type === 'show') { setShow(m.show); Q.doc = null; Q.render(true); }
+      else if (m.type === 'levels' && receiveLevels(m)) Q.pages[Q.page]?.onLevels?.();
     };
-    ws.onclose = () => { Q.connected = false; renderStat(); setTimeout(connect, 1500); };
+    ws.onclose = () => { Q.connected = false; resetLevels(); Q.render(); setTimeout(connect, 1500); };
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
-    Q.show = r.show; Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
+    setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
@@ -406,14 +472,20 @@
 
   // ---------- modes and setup ----------
   Q.setMode = async mode => {
+    const changed = Q.mode !== mode;
+    const page = pageFor(mode);
+    if (!changed && Q.page === page) return;
     Q.mode = mode; session.set('qlx.mode', mode);
-    Q.page = pageFor(mode);
+    Q.page = page;
     built = false; Q.syncBar(); Q.render(true);
+    Q.feedback(changed ? `MODE · ${mode}` : `VIEW · ${page}`);
   };
   Q.go = id => {
+    const changed = Q.page !== id;
     Q.page = id;
     if (isModePage(Q.mode, id)) session.set(`qlx.page.${Q.mode}`, id);
     Q.render(true);
+    if (changed) Q.feedback(`VIEW · ${NAV[Q.mode].find(([page]) => page === id)?.[1] || id}`);
   };
   let diagnosticsReturn;
   Q.openDiagnostics = (tab = 'overview') => {
@@ -431,8 +503,7 @@
   Q.openStatus = tab => Q.openDiagnostics(tab === 'log' ? 'log' : 'sacn');
   Q.toggleDiagnostics = () => {
     if (Q.page === 'diagnostics') {
-      Q.page = diagnosticsReturn || pageFor(Q.mode);
-      Q.render(true);
+      Q.go(diagnosticsReturn || pageFor(Q.mode));
     } else {
       Q.openDiagnostics();
     }
@@ -441,9 +512,11 @@
   // reload; the browser's own full screen needs a click, so after a reload it is the layout only (F11 for the rest).
   Q.full = store.get('qlx.full') === '1';
   Q.setFull = on => {
+    if (Q.full === !!on) return;
     Q.full = !!on; store.set('qlx.full', Q.full ? '1' : '0');
     if (Q.full) { if (Q.mode !== 'run') { Q.mode = 'run'; session.set('qlx.mode', 'run'); built = false; } Q.page = 'playback'; session.set('qlx.page.run', 'playback'); document.documentElement.requestFullscreen?.().catch(() => {}); }
     else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    Q.feedback(`FULL-SCREEN PLAYBACK · ${Q.full ? 'ON' : 'OFF'}`);
     Q.render(true);
   };
   // Leaving the browser's full screen (Escape, F11) leaves the mode too.
@@ -453,6 +526,7 @@
   // HISTORY. Every change is already saved as it is made; this is the one to press before walking away.
   Q.saveShow = async () => {
     const r = await Q.call('POST', '/api/show/save');
+    Q.actionResult('SAVE SHOW', r);
     if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
     if (Q.state) Q.state.saved = { at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending };
     Q.toast(`SAVED ${new Date(r.at).toLocaleTimeString()}`);
@@ -464,6 +538,7 @@
     const name = await Q.prompt('Save as a named version. Name:', Q.show?.name || '');
     if (!name) return;
     const r = await Q.call('POST', '/api/show/saveas', { name });
+    Q.actionResult('SAVE SHOW AS', r);
     if (!r.ok) return Q.toast(r.message || 'NOT SAVED', true);
     if (Q.state) Q.state.saved = { at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending };
     Q.toast(r.message);
@@ -478,10 +553,12 @@
     if (Q.setupKey) Q.call('POST', '/api/setup/lock', {}).catch(() => {});
     Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false;
     if (msg) Q.toast(msg, true);
+    Q.feedback(`SETUP · ${msg ? 'SESSION EXPIRED' : 'LOCKED'}`, !!msg);
     Q.render(true);
   };
   async function unlock(pin) {
     const r = await Q.call('POST', '/api/setup/unlock', { pin });
+    Q.feedback(`SETUP · ${r.ok ? 'UNLOCKED' : 'UNLOCK REFUSED'}`, !r.ok);
     if (!r.ok) return r;
     Q.setupKey = r.key; Q.setupOk = true; session.set('qlx.setup', r.key); built = false; Q.render(true);
     return r;
@@ -504,12 +581,14 @@
         h('button', { onclick: async () => {
           if (!await Q.confirm(x.named ? `Open version ${String(x.why).toUpperCase()}?` : 'RESTORE THIS COPY?', x.named ? 'OPEN' : 'RESTORE', true)) return;
           const r = await Q.call('POST', '/api/show/restore', { file: x.file });
+          Q.actionResult(x.named ? 'OPEN SHOW VERSION' : 'RESTORE SHOW COPY', r);
           if (!r.ok) return Q.toast(r.message, true);
           Q.toast(r.message); d.close();
         } }, x.named ? 'OPEN' : 'RESTORE'))) : h('div', { class: 'dim m' }, 'NONE')),
       h('menu', {}, h('button', { onclick: () => d.close() }, 'CLOSE')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
+    Q.feedback('SHOW HISTORY · OPENED');
   }
 
   // ---------- shell ----------
@@ -532,7 +611,8 @@
             spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
           h('div', { id: 'stat' }),
           diagnosticsButton()),
-        h('div', { id: 'page' }));
+        h('div', { id: 'page' }),
+        compactFeedback());
       built = true;
       return;
     }
@@ -556,7 +636,7 @@
         Q.mode !== 'run' ? h('button', { id: 'savebtn', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null,
         Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
       h('div', { id: 'page' }),
-      cmdBar());
+      cmdBar(), compactFeedback());
     built = true;
   }
   function diagnosticsButton() {
@@ -603,6 +683,7 @@
       build();
     }
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
+    paintFeedback();
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
     const view = $('#viewicon'); if (view) view.hidden = Q.about?.viewer !== true;
@@ -612,7 +693,8 @@
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
-      root.dataset.p = pg.id; root.replaceChildren(); Q.wantLevels(null);
+      if (root.dataset.p !== pg.id) Q.wantLevels(null);
+      root.dataset.p = pg.id; root.replaceChildren();
       pg.mount?.(root, Q);
     }
     // A live-state tick must not rebuild a dropdown that is open under the pointer (it would snap shut). While a
@@ -673,7 +755,11 @@
   };
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
-    const clearSel = () => Q.syncBar({ clear: 'selection' });
+    const clearSel = async () => {
+      const hadSelection = !!Q.bar?.targets?.length;
+      const r = await Q.syncBar({ clear: 'selection' });
+      if (hadSelection || !r.ok) Q.actionResult('CLEAR SELECTION', r);
+    };
     let draft = null;
     const trackDraft = () => {
       if (!inp.value.trim()) draft = null;
@@ -696,20 +782,22 @@
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
-    // and the selection it will use. A result or a check sits on that same row, and only when it says
-    // something the line does not already say.
+    // and the selection it will use. Command echoes, results and display-only actions share that row.
     return h('div', { id: 'cmd' },
       h('div', { id: 'cmdac', hidden: true }),
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
-        h('span', { class: 'res', id: 'cmdres' })),
+        h('span', { class: 'res', id: 'cmdres', role: 'status' })),
       h('div', { class: 'cmdrow' },
         h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { onclick: () => { if (inp.value) { inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); } else clearSel(); } }, 'CLEAR'),
+        h('button', { onclick: () => {
+          if (!inp.value) { clearSel(); return; }
+          inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
+        } }, 'CLEAR'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
         h('button', { onclick: () => Q.help?.() }, 'F1')));
   }
@@ -748,19 +836,44 @@
     s.title = show ? `Selected: ${sel}. CLEAR with an empty line clears it.` : '';
   }
   Q.showSelection = showSelection;
+  // Feedback is output only: never put it in the executable field, draft, history or answer controls.
+  let feedback = { text: '', bad: false, title: '' };
+  const compactFeedback = () => h('div', { id: 'cmdcompact', class: 'm', role: 'status', hidden: true });
+  function paintFeedback() {
+    const compact = $('#cmdcompact');
+    const useCompact = Q.phone || document.body.classList.contains('full');
+    if (compact) compact.hidden = !useCompact || !feedback.text;
+    const res = useCompact ? compact : $('#cmdres'); if (!res) return;
+    if (res.textContent !== feedback.text) res.textContent = feedback.text;
+    res.classList.toggle('bad', feedback.bad);
+    res.title = feedback.title || feedback.text;
+  }
+  Q.feedback = (label, bad = false) => {
+    feedback = { text: `UI · ${label}`.toUpperCase(), bad };
+    paintFeedback();
+  };
+  // Non-command endpoints may return private data. Only a fixed, caller-supplied label and outcome go here.
+  Q.actionResult = (label, r) => Q.feedback(`${label} · ${r.ok ? 'OK' : 'REFUSED'}`, !r.ok);
   Q.showResult = (echo, r) => {
-    const res = $('#cmdres'); if (!res) return;
     const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK');
     const same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
-    res.textContent = same && r.ok !== false ? '' : `${echo ? echo + '  →  ' : ''}${msg}`.toUpperCase();
-    res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
-    res.title = r.help || res.textContent;
-    const ask = $('#cmdask'); if (ask) { ask.replaceChildren();
-      if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
-        const x = await barRequest({ answer: n }); if (x.bar) Q.bar = x.bar;
-        ask.replaceChildren(); Q.showResult(a.line, x); Q.render(); } }, a.label.toUpperCase()))); }
+    feedback = { text: (same ? echo : `${echo ? echo + '  →  ' : ''}${msg}`).toUpperCase(),
+      bad: r.ok === false && !r.ask, title: r.help };
+    paintFeedback();
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
+  function renderQuestion(question) {
+    const ask = $('#cmdask'); if (!ask) return;
+    ask.replaceChildren();
+    if (question) ask.append(h('span', { class: 'cmdquestion', title: question.question }, question.question),
+      ...question.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async e => {
+      if (!ask.contains(e.currentTarget)) return;
+      // Remove synchronously so a double tap cannot answer the next question.
+      ask.replaceChildren();
+      const r = await barRequest({ answer: n }); if (r.bar) Q.bar = r.bar;
+      Q.showResult(r.echo ?? a.line, r); renderQuestion(r.ask); Q.render();
+      } }, a.label.toUpperCase())));
+  }
 
   // ---------- ABOUT ----------
   // Version, build, where it runs, and the release check (AC, Dec 6). The check only reads the git remote.
@@ -797,6 +910,7 @@
           h('button', { disabled: abBusy || !b.git, onclick: async () => {
             abBusy = true; Q.render();
             const r = await Q.call('POST', '/api/about/check');
+            Q.actionResult('CHECK FOR UPDATES', r);
             abBusy = false; if (r.ok) Q.about = r; Q.render();
           } }, 'CHECK NOW')),
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),

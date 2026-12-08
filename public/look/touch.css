@@ -76,7 +76,7 @@
 
 /* ---------- phone view (phone.js) ---------- */
 body.phone{overflow:hidden}
-body.phone #page{height:calc(100% - 52px)}
+body.phone #page{height:calc(100% - 52px - var(--compact-feedback-height))}
 body.phone #top{height:52px;gap:10px}
 body.phone #top select{flex:1;min-width:0;height:40px;font:600 13px var(--mono)}
 .ph{display:flex;flex-direction:column;gap:12px;padding:12px;min-height:100%}

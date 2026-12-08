@@ -18,8 +18,9 @@
 
   async function refreshPreviews() {
     await Promise.all(Object.entries(next).map(async ([space, look]) => {
-      if (previewPending.get(space)?.look === look) return;
-      const request = { look };
+      const seq = Q.show.seq;
+      if (previewPending.get(space)?.look === look && previewPending.get(space)?.seq === seq) return;
+      const request = { look, seq };
       previewPending.set(space, request);
       let frame = null;
       try {
@@ -30,8 +31,8 @@
       }
       if (previewPending.get(space) !== request) return;
       previewPending.delete(space);
-      if (next[space] !== look) return;
-      preview[space] = { look, frame };
+      if (next[space] !== look || Q.show.seq !== seq) return;
+      preview[space] = { look, frame, seq };
       if (Q.page === 'playback') updateChannelPreview(Q.show.spaces.find(item => item.id === space));
     }));
   }
@@ -39,32 +40,45 @@
   function paintChannelPreview(element, space) {
     const live = Q.levels[space.id], queued = next[space.id];
     const armed = queued !== undefined;
-    const result = preview[space.id]?.look === queued ? preview[space.id] : null;
+    const stored = preview[space.id];
+    const result = stored?.look === queued && stored?.seq === Q.show.seq ? stored : null;
     const frame = armed ? result?.frame : live;
+    const before = armed ? frame?.program : Q.priorLevels[space.id];
     const [caption, map] = element.children;
-    let changing = 0, lit = 0;
+    const [, status, rising, falling] = caption.children;
+    let changing = 0, lit = 0, up = 0, down = 0;
     for (const [index, fixture] of space.fixtures.entries()) {
-      const level = frame?.i[index] ?? 0, previous = live?.i[index] ?? 0;
-      const colour = frame?.c[index], previousColour = live?.c[index];
-      const colourChanged = colour !== previousColour;
-      const changed = !!(armed && frame && live && (level !== previous || colourChanged));
+      const level = frame?.i[index], previous = before?.i[index];
+      const colour = frame?.c[index], previousColour = before?.c[index];
+      const colourChanged = colour != null && previousColour != null && colour !== previousColour;
+      const levelChanged = Q.intensityDirection(previous, level);
+      const direction = Q.hasIntensity(fixture) ? levelChanged : '';
+      const changed = !!(armed && frame && before && (levelChanged || colourChanged));
       if (changed) changing++;
       if (level > 0) lit++;
+      if (direction === 'up') up++;
+      if (direction === 'down') down++;
       const dot = map.children[index];
       const patch = Q.show.fixtures[fixture];
       const name = patch?.label || fixture;
       const location = patch?.universe && patch?.address ? ` · ${patch.universe}/${patch.address}` : '';
-      const levelText = !frame ? 'no level' : changed && level !== previous ? `${pct(previous)} → ${pct(level)}` : pct(level);
-      const title = `${name}${location} · ${levelText}${changed && colourChanged ? ' · COLOR CHANGE' : ''}`;
+      const levelText = !Number.isFinite(level) ? 'no level' : direction || (armed && levelChanged) ? `${pct(previous)} → ${pct(level)}` : pct(level);
+      const title = `${name}${location} · ${levelText}${direction ? ` · ${Q.intensityLabel(direction)}` : ''}${changed && colourChanged ? ' · COLOR CHANGE' : ''}`;
       if (dot.title !== title) dot.title = title;
+      if (direction) dot.dataset.intensityDirection = direction;
+      else delete dot.dataset.intensityDirection;
       dot.classList.toggle('changed', changed);
       dot.style.setProperty('--swatch', colour || 'var(--dim)');
-      dot.style.setProperty('--level', String(.12 + .88 * level / 100));
+      dot.style.setProperty('--level', String(.12 + .88 * (level ?? 0) / 100));
     }
-    const summary = armed ? (frame && live ? `${changing} / ${space.fixtures.length} CHANGING` :
+    const summary = armed ? (frame && before ? `${changing} / ${space.fixtures.length} CHANGING` :
       result && !frame ? 'PREVIEW UNAVAILABLE' : 'WAITING FOR PREVIEW') :
       (live ? `${lit} / ${space.fixtures.length} LIT · PROGRAM` : 'WAITING FOR PROGRAM');
-    if (caption.lastChild.textContent !== summary) caption.lastChild.textContent = summary;
+    if (status.textContent !== summary) status.textContent = summary;
+    for (const [el, n, direction] of [[rising, up, 'up'], [falling, down, 'down']]) {
+      el.hidden = !n;
+      if (n) Q.paintIntensity(el, String(n), direction);
+    }
   }
 
   function updateChannelPreview(space) {
@@ -76,7 +90,8 @@
   function channelPreview(space) {
     const element = h('div', { class: 'channel-preview' },
       h('div', { class: 'channel-caption' }, h('span', { class: 'k' }, 'CHANNEL PREVIEW'),
-        h('span', { class: 'dim', title: 'Compares the displayed level and color for each fixture' })),
+        h('span', { class: 'dim', title: 'Compares the displayed level and color for each fixture' }),
+        h('span', { hidden: true }), h('span', { hidden: true })),
       h('div', { class: 'channel-map', 'aria-hidden': 'true' }, space.fixtures.map(() => h('i'))));
     paintChannelPreview(element, space);
     return element;
@@ -115,10 +130,14 @@
       const alreadyQueued = next[sid] === look;
       clearPreview();
       if (!alreadyQueued) { next[sid] = look; refreshPreviews(); }
+      Q.feedback(`NEXT · ${S.name} · ${alreadyQueued ? 'CLEARED' : Q.name('look', look || null)}`);
       Q.render();
     };
     const take = (look = next[sid]) => {
-      if (look === undefined) return Q.toast('PICK A LOOK FIRST: TAP IT, THEN TAKE', true);
+      if (look === undefined) {
+        Q.feedback('NEXT · PICK A LOOK FIRST', true);
+        return Q.toast('PICK A LOOK FIRST: TAP IT, THEN TAKE', true);
+      }
       const c = look ? { op: 'fire', look } : { op: 'release', space: sid };
       clearPreview();
       Q.render();
@@ -213,10 +232,20 @@
   // A fader drag sends at most every 80 ms, and the last value always.
   const gmT = {};
   function gm(space, level, last = false) {
-    clearTimeout(gmT[space]?.t);
+    const previous = gmT[space];
+    clearTimeout(previous?.t);
+    if (last && previous?.level === level) {
+      delete gmT[space];
+      // The input event already applied this exact value; reuse its canonical response.
+      previous.result.then(r => { if (!gmT[space] && r.ok !== false) Q.showResult(r.echo, r); });
+      return;
+    }
     const now = Date.now();
-    if (last || !gmT[space] || now - gmT[space].at > 80) { gmT[space] = { at: now }; Q.send({ op: 'gm', space, level }, { quiet: !last }); }
-    else gmT[space].t = setTimeout(() => gm(space, level, true), 90);
+    if (last || !previous || now - previous.at > 80) {
+      const result = Q.send({ op: 'gm', space, level }, { quiet: !last });
+      if (last) delete gmT[space];
+      else gmT[space] = { at: now, level, result };
+    } else previous.t = setTimeout(() => gm(space, level), 90);
   }
 
   // Full screen keeps the same hierarchy; a wider board gives the shot grid more room.
@@ -256,7 +285,12 @@
       $('#pfilter').replaceChildren(...[
         h('span', { class: 'hd' }, 'PLAYBACK'),
         ...[...(single ? [] : [['all', 'ALL SPACES']]), ...Q.show.spaces.map(S => [S.id, S.name.toUpperCase()])].map(([id, l]) =>
-          h('button', { class: filter === id ? 'sel' : '', onclick: () => { filter = id; Q.store.set('qlx.play.filter', id); if (id !== 'all') Q.setSpace(id); else Q.render(); } }, l)),
+          h('button', { class: filter === id ? 'sel' : '', onclick: () => {
+            const changed = filter !== id || (id !== 'all' && Q.space !== id);
+            filter = id; Q.store.set('qlx.play.filter', id);
+            if (id !== 'all') Q.setSpace(id, true, false); else Q.render();
+            if (changed) Q.feedback(`PLAYBACK VIEW · ${l}`);
+          } }, l)),
         h('span', { class: 'sp1' }),
         Q.full ? h('span', { class: 'fullstat m' },
           Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),

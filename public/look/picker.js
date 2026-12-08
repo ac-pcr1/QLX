@@ -115,17 +115,24 @@
 
     const mark = e => (e[7] === 'rgb' ? ' ≈' : e[7].startsWith('xref') ? ` = ${e[7].slice(5)}` : '');
     const gelText = e => `${e[0]} ${U(e[3])}${e[6] != null ? ` · T ${e[6]}%` : ''}${mark(e)}`;
-    const setXy = (x, y, from = 'xy') => {
+    const setXy = (x, y, from = 'xy', committed = false) => {
       if (!(x > 0 && y > 0) || !C.onChart(x, y)) return;
       t.x = x; t.y = y; if (from !== 'gel') t.gel = null;
       update(from);
-      if (opts.live) sendLive();
+      if (opts.live) {
+        if (committed) { clearTimeout(liveT); liveT = null; liveDirty = false; liveNow(false); }
+        else sendLive();
+      }
     };
     // Live (opts.live): every change goes to the rig while you drag, at most ten times a second, the last one always.
     let liveT = null, liveDirty = false;
-    const liveNow = () => opts.live({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel });
+    const liveNow = (quiet = true) => opts.live({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel }, { quiet });
     const sendLive = () => { if (liveT) { liveDirty = true; return; } liveNow(); liveT = setTimeout(function tick() { if (liveDirty) { liveDirty = false; liveNow(); liveT = setTimeout(tick, 100); } else liveT = null; }, 100); };
-    const pickGel = code => { const e = gelBy.get(code); if (!e) return; t.gel = code; setXy(e[4], e[5], 'gel'); };
+    const pickGel = code => {
+      const e = gelBy.get(code); if (!e || t.gel === code) return;
+      t.gel = code; setXy(e[4], e[5], 'gel', true);
+      if (!opts.live) Q.feedback(`COLOUR PICKER · GEL ${code}`);
+    };
 
     // ---- side views ----
     const numIn = (p, o = {}) => Q.dragNum(h('input', { class: 'm', type: 'text', inputmode: 'decimal', title: o.title || '' }), { p, step: o.step, min: o.min, max: o.max });
@@ -137,7 +144,7 @@
     for (const i of [hIn, sIn]) { i.addEventListener('input', fromHs); i.addEventListener('change', fromHs); }
     const kIn = numIn('cct', { min: 1000, max: 20000 }), tIn = numIn('tint', { min: -100, max: 100 });
     const mired = h('input', { type: 'range', min: 50, max: 1000, step: 1, class: 'cpmired', title: 'CCT (mired scale)' });
-    const fromCct = () => { const [x, y] = C.cctToXy(+kIn.value || 5600, (+tIn.value || 0) / 100 * C.TINT_DUV); setXy(x, y, 'cct'); };
+    const fromCct = (committed = false) => { const [x, y] = C.cctToXy(+kIn.value || 5600, (+tIn.value || 0) / 100 * C.TINT_DUV); setXy(x, y, 'cct', committed === true); };
     for (const i of [kIn, tIn]) { i.addEventListener('input', fromCct); i.addEventListener('change', fromCct); }
     mired.addEventListener('input', () => { kIn.value = String(Math.round(1e6 / +mired.value / 10) * 10); fromCct(); });
     // the hue/saturation wheel
@@ -170,12 +177,18 @@
     wheel.addEventListener('pointercancel', () => { wdrag = false; });
 
     // gels: book, find, sort, list, nearest
-    const bookSel = h('select', { class: 'm', onchange: e => { book = e.target.value; Q.store.set('qlx.gelbook', book); drawGels(); drawChart(); } },
+    const bookSel = h('select', { class: 'm', onchange: e => {
+      book = e.target.value; Q.store.set('qlx.gelbook', book); Q.feedback(`GEL BOOK · ${book}`); drawGels(); drawChart();
+    } },
       ...books.map(b => h('option', { value: b, selected: b === book }, U(b))));
     const find = h('input', { type: 'search', class: 'm', placeholder: 'FIND: NUMBER OR NAME', autocomplete: 'off', oninput: () => drawGels(),
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const f = gelMatches()[0]; if (f) pickGel(f[0]); } } });
     const sortSeg = h('div', { class: 'seg' }, ...[['hue', 'HUE'], ['num', '#']].map(([k, l]) => h('button', { class: sort === k ? 'sel' : '', onclick: e => {
-      sort = k; Q.store.set('qlx.gelsort', k); for (const b of e.target.parentNode.children) b.classList.toggle('sel', b === e.target); drawGels(); } }, l)));
+      if (sort === k) return;
+      sort = k; Q.store.set('qlx.gelsort', k);
+      for (const b of e.currentTarget.parentNode.children) b.classList.toggle('sel', b === e.currentTarget);
+      Q.feedback(`GEL SORT · ${k === 'hue' ? 'HUE' : 'NUMBER'}`); drawGels();
+    } }, l)));
     const gelList = h('div', { class: 'cpgels' }), similar = h('div', { class: 'cpsim' });
     const hueOf = e => { const s = C.xyToHs(e[4], e[5]); return s.sat < 8 ? 400 + s.sat : s.hue; };
     const numOf = e => parseFloat(e[2]) || 0;
@@ -218,13 +231,19 @@
       xy: h('div', { class: 'cppane' }, h('label', {}, 'X', xIn), h('label', {}, 'Y', yIn)),
       hs: h('div', { class: 'cppane' }, wheel, h('div', { class: 'row' }, h('label', {}, 'HUE', hIn), h('label', {}, 'SAT', sIn))),
       cct: h('div', { class: 'cppane' }, h('div', { class: 'row' }, h('label', {}, 'CCT', kIn, h('span', { class: 'dim' }, 'K')), h('label', {}, 'TINT', tIn)),
-        mired, h('div', { class: 'row cpmk' }, ...[2700, 3200, 4300, 5600, 6500].map(K => h('button', { class: 'mini', onclick: () => { kIn.value = String(K); tIn.value = '0'; fromCct(); } }, `${K}`)))),
+        mired, h('div', { class: 'row cpmk' }, ...[2700, 3200, 4300, 5600, 6500].map(K => h('button', { class: 'mini', onclick: () => {
+          kIn.value = String(K); tIn.value = '0'; fromCct(true);
+          if (!opts.live) Q.feedback(`COLOUR PICKER · ${K} K`);
+        } }, `${K}`)))),
       gel: h('div', { class: 'cppane' }, h('div', { class: 'row' }, bookSel, sortSeg), find, h('div', { class: 'dim m' }, 'XY UNDER TUNGSTEN (A)'), gelList),
       ...(emits.length ? { emit: h('div', { class: 'cppane' }, emSw,
         ...emits.map(p => h('label', { class: 'cpemrow' }, h('span', {}, U(p)), emRow[p].sl, emRow[p].num)),
         h('div', { class: 'dim m' }, `STORED AS XY${emits.some(p => C.EMITTER_MODEL[p].estimated) ? ` · ${emits.filter(p => C.EMITTER_MODEL[p].estimated).map(U).join(', ')}: ESTIMATED` : ''}`)) } : {}),
     };
-    const tabs = h('div', { class: 'seg cptabs' }, ...[['xy', 'XY'], ['hs', 'HUE/SAT'], ['cct', 'CCT'], ['gel', 'GEL'], ...(emits.length ? [['emit', emits.map(p => p[0].toUpperCase()).join('')]] : [])].map(([k, l]) => h('button', { 'data-v': k, onclick: () => { view = k; Q.store.set('qlx.pickview', k); showView(); } }, l)));
+    const tabs = h('div', { class: 'seg cptabs' }, ...[['xy', 'XY'], ['hs', 'HUE/SAT'], ['cct', 'CCT'], ['gel', 'GEL'], ...(emits.length ? [['emit', emits.map(p => p[0].toUpperCase()).join('')]] : [])].map(([k, l]) => h('button', { 'data-v': k, onclick: () => {
+      if (view === k) return;
+      view = k; Q.store.set('qlx.pickview', k); Q.feedback(`COLOUR PICKER VIEW · ${l}`); showView();
+    } }, l)));
     const showView = () => {
       if (!panes[view]) view = 'cct';
       for (const b of tabs.children) b.classList.toggle('sel', b.dataset.v === view);
@@ -271,10 +290,11 @@
         h('div', { class: 'cpright' }, tabs, ...Object.values(panes), similar)),
       typeTab, read,
       h('menu', {}, opts.live ? h('span', { class: 'dim m' }, 'LIVE') : opts.host ? null : h('button', { onclick: () => dlg?.close() }, 'CANCEL'), applyBtn));
-    if (opts.host) { opts.host.replaceChildren(shell); showView(); update('init'); return; }
+    if (opts.host) { opts.host.replaceChildren(shell); showView(); update('init'); Q.feedback('COLOUR PICKER · OPENED'); return; }
     dlg = h('dialog', { class: 'cpick' }, shell);
     dlg.onclose = () => dlg.remove();
     document.body.append(dlg); dlg.showModal();
+    Q.feedback('COLOUR PICKER · OPENED');
     showView(); update('init');
   };
 

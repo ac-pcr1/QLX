@@ -14,9 +14,16 @@
       const sid = S.id, st = Q.spaceState(sid), live = st.look || null, nx = next[sid];
       const sel = document.getElementById('phspace'); if (sel && sel.value !== sid) sel.value = sid;
       const send = c => Q.send({ space: sid, ...c });
-      const pick = id => { if (nx === id) delete next[sid]; else next[sid] = id; Q.render(); };
+      const pick = id => {
+        if (nx === id) delete next[sid]; else next[sid] = id;
+        Q.feedback(`NEXT · ${nx === id ? 'CLEARED' : Q.name('look', id || null)}`);
+        Q.render();
+      };
       const take = () => {
-        if (nx === undefined) return Q.toast('PICK A LOOK FIRST, THEN TAKE', true);
+        if (nx === undefined) {
+          Q.feedback('NEXT · PICK A LOOK FIRST', true);
+          return Q.toast('PICK A LOOK FIRST, THEN TAKE', true);
+        }
         delete next[sid];
         return send(nx ? { op: 'fire', look: nx } : { op: 'release' });
       };

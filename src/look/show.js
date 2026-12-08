@@ -282,7 +282,7 @@ export function compileShow(raw) {
 
   // Compile a "set" block into entries [{ f, p, v }], group entries first so LTP fixture values win.
   // Library entries also carry the authoring target for the per-attribute inspector.
-  function compileSet(set, spaceId, where, excluded, withSource = false) {
+  function compileSet(set, spaceId, where, excluded, withSource = false, intensityOverrides) {
     const groupE = [], fixE = [];
     if (set == null) return [];
     if (!isObj(set)) { err(`${where}: set must be { target: { param: value } }`); return []; }
@@ -294,10 +294,11 @@ export function compileShow(raw) {
       const wrong = fx.filter(f => show.fixtures[f].space !== spaceId);
       if (wrong.length) err(`${where}: ${t} includes ${wrong.join(', ')}, which ${wrong.length > 1 ? 'are' : 'is'} not in space ${spaceId}`);
       const inSpace = fx.filter(f => show.fixtures[f].space === spaceId && (out === fixE || !excluded?.has(f)));
+      const keeps = (f, p) => out === fixE || p !== 'intensity' || !intensityOverrides?.has(f);
       if (isObj(ps) && typeof ps.preset === 'string' && Object.keys(ps).length === 1) {
         const P = show.presets[ps.preset];
         if (!P) { err(`${where}, ${t}: no preset "${ps.preset}"`); continue; }
-        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset }, ...source });
+        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) if (keeps(f, p)) out.push({ f, p, v: { preset: ps.preset }, ...source });
         if (inSpace.length && !inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
         continue;
       }
@@ -313,7 +314,7 @@ export function compileShow(raw) {
         else checkValue(w, p, v);
         const deaf = inSpace.filter(f => !show.fixtures[f].params.has(p));
         if (deaf.length && deaf.length === inSpace.length) warn(`${w}: no fixture in ${t} has a ${p} parameter`);
-        for (const f of inSpace) out.push({ f, p, v, ...source });
+        for (const f of inSpace) if (keeps(f, p)) out.push({ f, p, v, ...source });
       }
     }
     return [...groupE, ...fixE];
@@ -359,8 +360,13 @@ export function compileShow(raw) {
       err(`${where} ${id}: excludedChannels must be a list of fixture IDs`);
       return [];
     }
-    // Exclusions suppress inherited group data only; an explicit fixture value can still be added later.
-    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels), true);
+    if (o.intensityOverrides != null && (!Array.isArray(o.intensityOverrides) || !o.intensityOverrides.every(f => typeof f === 'string' && ID.test(f)))) {
+      err(`${where} ${id}: intensityOverrides must be a list of fixture IDs`);
+      return [];
+    }
+    // Keep group attributes, but let a batch-written fixture intensity win within its HTP overlay.
+    const overrides = o.merge === 'htp' ? new Set(o.intensityOverrides?.filter(f => num(o.set?.[f]?.intensity))) : null;
+    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels), true, overrides);
   }
   function libraryNumber(o, where) {
     if (!libraryNumberOk(o.number)) err(`${where}: number must be above 0 and within the safe numeric range`);

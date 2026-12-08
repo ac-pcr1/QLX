@@ -366,7 +366,7 @@ export async function startLookServer(opts = {}) {
     lastState = -1;
   }
   const logEntry = e => ({ at: e.at, input: e.input, by: e.by, ok: e.ok, message: e.message || '', line: e.cmd ? safePrint(e.cmd) : '' });
-  const safePrint = cmd => { try { return printCommand(engine.show, cmd, {}); } catch { return cmd.op || ''; } };
+  const safePrint = (cmd, ctx = {}) => { try { return printCommand(engine.show, cmd, ctx); } catch { return cmd.op || ''; } };
   const levels = (spaces, preview) => {
     const now = engine.now(), r = engine.resolved(now, preview ? { preview: true } : undefined), o = {};
     for (const id of spaces) if (engine.show.spaces[id]) o[id] = spaceSwatches(engine.show.spaces[id].fixtures, r[id]);
@@ -404,10 +404,10 @@ export async function startLookServer(opts = {}) {
   };
 
   // Run commands from the panel. Setup edits (op config) need the unlocked Setup session; nothing else does.
-  const runCommands = (cmds, req, by) => {
+  const runCommands = (cmds, req, by, ctx) => {
     const setup = isSetup(req, cmds.some(needsSetup));
     if (cmds.some(needsSetup) && !setup) return { ok: false, setup: false, message: 'SETUP PIN' };
-    const echo = cmds.map(safePrint).join(' ; ');
+    const echo = cmds.map(c => safePrint(c, ctx)).join(' ; ');
     let r = { ok: true };
     for (const c of cmds) {
       r = engine.exec(c, { input: `PANEL "${echo.slice(0, 100)}"`, by, setup });
@@ -479,15 +479,20 @@ export async function startLookServer(opts = {}) {
     'GET /api/levels': (q) => ({ spaces: levels((q.get('space') || Object.keys(engine.show.spaces).join(',')).split(','), q.get('stage') === '1') }),
     'GET /api/preview': (q) => {
       const sp = q.get('space'), look = q.get('look') || null;
-      const r = engine.preview(sp, look);
+      const now = engine.now(), r = engine.preview(sp, look, now);
       if (!r) return { ok: false, message: 'NO SUCH SPACE OR LOOK' };
-      return { ok: true, space: sp, look, ...spaceSwatches(engine.show.spaces[sp].fixtures, r) };
+      const fixtures = engine.show.spaces[sp].fixtures;
+      // Use the same timestamp so unrelated FX/fades cannot move between comparison frames.
+      return { ok: true, space: sp, look, ...spaceSwatches(fixtures, r), program: spaceSwatches(fixtures, engine.space(sp, now)) };
     },
     // A space's PROGRAMMER and MANUAL, entry by entry, with the value each shows now (the PROGRAMMER page).
     'GET /api/layers': (q) => {
       const sp = q.get('space'), rt = engine.rt(sp);
       if (!rt) return { ok: false, message: 'NO SUCH SPACE' };
-      const row = e => ({ f: e.f, p: e.p, v: Math.round(engine.layerValue(e) * 10) / 10, ...(typeof e.v === 'object' ? { preset: e.v.preset } : {}) });
+      const row = e => {
+        const value = engine.layerValue(e);
+        return { f: e.f, p: e.p, v: Number.isFinite(value) ? Math.round(value * 10) / 10 : null, ...(e.v?.preset ? { preset: e.v.preset } : {}) };
+      };
       return { ok: true, space: sp, programmer: rt.programmer.map(row), manual: rt.manual.map(row) };
     },
     // A line to commands without running it: the trigger editor types a trigger the way the command line does.
@@ -501,7 +506,7 @@ export async function startLookServer(opts = {}) {
       return { ok: true, echo: p.echo, commands: cmds };
     },
     // A trigger's stored commands as the line that types them (the TRIGGERS page shows lines, not JSON).
-    'POST /api/print': (q, b) => ({ ok: true, lines: (Array.isArray(b.cmds) ? b.cmds.slice(0, 500) : []).map(c => (Array.isArray(c) ? c.map(safePrint).join(' ; ') : safePrint(c))) }),
+    'POST /api/print': (q, b) => ({ ok: true, lines: (Array.isArray(b.cmds) ? b.cmds.slice(0, 500) : []).map(c => (Array.isArray(c) ? c.map(x => safePrint(x)).join(' ; ') : safePrint(c))) }),
     'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
       tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
     // Companion (generic HTTP / JSON): flat variables, one per thing a button wants to light up.
@@ -513,7 +518,9 @@ export async function startLookServer(opts = {}) {
       const by = String(q.get('by') || `deck ${d.id}`).slice(0, 60);
       if (key.do === 'line') return runLine(barFor(`deck:${d.id}`, by), key.line);
       const cmd = keyCommand(engine.show, engine.status(), key);
-      return cmd ? engine.exec(cmd, { input: `DECK ${d.name} ${pg.name || `PAGE ${Number(q.get('page')) + 1}`} KEY ${k + 1}`, by }) : { ok: false, message: 'NOTHING TO DO' };
+      if (!cmd) return { ok: false, message: 'NOTHING TO DO' };
+      const echo = safePrint(cmd, { mode: 'run', space: q.get('space') });
+      return { ...engine.exec(cmd, { input: `DECK ${d.name} ${pg.name || `PAGE ${Number(q.get('page')) + 1}`} KEY ${k + 1}`, by }), echo };
     },
     // A dial walks a space's looks (turn moves the pointer, nothing changes on stage) and takes the one shown (push).
     'GET /api/deck/dial': q => {
@@ -526,7 +533,12 @@ export async function startLookServer(opts = {}) {
       if (q.get('step')) pos = (((pos + Math.trunc(Number(q.get('step')) || 0)) % looks.length) + looks.length) % looks.length;
       dialPos.set(key, pos);
       const id = looks[pos], text = `${engine.show.looks[id].name}${id === live ? ' · LIVE' : ''}`;
-      if (q.get('push')) { const r = engine.exec({ op: 'fire', space: sp, look: id }, { input: `DECK ${d.name} DIAL ${i + 1}`, by: `deck ${d.id}` }); return { ...r, text }; }
+      if (q.get('push')) {
+        const cmd = { op: 'fire', space: sp, look: id };
+        const echo = safePrint(cmd, { mode: 'run', space: q.get('space') });
+        const r = engine.exec(cmd, { input: `DECK ${d.name} DIAL ${i + 1}`, by: `deck ${d.id}` });
+        return { ...r, text, echo };
+      }
       return { ok: true, text, look: id };
     },
     'GET /api/deck/companion': (q, b, req) => {
@@ -550,15 +562,33 @@ export async function startLookServer(opts = {}) {
     'POST /api/command': (q, b, req) => {
       const cmds = Array.isArray(b.cmds) ? b.cmds : b.cmd ? [b.cmd] : [];
       if (!cmds.length) return { ok: false, message: 'NO COMMAND' };
-      return runCommands(cmds, req, String(b.by || 'panel').slice(0, 40));
+      if (cmds.some(cmd => cmd?.op === 'lookchannels')) return { ok: false, message: 'BATCH CHANNEL EDITS NEED AN OPEN LIBRARY ITEM' };
+      return runCommands(cmds, req, String(b.by || 'panel').slice(0, 40), {
+        mode: b.mode === 'run' ? 'run' : 'edit',
+        space: typeof b.space === 'string' && Object.hasOwn(engine.show.spaces, b.space) ? b.space : undefined,
+      });
     },
     // The command line. client: a tab's id; line, or answer: n, or mode: edit|run, or space.
     'POST /api/cmd': (q, b, req) => {
       const client = String(b.client || '').slice(0, 64);
       if (!client) return { ok: false, message: 'NO CLIENT' };
       const bar = barFor(client, String(b.by || 'panel').slice(0, 40));
+      if (b.fixturePick !== undefined && b.expectedShow !== showSeq) return { ok: false, message: 'CHANNEL SELECTION TARGET CHANGED' };
+      if (b.libraryChannels !== undefined || b.librarySelection !== undefined) {
+        const selecting = b.librarySelection !== undefined;
+        const payload = selecting ? b.librarySelection : b.libraryChannels;
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, message: 'INVALID LIBRARY CHANNEL REQUEST' };
+        const scope = { expectedOpen: b.expectedOpen, showMatches: b.expectedShow === showSeq };
+        const r = selecting ? bar.selectLibraryChannels(payload, scope) : bar.editChannels(payload, scope);
+        return { ...r, bar: bar.bar(), mode: bar.mode };
+      }
       if (b.mode) bar.setMode(b.mode);
       if (b.space) { if (!engine.show.spaces[b.space]) return { ok: false, message: `NO SPACE ${String(b.space).toUpperCase()}` }; bar.space = b.space; }
+      if (b.fixturePick !== undefined) {
+        const pick = b.fixturePick;
+        const result = pick && typeof pick === 'object' && !Array.isArray(pick) ? bar.pickFixtures(pick) : { ok: false, message: 'INVALID FIXTURE SELECTION' };
+        return { ...result, bar: bar.bar(), mode: bar.mode };
+      }
       if (b.clear === 'selection') bar.clearSelection();
       if (b.clear === 'open') bar.setOpen(null);
       if (b.answer != null) return { ...bar.answer(+b.answer), bar: bar.bar(), mode: bar.mode };

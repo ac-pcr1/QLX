@@ -63,9 +63,14 @@
       const O = doc.output || {};
       const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }),
         strobe: sel(O.strobe || 'lock', [['lock', 'LOCKED: SHUTTER OPEN (default)'], ['allow', 'ALLOWED']]) };
+      f.mot.addEventListener('change', () => Q.feedback(`SPACE DRAFT · MANUAL ON TAKE ${f.mot.value}`));
+      o.strobe.addEventListener('change', () => Q.feedback(`OUTPUT DRAFT · STROBE ${o.strobe.value === 'allow' ? 'ALLOWED' : 'LOCKED'}`));
       root.replaceChildren(h('div', { class: 'pad setup2' },
         h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
-          Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => { cfgSpace = id; redrawConfig(); } }, U(x.name || id))),
+          Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => {
+            if (cfgSpace !== id) Q.feedback(`CONFIG SPACE · ${x.name || id}`);
+            cfgSpace = id; redrawConfig();
+          } }, U(x.name || id))),
           h('button', { onclick: async () => {
             const id = await Q.prompt('Space ID (letters, digits, - _ .)'); if (!id) return;
             const u = await Q.prompt('Universe'); if (!u) return;
@@ -295,6 +300,7 @@
             catchText = catchAbs ? String((uni - 1) * 512 + a) : `${uni}/${a}`;
             catchKey = `${uni}/${a}`;
             if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; }
+            Q.feedback(`PATCH ADDRESS · ${uni}/${a} · ${pick ? `CHANNEL ${pick}` : id === 'CLASH' ? 'CLASH' : 'FREE'}`);
             redrawPatch();
           } }, text);
       }));
@@ -311,7 +317,11 @@
           curve: sel(Array.isArray(f.curve) ? 'custom' : f.curve || 'linear', CURVE_OPTS),
           points: inp(Array.isArray(f.curve) ? f.curve.map(([a, b]) => `${a}:${b}`).join(' ') : '', { placeholder: '0:0 100:0 100:100  (in:out %)' }) };
         const showPts = () => { x.points.style.display = x.curve.value === 'custom' ? '' : 'none'; };
-        x.curve.addEventListener('change', () => { if (x.curve.value === 'custom' && !x.points.value) x.points.value = '0:0 100:0 100:100'; showPts(); }); showPts();
+        x.curve.addEventListener('change', () => {
+          if (x.curve.value === 'custom' && !x.points.value) x.points.value = '0:0 100:0 100:100';
+          Q.feedback(`PATCH DRAFT · DIMMER CURVE ${x.curve.value}`); showPts();
+        });
+        showPts();
         const modes = () => { x.mode.replaceChildren(...Object.entries(profiles[x.profile.value]?.modes || {}).map(([mid, m]) => h('option', { value: mid, selected: mid === f.mode }, `${U(mid)} · ${m.footprint ?? '?'} CH`))); plan(); };
         // Profile search: type part of a name, profile id or Eos type number; the list narrows to the matches.
         const allProfiles = Object.entries(profiles).map(([pid, p]) => [pid, U(p.name || pid)]);
@@ -347,8 +357,10 @@
           x.plan.classList.toggle('bad', z.last > 512);
         }
         for (const el of [x.count, x.gap, x.id, x.label, x.address]) el.addEventListener('input', plan);
-        x.mode.addEventListener('change', plan);
-        x.profile.addEventListener('change', modes); modes();
+        x.mode.addEventListener('change', () => { Q.feedback(`PATCH DRAFT · FIXTURE MODE ${x.mode.value}`); plan(); });
+        x.profile.addEventListener('change', () => { Q.feedback(`PATCH DRAFT · PROFILE ${profiles[x.profile.value]?.name || x.profile.value}`); modes(); });
+        x.universe.addEventListener('change', () => Q.feedback(`PATCH DRAFT · UNIVERSE ${x.universe.value}`));
+        modes();
         const go = async () => {
           const fid = x.id.value.trim(); if (!fid) return Q.toast('NEEDS AN ID', true);
           if (!x.profile.value) return Q.toast('PICK A PROFILE', true);
@@ -400,7 +412,7 @@
             field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
             h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
               id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Remove it from looks and groups first.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
-              h('button', { onclick: () => { pick = null; newAt = null; redrawPatch(); } }, 'NEW'))));
+              h('button', { onclick: () => { pick = null; newAt = null; Q.feedback('PATCH · NEW FIXTURE FORM'); redrawPatch(); } }, 'NEW'))));
       };
       const covering = (u, a) => {
         const hits = [];
@@ -469,6 +481,7 @@
         catchAbs = abs;
         if (p && !p.bad) catchText = abs ? String(p.abs) : `${p.u}/${p.a}`;
         catchKey = ''; catchFocus = 'addr';
+        Q.feedback(`PATCH ADDRESS FORMAT · ${abs ? 'ABSOLUTE' : 'UNIVERSE/ADDRESS'}`);
         redrawPatch();
       };
       const jump = () => {
@@ -498,7 +511,11 @@
         if (covering(p.u, p.a).length) return Q.toast(`${p.u}/${p.a} IS ALREADY PATCHED`, true);
         catchCh = id;
         const existing = doc.fixtures?.[id];
-        if (!existing) { pick = null; newAt = p.a; uni = p.u; catchFocus = null; redrawPatch(); Q.toast(`CHANNEL ${U(id)} IS NEW. SET THE TYPE, THEN SAVE.`); return; }
+        if (!existing) {
+          pick = null; newAt = p.a; uni = p.u; catchFocus = null;
+          Q.feedback(`PATCH DRAFT · CHANNEL ${id} AT ${p.u}/${p.a}`); redrawPatch();
+          Q.toast(`CHANNEL ${U(id)} IS NEW. SET THE TYPE, THEN SAVE.`); return;
+        }
         const w = footprint(existing);
         if (p.a + w - 1 > 512) return Q.toast(`CHANNEL ${U(id)} IS ${w} ADDRESSES AND RUNS PAST 512`, true);
         if (Number(existing.universe) === p.u && Number(existing.address) === p.a) return Q.toast(`CHANNEL ${U(id)} IS ALREADY AT ${p.u}/${p.a}`);
@@ -523,7 +540,10 @@
         h('div', { class: 'patchhead' },
           h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', {
             class: 'utab' + (u === uni ? ' sel' : ''), style: { '--sh': String(spaceHue[owner[u]] ?? 210) },
-            onclick: () => { uni = u; pick = null; newAt = null; catchKey = ''; redrawPatch(); } }, `${u} · ${U(owner[u])}`)),
+            onclick: () => {
+              if (uni !== u || pick != null || newAt != null) Q.feedback(`PATCH UNIVERSE · ${u}`);
+              uni = u; pick = null; newAt = null; catchKey = ''; redrawPatch();
+            } }, `${u} · ${U(owner[u])}`)),
             h('span', { class: 'dim m' }, `${fixtures.length} FIXTURES · ${slots.filter(Boolean).length} USED · ${free} FREE`)),
           catchBar,
           h('div', { class: 'pmap' }, rows, grid),
@@ -532,7 +552,10 @@
           h('div', { class: 'panel spacewash patchscroll', id: 'patchscroll', style: { '--sh': String(hueHere) } }, patchFind(), h('table', { class: 't', id: 'patchtab' },
             h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'CHANNEL'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
             patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
-              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; pinAddr = Number(f.address); newAt = null; redrawPatch(); } },
+              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => {
+                if (pick !== id || pinAddr !== Number(f.address)) Q.feedback(`PATCH INSPECT · CHANNEL ${id} · ${f.universe}/${f.address}`);
+                pick = id; pinAddr = Number(f.address); newAt = null; redrawPatch();
+              } },
               h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(id), f.label && U(f.label) !== U(id) ? h('span', { class: 'dim' }, `  ${U(f.label)}`) : ''), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
           form)));
       const sc = root.querySelector('#patchscroll');
@@ -559,6 +582,7 @@
     impBusy = true; redrawShow();
     const r = await Q.call('POST', '/api/import/read', { name: impFile.name, data: impFile.data, options });
     impBusy = false;
+    Q.actionResult(impOpen ? 'READ SHOW FILE' : 'READ IMPORT FILE', r);
     if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); imp = null; return redrawShow(); }
     imp = r; impMode = r.mode; impSections = new Set(r.sections);
     // OPEN SHOW: the file becomes the show (REPLACE for a QLX show file, NEW SHOW for anything else that has spaces).
@@ -568,7 +592,7 @@
   }
   async function reReview() {
     const r = await Q.call('POST', '/api/import/review', { id: imp.id, mode: impMode, sections: [...impSections] });
-    if (!r.ok) { Q.toast(r.message, true); imp = null; return redrawShow(); }
+    if (!r.ok) { Q.actionResult('REVIEW IMPORT', r); Q.toast(r.message, true); imp = null; return redrawShow(); }
     imp.review = r.review; redrawShow();
   }
   const fmtSize = n => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -624,7 +648,10 @@
       // mode
       panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
         h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'new' || (!imp.whole && (imp.spaces || []).length)) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
-          h('button', { class: impMode === m ? 'sel' : '', title: t, onclick: () => { impMode = m; reReview(); } }, l))),
+          h('button', { class: impMode === m ? 'sel' : '', title: t, onclick: () => {
+            if (impMode === m) return;
+            impMode = m; Q.feedback(`IMPORT MODE · ${l}`); reReview();
+          } }, l))),
         h('span', { class: 'dim m' }, MODES[impMode][1])));
       // NEW SHOW: the person names the show and the space (never assumed: not every install has a STUDIO).
       if (impMode === 'new') {
@@ -640,14 +667,17 @@
       const pickable = secs.filter(s => imp.sections.includes(s));
       const ids = (list, n) => (n ? h('details', {}, h('summary', {}, String(n)), h('div', { class: 'ids m' }, list.join(', ') + (n > list.length ? ` … +${n - list.length}` : ''))) : h('span', { class: 'dim' }, '·'));
       if (!whole(impMode)) panel.append(h('div', { class: 'row impicks' },
-        h('button', { onclick: () => { for (const s of pickable) impSections.add(s); reReview(); } }, 'CHECK ALL'),
-        h('button', { onclick: () => { for (const s of pickable) impSections.delete(s); reReview(); } }, 'UNCHECK ALL'),
+        h('button', { onclick: () => { for (const s of pickable) impSections.add(s); Q.feedback(`IMPORT SECTIONS · ${impSections.size} CHECKED`); reReview(); } }, 'CHECK ALL'),
+        h('button', { onclick: () => { for (const s of pickable) impSections.delete(s); Q.feedback(`IMPORT SECTIONS · ${impSections.size} CHECKED`); reReview(); } }, 'UNCHECK ALL'),
         h('span', { class: 'dim m' }, 'UNCHECKED SECTIONS STAY AS THEY ARE. CLEAR THEM, THEN CHECK THE ONES TO MERGE.')));
       panel.append(h('table', { class: 't imptab' },
         h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
         secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
           return h('tr', { class: !whole(impMode) && !impSections.has(s) ? 'off' : '' },
-            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => { e.target.checked ? impSections.add(s) : impSections.delete(s); reReview(); } })),
+            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => {
+              e.target.checked ? impSections.add(s) : impSections.delete(s);
+              Q.feedback(`IMPORT SECTION · ${SECT_LABEL[s]} ${e.target.checked ? 'INCLUDED' : 'EXCLUDED'}`); reReview();
+            } })),
             h('td', { class: 'rowname' }, SECT_LABEL[s]), h('td', { class: 'add' }, ids(L.added || [], c.added)), h('td', { class: 'chg' }, ids(L.changed || [], c.changed)),
             h('td', { class: 'del' }, ids(L.removed || [], c.removed)), h('td', { class: 'dim' }, String(c.same))); })));
       if (R.movedCount) panel.append(h('div', { class: 'impwarn' }, `${R.movedCount} FIXTURE${R.movedCount > 1 ? 'S' : ''} MOVE FROM ANOTHER SPACE (SAME CHANNEL NUMBER): `, h('span', { class: 'm' }, R.moved.slice(0, 12).join(', ') + (R.movedCount > 12 ? ' …' : ''))));
@@ -659,11 +689,12 @@
           const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
           if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. Current show saved to HISTORY.`, 'APPLY', impMode !== 'merge')) return;
           const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections], showName: impNames.show || '', spaceName: impNames.space || '' });
+          Q.actionResult(whole(impMode) ? 'OPEN IMPORTED SHOW' : 'APPLY IMPORT', r);
           if (!r.ok) return Q.toast(r.message, true);
           Q.toast(r.message); imp = null; impFile = null; impNames = {}; impOpen = false; Q.doc = null; redrawShow();
         } }, whole(impMode) ? 'OPEN THIS SHOW' : 'APPLY');
       panel.append(h('div', { class: 'row impgo actbar' }, goBtn,
-        h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; impOpen = false; redrawShow(); } }, 'CANCEL'),
+        h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; impOpen = false; Q.feedback('IMPORT REVIEW · DISCARDED'); redrawShow(); } }, 'CANCEL'),
         h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : R.errorCount ? 'ERRORS ABOVE' : impMode === 'new' && !String(impNames.space || '').trim() ? 'SPACE NAME REQUIRED' : '')));
     }
     // ---- THIS SHOW (saved?), DOWNLOAD and HISTORY (AC, Dec 6: "I just want to make sure that the show I'm in is saved") ----
@@ -687,6 +718,7 @@
             { label: x.named ? 'OPEN THIS VERSION…' : 'RESTORE…', danger: true, run: async () => {
               if (!await Q.confirm(x.named ? `Open version ${String(x.why).toUpperCase()} as the show? Current show saved to HISTORY.` : `Restore the show from ${x.at ? new Date(x.at).toLocaleString() : 'this copy'}? Current show saved to HISTORY.`, x.named ? 'OPEN' : 'RESTORE', true)) return;
               const r = await Q.call('POST', '/api/show/restore', { file: x.file });
+              Q.actionResult(x.named ? 'OPEN SHOW VERSION' : 'RESTORE SHOW COPY', r);
               if (!r.ok) return Q.toast(r.message, true);
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
@@ -740,7 +772,10 @@
       if (r.ok) { kPick = id; kLink = null; Q.doc = null; redrawKiosks(); }
     };
     const list = h('table', { class: 't' }, h('tr', {}, ['KIOSK', 'SPACE', 'ITEMS', 'LINK'].map(x => h('th', {}, x))),
-      Object.entries(K).map(([id, k]) => h('tr', { class: 'rowtap' + (id === kPick ? ' sel' : ''), onclick: () => { kPick = id; kLink = null; redrawKiosks(); } },
+      Object.entries(K).map(([id, k]) => h('tr', { class: 'rowtap' + (id === kPick ? ' sel' : ''), onclick: () => {
+        if (kPick !== id) Q.feedback(`KIOSK EDITOR · ${k.name || id}`);
+        kPick = id; kLink = null; redrawKiosks();
+      } },
         h('td', { class: 'rowname' }, U(k.name || id)), h('td', { class: 'dim' }, U(doc.spaces?.[k.space]?.name || k.space)),
         h('td', { class: 'dim' }, `${(k.items || []).length}${k.release ? ' + ALL OFF' : ''}`), h('td', { class: keys[id] ? '' : 'dim' }, keys[id] ? 'SET' : 'NONE'))),
       Object.keys(K).length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim m' }, 'NO KIOSKS YET')));
@@ -757,8 +792,14 @@
       const drawOrder = () => order.replaceChildren(...(d.items.length ? d.items.map((it, n) => h('div', { class: 'krow' },
         h('span', { class: 'kk' }, it.kind.toUpperCase()), h('span', { class: 'kn' }, U(nameOf(it))),
         h('input', { class: 'm', value: d.style.labels[`${it.kind}:${it.id}`] || '', placeholder: 'TILE LABEL (OPTIONAL)', oninput: e => { const v = e.target.value; if (v.trim()) d.style.labels[`${it.kind}:${it.id}`] = v; else delete d.style.labels[`${it.kind}:${it.id}`]; } }),
-        h('button', { class: 'mini', title: 'Earlier', disabled: n === 0, onclick: () => { [d.items[n - 1], d.items[n]] = [d.items[n], d.items[n - 1]]; drawOrder(); } }, '▲'),
-        h('button', { class: 'mini', title: 'Later', disabled: n === d.items.length - 1, onclick: () => { [d.items[n + 1], d.items[n]] = [d.items[n], d.items[n + 1]]; drawOrder(); } }, '▼')))
+        h('button', { class: 'mini', title: 'Earlier', disabled: n === 0, onclick: () => {
+          [d.items[n - 1], d.items[n]] = [d.items[n], d.items[n - 1]];
+          Q.feedback(`KIOSK DRAFT · ${nameOf(it)} MOVED TO TILE ${n}`); drawOrder();
+        } }, '▲'),
+        h('button', { class: 'mini', title: 'Later', disabled: n === d.items.length - 1, onclick: () => {
+          [d.items[n + 1], d.items[n]] = [d.items[n], d.items[n + 1]];
+          Q.feedback(`KIOSK DRAFT · ${nameOf(it)} MOVED TO TILE ${n + 2}`); drawOrder();
+        } }, '▼')))
         : [h('div', { class: 'dim m' }, 'NOTHING SELECTED')]));
       const fill = () => {
         const sp = f.space.value;
@@ -768,6 +809,7 @@
           return objs.length ? h('div', {}, h('div', { class: 'k' }, title), h('div', { class: 'kgrid' }, objs.map(([id, o]) =>
             h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: d.items.some(it => it.kind === kind && it.id === id), onchange: e => {
               if (e.target.checked) d.items.push({ kind, id }); else d.items = d.items.filter(it => !(it.kind === kind && it.id === id));
+              Q.feedback(`KIOSK DRAFT · TILE ${o.name || id} ${e.target.checked ? 'ADDED' : 'REMOVED'}`);
               drawOrder();
             } }), ` ${U(o.name || id)}`)))) : null;
         };
@@ -775,21 +817,34 @@
         if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE'));
         drawOrder();
       };
-      f.space.addEventListener('change', fill); fill();
+      f.space.addEventListener('change', () => { Q.feedback(`KIOSK DRAFT · SPACE ${doc.spaces?.[f.space.value]?.name || f.space.value}`); fill(); });
+      f.release.addEventListener('change', () => Q.feedback(`KIOSK DRAFT · ALL OFF KEY ${f.release.checked ? 'ON' : 'OFF'}`));
+      fill();
       // Layout and branding.
       const S = d.style;
       const txt = (key, ph) => h('input', { class: 'm', value: S[key] || '', placeholder: ph, maxlength: 120, oninput: e => { S[key] = e.target.value; } });
       const colour = (key, dflt) => h('span', { class: 'row' }, h('input', { type: 'color', value: S[key] || dflt, oninput: e => { S[key] = e.target.value; } }),
-        h('button', { class: 'mini', title: 'Back to the default', onclick: e => { delete S[key]; e.target.previousSibling.value = dflt; } }, 'DEFAULT'));
-      const tileSeg = h('div', { class: 'seg' }, ['S', 'M', 'L'].map(t => h('button', { class: (S.tile || 'M') === t ? 'sel' : '', onclick: e => { S.tile = t; for (const b of e.target.parentElement.children) b.classList.toggle('sel', b === e.target); } }, t)));
-      const cols = sel(S.columns || 0, [[0, 'FIT THE SCREEN'], ...[1, 2, 3, 4, 5, 6, 8].map(n => [n, `${n}`])], { onchange: e => { S.columns = Number(e.target.value); } });
-      const heads = h('input', { type: 'checkbox', checked: S.headings !== false, onchange: e => { S.headings = e.target.checked; } });
+        h('button', { class: 'mini', title: 'Back to the default', onclick: e => {
+          delete S[key]; e.target.previousSibling.value = dflt; Q.feedback(`KIOSK DRAFT · ${key === 'bg' ? 'BACKGROUND' : 'ACCENT'} DEFAULT`);
+        } }, 'DEFAULT'));
+      const tileSeg = h('div', { class: 'seg' }, ['S', 'M', 'L'].map(t => h('button', { class: (S.tile || 'M') === t ? 'sel' : '', onclick: e => {
+        if ((S.tile || 'M') === t) return;
+        S.tile = t; for (const b of e.currentTarget.parentElement.children) b.classList.toggle('sel', b === e.currentTarget);
+        Q.feedback(`KIOSK DRAFT · TILE SIZE ${t}`);
+      } }, t)));
+      const cols = sel(S.columns || 0, [[0, 'FIT THE SCREEN'], ...[1, 2, 3, 4, 5, 6, 8].map(n => [n, `${n}`])], { onchange: e => {
+        S.columns = Number(e.target.value); Q.feedback(`KIOSK DRAFT · COLUMNS ${S.columns || 'FIT THE SCREEN'}`);
+      } });
+      const heads = h('input', { type: 'checkbox', checked: S.headings !== false, onchange: e => {
+        S.headings = e.target.checked; Q.feedback(`KIOSK DRAFT · HEADINGS ${S.headings ? 'ON' : 'OFF'}`);
+      } });
       const logoImg = h('img', { class: 'klogo', src: S.logo || '', hidden: !S.logo });
       const logoPick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', style: { display: 'none' }, onchange: async e => {
         const file = e.target.files?.[0]; if (!file) return;
         if (file.size > 250_000) return Q.toast('LOGO TOO BIG (250 KB MAX)', true);
         S.logo = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(file); });
         logoImg.src = S.logo; logoImg.hidden = false;
+        Q.feedback('KIOSK DRAFT · LOGO SELECTED');
       } });
       const go = async () => {
         const items = d.items.map(it => ({ [it.kind]: it.id }));
@@ -803,13 +858,17 @@
       const makeLink = async () => {
         if (keys[kPick] && !await Q.confirm(`New link for ${U(k.name || kPick)}? The current link stops working.`, 'NEW LINK', true)) return;
         const r = await Q.call('POST', '/api/kiosk/key', { id: kPick });
+        Q.actionResult('CREATE KIOSK LINK', r);
         if (!r.ok) return Q.toast(r.message, true);
         kLink = location.origin + r.path; Q.toast(r.message); redrawKiosks();
       };
       const linkBox = kLink ? h('div', { class: 'klink' },
         h('div', { class: 'k' }, 'KIOSK LINK (SHOWN ONCE)'),
         h('input', { class: 'm', value: kLink, readonly: true, onfocus: e => e.target.select() }),
-        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(kLink); Q.toast('LINK COPIED'); } catch { Q.toast('COPY FAILED: SELECT AND COPY', true); } } }, 'COPY'),
+        h('div', { class: 'row' }, h('button', { onclick: async () => {
+          try { await navigator.clipboard.writeText(kLink); Q.feedback('KIOSK LINK · COPIED'); Q.toast('LINK COPIED'); }
+          catch { Q.feedback('KIOSK LINK · COPY FAILED', true); Q.toast('COPY FAILED: SELECT AND COPY', true); }
+        } }, 'COPY'),
           h('a', { class: 'btn', href: kLink, target: '_blank', rel: 'noopener' }, 'OPEN'))) : null;
       editor = h('div', { class: 'panel kedit' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `KIOSK · ${U(k.name || kPick)}`), h('span', { class: 'count' }, `/kiosk/${kPick}`), h('span', { class: 'tbsp' }),
@@ -825,12 +884,15 @@
         h('div', { class: 'form' },
           field('TITLE', txt('title', `${U(k.name || kPick)} (THE KIOSK NAME)`)), field('SUBTITLE', txt('subtitle', 'optional')),
           field('LOGO', h('span', { class: 'row' }, logoImg, logoPick, h('button', { class: 'mini', onclick: () => logoPick.click() }, S.logo ? 'REPLACE…' : 'CHOOSE…'),
-            h('button', { class: 'mini', onclick: () => { delete S.logo; logoImg.hidden = true; } }, 'CLEAR'), h('span', { class: 'dim m' }, 'PNG, JPEG, SVG · 250 KB'))),
+            h('button', { class: 'mini', onclick: () => { if (!S.logo) return; delete S.logo; logoImg.hidden = true; Q.feedback('KIOSK DRAFT · LOGO CLEARED'); } }, 'CLEAR'), h('span', { class: 'dim m' }, 'PNG, JPEG, SVG · 250 KB'))),
           field('ACCENT', colour('accent', '#2fd17c')), field('BACKGROUND', colour('bg', '#07090b')),
           field('TILE SIZE', tileSeg), field('COLUMNS', cols), field('HEADINGS', h('label', { class: 'chk' }, heads, ' LOOKS / ON-OFF HEADINGS'))),
         h('div', { class: 'row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
           h('button', { onclick: makeLink }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
-          keys[kPick] ? h('button', { class: 'danger', onclick: async () => { const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick }); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks(); } }, 'REVOKE LINK') : null,
+          keys[kPick] ? h('button', { class: 'danger', onclick: async () => {
+            const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick });
+            Q.actionResult('REVOKE KIOSK LINK', r); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks();
+          } }, 'REVOKE LINK') : null,
           h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · LOCKS ON AIR' : 'NO LINK')),
         linkBox);
     }

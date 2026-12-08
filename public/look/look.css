@@ -1,6 +1,10 @@
 /* QLX look-engine panel. Builds on /v2/core.css. State fills follow the Dec 5 board:
    program/on air red, preview/next green, selected blue, edited amber text, FX purple, grid select orange. */
 :root{--program:#ff6b61;--program-fill:#2a1214;--preview:#2fd27a;--preview-fill:#0f2a1c;--edited:#f0b429;--edited-fill:#2a2005;--grid:#ff9f43;--grid-fill:#2a1a08;--fx:#a26bff;--fx-fill:#221a33;--tx2:#c9d2db;--ln2:#4a5866;--p0:#101418;--bar:#07090b}
+:root{--intensity-rise:#78baff;--intensity-fall:#63dc9b}
+[data-intensity-direction="up"]{--intensity-ink:var(--intensity-rise);color:var(--intensity-ink)}
+[data-intensity-direction="down"]{--intensity-ink:var(--intensity-fall);color:var(--intensity-ink)}
+.intensity-sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 button:active{transform:none}
 #top .appmark{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
 /* One font for the whole panel: the console mono. Buttons, links and fields take it too. */
@@ -65,8 +69,13 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmd .cmdinfo #cmdlayer{flex:0 0 28ch;max-width:28ch}
 #cmd .cmdinfo #cmdsel{flex:1 1 0;max-width:none;color:#cfe4ff}
 #cmd .cmdinfo #cmdhint{flex:0 0 24ch;max-width:24ch}
-#cmd .cmdinfo .res{flex:0 0 32ch;max-width:32ch;text-align:right;color:var(--dim)}
+#cmd .cmdinfo .res{flex:0 1 auto;max-width:60%;text-align:right;color:var(--tx2)}
 #cmd .cmdinfo .res.bad{color:#ff8a80}
+:root{--compact-feedback-height:calc(24px + env(safe-area-inset-bottom,0px))}
+#cmdcompact{box-sizing:border-box;position:fixed;bottom:0;left:0;right:0;height:var(--compact-feedback-height);z-index:10;
+  padding:4px 8px;background:var(--bar);color:var(--tx2);font-size:11px;text-align:right;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#cmdcompact.bad{color:#ff8a80}
 #cmdac{position:absolute;left:14px;right:14px;bottom:calc(100% + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:60}
 #cmdac[hidden]{display:none}
 #cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px}
@@ -87,7 +96,8 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdhint.error{color:#ff8a80} #cmdhint.incomplete{color:var(--next);opacity:.6} #cmdhint.ok{color:var(--dim)}
 /* The page's example in the empty line: faint (transparent), never mistaken for typed text. */
 #cmdline::placeholder{color:var(--tx);opacity:.22}
-#cmdask{display:flex;gap:6px}
+#cmdask{display:flex;align-items:center;gap:6px}
+#cmdask .cmdquestion{max-width:22ch;max-height:2.6em;overflow:auto;color:var(--next);font-size:11px}
 #cmdline.shake{animation:shake .25s}
 @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 
@@ -130,9 +140,13 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 .channel-preview{display:grid;gap:5px;min-width:0;padding:4px 0}
 .channel-caption{display:flex;flex-wrap:wrap;gap:3px 12px;font:10px var(--mono)}
 .channel-map{display:flex;flex-wrap:wrap;gap:3px;max-height:62px;overflow:auto;padding:2px}
-.channel-map i{flex:none;width:8px;height:8px;border-radius:2px;background:var(--p3)}
+.channel-map i{position:relative;flex:none;width:8px;height:8px;border-radius:2px;background:var(--p3)}
 .channel-map i::before{content:'';display:block;width:100%;height:100%;border-radius:inherit;background:var(--swatch);opacity:var(--level)}
 .channel-map i.changed{outline:1px solid var(--play-accent);outline-offset:1px}
+.channel-map i[data-intensity-direction]{outline:1px solid var(--intensity-ink);outline-offset:1px}
+.channel-map i[data-intensity-direction]::after{content:'';position:absolute;inset:0;background:var(--intensity-ink)}
+.channel-map i[data-intensity-direction="up"]::after{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.channel-map i[data-intensity-direction="down"]::after{clip-path:polygon(0 0,100% 0,50% 100%)}
 .ghost{visibility:hidden}
 .board .airbtn{min-width:10ch}
 .board .safebtn{min-width:10ch}
@@ -209,7 +223,7 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 .fullbtn{font:600 11px var(--mono);letter-spacing:.08em}
 .fullstat{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
 body.full #top,body.full #cmd{display:none}
-body.full #page{height:100%;overflow:hidden}
+body.full #page{height:calc(100% - var(--compact-feedback-height));overflow:hidden}
 body.full .playpage{height:100%;display:flex;flex-direction:column;padding:10px}
 body.full .playpage #pfilter{flex:0 0 auto;margin-bottom:10px}
 body.full #boards{flex:1 1 auto;min-height:0}
@@ -236,7 +250,7 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .smap .fx.sel i{border:2px solid var(--grid);box-shadow:0 0 0 3px var(--grid-fill);opacity:1}
 .smap .fx b{font:700 12px var(--mono);color:var(--tx);line-height:1}
 .smap .fx span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.smap .fx em{font-style:normal;color:var(--mut);font-size:9px;min-height:10px;width:3ch;text-align:center}
+.smap .fx em{font-style:normal;color:var(--intensity-ink,var(--mut));font-size:9px;min-height:10px;width:5ch;text-align:center;white-space:nowrap}
 .smap .fx:hover span{color:var(--tx)}
 
 /* programmer, library, groups, palettes */
@@ -271,8 +285,8 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .ch-state{margin-left:auto;flex:none}
 .ch-number,.ch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-number{font:700 13px/16px var(--mono);color:var(--tx)}
-.ch-level{color:var(--tx);font:700 21px/22px var(--mono);font-variant-numeric:tabular-nums}
-.ch-level.quiet{color:var(--dim)}
+.ch-level{color:var(--intensity-ink,var(--tx));font:700 21px/22px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-level.quiet{color:var(--intensity-ink,var(--dim))}
 .ch-name{color:var(--dim);font:10px/13px var(--mono)}
 .ch-layer{border-radius:2px;padding:0 3px;background:var(--p3);color:var(--dim);font:600 9px/12px var(--mono)}
 .ch-check{margin-left:auto;color:var(--sel);font:700 13px/15px var(--sans)}
@@ -298,7 +312,7 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .pwhl .knob{flex:none;width:64px;height:64px;border-radius:50%;background:repeating-conic-gradient(#2c343d 0 6deg,#161b20 6deg 15deg);border:2px solid #2c343d;position:relative;transition:transform .08s linear}
 .pwhl .knob::after{content:'';position:absolute;left:50%;top:4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--next)}
 .pwhl .wv{display:flex;flex-direction:column;flex:none;width:12ch;min-width:0}
-.pwhl .wv b{font:700 22px var(--mono);color:var(--tx);min-height:1.15em}
+.pwhl .wv b{font:700 22px var(--mono);color:var(--intensity-ink,var(--tx));min-height:1.15em;white-space:nowrap}
 .pwhl .wv small{font:600 10px var(--mono);color:var(--dim);min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pwhl.turn .wv small{color:var(--next)}
 .pbtns{display:flex;flex-direction:column;gap:4px;width:88px}
@@ -450,8 +464,13 @@ td.acts button.more:hover{color:var(--tx)}
 .lib-section-head h3{margin:0;font:700 12px var(--mono)}
 .lib-section-head input{margin-left:auto;max-width:100%}
 .lib-section-head > span:last-child{margin-left:auto}
+.lib-layout{display:flex;gap:4px}
+.lib-layout button[aria-pressed="true"]{border-color:var(--sel);color:var(--sel);background:var(--p1)}
+.lib-layout button:focus-visible,.lib-channel-tile:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
 .lib-add{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;margin-bottom:12px}
 .lib-add > *{min-width:0}
+.intensity-entry{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+.intensity-entry>input{min-width:0}
 .lib-picker{position:relative;min-width:0}
 .toolbar .lib-picker{flex:1 1 320px;max-width:420px}
 .lib-picker input{width:100%;min-width:0}
@@ -468,6 +487,22 @@ td.acts button.more:hover{color:var(--tx)}
 .lib-tombstone[open] summary::before{content:'⌄'}
 .lib-channel-name,.lib-key-values{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib-int{text-align:right}
+.lib-channel-scroll[data-layout="grid"]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));align-content:start;gap:6px;padding:6px}
+.lib-channel-tile{display:grid;grid-template-columns:1em minmax(0,1fr) auto;grid-template-areas:"check number intensity" "name name name" "attrs attrs attrs";align-items:center;gap:2px 6px;min-width:0;padding:5px 8px;border-radius:4px;background:var(--p1);font:600 12px var(--mono);text-align:left}
+.lib-channel-tile[hidden]{display:none}
+.lib-channel-tile[aria-pressed="true"]{border-color:var(--sel);box-shadow:inset 3px 0 var(--sel);background:color-mix(in srgb,var(--sel) 12%,var(--p2))}
+.lib-tile-check{grid-area:check;visibility:hidden;color:var(--sel)}
+.lib-channel-tile[aria-pressed="true"] .lib-tile-check{visibility:visible}
+.lib-channel-tile .lib-channel-number{grid-area:number;overflow-wrap:anywhere}
+.lib-channel-tile .lib-channel-name{grid-area:name;white-space:normal;overflow-wrap:anywhere}
+.lib-channel-tile .lib-int{grid-area:intensity}
+.lib-channel-tile .lib-attribute-count{grid-area:attrs;font-size:10px}
+.lib-grid-controls{margin-bottom:8px;font:600 12px var(--mono)}
+.lib-grid-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.lib-grid-bulk input{width:7ch}
+.lib-grid-controls details{margin-top:4px}
+.lib-grid-controls summary{cursor:pointer}
+.lib-grid-controls ul{max-height:10rem;overflow:auto;margin:4px 0;padding-inline-start:24px}
 .lib-channel-detail{padding:0 10px 8px;overflow:auto}
 .lib-channel-detail td,.lib-channel-detail th{overflow-wrap:anywhere;text-align:left}
 .lib-level{gap:4px;white-space:nowrap}

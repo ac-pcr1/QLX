@@ -166,7 +166,7 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'move': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': return this._edit(cmd, now);
       case 'undo': return this._undo(this.undoStack, this.redoStack, 'UNDONE', 'NOTHING TO UNDO');
       case 'redo': return this._undo(this.redoStack, this.undoStack, 'REDONE', 'NOTHING TO REDO');
     }
@@ -216,7 +216,8 @@ export class LookEngine {
 
   // ---- programming ----
   // Type values into a space's programmer or MANUAL. Only fixtures that have the parameter take it; a palette
-  // reference only lands where the palette holds a value. Relative values (+10) and fades start from what shows now.
+  // reference only lands where the palette holds a value. Point nudges, proportional adjustments and fades start
+  // from the same resolved snapshot.
   _set(cmd, now) {
     const show = this.show;
     const { fixtures, errors } = expandTargets(show, null, cmd.targets);
@@ -240,6 +241,10 @@ export class LookEngine {
           if (!F.params.has(p)) continue;
           const [lo, hi] = rangeOf(p);
           if (typeof v === 'number') adds.push({ f, p, v: clamp(v, lo, hi) });
+          else if (Object.hasOwn(v, 'relPercent')) {
+            const factor = Math.max(0, 1 + v.relPercent / 100);
+            adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) * factor, lo, hi) });
+          }
           else if (v.rel != null) adds.push({ f, p, v: clamp((cur[f]?.[p] ?? 0) + v.rel, lo, hi) });
           else if (show.presets[v.preset]?.values[f]?.[p] != null) adds.push({ f, p, v: { preset: v.preset } });
         }
@@ -291,13 +296,16 @@ export class LookEngine {
   // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
-    if (cmd.op === 'lookchannel' && cmd.confirmOnAir !== true) {
+    const channelEdit = cmd.op === 'lookchannel' || cmd.op === 'lookchannels';
+    if (channelEdit && cmd.confirmOnAir !== true) {
       const rt = this.rt(cmd.space);
       const live = cmd.kind === 'look' ? rt.base?.look === cmd.id
         : rt.overlays.some(inst => inst.overlay === cmd.id && !overlayDone(this.show.overlays[cmd.id], inst, now));
       if (rt.onAir && live) {
         const item = (cmd.kind === 'look' ? this.show.looks : this.show.overlays)[cmd.id];
-        const question = `${up(item.name)} IS ON AIR · ${cmd.level === null ? 'REMOVE' : 'SET'} CHANNEL ${up(cmd.fixture)}?`;
+        const change = cmd.op === 'lookchannels' ? `SET ${cmd.fixtures.length} CH AT ${cmd.level}%`
+          : `${cmd.level === null ? 'REMOVE' : 'SET'} CHANNEL ${up(cmd.fixture)}`;
+        const question = `${up(item.name)} IS ON AIR · ${change}?`;
         return { ok: false, message: question, ask: { question, options: [
           { label: 'SAVE ON AIR', cmd: { ...cmd, confirmOnAir: true } },
         ] } };
@@ -305,7 +313,7 @@ export class LookEngine {
     }
     const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
       : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
-      : cmd.op === 'lookchannel' ? lookChannel(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
+      : channelEdit ? lookChannel(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);
     if (loaded.errors.length) return fail(`REFUSED: ${up(loaded.errors[0])}`);

@@ -124,3 +124,29 @@ test('contextual, explicit and direct channel edits all get the engine on-air gu
   assert.ok(!e.show.overlays['bg-red'].entries.some(entry => entry.f === 'bg-1'));
   assert.ok(e.doc.fixtures['bg-1']);
 });
+
+test('batch intensity is atomic and overrides inherited HTP without removing other group attributes', () => {
+  const raw = sample();
+  raw.overlays.goal.set.bg.hue = 19;
+  const e = engine(raw);
+  const before = e.doc;
+  const batch = { op: 'lookchannels', kind: 'overlay', id: 'goal', space: ctx.space, fixtures: ['bg-1', 'bg-2'], level: 0 };
+  for (const invalid of [{ fixtures: [] }, { fixtures: ['bg-1', 'bg-1'] }, { fixtures: ['bg-1', 'work'] },
+    { fixtures: ['bg-1', 'flash1-key'] }, { fixtures: ['bg-1', {}] }, { level: null }, { level: 101 }, { kind: 'fx' }]) {
+    assert.equal(e.exec({ ...batch, ...invalid }).ok, false);
+    assert.equal(e.doc, before);
+    assert.equal(e.undoInfo().steps, 0);
+  }
+  assert.equal(e.exec(batch).ok, true);
+  for (const fixture of batch.fixtures) {
+    const entries = e.show.overlays.goal.entries.filter(entry => entry.f === fixture);
+    assert.deepEqual(entries.filter(entry => entry.p === 'intensity').map(entry => entry.v), [0]);
+    assert.ok(entries.some(entry => entry.p === 'hue' && entry.v === 19 && entry.source.kind === 'group'));
+  }
+  assert.deepEqual(e.doc.overlays.goal.set.bg, before.overlays.goal.set.bg);
+  assert.deepEqual(e.doc.fixtures, before.fixtures);
+  assert.deepEqual(e.rt('interview').programmer, []);
+  assert.equal(e.undoInfo().steps, 1);
+  assert.equal(e.exec({ op: 'undo' }).ok, true);
+  assert.deepEqual(e.doc, before);
+});
