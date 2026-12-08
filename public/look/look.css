@@ -460,7 +460,7 @@ table.t tr.refused td{color:#ff8a80}
 .catchbar .hit.free{color:var(--dim)}
 .patchinfo{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:3px 12px;align-items:center;min-height:7.2em;margin-top:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
 .patchinfo .k{color:var(--dim);letter-spacing:.08em}
-.patchinfo .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.patchinfo .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:normal}
 .patchsplit{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,420px);gap:12px;align-items:start;margin-top:12px}
 .patchsplit>.panel{min-width:0;overflow:hidden}
 .patchsplit .findrow{flex-wrap:nowrap;min-width:0}

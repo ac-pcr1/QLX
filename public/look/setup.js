@@ -223,7 +223,6 @@
       for (const [id, f] of fixtures) for (let a = f.address; a < f.address + footprint(f) && a <= 512; a++) slots[a] = slots[a] ? 'CLASH' : id;
       // One colour per fixture type, stable for the profile id, so a patched run reads as a block.
       const hueOf = s => { let n = 0; for (let i = 0; i < s.length; i++) n = (n * 33 + s.charCodeAt(i)) % 360; return n; };
-      const SHORT = { intensity: 'INT', cct: 'CCT', tint: 'TIN', hue: 'HUE', sat: 'SAT', red: 'R', green: 'G', blue: 'B', white: 'W', amber: 'A', lime: 'L', strobe: 'STR', warm: 'WRM', cool: 'CL' };
       const DFLT = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100] };
       const modeSlots = (profileId, modeId) => {
         const m = profiles[profileId]?.modes?.[modeId];
@@ -245,13 +244,19 @@
         if (id === 'CLASH') return { hue: null, mark: '!', lines: [['ADDRESS', String(a)], ['FIXTURE', 'CLASH'], ['TYPE', '—'], ['THIS CHANNEL', 'Two fixtures use this address'], ['MAP', '—']] };
         const F = doc.fixtures[id], off = a - F.address + 1, list = modeSlots(F.profile, F.mode);
         const here = list.filter(s => s.ch === off || s.fine === off);
-        const mark = here[0] ? (SHORT[here[0].param] || U(here[0].param).slice(0, 4)) + (here[0].fine === off ? '·' : '') : String(off);
         const map = list.map(s => `${s.ch} ${U(s.param)}${s.bits === 16 ? `+${s.fine}` : ''}`).join(' · ');
-        return { hue: hueOf(F.profile), mark, lines: [
+        // A slot can carry several parameters, and one parameter can be several ranges of 0–255. That list lives
+        // in the card under the grid, not in the cell.
+        const slotRows = here.length ? here.flatMap(s => {
+          const rows = [['THIS SLOT', saySlot(s, off)]];
+          for (const r of s.ranges || []) rows.push(['RANGE', `${r.from ?? r.min ?? ''}–${r.to ?? r.max ?? ''} ${U(r.label || r.name || '')}`.trim()]);
+          return rows;
+        }) : [['THIS SLOT', `Offset ${off}. Nothing mapped in the profile`]];
+        return { hue: hueOf(F.profile), lines: [
           ['ADDRESS', `${a} · CH ${off} OF ${footprint(F)}`],
           ['FIXTURE', `${U(F.label || id)} · ${id}`],
           ['TYPE', `${U(profiles[F.profile]?.name || F.profile)} · ${U(F.mode)}`],
-          ['THIS CHANNEL', here.length ? here.map(s => saySlot(s, off)).join('  ') : `Offset ${off}, no slot in the profile`],
+          ...slotRows,
           ['MAP', map || '—'],
         ] };
       };
@@ -265,10 +270,11 @@
         const a = k + 1, id = slots[a], cell = about(a);
         const F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
         const start = F && Number(F.address) === a;
-        // The first address of a fixture shows its channel. The rest keep the parameter mark. An empty address shows its number, so a gap is a run of dim numbers.
-        const text = !id ? String(a) : id === 'CLASH' ? '!' : start && String(id).length <= 5 ? String(id) : cell.mark;
+        // Colour shows the fixture. The first cell can hold a short channel number. Nothing else goes in the box:
+        // a parameter name, or several ranges of one slot, does not fit. Hover or a click fills the card under the grid.
+        const text = !id ? String(a) : id === 'CLASH' ? '!' : start && String(id).length <= 4 ? String(id) : '';
         return h('div', { class: (id ? 'used' : 'empty') + (start ? ' start' : '') + (id === 'CLASH' ? ' clash' : '') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
-          'data-a': a, title: F ? `CH ${id} · ${a}` : `FREE ${a}`, style: cell.hue == null ? null : { '--h': String(cell.hue) },
+          'data-a': a, style: cell.hue == null ? null : { '--h': String(cell.hue) },
           onclick: () => {
             pinAddr = a;
             catchText = catchAbs ? String((uni - 1) * 512 + a) : `${uni}/${a}`;
