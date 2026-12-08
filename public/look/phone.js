@@ -23,7 +23,7 @@
       const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid);
       box.replaceChildren(
         h('div', { class: 'phst' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '') },
-          h('span', { class: 'k live' }, 'LIVE'), h('b', {}, Q.name('look', live).toUpperCase()),
+          h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', live).toUpperCase()),
           h('span', { class: 'k next' }, 'NEXT'), h('b', {}, nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase()),
           h('div', { class: 'tags' },
             st.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : null,
@@ -36,7 +36,7 @@
           h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), 'data-run': `via:take:${sid} via:release:${sid}`, onclick: take }, 'TAKE'),
           h('button', { disabled: st.back === undefined, 'data-run': `via:back:${sid}`, onclick: () => send({ op: 'back' }) }, 'BACK'),
           S.hasSafe || st.safe ? h('button', { class: 'safe' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
-        h('div', { class: 'phnote' }, 'PHONE VIEW: PLAYBACK ONLY.'));
+      );
     },
   });
 })();

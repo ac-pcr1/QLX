@@ -1,4 +1,7 @@
-/* QLX look-engine panel (milestone 4). Builds on /v2/core.css: same colours, type and command bar. */
+/* QLX look-engine panel. Builds on /v2/core.css. State fills follow the Dec 5 board:
+   program/on air red, preview/next green, selected blue, edited amber text, FX purple, grid select orange. */
+:root{--program:#ff6b61;--program-fill:#2a1214;--preview:#2fd27a;--preview-fill:#0f2a1c;--edited:#f0b429;--edited-fill:#2a2005;--grid:#ff9f43;--grid-fill:#2a1a08;--fx:#a26bff;--fx-fill:#221a33;--tx2:#c9d2db;--ln2:#4a5866;--p0:#101418;--bar:#07090b}
+button:active{transform:none}
 #top .appmark{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
 /* One font for the whole panel: the console mono. Buttons, links and fields take it too. */
 body,button,input,select,textarea{font-family:var(--mono)}
@@ -101,10 +104,16 @@ body,button,input,select,textarea{font-family:var(--mono)}
 .board .airbtn.on{background:var(--air);border-color:var(--air);color:#fff}
 .board .safebtn.on{background:var(--warn);border-color:var(--warn);color:#111}
 .board .live{display:flex;flex-direction:column;gap:4px}
-.board .lr{display:grid;grid-template-columns:44px 120px 1fr;gap:8px;align-items:center;font:12px var(--mono)}
+.board .lr{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;align-items:center;font:12px var(--mono);min-height:44px;padding:4px 8px;border-radius:6px;border:2px solid transparent}
+.board .live .lr:first-child{border-color:var(--program);background:var(--program-fill)}
+.board .live .lr:nth-child(2){border-color:var(--preview);background:var(--preview-fill)}
 .board .lr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.k{font:600 10px var(--mono);letter-spacing:.1em;color:var(--mut)}
-.k.live{color:var(--live)} .k.next{color:var(--next)}
+.board .lr .strip{grid-column:1 / -1}
+.k{font:700 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
+.k.live{color:var(--program)} .k.next{color:var(--preview)}
+.board .sec{display:flex;flex-direction:column;gap:6px}
+.board .foot{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.board .foot button{font:700 11px var(--mono);letter-spacing:.06em;min-height:44px}
 /* Stable frames: nothing on a board changes size when it's clicked. Strips are always four rows tall (filled or
    empty), labels that toggle have room for their longer word, and level readouts keep their space when off. */
 .strip{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;height:38px;overflow:hidden;box-sizing:border-box}
@@ -118,18 +127,20 @@ body,button,input,select,textarea{font-family:var(--mono)}
 /* Look buttons in a grid that grows with the board: wider board, wider and larger buttons (cqi = % of the board). */
 .board .lk{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(86px,14cqi),1fr));gap:6px}
 .board .lk button{min-width:0;padding:10px 10px;font:600 clamp(12px,1.3cqi,18px) var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.board .lk button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
-.board .lk button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+.board .lk button.cur{border-color:var(--program);box-shadow:inset 0 0 0 1px var(--program);color:var(--tx)}
+.board .lk button.nx{border-color:var(--preview);box-shadow:inset 0 0 0 2px var(--preview);color:var(--tx)}
 .board .lk button.home{color:var(--dim)}
 .board .go{display:flex;gap:6px}
 .board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
-.board .go .take.armed{background:var(--next);border-color:var(--next);color:#111}
+.board .go .take{min-height:56px}
+.board .go .take.armed{background:var(--program);border-color:var(--program);color:#fff}
 .board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
 .board .sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.board .sub .k{width:64px}
+.board .sub .k{width:auto;min-width:64px}
 .board .sub button{padding:7px 10px;font:600 11px var(--mono)}
 .board .sub button.hit{border-style:dashed}
-.board .sub button.on{border-color:var(--hit);box-shadow:inset 0 0 0 1px var(--hit)}
+.board .sub button.on{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
+.board .fxb button.on{border-color:var(--fx);box-shadow:inset 0 0 0 1px var(--fx);background:var(--fx-fill);color:var(--tx)}
 .board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
 .board .fxb .lv.fxlv{min-width:13ch}
 .fxb{display:inline-flex;gap:2px}
@@ -189,6 +200,7 @@ body.full .board .gm b{width:auto;min-width:3.5em}
 /* Full level reads as a lit lamp, not a blown-out sun: the dot tops out below full opacity and the glow is small
    and half-transparent, so packed fixtures don't merge into one white blob. */
 .smap .fx i{width:22px;height:22px;border-radius:50%;background:var(--c,#e8e8e8);opacity:calc(.08 + .7 * var(--a,.1));box-shadow:0 0 calc(6px * var(--a,0)) color-mix(in srgb,var(--c,#fff) 40%,transparent);border:1px solid #39424c}
+.smap .fx.sel i{border:2px solid var(--grid);box-shadow:0 0 0 3px var(--grid-fill);opacity:1}
 .smap .fx span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smap .fx em{font-style:normal;color:var(--mut);font-size:9px;min-height:10px}
 .smap .fx:hover span{color:var(--tx)}
@@ -349,8 +361,19 @@ table.t td.rowname{font-weight:600;white-space:nowrap}
 table.t .count{display:inline-block;min-width:3ch;color:var(--tx);font-weight:700}
 table.t tr.rowtap{cursor:pointer}
 table.t tr.rowtap:hover td{background:#141b23}
-table.t tr.rowtap.sel td,table.t tr.sel td{background:#12263d}
-table.t tr.rowtap.sel td:first-child{box-shadow:inset 3px 0 0 var(--sel)}
+table.t tr.rowtap td{height:40px}
+table.t tr.rowtap.sel td,table.t tr.sel td{background:#1c2a3d}
+table.t tr.rowtap.sel td:first-child{box-shadow:inset 2px 0 0 var(--sel)}
+table.t .tag{min-width:56px;text-align:center;display:inline-block}
+#libtabs button[data-k="fx"].sel{border-color:var(--fx);color:var(--tx);background:var(--fx-fill)}
+.pstrips{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pstrip{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:8px;border:2px solid transparent}
+.pstrip.program{border-color:var(--program);background:var(--program-fill)}
+.pstrip.preview{border-color:var(--preview);background:var(--preview-fill)}
+.pstrip b{font:700 12px var(--mono)}
+.pstrip .chg{margin-left:auto;color:var(--edited);font:700 12px var(--mono);background:none;border:0}
+.checklist .chk{display:flex;gap:8px;align-items:center;height:36px;font:700 12px var(--mono);letter-spacing:.08em;color:var(--dim)}
+.checklist .chk.ok{color:var(--preview)}
 td.acts .take{min-width:84px}
 /* row "⋯" menus */
 td.acts button.more{width:36px;height:30px;padding:0;font:700 16px/1 var(--mono);letter-spacing:.05em;color:var(--dim)}
@@ -381,11 +404,11 @@ table.t tr.refused td{color:#ff8a80}
 .trow .echo{font:11px var(--mono);color:var(--dim)}
 .trow .echo.bad{color:#ff8a80}
 .pgrid{display:grid;grid-template-columns:repeat(32,1fr);gap:1px;background:var(--ln);border:1px solid var(--ln);font:9px var(--mono);max-width:1200px}
-.pgrid div{background:var(--p1);height:22px;display:flex;align-items:center;justify-content:center;color:var(--mut);overflow:hidden;white-space:nowrap}
-.pgrid div.used{background:#12263d;color:#cfe4ff}
-.pgrid div.start{box-shadow:inset 2px 0 0 var(--sel)}
+.pgrid div{background:#3a4652;height:22px;display:flex;align-items:center;justify-content:center;color:var(--dim);overflow:hidden;white-space:nowrap}
+.pgrid div.used{background:#1c2a3d;color:#5aa8ff}
+.pgrid div.start{box-shadow:inset 2px 0 0 #5aa8ff}
 .pgrid div.clash{background:#4a1714;color:#ffb4ae}
-.pgrid div.sel{outline:2px solid var(--next);outline-offset:-2px}
+.pgrid div.sel{background:var(--grid-fill);outline:2px solid var(--grid);outline-offset:-2px;color:var(--tx)}
 
 @media (max-width:900px){.edit3,.lib,.setup2{grid-template-columns:1fr}.boards{grid-template-columns:1fr}}
 /* Action bars (SAVE, APPLY…): pinned to the bottom of the page while a long form or table scrolls under them. */
@@ -463,7 +486,7 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 .dkey.k-look{--kc:#2d6fb0} .dkey.k-overlay{--kc:#9a8a2a} .dkey.k-fx{--kc:#7a4fd0} .dkey.k-page{--kc:#4a5866} .dkey.k-line{--kc:#3a7a7a}
 .dkey.k-release,.dkey.k-blackout{--kc:#a0302a} .dkey.k-onair{--kc:#c0302a} .dkey.k-safe{--kc:#c08a20}
 .dkey.empty{background:transparent;border-style:dashed;border-color:#1d242b}
-.dkey.live{background:color-mix(in srgb,var(--live) 30%,#0b1a12);border-color:var(--live);box-shadow:inset 0 0 0 2px var(--live)}
+.dkey.live{background:var(--program-fill);border-color:var(--program);box-shadow:inset 0 0 0 2px var(--program)}
 .dkey.k-onair.live{background:var(--air);border-color:var(--air);box-shadow:none}
 .dkey.sel{outline:3px solid var(--sel);outline-offset:2px}
 .ddials{display:flex;gap:20px;justify-content:space-around}

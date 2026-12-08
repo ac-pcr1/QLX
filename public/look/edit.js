@@ -151,6 +151,7 @@
   Q.addPage('programmer', {
     mount(root) {
       root.append(h('div', { class: 'prog2' },
+        h('div', { class: 'pstrips', id: 'pstrips' }),
         h('div', { class: 'col chcol' },
           h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('span', { class: 'dim m', id: 'chcount' })),
           h('div', { class: 'chgrid', id: 'chgrid' })),
@@ -170,6 +171,11 @@
     render() {
       const S = Q.spaceOf(); if (!S) return;
       const st = Q.spaceState(S.id);
+      const changed = progFix();
+      const strips = $('#pstrips');
+      if (strips) strips.replaceChildren(
+        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), st.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : null),
+        h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), changed.size ? h('span', { class: 'chg' }, `${changed.size} CH CHANGED`) : null));
       Q.wantLevels([S.id], true);
       if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }
       $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';
@@ -266,7 +272,7 @@
         h('tr', {}, libSort.head('num', '#', 'bignum'), h('th', {}, ''), libSort.head('name', 'NAME'), libSort.head('id', 'ID'), h('th', {})),
         items.map(([id, o]) => h('tr', { class: 'rowtap' + (open === id ? ' sel' : ''), title: 'Tap to open', onclick: () => { open = id; Q.line(`${word} ${id}`); } },
           h('td', { class: 'bignum' }, o.number ?? ''),
-          h('td', {}, live(id) ? h('span', { class: 'tag live' }, 'UP') : ''),
+          h('td', {}, live(id) ? h('span', { class: 'tag ' + (tab === 'fx' ? 'hit' : tab === 'look' ? 'air' : 'live') }, tab === 'look' ? 'PROGRAM' : 'UP') : ''),
           h('td', { class: 'rowname' }, U(o.name)),
           h('td', { class: 'dim' }, id + (o.type ? ` · ${o.type}` : '') + (o.hit ? ' · hit' : '') + (o.tags?.length ? ` · ${o.tags.join(' ')}` : '')),
           h('td', { class: 'acts', onclick: e => e.stopPropagation() },
@@ -274,7 +280,7 @@
             Q.more(o.name, () => menu(id, o))))),
         items.length ? null : h('tr', {}, h('td', { colspan: 5, class: 'dim' }, q ? 'NOTHING MATCHES' : `NO ${word}S IN ${U(S.name)}`))));
       const box = $('#libobj');
-      if (!open || !Q.show[sect][open]) { box.replaceChildren(h('div', { class: 'dim m' }, 'SELECT TO EDIT')); return; }
+      if (!open || !Q.show[sect][open]) { box.replaceChildren(); return; }
       const doc = await Q.loadDoc();
       const raw = doc[sect]?.[open] || {};
       const fieldInp = h('input', { class: 'm', style: { flex: '1' }, placeholder: FIELD_HINT[tab] });

@@ -473,7 +473,15 @@
               if (!r.ok) return Q.toast(r.message, true);
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
-    root.replaceChildren(h('div', { class: 'pad showpage' }, panel, side));
+    const steps = Q.show?.firstStart ? [
+      ['NAME', !!Q.show.name],
+      ['SPACE', (Q.show.spaces || []).length > 0],
+      ['PATCH', Object.keys(Q.show.fixtures || {}).length > 0],
+      ['LOOK', Object.keys(Q.show.looks || {}).length > 0],
+    ] : null;
+    const checklist = steps ? h('div', { class: 'panel checklist' }, h('div', { class: 'hd' }, 'NEW STATION'),
+      ...steps.map(([l, ok]) => h('div', { class: 'chk' + (ok ? ' ok' : '') }, ok ? '●' : '○', ' ', l))) : null;
+    root.replaceChildren(h('div', { class: 'pad showpage' }, checklist, panel, side));
     savedLine(true);
   });
   // The saved line follows the live state: SAVED 10:46:12 AM, or NOT SAVED with the reason, in red.

@@ -17,12 +17,26 @@
       return [id, { x: 6 + (88 * (c + 0.5)) / cols, y: 8 + (84 * (r + 0.5)) / Math.max(rows, 1) }];
     }));
   }
+  function selectedIds() {
+    const out = new Set();
+    for (const t of Q.bar?.targets || []) {
+      const minus = t.startsWith('-'), body = t.replace(/^-/, '');
+      const [kind, ref] = body.split(/:(.*)/s);
+      let ids = [];
+      if (kind === 'fix') ids = [ref];
+      else if (kind === 'group') ids = Q.show.groups[ref]?.members || [];
+      else if (kind === 'range') { const [a, b] = ref.split('-').map(Number); for (let n = Math.min(a, b); n <= Math.max(a, b); n++) ids.push(String(n)); }
+      for (const id of ids) minus ? out.delete(id) : out.add(id);
+    }
+    return out;
+  }
   function paint() {
     const S = Q.spaceOf(), map = $('#smap'); if (!S || !map) return;
-    const sw = view === 'next' ? prev : Q.levels[S.id];
+    const sw = view === 'next' ? prev : Q.levels[S.id], sel = selectedIds();
     S.fixtures.forEach((id, k) => {
       const el = map.children[k]; if (!el) return;
       const i = sw?.i[k] ?? 0, c = sw?.c[k] || '#e8e8e8';
+      el.classList.toggle('sel', sel.has(id));
       el.style.setProperty('--c', c); el.style.setProperty('--a', String(0.1 + 0.9 * i / 100));
       el.querySelector('em').textContent = sw ? `${i}` : '';
     });
@@ -52,7 +66,7 @@
       bar.replaceChildren(...[
         h('span', { class: 'hd' }, 'STAGE'),
         h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
-        h('div', { class: 'seg' }, [['live', 'LIVE', 'What goes out now'], ['stage', 'STAGE', 'Live plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
+        h('div', { class: 'seg' }, [['live', 'PROGRAM', 'What is on program'], ['stage', 'STAGE', 'Program plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
           h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => { view = id; Q.store.set('qlx.stage.view', id); Q.render(); fetchNext(); } }, l))),
         view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
