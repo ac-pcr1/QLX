@@ -465,8 +465,6 @@
     const man = Object.values(st).reduce((n, s) => n + (s.manual || 0), 0);
     const progSpaces = Object.entries(st).filter(([, s]) => s.programmer).map(([id]) => id);
     const progFix = progSpaces.reduce((n, id) => n + (st[id].programmerFixtures ?? st[id].programmer), 0), live = progSpaces.some(id => st[id].onStage);
-    const tab = $('#nav button[data-p="programmer"]');
-    if (tab) tab.textContent = progFix ? `PROGRAMMER ${progFix}` : 'PROGRAMMER';
     const air = Object.entries(st).filter(([, s]) => s.onAir).map(([id]) => id.toUpperCase());
     const safe = Object.entries(st).filter(([, s]) => s.safe).map(([id]) => id.toUpperCase());
     // replaceChildren prints null as the text "null", so drop the chips that are off.
