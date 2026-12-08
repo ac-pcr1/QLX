@@ -15,6 +15,9 @@
    git push origin v0.5.0
    ```
 
+## CI
+Push and pull request to `main` or `dev` run `.github/workflows/ci.yml` (`npm test` on Ubuntu). Release builds stay on tags.
+
 ## Downloads (Windows, Mac, Linux)
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: tests, then one single-file build per platform
 (`tools/sea/build.mjs`, Node's single executable applications), each started and checked (HTTP, HTTPS, the panel),

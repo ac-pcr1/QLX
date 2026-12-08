@@ -3,6 +3,7 @@
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z` on `dev`. See docs/RELEASES.md.
 
 ## Unreleased
+- GitHub Actions CI (`.github/workflows/ci.yml`) runs `npm test` on push and pull request to `main` and `dev`.
 - sACN OUT per NIC (controller, Node and Rust): SETUP > CONFIG lists this PC's NICs with a tick each; every packet goes once on each ticked NIC. Mode ON / BACKUP (always the backup priority) / OFF. Per machine (`sacn-out.json`), not sent to the peer. CLI `SACN …`, API `/api/sacn/out`. The sACN receiver joins on every NIC.
 - VIEWER (`/viewer`): the rig in 3D on the live levels (LIVE or STAGE), fixture heads, lens glow, beams and light pools from the KGO 3D studios viewer. Room and rig from a local viewer pack (`--viewer-pack`, `tools/kgo3d-viewer-pack.js`), else from the show.
 - SACN (`/sacn`): sACN monitor on the look server. Sources (CID, name, IP), universes, 512-slot levels, priority and winning source per slot, per-address priority, packet rates, sequence errors, sync, universe discovery, this box's stream and whether it is heard on the network. `--no-sacn-monitor`, `--sacn-monitor`.
