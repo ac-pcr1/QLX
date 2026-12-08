@@ -1,0 +1,130 @@
+{
+  "_about": "Demo show: corporate install. Made-up lobby and boardroom, one space, universe 1, 11 fixtures (downlights, bicolour table panels, an RGBW brand wall, a logo practical). Check: node src/look/headless.js --show=examples/corporate-install.qlx.json --check",
+  "qlx": 1,
+  "name": "Demo: corporate install",
+  "output": { "rateHz": 40, "sourceName": "QLX corporate demo", "priority": 100 },
+  "homePalette": "home",
+
+  "spaces": {
+    "floor": {
+      "name": "Floor",
+      "universes": { "1": { "priority": 100 } },
+      "fade": { "intensity": 2, "color": 2, "other": 0, "delay": 0 },
+      "safe": { "downlights": { "intensity": 100 } }
+    }
+  },
+
+  "profiles": {
+    "led-panel": {
+      "name": "LED panel, bicolour (16-bit dim, CCT)",
+      "modes": { "3ch": { "footprint": 3, "slots": [
+        { "param": "intensity", "ch": 1, "bits": 16 },
+        { "param": "cct", "ch": 3, "min": 2700, "max": 6500 }
+      ] } }
+    },
+    "rgbw-wall": {
+      "name": "RGBW wall (dim, R, G, B, W)",
+      "modes": { "5ch": { "footprint": 5, "slots": [
+        { "param": "intensity", "ch": 1 },
+        { "param": "red", "ch": 2 }, { "param": "green", "ch": 3 }, { "param": "blue", "ch": 4 }, { "param": "white", "ch": 5 }
+      ] } }
+    },
+    "dimmer": {
+      "name": "Dimmer",
+      "modes": { "1ch": { "footprint": 1, "slots": [ { "param": "intensity", "ch": 1 } ] } }
+    }
+  },
+
+  "fixtures": {
+    "dl-1":    { "label": "Downlight 1", "profile": "dimmer",    "mode": "1ch", "space": "floor", "universe": 1, "address": 1,  "map": { "x": 20, "y": 20 } },
+    "dl-2":    { "label": "Downlight 2", "profile": "dimmer",    "mode": "1ch", "space": "floor", "universe": 1, "address": 2,  "map": { "x": 40, "y": 20 } },
+    "dl-3":    { "label": "Downlight 3", "profile": "dimmer",    "mode": "1ch", "space": "floor", "universe": 1, "address": 3,  "map": { "x": 60, "y": 20 } },
+    "dl-4":    { "label": "Downlight 4", "profile": "dimmer",    "mode": "1ch", "space": "floor", "universe": 1, "address": 4,  "map": { "x": 80, "y": 20 } },
+    "table-l": { "label": "Table L",     "profile": "led-panel", "mode": "3ch", "space": "floor", "universe": 1, "address": 11, "map": { "x": 35, "y": 55 } },
+    "table-r": { "label": "Table R",     "profile": "led-panel", "mode": "3ch", "space": "floor", "universe": 1, "address": 14, "map": { "x": 65, "y": 55 } },
+    "wall-1":  { "label": "Wall 1",      "profile": "rgbw-wall", "mode": "5ch", "space": "floor", "universe": 1, "address": 21, "map": { "x": 15, "y": 80 } },
+    "wall-2":  { "label": "Wall 2",      "profile": "rgbw-wall", "mode": "5ch", "space": "floor", "universe": 1, "address": 26, "map": { "x": 38, "y": 80 } },
+    "wall-3":  { "label": "Wall 3",      "profile": "rgbw-wall", "mode": "5ch", "space": "floor", "universe": 1, "address": 31, "map": { "x": 62, "y": 80 } },
+    "wall-4":  { "label": "Wall 4",      "profile": "rgbw-wall", "mode": "5ch", "space": "floor", "universe": 1, "address": 36, "map": { "x": 85, "y": 80 } },
+    "logo":    { "label": "Logo",        "profile": "dimmer",    "mode": "1ch", "space": "floor", "universe": 1, "address": 50, "map": { "x": 50, "y": 90 } }
+  },
+
+  "groups": {
+    "downlights": { "name": "Downlights", "number": 1, "members": ["dl-1", "dl-2", "dl-3", "dl-4"] },
+    "table":      { "name": "Table",      "number": 2, "members": ["table-l", "table-r"] },
+    "wall":       { "name": "Brand wall", "number": 3, "members": ["wall-1", "wall-2", "wall-3", "wall-4"] }
+  },
+
+  "presets": {
+    "home":  { "name": "Home 4000 K", "profiles": { "led-panel": { "cct": 4000 } } },
+    "day":   { "name": "Day",   "palette": "color", "number": 1, "values": { "table": { "cct": 4000 } } },
+    "warm":  { "name": "Warm",  "palette": "color", "number": 2, "values": { "table": { "cct": 3000 } } },
+    "brand": { "name": "Brand", "palette": "color", "number": 3, "values": { "wall": { "hue": 210, "sat": 80 } } },
+    "white": { "name": "White", "palette": "color", "number": 4, "values": { "wall": { "hue": 0, "sat": 0 } } }
+  },
+
+  "looks": {
+    "reception": {
+      "name": "Reception", "space": "floor", "tags": ["open"],
+      "set": {
+        "downlights": { "intensity": 70 },
+        "table": { "intensity": 20, "cct": { "preset": "day" } },
+        "wall": { "intensity": 40, "hue": { "preset": "brand" }, "sat": { "preset": "brand" } },
+        "logo": { "intensity": 80 }
+      }
+    },
+    "meeting": {
+      "name": "Meeting", "space": "floor", "tags": ["board"],
+      "set": {
+        "downlights": { "intensity": 40 },
+        "table": { "intensity": 75, "cct": { "preset": "day" } },
+        "wall": { "intensity": 25, "hue": { "preset": "white" }, "sat": { "preset": "white" } },
+        "logo": { "intensity": 40 }
+      }
+    },
+    "presentation": {
+      "name": "Presentation", "space": "floor", "tags": ["screen"],
+      "set": {
+        "downlights": { "intensity": 15 },
+        "table": { "intensity": 35, "cct": { "preset": "warm" } },
+        "wall": { "intensity": 10, "hue": { "preset": "brand" }, "sat": { "preset": "brand" } },
+        "logo": { "intensity": 100 }
+      }
+    },
+    "closed": {
+      "name": "Closed", "space": "floor", "tags": ["after hours"],
+      "set": {
+        "downlights": { "intensity": 8 },
+        "logo": { "intensity": 30 },
+        "wall": { "intensity": 15, "hue": { "preset": "brand" }, "sat": { "preset": "brand" } }
+      }
+    }
+  },
+
+  "overlays": {
+    "brand": { "name": "Brand wall", "space": "floor", "priority": 1, "in": 1, "out": 1, "exclusive": "wall-colour",
+               "set": { "wall": { "intensity": 70, "hue": { "preset": "brand" }, "sat": { "preset": "brand" } } } },
+    "all-hands": { "name": "All hands", "space": "floor", "priority": 5, "merge": "htp", "in": 0.4, "out": 1,
+                   "hit": { "hold": 3, "retrigger": "restart" },
+                   "set": { "downlights": { "intensity": 100 }, "wall": { "intensity": 100 } } }
+  },
+
+  "fx": {
+    "wall-breathe": { "name": "Wall breathe", "space": "floor", "type": "wave", "targets": ["wall"], "exclusive": "wall-fx",
+                      "param": "intensity", "shape": "sine", "size": 20, "period": 6, "spread": 100, "in": 1, "out": 1 }
+  },
+
+  "triggers": {
+    "gpi": {
+      "1": { "op": "fire", "space": "floor", "look": "reception" },
+      "2": { "op": "fire", "space": "floor", "look": "meeting" },
+      "3": { "op": "fire", "space": "floor", "look": "presentation" },
+      "4": { "op": "fire", "space": "floor", "look": "closed" },
+      "5": { "op": "overlay", "space": "floor", "overlay": "all-hands", "on": true },
+      "6": { "op": "fx", "space": "floor", "fx": "wall-breathe", "on": true },
+      "7": { "op": "fx", "space": "floor", "fx": "all", "on": false },
+      "8": { "op": "release", "space": "floor" },
+      "9": { "op": "panic", "space": "floor" }
+    }
+  }
+}

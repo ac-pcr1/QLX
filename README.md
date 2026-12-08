@@ -628,10 +628,11 @@ Demo shows in `examples/` (made-up rigs). Remote and film set GPIs: 1-4 looks, 5
 
 | File | Rig |
 |---|---|
-| `sample-show.qlx.json` | Two spaces: interview (universe 6), flash camera (universe 8) |
-| `remote-show.qlx.json` | Remote production: 9 fixtures on universe 1 (LED panels, fresnels, RGBW tubes, a dimmer) |
+| `sample-show.qlx.json` | Test fixture, not in the demo picker. Two spaces: interview (universe 6), flash camera (universe 8) |
+| `remote-show.qlx.json` | Small remote: 9 fixtures on universe 1 (LED panels, fresnels, RGBW tubes, a dimmer) |
 | `film-set.qlx.json` | Film set: 15 Aputure fixtures and a dimmer on universe 1 (Sidus One, `stations/show`) |
-| `news-studio.qlx.json` | News studio: 716 fixtures on universes 1-3, 17 looks, 18 overlays, 6 hits on RossTalk macros. Cleaned-up copy of a real Eos studio show (names, numbers and patch changed) |
+| `news-studio.qlx.json` | TV studio: 716 fixtures on universes 1-3, 17 looks, 18 overlays, 6 hits on RossTalk macros. Anonymized copy of a real broadcast studio (names, numbers and patch changed) |
+| `corporate-install.qlx.json` | Corporate install: lobby downlights, boardroom panels and a brand wall, 11 fixtures on universe 1 |
 
 `examples/demos.json` lists each demo's id, file, name and description for the demo picker. Add a new demo there too;
 `npm test` fails if a file in `examples/` is missing from it.

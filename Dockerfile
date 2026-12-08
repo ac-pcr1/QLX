@@ -13,6 +13,7 @@ COPY src ./src
 COPY public ./public
 COPY config ./config
 COPY stations ./stations
+COPY examples ./examples
 
 # The server needs node alone (no npm dependencies), so the package managers that ship in the base image go: npm
 # bundles packages the Launch Trivy scan fails on (cross-spawn, CVE-2026-137199), and nothing here runs them.
