@@ -179,7 +179,7 @@
       const strips = $('#pstrips');
       if (strips) strips.replaceChildren(
         h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), st.onAir ? h('span', { class: 'tag air' }, 'ON AIR') : null),
-        h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), changed.size ? h('span', { class: 'chg' }, `${changed.size} CH CHANGED`) : null));
+        h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), h('span', { class: 'chg' }, changed.size ? `${changed.size} CH CHANGED` : '')));
       Q.wantLevels([S.id], true);
       if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }
       $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';

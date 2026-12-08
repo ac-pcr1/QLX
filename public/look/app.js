@@ -521,7 +521,10 @@
     const progSpaces = Object.entries(st).filter(([, s]) => s.programmer).map(([id]) => id);
     const progFix = progSpaces.reduce((n, id) => n + (st[id].programmerFixtures ?? st[id].programmer), 0);
     const tab = $('#nav button[data-p="programmer"]');
-    if (tab) tab.textContent = progFix ? `PROGRAMMER ${progFix}` : 'PROGRAMMER';
+    if (tab) {
+      if (!tab.querySelector('.n')) { tab.textContent = 'PROGRAMMER'; tab.append(h('span', { class: 'n' })); }
+      tab.querySelector('.n').textContent = progFix ? String(progFix) : '';
+    }
     const sv = Q.state?.saved || {};
     const ver = $('#showver'), pend = $('#showpend');
     if (ver) ver.textContent = sv.ok === false ? 'NOT SAVED' : `v${sv.rev ?? 1}`;

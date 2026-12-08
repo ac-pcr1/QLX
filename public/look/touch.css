@@ -58,7 +58,7 @@
 #stat{flex:0 0 auto}
 @media (max-width:1100px){
   #top .showname{display:none}
-  #stat .m{display:none}           /* the clock */
+  #stat .m{display:none;width:0}           /* the clock */
 }
 @media (max-width:900px){
   #top{gap:8px;padding:0 8px}

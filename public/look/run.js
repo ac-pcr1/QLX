@@ -64,27 +64,29 @@
         h('button', { title: st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to', 'data-run': `via:back:${sid}`, disabled: st.back === undefined, onclick: () => send({ op: 'back' }) }, 'BACK'),
         h('button', { class: 'danger', 'data-run': `via:release:${sid}`, onclick: async () => { if (await Q.confirm(`${S.name}: RELEASE to home? Clears overlays, FX, MANUAL and programmer.`, 'RELEASE', true)) send({ op: 'release' }); } }, 'RELEASE')),
       ov:
-      ovs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, `OVERLAYS · ${st.overlays?.length || 0}`),
-        ovs.map(([id, O]) => {
+      ovs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'OVERLAYS', h('b', { class: 'n' }, String(st.overlays?.length || 0))),
+        h('div', { class: 'pack' }, ovs.map(([id, O]) => {
           const on = st.overlays?.find(o => o.overlay === id);
           return h('button', { class: (on ? 'on ' : '') + (O.hit ? 'hit' : ''), title: O.hit ? 'Hit: runs in, holds, releases itself' : O.exclusive ? `Exclusive: ${O.exclusive}` : 'Overlay in / out', 'data-run': `ov:${sid}:${id}`,
             onclick: () => send({ op: 'overlay', overlay: id, on: O.hit ? true : !on }) },
-            O.name.toUpperCase(), lv(on && pct(on.level), '100%'));
-        })) : null,
+            h('span', { class: 'nm' }, O.name.toUpperCase()), lv(on && pct(on.level), '100%'));
+        }))) : null,
       fx:
-      fxs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, `FX · ${st.fx?.length || 0}`),
-        fxs.map(([id, X]) => {
+      fxs.length ? h('div', { class: 'sub' }, h('span', { class: 'k' }, 'FX', h('b', { class: 'n' }, String(st.fx?.length || 0))),
+        h('div', { class: 'pack' }, ...fxs.map(([id, X]) => {
           const on = st.fx?.find(o => o.fx === id);
+          const hz = Number(on?.hz);
+          const rate = Number.isFinite(hz) ? `${hz.toFixed(1)} HZ` : '0.0 HZ';
           return h('span', { class: 'fxb' },
             h('button', { class: on ? 'on' : '', title: `${X.type}${X.stopOnTake ? ', stops on TAKE' : ''}`, 'data-run': `fx:${sid}:${id}`, onclick: () => send({ op: 'fx', fx: id, on: !on }) },
-              X.name.toUpperCase(), lv(on && `${pct(on.level)} · ${on.hz} HZ`, '100% · 0.0 HZ', 'fxlv')),
-            // Always laid out, hidden while the FX is off, so turning it on doesn't reflow the row.
+              h('span', { class: 'nm' }, X.name.toUpperCase()), lv(on && `${pct(on.level)} · ${rate}`, '100% · 0.0 HZ', 'fxlv')),
+            // The BPM key stays in the cell when the FX is off, so the row does not reflow.
             h('button', { class: 'mini' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'Rate in BPM (blank = show file rate)', onclick: async () => {
               const v = await Q.prompt(`${X.name}: rate in BPM (blank = show file rate)`, '');
               if (v === null) return;
               send({ op: 'fxrate', fx: id, rate: v === '' ? null : { bpm: Number(v) } });
             } }, 'BPM'));
-        })) : null,
+        }), h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'STOP ALL FX'))) : null,
       gm:
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
@@ -92,7 +94,6 @@
         h('b', { class: 'm' }, pct(st.gm ?? 100))),
       foot:
       h('div', { class: 'foot' },
-        h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'STOP ALL FX'),
         h('button', { class: 'mini', disabled: !st.manual, onclick: () => send({ op: 'clear', space: sid, layer: 'manual' }) }, 'CLEAR MANUAL'),
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null,
         h('button', { class: 'danger' + (st.blackout ? ' solid' : ''), onclick: () => send({ op: 'blackout', on: !st.blackout }) }, 'BLACKOUT')),

@@ -29,7 +29,7 @@ main{padding:12px 14px;overflow:auto}
 #grid i{display:flex;flex-direction:column;justify-content:space-between;height:34px;padding:2px 3px;background:var(--p1);font-style:normal;position:relative;overflow:hidden}
 #grid i::before{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--h,0%);background:var(--c,var(--sel));opacity:.35}
 #grid i s{text-decoration:none;color:var(--mut);font-size:9px;position:relative}
-#grid i b{font-weight:600;color:var(--tx);position:relative;text-align:right}
+#grid i b{font-weight:600;color:var(--tx);position:relative;text-align:right;font-variant-numeric:tabular-nums}
 #grid i.z b{color:var(--mut)}
 #grid i.hov{outline:1px solid var(--tx);z-index:1}
 table.t{width:100%;border-collapse:collapse;font:12px var(--mono)}
