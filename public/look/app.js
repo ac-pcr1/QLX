@@ -250,7 +250,7 @@
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
   // How a tap selects. Click replaces. Ctrl toggles one. Shift selects from the last tap through this one.
-  // ONE, ADD and THRU are the same three for a finger, with no modifier keys.
+  // ONE, ADD and THRU are the same three for a finger, with no modifier keys. Hidden on a mouse (look.css).
   Q.selMode = ['one', 'add', 'thru'].includes(store.get('qlx.selmode')) ? store.get('qlx.selmode') : 'one';
   let selAnchor = null;
   Q.selModes = () => h('div', { class: 'seg selmode', title: 'ONE replaces the selection. ADD toggles one, same as Ctrl+click. THRU selects from the last tap through this one, same as Shift+click.' },

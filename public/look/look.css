@@ -49,6 +49,8 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #top[data-mode="edit"]{box-shadow:inset 0 -2px 0 #f0b429}
 #top[data-mode="setup"]{box-shadow:inset 0 -2px 0 #8b97a3}
 .tabs .hd{margin:0 8px 0 0}
+/* ONE / ADD / THRU are for a finger. A mouse already has click, Ctrl and Shift, so the desktop hides them. */
+.selmode{display:none}
 
 /* command bar: context on the row above the field, the field itself only what you type. */
 #cmd{height:86px;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px}
