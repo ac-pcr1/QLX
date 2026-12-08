@@ -469,9 +469,15 @@ table.t tr.refused td{color:#ff8a80}
 .pdmem{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
 .pdmembers .row input{min-width:140px}
 /* PALETTES: list on the left, the open palette's values on the right (stacked on narrow screens). */
-.palsplit.open{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}
+.palsplit.open{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,440px);gap:12px;align-items:start}
 .palsplit .pallist{min-width:0}
-.paldet{position:sticky;top:8px;max-height:calc(100vh - 180px);overflow:auto;display:flex;flex-direction:column;gap:10px;min-width:0}
+/* The open palette fills the screen height. Colour and Values take the lower half; the summary stays above them. */
+.paldet{position:sticky;top:8px;height:calc(100vh - 180px);max-height:calc(100vh - 180px);overflow:hidden;display:flex;flex-direction:column;gap:8px;min-width:0}
+.paldet .pdsum{flex:1 1 auto;min-height:160px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.paldet .pdtools{flex:1 1 48%;min-height:0;overflow:auto;display:none;flex-direction:column;gap:8px}
+.paldet .pdtools.on{display:flex}
+.paldet .pdhead button.on{border-color:var(--live);color:var(--live)}
+.paldet .cpdock{max-height:none;width:100%}
 .pdhead{display:flex;align-items:center;gap:10px}
 .pdhead b{font:700 13px var(--mono);letter-spacing:.04em}
 .psq.lg{width:44px;height:52px;border-radius:6px;flex:none;border:1px solid #0006}
@@ -488,7 +494,7 @@ table.t tr.refused td{color:#ff8a80}
 .pdtab tr.bulk td{border-bottom:1px solid var(--ln);background:var(--p2)}
 .pdtab tr.sel td{background:color-mix(in srgb,var(--next) 12%,transparent)}
 .paldet .pdtype{font-size:12px;display:flex;flex-direction:column;gap:3px}
-@media (max-width:900px){.palsplit.open{grid-template-columns:minmax(0,1fr)}.paldet{position:static;max-height:none}}
+@media (max-width:900px){.palsplit.open{grid-template-columns:minmax(0,1fr)}.paldet{position:static;height:auto;max-height:none;overflow:visible}.paldet .pdsum{max-height:50vh}.paldet .pdtools.on{max-height:60vh}}
 /* PALETTES: colour-coded by kind; the reference and kind in the kind's colour, the row lightly tinted. */
 .paltab tr.pk-color{--pk:#c77dff} .paltab tr.pk-intensity{--pk:#f0b429} .paltab tr.pk-all{--pk:#4ea3ff}
 /* Alternating light tint by kind, so rows scan at a glance (AC, Dec 6). */

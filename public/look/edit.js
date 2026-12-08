@@ -520,7 +520,16 @@
   // What a palette holds, fixture by fixture, edited in place (AC, Dec 6: "how do I know what's actually in it ... and
   // how do I edit it?"). Each cell saves on Enter or when you leave it; blank takes that value out. Tick rows, then use
   // the TICKED row to set a parameter on all of them at once. x takes a fixture out of the palette. No PIN, no programmer.
-  let detTicked = new Set(), detFor = null;
+  let detTicked = new Set(), detFor = null, palValues = false;
+  // Colour and Values open in the lower half of the palette panel. The channel summary stays in the upper half.
+  const syncPalTools = () => {
+    const tools = $('#pdtools'), table = $('#pdtable'), host = $('#ppick');
+    if (table) table.hidden = !palValues;
+    const colourOn = !!(host && (host.childElementCount || host.dataset.busy === '1'));
+    $('#pdcolour')?.classList.toggle('on', colourOn);
+    $('#pdvalues')?.classList.toggle('on', palValues);
+    tools?.classList.toggle('on', colourOn || palValues);
+  };
   const fmtV = v => (typeof v === 'number' ? String(v) : v == null || v === '' ? '' : JSON.stringify(v));
   async function palDetail(force = false) {
     const box = $('#pdet'); if (!box) return;
@@ -531,7 +540,10 @@
     if (!force && box.dataset.s === key) return;
     if (!force && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     box.dataset.s = key;
-    if (detFor !== palPick) { detTicked = new Set(); detFor = palPick; }
+    if (detFor !== palPick) {
+      detTicked = new Set(); detFor = palPick; palValues = false;
+      const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; host.dataset.busy = ''; }
+    }
     const id = palPick, d = await Q.call('GET', `/api/preset?id=${encodeURIComponent(id)}`);
     if (id !== palPick) return;
     if (!d.ok) { box.replaceChildren(h('p', { class: 'dim m' }, d.message || 'NOT FOUND')); return; }
@@ -549,6 +561,7 @@
       const sig = `${id}:${fs.join(',')}`;
       if (host?.dataset.sig === sig && (host.childElementCount || host.dataset.busy === '1')) return;
       if (host) { host.dataset.sig = sig; host.dataset.busy = '1'; }
+      syncPalTools();
       const rows = d.rows.filter(r => fs.includes(r.f)), first = rows.find(r => Q.valueSwatch(r.values)) || rows[0];
       const fv = first.values, profiles = {};
       for (const r of rows) profiles[r.profile] = (profiles[r.profile] || 0) + 1;
@@ -562,7 +575,7 @@
           const r = await Q.send({ op: 'palvalue', id, set, gel: whole ? gel : null });
           if (r.ok !== false) palDetail(true);
           return r;
-        } }).finally(() => { if (host?.dataset.sig === sig) host.dataset.busy = ''; });
+        } }).finally(() => { if (host?.dataset.sig === sig) host.dataset.busy = ''; syncPalTools(); });
     };
     // A single cell keeps its focus (Tab to the next one); a TICKED set or a take-out redraws the table.
     const send = async (fixtures, param, value, redraw = fixtures.length > 1 || param === '*') => {
@@ -682,8 +695,13 @@
       h('div', { class: 'pdhead' },
         h('i', { class: 'psq lg', style: { background: swatch } }),
         h('div', {}, h('b', {}, palLabel(id)), h('div', { class: 'dim' }, U(d.name))),
-        colourCol ? h('button', { onclick: () => pick(detTicked.size ? [...detTicked] : d.rows.map(r => r.f)) }, 'COLOUR') : null,
-        h('button', { onclick: () => { $('#pdtable').hidden = !$('#pdtable').hidden; } }, 'VALUES')),
+        colourCol ? h('button', { id: 'pdcolour', onclick: () => {
+          const host = $('#ppick'), fs = colourOf(detTicked.size ? [...detTicked] : d.rows.map(r => r.f));
+          const sig = `${id}:${fs.join(',')}`;
+          if (host?.dataset.sig === sig && host.childElementCount) { host.replaceChildren(); host.dataset.sig = ''; syncPalTools(); return; }
+          pick(fs);
+        } }, 'COLOUR') : null,
+        h('button', { id: 'pdvalues', class: palValues ? 'on' : '', onclick: () => { palValues = !palValues; syncPalTools(); } }, 'VALUES')),
       board,
       members);
     $('#pused').replaceChildren(side);
@@ -693,8 +711,8 @@
         h('tr', { class: 'pdcls' }, h('th', { colspan: colourCol ? 4 : 3 }, ''), ...clsRuns.map(([c, n]) => h('th', { colspan: n, class: 'c-' + c }, CLS_LABEL[c])), h('th', {}, '')),
         h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), colourCol ? h('th', {}, 'COLOUR') : null, ...d.params.map(p => h('th', { class: 'c-' + (d.classes?.[p] || 'other') }, U(p))), h('th', {}, '')),
         bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'));
-    $('#pdtable').hidden = true;
-    if (!colourCol) { const host = $('#ppick'); if (host && host.dataset.sig) { host.replaceChildren(); host.dataset.sig = ''; } }
+    if (!colourCol) { const host = $('#ppick'); if (host && host.dataset.sig) { host.replaceChildren(); host.dataset.sig = ''; host.dataset.busy = ''; } }
+    syncPalTools();
   }
 
   // ---------- PALETTES ----------
@@ -729,7 +747,9 @@
         h('div', { class: 'seg palkinds', id: 'palkinds' }),
         h('div', { class: 'hd pprog', id: 'pprog' }),
         h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('div', { class: 'palgrid', id: 'ptab' })),
-          h('div', { class: 'panel paldet', id: 'pdet', hidden: true }, h('div', { id: 'pdetbody' }), h('div', { class: 'pdside', id: 'pused' }), h('div', { id: 'ppick' }), h('div', { id: 'pdtable' }))),
+          h('div', { class: 'panel paldet', id: 'pdet', hidden: true },
+            h('div', { class: 'pdsum', id: 'pdsum' }, h('div', { id: 'pdetbody' }), h('div', { class: 'pdside', id: 'pused' })),
+            h('div', { class: 'pdtools', id: 'pdtools' }, h('div', { id: 'ppick' }), h('div', { id: 'pdtable', hidden: true })))),
         h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
       $('#paltitle').textContent = 'PALETTES';
     },
