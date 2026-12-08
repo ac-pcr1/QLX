@@ -536,7 +536,7 @@
     const selectedExtra = [...selectedFixtures()].filter(fid => Q.show.fixtures[fid] && !stored.has(fid));
     const members = h('div', { class: 'pdmembers' },
       h('div', { class: 'hd' }, 'FIXTURES', h('span', { class: 'r' }, String(stored.size))),
-      h('div', { class: 'dim m' }, 'Add a light that is not in it, or remove one.'),
+      h('div', { class: 'k' }, 'ADD OR REMOVE'),
       h('div', { class: 'row' }, findFx, fxSel, h('button', { onclick: () => { if (fxSel.value) addFixtures([fxSel.value]); } }, 'ADD FIXTURE'),
         selectedExtra.length ? h('button', { title: 'Add the fixtures selected in the programmer', onclick: () => addFixtures(selectedExtra) }, `ADD SELECTED ${selectedExtra.length}`) : null),
       stored.size ? h('div', { class: 'pdmem' }, own.map(r => h('div', { class: 'pdline' },
@@ -546,27 +546,28 @@
       h('div', { class: 'hd' }, 'BY FIXTURE TYPE', h('span', { class: 'r' }, String(d.byType.length))),
       d.byType.length
         ? d.byType.map(t => h('div', { class: 'pdline' }, h('b', {}, U(t.name)), h('span', {}, Object.entries(t.values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · '))))
-        : h('div', { class: 'dim m' }, 'No type values. Each fixture below has its own.'),
+        : h('div', { class: 'dim m' }, 'NONE'),
       h('div', { class: 'hd' }, 'OVERRIDES', h('span', { class: 'r' }, `${own.length} FIXTURE${own.length === 1 ? '' : 'S'}`)),
       bunches.size
         ? [...bunches.values()].map(({ values, rows: rs }) => h('div', { class: 'pdline' },
           h('b', { title: rs.map(r => r.label || r.f).join(', ') }, `${rs.map(r => r.f).join(', ')} · ${[...new Set(rs.map(r => r.label).filter(Boolean))].join(', ') || 'FIXTURE'}`),
           h('span', {}, Object.entries(values).map(([p, v]) => `${U(p)} ${fmtV(v)}`).join(' · '))))
-        : h('div', { class: 'dim m' }, 'No fixture is off its type.'),
+        : h('div', { class: 'dim m' }, 'NONE'),
     );
     const side = h('div', {},
       h('div', { class: 'hd' }, 'USED BY', h('span', { class: 'r' }, String(usedBy.looks.length + usedBy.overlays.length + usedBy.fx.length))),
       usedBy.looks.length || usedBy.overlays.length || usedBy.fx.length
         ? h('div', {}, usedLine('LOOKS', usedBy.looks), usedLine('OVERLAYS', usedBy.overlays), usedLine('FX', usedBy.fx))
-        : h('div', { class: 'dim m' }, 'Nothing in this show names this palette.'),
-      h('button', { class: 'on big', disabled: false, onclick: () => Q.line(`UPDATE ${palRef(id)}`) }, 'UPDATE PALETTE'));
+        : h('div', { class: 'dim m' }, 'NONE'),
+      h('button', { class: 'big', onclick: () => Q.line(palRef(id)) }, 'PREVIEW TO STAGE'),
+      h('button', { class: 'on big', onclick: () => Q.line(`UPDATE ${palRef(id)}`) }, 'UPDATE PALETTE'));
+    const swatch = (own[0] && Q.valueSwatch(own[0].values)) || Q.show.presets[id]?.colour || 'var(--p2)';
     $('#pdetbody').replaceChildren(
-      h('div', { class: 'hd' }, h('b', {}, palLabel(id) === U(d.name) ? palLabel(id) : `${palLabel(id)} · ${U(d.name)}`),
-        h('span', { class: 'r' },
-          colourCol ? h('button', { title: 'Colour chart, temperature and gels for these fixtures', onclick: () => pick(detTicked.size ? [...detTicked] : d.rows.map(r => r.f)) }, 'COLOUR') : null,
-          h('button', { title: 'Apply to the selected fixtures', disabled: !selectedFixtures().size, onclick: () => Q.line(palRef(id)) }, 'APPLY'),
-          h('button', { class: 'mini', title: 'Back to the list', onclick: () => { palPick = null; const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; } Q.render(); } }, '×'))),
-      h('div', { class: 'dim m pdsum' }, `${d.rows.length} FIXTURE${d.rows.length === 1 ? '' : 'S'} · ${d.params.map(U).join(' ') || 'NO VALUES'}${d.gel ? ` · GEL ${d.gel}` : ''}${d.groups.length ? ` · STORED BY ${d.groups.join(', ')}` : ''}`),
+      h('div', { class: 'pdhead' },
+        h('i', { class: 'psq lg', style: { background: swatch } }),
+        h('div', {}, h('b', {}, palLabel(id)), h('div', { class: 'dim' }, U(d.name))),
+        colourCol ? h('button', { onclick: () => pick(detTicked.size ? [...detTicked] : d.rows.map(r => r.f)) }, 'COLOUR') : null,
+        h('button', { onclick: () => { $('#pdtable').hidden = !$('#pdtable').hidden; } }, 'VALUES')),
       board,
       members);
     $('#pused').replaceChildren(side);
@@ -576,6 +577,7 @@
         h('tr', { class: 'pdcls' }, h('th', { colspan: colourCol ? 4 : 3 }, ''), ...clsRuns.map(([c, n]) => h('th', { colspan: n, class: 'c-' + c }, CLS_LABEL[c])), h('th', {}, '')),
         h('tr', {}, h('th', {}, ''), h('th', {}, '#'), h('th', {}, 'FIXTURE'), colourCol ? h('th', {}, 'COLOUR') : null, ...d.params.map(p => h('th', { class: 'c-' + (d.classes?.[p] || 'other') }, U(p))), h('th', {}, '')),
         bulk, rows)) : h('p', { class: 'dim m' }, 'NO FIXTURE VALUES'));
+    $('#pdtable').hidden = true;
     if (!colourCol) { const host = $('#ppick'); if (host && host.dataset.sig) { host.replaceChildren(); host.dataset.sig = ''; } }
   }
 
@@ -610,7 +612,7 @@
         Q.toolbar('paltitle', Q.findBox('palq', 'FIND: CP 5, PRESET 5, NAME OR KIND'), 'palqcount', h('span', { class: 'row' }, acts, rec)),
         h('div', { class: 'seg palkinds', id: 'palkinds' }),
         h('div', { class: 'hd pprog', id: 'pprog' }),
-        h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('table', { class: 't paltab', id: 'ptab' })),
+        h('div', { class: 'palsplit', id: 'psplit' }, h('div', { class: 'pallist' }, h('div', { class: 'palgrid', id: 'ptab' })),
           h('div', { class: 'panel paldet', id: 'pdet', hidden: true }, h('div', { id: 'pdetbody' }), h('div', { class: 'pdside', id: 'pused' }), h('div', { id: 'ppick' }), h('div', { id: 'pdtable' }))),
         h('div', { class: 'panel homepal', id: 'phome', hidden: true })));
       $('#paltitle').textContent = 'PALETTES';
@@ -627,12 +629,16 @@
       const counts = { color: 0, intensity: 0, all: 0 };
       for (const [, P] of all) counts[kindOf(P)] = (counts[kindOf(P)] || 0) + 1;
       if (palPick && kindOf(Q.show.presets[palPick]) !== palKind) palKind = kindOf(Q.show.presets[palPick]);
-      $('#palkinds').replaceChildren(...PAL_TABS.map(([k, l]) => h('button', { class: palKind === k ? 'sel' : '', onclick: () => { palKind = k; if (palPick && kindOf(Q.show.presets[palPick]) !== k) { palPick = null; const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; } } Q.render(); } }, `${l} ${counts[k] || 0}`)));
+      $('#palkinds').replaceChildren(
+        ...PAL_TABS.map(([k, l]) => h('button', { class: palKind === k ? 'sel' : '', onclick: () => { palKind = k; if (palPick && kindOf(Q.show.presets[palPick]) !== k) { palPick = null; const host = $('#ppick'); if (host) { host.replaceChildren(); host.dataset.sig = ''; } } Q.render(); } }, `${l} ${counts[k] || 0}`)),
+        h('button', { disabled: true, class: 'more' }, 'FOCUS'),
+        h('button', { disabled: true, class: 'more' }, 'BEAM'));
       const sp = Q.show.spaces.find(s => s.id === Q.space), st = Q.spaceState(Q.space);
       const live = st.look ? (Q.show.looks[st.look]?.name || st.look) : 'OFF';
       $('#pprog').textContent = `${(sp?.name || Q.space || '').toUpperCase()} · PROGRAM: ${String(live).toUpperCase()}${st.onAir ? ' · ON AIR' : ''}`;
       const matched = all.filter(([id, P]) => !q || palLabel(id).toLowerCase().includes(q) || palRef(id).toLowerCase().includes(q) || String(P.number ?? '').startsWith(q) || P.name.toLowerCase().includes(q) || PAL_KIND[kindOf(P)].toLowerCase().includes(q));
       const rows = palSort.apply(matched.filter(([, P]) => kindOf(P) === palKind));
+      if (rows.length && (!palPick || kindOf(Q.show.presets[palPick]) !== palKind)) palPick = rows[0][0];
       $('#palqcount').textContent = `${rows.length} ${PAL_KIND[palKind]}`;
       const P0 = !homeView && palPick && Q.show.presets[palPick], ref0 = P0 && palRef(palPick);
       $('#palacts').replaceChildren(
@@ -643,15 +649,15 @@
         h('button', { class: 'danger', disabled: !P0, onclick: async () => { if (await Q.confirm(`DELETE ${palLabel(palPick)}?`, 'DELETE', true)) { Q.line(`DELETE ${ref0}`); palPick = null; } } }, 'DELETE…'));
       if (homeView) return;
       palDetail();
-      $('#ptab').replaceChildren(h('tr', {}, palSort.head('ref', 'REF', 'pref'), palSort.head('name', 'NAME')),
-        ...(rows.length ? rows : [[null]]).map(row => { if (!row[0]) return h('tr', {}, h('td', { colspan: 2, class: 'dim' }, `NO ${PAL_KIND[palKind]} PALETTES`));
-          const [id, P] = row, k = kindOf(P);
-          return h('tr', { class: `rowtap pk-${k}` + (id === palPick ? ' sel' : ''), title: `Apply ${palLabel(id)} to the selection`,
+      const recKind = { color: ['CP', 'a colour palette (CP). Number:'], intensity: ['IP', 'an intensity palette (IP). Number:'], all: ['PRESET', 'a preset. Number:'] }[palKind];
+      $('#ptab').replaceChildren(...rows.map(([id, P]) => { const k = kindOf(P);
+          return h('button', { class: `rowtap pk-${k} palcard` + (id === palPick ? ' sel' : ''),
             // Tap: open what's in it; with fixtures selected, also apply it to them (as before).
             onclick: () => { palPick = id; if (selectedFixtures().size) Q.line(palRef(id)); else Q.render(); },
             oncontextmenu: e => { e.preventDefault(); palPick = id; Q.render(); } },
-            h('td', { class: 'pref' }, P.number != null ? palLabel(id) : ''),
-            h('td', { class: 'pname' }, P.colour ? h('i', { class: 'pdot', style: { background: P.colour } }) : null, U(P.name))); }));
+            h('i', { class: 'psq', style: { background: P.colour || 'var(--p2)' } }),
+            h('span', { class: 'pcopy' }, h('b', {}, P.number != null ? palLabel(id) : ''), h('span', {}, U(P.name)))); }),
+        h('button', { class: 'palcard new', onclick: () => ask(`Record ${recKind[1]}`, v => `RECORD ${recKind[0]} ${v}`) }, '+ NEW'));
     },
   });
 })();

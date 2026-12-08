@@ -375,18 +375,31 @@ table.t tr.refused td{color:#ff8a80}
 @media print{.actbar{position:static;box-shadow:none}}
 @media print{#top,#cmd{display:none}#page{height:auto}}
 .homepal{margin-top:14px}
-.palkinds{margin:0 0 8px}
+.palkinds{margin:0 0 8px;gap:6px}
+.palkinds button{border-radius:6px;background:transparent;border:1px solid var(--ln);color:var(--dim)}
+.palkinds button.sel{border:2px solid var(--live);color:var(--live);background:transparent}
+.palkinds button.more{border-style:dashed;opacity:.55}
+.palgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-content:start}
+.palcard{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 10px;border-radius:8px;background:var(--p1);border:1px solid var(--ln);text-align:left;color:var(--tx)}
+.palcard.sel{border:2px solid var(--live)}
+.palcard .psq{width:28px;height:36px;border-radius:4px;flex:none;border:1px solid #0006}
+.palcard .pcopy{display:flex;flex-direction:column;min-width:0}
+.palcard .pcopy b{font:700 11px var(--mono);letter-spacing:.04em}
+.palcard .pcopy span{font:600 11px var(--mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palcard.new{border-style:dashed;justify-content:center;color:var(--dim);font:700 12px var(--mono)}
+.pdside button.big{width:100%}
 .pprog{font:600 12px var(--mono);letter-spacing:.04em;color:var(--dim);margin:0 0 8px}
 .pdmembers{display:flex;flex-direction:column;gap:6px}
 .pdmem{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
 .pdmembers .row input{min-width:140px}
 /* PALETTES: list on the left, the open palette's values on the right (stacked on narrow screens). */
-.palsplit.open{display:grid;grid-template-columns:240px minmax(0,1fr);gap:12px;align-items:start}
+.palsplit.open{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}
 .palsplit .pallist{min-width:0}
-.paldet{position:sticky;top:8px;max-height:calc(100vh - 180px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:10px 12px;align-content:start;min-width:0}
-.paldet #pdetbody{grid-column:1;min-width:0}
-.paldet #pused{grid-column:2;grid-row:1}
-.paldet #ppick,.paldet #pdtable{grid-column:1 / -1}
+.paldet{position:sticky;top:8px;max-height:calc(100vh - 180px);overflow:auto;display:flex;flex-direction:column;gap:10px;min-width:0}
+.pdhead{display:flex;align-items:center;gap:10px}
+.pdhead b{font:700 13px var(--mono);letter-spacing:.04em}
+.psq.lg{width:44px;height:52px;border-radius:6px;flex:none;border:1px solid #0006}
+.pdhead .dim{font:600 12px var(--mono)}
 .pdside{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .pdside button.big{min-height:40px;font-weight:700}
 .paldet .hd{display:flex;align-items:center;gap:8px;font:600 14px var(--mono)}
