@@ -12,7 +12,7 @@ export const TOPICS = [
     syntax: ['CH n [THRU n]   or just n, n-n', 'GROUP n | GROUP name', 'FIX id', 'u/a   (universe/address)', 'item + item - item'],
     examples: [['GROUP keys', 'select the keys group'], ['101 THRU 110', 'channels 101 to 110'], ['+ FIX fill', 'add the fill to the selection'],
       ['- 105', 'take 105 out of the selection'], ['2/33', 'whatever is patched at universe 2 address 33']],
-    notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it.',
+    notes: 'The selection stays until CLEAR or a new selection. A line that starts with + or - edits it. On a grid: click selects one, Ctrl+click toggles, Shift+click selects from the last click through this one. ONE, ADD and THRU do the same on a touch screen.',
   },
   {
     id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
@@ -92,7 +92,8 @@ export const TOPICS = [
 // Short forms and keys: one table, in aliases.js.
 export const SHORT = [...shortList(), ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
 
-export const KEYS = [['F1 or ?', 'help (this panel)'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+export const KEYS = [['F1 or ?', 'help (this panel)'], ['command ?  or  command HELP', 'help for that command'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+  ['Click / Ctrl+click / Shift+click', 'select one, toggle one, select the range'], ['ONE / ADD / THRU', 'the same three, for a touch screen'],
   ['Enter', 'run the line (an invalid line does not send)'], ['Enter on an empty line', 'recall the last line'], ['Any letter or number', 'typing from anywhere goes to the command line'],
   ['Tab', 'next field, as usual'], ...KEY_MAP];
 

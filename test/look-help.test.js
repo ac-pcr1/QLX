@@ -16,6 +16,11 @@ test('HELP and HELP <topic> come from help.js', () => {
   assert.match(p('HELP take').help, /^LOOKS: TAKE, BACK, RELEASE/);
   assert.match(p('? FX').help, /^EFFECTS/);
   assert.equal(p('HELP AT').help, helpFor('set'));
+  assert.equal(p('TAKE ?').help, helpFor('TAKE'), 'a command then ? is help for that command');
+  assert.equal(p('TAKE ?').topic, 'TAKE');
+  assert.equal(p('GROUP HELP').help, helpFor('GROUP'));
+  assert.equal(p('TK ?').help, helpFor('TAKE'), 'a short form then ? uses the command it stands for');
+  assert.equal(p('RECORD LOOK ?').help, helpFor('RECORD'));
   assert.equal(p('HELP PANIC').help, helpFor('safe'));
   const bad = p('HELP zzz');
   assert.equal(bad.ok, false);

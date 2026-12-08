@@ -58,7 +58,7 @@
 #stat{flex:0 0 auto}
 @media (max-width:1100px){
   #top .showname{display:none}
-  #stat .m{display:none}           /* the clock */
+  #stat .m{display:none;width:0}           /* the clock */
 }
 @media (max-width:900px){
   #top{gap:8px;padding:0 8px}
@@ -79,18 +79,20 @@ body.phone #page{height:calc(100% - 52px)}
 body.phone #top{height:52px;gap:10px}
 body.phone #top select{flex:1;min-width:0;height:40px;font:600 13px var(--mono)}
 .ph{display:flex;flex-direction:column;gap:12px;padding:12px;min-height:100%}
-.ph .phst{display:grid;grid-template-columns:52px 1fr;gap:6px 10px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:12px}
+.ph .phst{display:grid;grid-template-columns:78px 1fr;gap:6px 10px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:12px}
 .ph .phst.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
 .ph .phst.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
 .ph .phst b{font:700 18px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ph .phst .tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ph .phst .tags{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:22px}
+.ph .phst .tags .tag{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ph .phlooks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;overflow:auto;align-content:start;flex:1 1 auto}
 .ph .phlooks button{min-height:56px;font:600 14px var(--mono);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ph .phlooks button.cur{border-color:var(--live);box-shadow:inset 0 0 0 1px var(--live);color:#c8f5dc}
-.ph .phlooks button.nx{border-color:var(--next);box-shadow:inset 0 0 0 2px var(--next)}
+.ph .phlooks button.cur{border-color:var(--program);box-shadow:inset 0 0 0 1px var(--program);color:var(--tx)}
+.ph .phlooks button.nx{border-color:var(--preview);box-shadow:inset 0 0 0 2px var(--preview)}
 .ph .phlooks button.home{color:var(--dim)}
 .ph .phgo{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;position:sticky;bottom:0;background:var(--bg);padding-top:4px}
 .ph .phgo button{min-height:64px;font:700 15px var(--mono);letter-spacing:.08em}
-.ph .phgo .take.armed{background:var(--next);border-color:var(--next);color:#111}
+.ph .phgo .take{min-height:56px}
+.ph .phgo .take.armed{background:var(--program);border-color:var(--program);color:#fff}
 .ph .phgo .safe.on{background:var(--warn);border-color:var(--warn);color:#111}
 .ph .phnote{font:11px var(--mono);color:var(--mut);text-align:center}

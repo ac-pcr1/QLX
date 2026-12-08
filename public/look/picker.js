@@ -258,20 +258,23 @@
       if (view === 'gel') for (const r of gelList.children) r.classList.toggle('sel', r.querySelector('b')?.textContent === t.gel);
     }
 
-    const d = h('dialog', { class: 'cpick' },
+    let dlg = null;
+    const applyBtn = h('button', { class: 'on', onclick: async () => {
+      if (opts.live) { clearTimeout(liveT); liveT = null; }
+      const r = await opts.apply({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel });
+      if (r?.ok !== false && dlg) dlg.close();
+    } }, opts.live ? 'DONE' : 'APPLY');
+    const shell = h('div', { class: opts.host ? 'cpdock' : 'cpick' },
       h('div', { class: 'hd' }, `COLOUR · ${opts.title || ''}`),
       h('div', { class: 'cpbody' },
         h('div', { class: 'cpleft' }, chart, tip),
         h('div', { class: 'cpright' }, tabs, ...Object.values(panes), similar)),
       typeTab, read,
-      h('menu', {}, opts.live ? h('span', { class: 'dim m' }, 'LIVE') : h('button', { onclick: () => d.close() }, 'CANCEL'),
-        h('button', { class: 'on', onclick: async () => {
-          if (opts.live) { clearTimeout(liveT); liveT = null; }
-          const r = await opts.apply({ x: Math.round(t.x * 1e5) / 1e5, y: Math.round(t.y * 1e5) / 1e5, gel: t.gel });
-          if (r?.ok !== false) d.close();
-        } }, opts.live ? 'DONE' : 'APPLY')));
-    d.onclose = () => d.remove();
-    document.body.append(d); d.showModal();
+      h('menu', {}, opts.live ? h('span', { class: 'dim m' }, 'LIVE') : opts.host ? null : h('button', { onclick: () => dlg?.close() }, 'CANCEL'), applyBtn));
+    if (opts.host) { opts.host.replaceChildren(shell); showView(); update('init'); return; }
+    dlg = h('dialog', { class: 'cpick' }, shell);
+    dlg.onclose = () => dlg.remove();
+    document.body.append(dlg); dlg.showModal();
     showView(); update('init');
   };
 

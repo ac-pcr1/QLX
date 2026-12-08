@@ -49,7 +49,7 @@ export class CommandLine {
     const show = this.engine.show;
     const p = parse(line, this.ctx(), show);
     if (!p.ok) return { ok: false, message: p.message, echo: p.echo, incomplete: p.incomplete, at: p.at };
-    if (p.help) return { ok: true, echo: p.echo, message: p.help, help: p.help };
+    if (p.help) return { ok: true, echo: p.echo, message: p.help, help: p.help, topic: p.topic || '' };
     // A typed answer to the pending question.
     if (this.pending) {
       const hit = this.pending.answers.find(a => a.line === p.echo);

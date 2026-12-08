@@ -36,7 +36,7 @@
 import { PARAMS, rangeOf } from '../params.js';
 import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
-import { helpFor } from './help.js';
+import { helpFor, findTopic } from './help.js';
 import { ALIAS, KEYPAD } from './aliases.js';
 
 // Short forms: one table, in aliases.js (also HELP, the cheat sheet and the live check).
@@ -166,7 +166,15 @@ export function parse(line, ctx, show) {
       const topic = rest();
       const text = helpFor(topic);
       if (text == null) fail(`NO HELP FOR ${topic.toUpperCase()}`);
-      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text };
+      return { ok: true, force, commands: [], echo: topic ? `HELP ${topic.toUpperCase()}` : 'HELP', help: text, topic };
+    }
+    // TAKE ?  or  GROUP HELP: help for that command, not a line that runs it.
+    if (tokens.length > 1 && (word(tokens[tokens.length - 1]) === '?' || word(tokens[tokens.length - 1]) === 'HELP')) {
+      const words = tokens.slice(0, -1).map(t => word(t)).filter(Boolean);
+      const topic = words.find(w => findTopic(w)) || words[0];
+      const text = helpFor(topic);
+      if (text == null) fail(`NO HELP FOR ${String(topic).toUpperCase()}`);
+      return { ok: true, force, commands: [], echo: `HELP ${String(topic).toUpperCase()}`, help: text, topic };
     }
     if (pw() === 'SPACE') {
       next();
