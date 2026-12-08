@@ -32,10 +32,74 @@ test('Library exposes numbered items and readable programmed channels and FX ste
   for (const section of ['looks', 'overlays', 'fx']) for (const item of Object.values(show[section])) assert.ok(item.number > 0);
   const { body: detail } = await get('/api/library?kind=look&id=day');
   assert.equal(detail.seq, show.seq);
-  assert.deepEqual(detail.channels.find(o => o.fixture === 'fill').params, [{ name: 'intensity', value: 40 }, { name: 'cct', value: 5600 }]);
-  assert.ok(detail.channels.find(o => o.fixture === 'key-l').params.some(p => p.palette));
+  assert.deepEqual(detail.channels.find(o => o.fixture === 'fill').params, [
+    { name: 'intensity', value: 40, source: { kind: 'fixture', id: 'fill' } },
+    { name: 'cct', value: 5600, source: { kind: 'fixture', id: 'fill' } },
+  ]);
+  const cct = detail.channels.find(o => o.fixture === 'key-l').params.find(p => p.name === 'cct');
+  assert.deepEqual(cct, { name: 'cct', value: 5600, source: { kind: 'group', id: 'keys' }, palette: 'Key day',
+    paletteRef: { id: 'key-day', number: null, kind: 'all' } });
   assert.ok((await get('/api/library?kind=fx&id=bg-wipe')).body.steps.length);
   assert.equal((await get('/api/library?kind=look&id=constructor')).body.ok, false);
+});
+
+test('Library reports the actual winning source per attribute, including palette misses and HTP', async t => {
+  const sourceFile = path.join(tmp, 'sources.qlx.json');
+  const raw = JSON.parse(fs.readFileSync('examples/sample-show.qlx.json', 'utf8'));
+  raw.presets['key-day'].number = 18;
+  raw.presets['key-day'].gel = 'Test gel';
+  raw.looks.day.set.talent = { intensity: 83 };
+  raw.looks.day.set['key-l'] = { intensity: 0, cct: { preset: 'bg-blue' } }; // No CCT in this palette: keys still wins.
+  raw.overlays.goal.set['bg-1'] = { intensity: 10, hue: 5 };
+  raw.overlays.goal.set.bg.hue = 40;
+  fs.writeFileSync(sourceFile, JSON.stringify(raw));
+  const isolated = await startLookServer({ show: sourceFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0,
+    sacn: false, tsl: false, quiet: true, log: false });
+  t.after(() => isolated.close());
+  const attrs = async (item, fixture) => {
+    const body = await (await fetch(`http://127.0.0.1:${isolated.port}/api/library?${item}`)).json();
+    return Object.fromEntries(body.channels.find(c => c.fixture === fixture).params.map(p => [p.name, p]));
+  };
+  const left = await attrs('kind=look&id=day', 'key-l');
+  assert.deepEqual(left.intensity, { name: 'intensity', value: 0, source: { kind: 'fixture', id: 'key-l' } });
+  assert.deepEqual(left.cct, { name: 'cct', value: 5600, source: { kind: 'group', id: 'keys' }, palette: 'Key day',
+    paletteRef: { id: 'key-day', number: 18, kind: 'all', gel: 'Test gel' } });
+  const right = await attrs('kind=look&id=day', 'key-r');
+  assert.deepEqual(right.intensity, { name: 'intensity', value: 83, source: { kind: 'group', id: 'talent' } });
+  const overlay = await attrs('kind=overlay&id=goal', 'bg-1');
+  assert.deepEqual(overlay.intensity, { name: 'intensity', value: 100, source: { kind: 'group', id: 'bg' } });
+  assert.deepEqual(overlay.hue, { name: 'hue', value: 5, source: { kind: 'fixture', id: 'bg-1' } });
+  isolated.engine.exec({ op: 'overlay', space: 'interview', overlay: 'goal', on: true });
+  assert.equal(isolated.engine.resolved().interview['bg-1'].intensity, 100, 'the Library reports the compiled HTP winner without changing output');
+});
+
+test('the panel command bar refuses stale contextual deletion and asks for on-air edits', async t => {
+  const commandFile = path.join(tmp, 'channel-commands.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', commandFile);
+  const isolated = await startLookServer({ show: commandFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0,
+    sacn: false, tsl: false, quiet: true, log: false });
+  t.after(() => isolated.close());
+  const origin = `http://127.0.0.1:${isolated.port}`;
+  const command = async fields => (await fetch(`${origin}/api/cmd`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client: 'library', space: 'interview', mode: 'edit', ...fields }) })).json();
+  const picked = await command({ line: 'LOOK day' });
+  const snapshot = { expectedOpen: picked.bar.openRevision, expectedShow: (await (await fetch(`${origin}/api/look`)).json()).show.seq };
+  await command({ line: 'LOOK night' });
+  assert.match((await command({ line: 'DELETE CHANNEL 1', ...snapshot })).message, /TARGET CHANGED/);
+  assert.equal((await command({ line: 'TAKE LOOK day' })).ok, true);
+  assert.equal((await command({ line: 'ONAIR' })).ok, true);
+  const fresh = await command({ line: 'LOOK day' });
+  const current = { ...snapshot, expectedOpen: fresh.bar.openRevision };
+  const removal = await command({ line: 'DELETE CHANNEL 1', ...current });
+  assert.equal(removal.ask.answers[0].label, 'SAVE ON AIR');
+  assert.ok(isolated.engine.show.looks.day.entries.some(p => p.f === 'key-l'));
+  await command({ clear: 'open' });
+  assert.match((await command({ answer: 0 })).message, /TARGET CHANGED/);
+  const explicit = await command({ line: 'LOOK day CHANNEL key-l REMOVE' });
+  assert.equal(explicit.ask.answers[0].label, 'SAVE ON AIR');
+  assert.equal((await command({ answer: 0 })).ok, true);
+  assert.ok(!isolated.engine.show.looks.day.entries.some(p => p.f === 'key-l'));
+  assert.ok(isolated.engine.show.fixtures['key-l']);
 });
 
 test('playback uses labeled purple FX and gold overlays without recoloring main looks', async () => {

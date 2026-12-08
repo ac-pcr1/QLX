@@ -5,6 +5,7 @@
 (() => {
   const Q = window.QLX, { h, $ } = Q;
   const next = {};            // space -> previewed look id ('' = home)
+  Q.queuedLook = space => next[space];
   const preview = {};         // space -> { look, frame } from /api/preview
   const previewPending = new Map(), blackoutRequests = new Set();
   let filter = Q.store.get('qlx.play.filter') || 'all';

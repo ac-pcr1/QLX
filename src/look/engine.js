@@ -291,6 +291,18 @@ export class LookEngine {
   // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
+    if (cmd.op === 'lookchannel' && cmd.confirmOnAir !== true) {
+      const rt = this.rt(cmd.space);
+      const live = cmd.kind === 'look' ? rt.base?.look === cmd.id
+        : rt.overlays.some(inst => inst.overlay === cmd.id && !overlayDone(this.show.overlays[cmd.id], inst, now));
+      if (rt.onAir && live) {
+        const item = (cmd.kind === 'look' ? this.show.looks : this.show.overlays)[cmd.id];
+        const question = `${up(item.name)} IS ON AIR · ${cmd.level === null ? 'REMOVE' : 'SET'} CHANNEL ${up(cmd.fixture)}?`;
+        return { ok: false, message: question, ask: { question, options: [
+          { label: 'SAVE ON AIR', cmd: { ...cmd, confirmOnAir: true } },
+        ] } };
+      }
+    }
     const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
       : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
       : cmd.op === 'lookchannel' ? lookChannel(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);

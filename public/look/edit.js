@@ -323,7 +323,6 @@
       : factRows([
         ['TIME', sayTiming(raw.timing)],
         ['TAGS', (raw.tags || []).map(U).join(' · ')],
-        ['NUMBER', raw.number != null ? String(raw.number) : null],
         ['PRIORITY', raw.priority != null ? String(raw.priority) : null],
         ['MERGE', raw.merge ? U(raw.merge) : null],
         ['IN', raw.in != null ? `${sayNum(raw.in)}s` : null],
@@ -334,8 +333,10 @@
   }
 
   // ---------- LIBRARY: looks, overlays, FX ----------
-  let tab = Q.store.get('qlx.lib.tab') || 'look', open = null;
+  let tab = Q.store.get('qlx.lib.tab') || 'look', libraryPicker, tabChange = 0, switchingTab = false;
   const KIND = { look: ['looks', 'LOOK'], overlay: ['overlays', 'OVERLAY'], fx: ['fx', 'FX'] };
+  if (!Object.hasOwn(KIND, tab)) tab = 'look';
+  const openIn = space => !switchingTab && Q.bar?.space === space && Q.bar.open?.kind === tab ? Q.bar.open.id : null;
   const FIELD_HINT = {
     look: 'TIME 3/5 · DELAY 1 · TAG day 2shot · LABEL Day two shot',
     overlay: 'PRIORITY 3 · LTP | HTP · IN 0.5 · OUT 1 · EXCLUSIVE bg · HIT 2 · RETRIGGER RESTART|IGNORE|STACK · LABEL …',
@@ -346,49 +347,145 @@
   const channelTitle = fixture => Q.show.fixtures[fixture]?.label || fixture;
   const channelNumber = (label, value, attrs = {}) => h('input', { class: 'm', type: 'number', step: 'any', required: true,
     'aria-label': label, value, ...attrs });
-  const attributeText = param => `${U(param.name)} ${param.value ?? '—'}${param.palette ? ` · ${param.palette}` : ''}`;
+  const PICK_LIMIT = 12;
+  const searchText = value => String(value ?? '').trim().toLowerCase();
+  const matchRank = (item, query) => {
+    const number = searchText(item.number), id = searchText(item.id), name = searchText(item.name);
+    if (number === query || id === query || name === query) return 0;
+    if (number.startsWith(query) || id.startsWith(query) || name.startsWith(query)) return 1;
+    return name.includes(query) || id.includes(query) || (item.tags || []).some(tag => searchText(tag).includes(query)) ? 2 : -1;
+  };
+  const pickText = item => `${item.number} · ${item.name}`;
+  function typeahead(id, label, { keep = false, onPick, onInput } = {}) {
+    let items = [], matches = [], active = -1, picked = null;
+    const list = h('div', { id: `${id}-choices`, class: 'lib-choices', role: 'listbox', 'aria-label': label, hidden: true });
+    const status = h('div', { class: 'lib-choice-status', role: 'status' });
+    const input = h('input', { id, class: 'm', role: 'combobox', 'aria-label': label, placeholder: label,
+      'aria-autocomplete': 'list', 'aria-controls': list.id, 'aria-expanded': 'false', autocomplete: 'off' });
+    const close = () => {
+      list.hidden = true; active = -1; status.textContent = '';
+      input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant');
+    };
+    const choose = item => {
+      if (!item) return;
+      picked = keep ? item : null;
+      input.value = keep ? pickText(item) : '';
+      input.setCustomValidity(''); close();
+      onPick?.(item);
+    };
+    const paint = () => {
+      const query = searchText(input.value);
+      if (!query || picked) return close();
+      const ranks = [[], [], []];
+      let total = 0;
+      for (const item of items) {
+        const rank = matchRank(item, query);
+        if (rank === -1) continue;
+        total++;
+        if (ranks[rank].length < PICK_LIMIT) ranks[rank].push(item);
+      }
+      matches = ranks.flat().slice(0, PICK_LIMIT); active = -1;
+      input.removeAttribute('aria-activedescendant');
+      list.replaceChildren(...matches.map((item, index) => h('div', { id: `${id}-choice-${index}`, class: 'lib-choice', role: 'option',
+        'aria-selected': 'false', onmousedown: e => e.preventDefault(), onclick: () => choose(item) }, pickText(item))));
+      list.hidden = matches.length === 0;
+      input.setAttribute('aria-expanded', String(!list.hidden));
+      status.textContent = total > PICK_LIMIT ? `${PICK_LIMIT} OF ${total} MATCHES` : total ? `${total} MATCH${total === 1 ? '' : 'ES'}` : 'NO MATCHES';
+    };
+    input.addEventListener('focus', paint);
+    input.addEventListener('blur', close);
+    input.addEventListener('input', () => { picked = null; input.setCustomValidity(''); paint(); onInput?.(); });
+    input.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape' && (!list.hidden || status.textContent)) { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Enter' && !list.hidden) { e.preventDefault(); e.stopPropagation(); choose(matches[Math.max(0, active)]); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (list.hidden) paint();
+      if (list.hidden) return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      active = active === -1 ? (delta > 0 ? 0 : matches.length - 1) : (active + delta + matches.length) % matches.length;
+      const option = list.children[active];
+      for (const child of list.children) child.setAttribute('aria-selected', String(child === option));
+      input.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    });
+    return { root: h('div', { class: 'lib-picker' }, input, list, status), input, picked: () => picked,
+      setItems: choices => { items = choices; if (document.activeElement === input) paint(); },
+      reset: () => { picked = null; input.value = ''; input.setCustomValidity(''); close(); } };
+  }
 
-  function libraryChannels(channels, space, saveChannel) {
-    const editable = !!saveChannel;
-    const programmed = new Set(channels.map(channel => channel.fixture));
-    const available = editable ? space.fixtures.filter(fixture => !programmed.has(fixture) && Q.show.fixtures[fixture].params.includes('intensity')) : [];
+  const attributeValue = param => param.value == null ? '—' : `${param.value}${PARAM_UNIT[param.name] || ''}`;
+  const attributeLabel = name => PARAM_SAY[name] || U(name);
+  const sourceText = ({ source }) => {
+    if (!source) return '—';
+    if (source.kind === 'fixture') return `FIXTURE · ${Q.chNo(source.id)} ${channelTitle(source.id)}`;
+    const group = Q.show.groups[source.id];
+    return `GROUP · ${group?.number != null ? `${group.number} ` : ''}${group?.name || source.id}`;
+  };
+  const paletteText = param => param.paletteRef
+    ? `${palRef(param.paletteRef.id)} · ${param.palette}${param.paletteRef.gel ? ` · ${param.paletteRef.gel}` : ''}`
+    : '—';
+  const expandedChannels = new Set();
+  let expandedFor;
+  function libraryChannels(channels, space, saveChannel, expanded = new Set()) {
+    const indexed = new Map(channels.map(channel => [channel.fixture, channel.params]));
+    const order = chOrder(indexed.keys());
+    const available = saveChannel ? chOrder(space.fixtures.filter(fixture => !indexed.has(fixture) && Q.show.fixtures[fixture]?.params.includes('intensity'))) : [];
     const run = (event, fixture, input) => {
       event.preventDefault();
-      if (fixture && (!input || input.reportValidity())) saveChannel(fixture, input ? input.valueAsNumber : null);
+      if (input.reportValidity()) saveChannel(fixture, input.valueAsNumber);
     };
     const addLevel = channelNumber('New channel intensity (%)', '', { min: 0, max: 100, placeholder: '%' });
-    const picker = h('select', { required: true, 'aria-label': 'Channel to add' },
-      h('option', { value: '' }, 'Choose a channel'), available.map(fixture => h('option', { value: fixture }, `${fixture} · ${channelTitle(fixture)}`)));
-    const add = editable && available.length ? h('form', { class: 'lib-add', onsubmit: e => run(e, picker.value, addLevel) },
-      picker, addLevel, h('button', { type: 'submit', class: 'on' }, 'ADD CHANNEL')) : null;
-    const count = h('span', { class: 'dim m' }, `${channels.length} CHANNEL${channels.length === 1 ? '' : 'S'}`);
-    const filter = h('input', { type: 'search', class: 'm', placeholder: 'Find channel or fixture', 'aria-label': 'Find programmed channels', oninput: e => {
-      const query = e.target.value.trim().toLowerCase();
+    const picker = available.length ? typeahead('lib-add-channel', 'Find channel to add', { keep: true, onPick: () => addLevel.focus() }) : null;
+    picker?.setItems(available.map(id => ({ id, number: Q.chNo(id), name: channelTitle(id) })));
+    const add = picker ? h('form', { class: 'lib-add', onsubmit: e => {
+      e.preventDefault();
+      if (picker.picked()) run(e, picker.picked().id, addLevel);
+      else { picker.input.setCustomValidity('Choose a channel from the matches'); picker.input.reportValidity(); }
+    } }, picker.root, addLevel, h('button', { type: 'submit', class: 'on' }, 'ADD CHANNEL')) : null;
+    const countText = `${channels.length} CHANNEL${channels.length === 1 ? '' : 'S'}`;
+    const count = h('span', { class: 'dim m' }, countText);
+    const cards = h('div', { class: 'lib-channel-scroll' }, order.map(fixture => {
+      const params = indexed.get(fixture), number = Q.chNo(fixture), name = channelTitle(fixture);
+      const intensity = params.find(p => p.name === 'intensity');
+      const keyValues = params.filter(p => p.name !== 'intensity' && p.value != null).slice(0, 4)
+        .map(p => `${attributeLabel(p.name)} ${attributeValue(p)}`).join(' · ');
+      const card = h('details', { class: 'lib-tombstone', open: expanded.has(fixture),
+        'data-search': searchText(`${number} ${name} ${fixture}`) },
+      h('summary', {}, h('b', {}, number), h('span', { class: 'lib-channel-name' }, name),
+        h('b', { class: 'lib-int' }, intensity ? attributeValue(intensity) : '—'), h('span', { class: 'dim lib-key-values' }, keyValues)));
+      const fill = () => {
+        if (card.children.length > 1) return;
+        const level = channelNumber(`Channel ${number} intensity (%)`, intensity?.value ?? '', { min: 0, max: 100, placeholder: '—' });
+        const levelForm = saveChannel && Q.show.fixtures[fixture]?.params.includes('intensity')
+          ? h('form', { class: 'lib-level', onsubmit: e => run(e, fixture, level) }, h('label', {}, 'INTENSITY ', level),
+            h('span', { class: 'dim', 'aria-hidden': 'true' }, '%'), h('button', { type: 'submit' }, 'SET')) : null;
+        card.append(h('div', { class: 'lib-channel-detail' }, levelForm,
+          h('table', { class: 't', 'aria-label': `Channel ${number} programmed attributes` },
+            h('thead', {}, h('tr', {}, ['ATTRIBUTE', 'VALUE', 'SOURCE', 'PALETTE'].map(text => h('th', { scope: 'col' }, text)))),
+            h('tbody', {}, params.map(p => h('tr', {}, h('th', { scope: 'row' }, attributeLabel(p.name)), h('td', {}, attributeValue(p)),
+              h('td', {}, sourceText(p)), h('td', {}, paletteText(p))))))));
+      };
+      if (card.open) fill();
+      card.addEventListener('toggle', () => {
+        if (!card.isConnected) return;
+        if (card.open) { expanded.add(fixture); fill(); } else expanded.delete(fixture);
+      });
+      return card;
+    }));
+    const filter = h('input', { type: 'search', class: 'm', placeholder: 'Find programmed channel', 'aria-label': 'Find programmed channels', oninput: e => {
+      const query = searchText(e.target.value);
       let matches = 0;
-      for (const row of e.target.closest('section').querySelectorAll('tbody tr')) {
-        row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
-        if (!row.hidden) matches++;
+      for (const card of cards.children) {
+        card.hidden = !card.dataset.search.includes(query);
+        if (!card.hidden) matches++;
       }
-      count.textContent = query ? `${matches} OF ${channels.length}` : `${channels.length} CHANNEL${channels.length === 1 ? '' : 'S'}`;
+      count.textContent = query ? `${matches} OF ${channels.length}` : countText;
     } });
     return h('section', { class: 'lib-channels', 'aria-label': 'Programmed channels' },
       h('div', { class: 'lib-section-head' }, h('h3', {}, 'PROGRAMMED CHANNELS'), channels.length ? filter : null, count),
-      add,
-      channels.length ? h('div', { class: 'lib-channel-scroll' }, h('table', { class: 't lib-channel-table' },
-        h('thead', {}, h('tr', {}, ['CHANNEL', 'INTENSITY', 'OTHER ATTRIBUTES', ...(editable ? ['ACTIONS'] : [])].map(label => h('th', { scope: 'col' }, label)))),
-        h('tbody', {}, channels.map(({ fixture, params }) => {
-          const intensity = params.find(p => p.name === 'intensity');
-          const input = channelNumber(`Channel ${fixture} intensity (%)`, intensity?.value ?? '', { min: 0, max: 100, placeholder: '—' });
-          const canSet = editable && Q.show.fixtures[fixture]?.params.includes('intensity');
-          return h('tr', {},
-            h('td', {}, h('strong', { class: 'm' }, fixture), h('span', { class: 'lib-fixture dim' }, channelTitle(fixture))),
-            h('td', {}, canSet ? h('form', { class: 'lib-level', onsubmit: e => run(e, fixture, input) },
-              input, h('span', { class: 'dim', 'aria-hidden': 'true' }, '%'),
-              h('button', { type: 'submit', 'aria-label': `Set channel ${fixture} intensity` }, 'SET')) : intensity?.value != null ? `${intensity.value}%` : '—',
-              intensity?.palette ? h('small', { class: 'lib-fixture dim' }, `Palette · ${intensity.palette}`) : null),
-            h('td', {}, h('div', { class: 'lib-attributes' }, params.filter(p => p.name !== 'intensity').map(p => h('span', { class: 'tag' }, attributeText(p))))),
-            editable ? h('td', {}, h('button', { class: 'lib-remove', 'aria-label': `Remove channel ${fixture}`, onclick: e => run(e, fixture) }, 'REMOVE')) : null);
-        })))) : h('p', { class: 'dim m lib-empty' }, 'NO PROGRAMMED CHANNELS'));
+      add, channels.length ? cards : h('p', { class: 'dim m lib-empty' }, 'NO PROGRAMMED CHANNELS'));
   }
 
   function libraryEffect(detail, space, raw) {
@@ -409,57 +506,91 @@
     return h('section', { class: 'lib-channels' },
       h('div', { class: 'lib-section-head' }, h('h3', {}, 'EFFECT TARGETS'), h('span', { class: 'dim m' }, `${detail.targets.length} CHANNELS`)),
       h('p', { class: 'dim m' }, `${U(detail.param)} · ${detail.size != null ? `SIZE ${detail.size}` : `${detail.low}–${detail.high}`}`),
-      h('ul', { class: 'lib-targets m' }, detail.targets.map(fixture => h('li', {}, h('strong', {}, fixture), ` · ${channelTitle(fixture)}`))));
+      h('ul', { class: 'lib-targets m' }, detail.targets.map(fixture => h('li', {}, h('strong', {}, Q.chNo(fixture)), ` · ${channelTitle(fixture)}`))));
   }
 
   Q.addPage('library', {
+    onOpen({ kind }) { if (!switchingTab) { tab = kind; Q.store.set('qlx.lib.tab', kind); } },
+    channelTarget() {
+      const id = openIn(Q.space);
+      return tab !== 'fx' && id && Q.show?.[KIND[tab][0]][id]?.space === Q.space ? id : null;
+    },
     // Delete key: the open look, overlay or effect (asks first).
     async del() {
       const [sect, word] = KIND[tab];
+      const open = openIn(Q.spaceOf()?.id);
       const o = Q.show[sect][open];
       if (!o || o.space !== Q.spaceOf()?.id) return false;
-      if (await Q.confirm(`DELETE ${word} ${U(o.name)}?`, 'DELETE', true)) { open = null; Q.line(`DELETE ${word} ${libNumber(o.number)}`); }
+      if (await Q.confirm(`DELETE ${word} ${U(o.name)}?`, 'DELETE', true) && open === openIn(o.space)) Q.line(`SPACE ${o.space} DELETE ${word} ${libNumber(o.number)}`);
       return true;
     },
     mount(root) {
-      const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX'))));
+      const open = Q.bar?.space === Q.space && Q.bar?.open;
+      if (open) this.onOpen(open);
+      libraryPicker = typeahead('libq', 'Find number, name, ID or tag', { onPick: item => item.select(), onInput: () => Q.render() });
+      const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: async () => {
+        if (k === tab) return;
+        const change = ++tabChange;
+        switchingTab = true; tab = k;
+        libraryPicker.reset(); Q.store.set('qlx.lib.tab', k); Q.render();
+        try { await Q.syncBar({ clear: 'open' }); }
+        finally { if (change === tabChange) { switchingTab = false; Q.render(); } }
+      } }, `${w}S`.replace('FXS', 'FX'))));
       root.append(h('div', { class: 'pad' },
-        Q.toolbar('libtitle', Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), 'libqcount',
+        Q.toolbar('libtitle', libraryPicker.root, 'libqcount',
           h('button', { class: 'act', title: 'Record programmer as new item', onclick: () => { const w = KIND[tab][1]; ask(`Record programmer as ${w.toLowerCase()}. Name:`, v => `RECORD ${w} ${v}`); } }, 'RECORD…'), tabs),
         h('div', { class: 'lib' }, h('div', { id: 'liblist' }), h('section', { id: 'libobj', class: 'panel', 'aria-label': 'Library item editor' }))));
     },
     async render() {
       const S = Q.spaceOf(); if (!S) return;
       const [sect, word] = KIND[tab];
+      const open = openIn(S.id);
       const st = Q.spaceState(S.id);
       $('#libtitle').textContent = `LIBRARY · ${U(S.name)}`;
       for (const b of document.querySelectorAll('#libtabs button')) b.classList.toggle('sel', b.dataset.k === tab);
       const all = Object.entries(Q.show[sect]).filter(([, o]) => o.space === S.id);
       const live = (id, state = st, kind = tab) => kind === 'look' ? state.look === id : kind === 'overlay' ? state.overlays?.some(o => o.overlay === id) : state.fx?.some(o => o.fx === id);
-      const q = Q.findText('libq');
-      const items = libSort.apply(all.filter(([id, o]) => !q || String(o.number ?? '').startsWith(q) || o.name.toLowerCase().includes(q) || id.toLowerCase().includes(q) || (o.tags || []).some(t => t.toLowerCase().includes(q))));
+      const queued = tab === 'look' ? Q.queuedLook?.(S.id) : null;
+      const nextBadge = (id, o) => queued === id ? h('span', { class: 'tag next' }, `NEXT ${libNumber(o.number)}`) : null;
+      const q = searchText(libraryPicker.input.value);
+      const items = libSort.apply(all.filter(([id, o]) => !q || matchRank({ ...o, id }, q) !== -1));
       $('#libqcount').textContent = q ? `${items.length} OF ${all.length}` : `${all.length} ${word}${all.length === 1 || word === 'FX' ? '' : 'S'}`;
       const ref = o => `${word} ${libNumber(o.number)}`;
-      const select = (id, o) => { open = id; Q.render(); Q.line(ref(o)); };
+      const select = o => { if (!switchingTab) Q.line(`SPACE ${S.id} ${ref(o)}`); };
       const menu = (id, o) => [
-        { label: 'OPEN', run: () => select(id, o) },
+        { label: 'OPEN', run: () => select(o) },
         { label: 'UPDATE FROM PROGRAMMER', run: () => Q.line(`UPDATE ${ref(o)}`) },
         { label: 'COPY…', run: () => ask('Copy to (new ID or number):', v => `COPY ${ref(o)} TO ${v}`) },
         { label: 'LABEL…', run: () => ask(`Label for ${ref(o)}:`, v => `LABEL ${ref(o)} ${v}`, o.name) },
-        { label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE ${ref(o)} · ${U(o.name)}?`, 'DELETE', true)) { if (open === id) open = null; Q.line(`DELETE ${ref(o)}`); } } },
+        { label: 'RENUMBER…', run: async () => {
+          const value = await Q.prompt(`New number for ${ref(o)}:`, libNumber(o.number));
+          if (value == null || value === '' || +value === o.number) return;
+          if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || +value <= 0 || +value > Number.MAX_SAFE_INTEGER) {
+            Q.toast('NUMBER MUST BE ABOVE 0 AND WITHIN THE SAFE RANGE', true);
+            return;
+          }
+          Q.send({ op: 'move', kind: word.toLowerCase(), id, number: +value });
+        } },
+        { label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`DELETE ${ref(o)} · ${U(o.name)}?`, 'DELETE', true)) Q.line(`SPACE ${S.id} DELETE ${ref(o)}`); } },
       ];
+      const pickerKey = JSON.stringify([Q.show.seq, tab, S.id]);
+      if (libraryPicker.root.dataset.key !== pickerKey) {
+        libraryPicker.root.dataset.key = pickerKey;
+        libraryPicker.setItems(all.map(([id, o]) => ({ ...o, id, select: () => select(o) })));
+      }
       const list = $('#liblist');
-      const listKey = JSON.stringify([Q.show.seq, tab, S.id, q, open, Q.store.get('qlx.sort.library'), items.map(([id]) => !!live(id))]);
+      const listKey = JSON.stringify([Q.show.seq, tab, S.id, q, open, queued, Q.store.get('qlx.sort.library'), items.map(([id]) => !!live(id))]);
       if (list.dataset.key !== listKey) {
         list.dataset.key = listKey;
         list.replaceChildren(h('table', { class: 't' },
           h('tr', {}, libSort.head('num', '#', 'bignum'), libSort.head('name', 'NAME'), h('th', { 'aria-label': 'Actions' })),
-          items.map(([id, o]) => h('tr', { class: 'rowtap' + (open === id ? ' sel' : ''), onclick: () => select(id, o) },
+          items.map(([id, o]) => h('tr', { class: 'rowtap' + (open === id ? ' sel' : ''), onclick: () => select(o) },
             h('td', { class: 'bignum' }, libNumber(o.number)),
             h('td', {}, h('button', { class: 'lib-item', 'aria-current': open === id ? 'true' : null,
-              onclick: e => { e.stopPropagation(); select(id, o); } },
+              onclick: e => { e.stopPropagation(); select(o); } },
             h('span', { class: 'rowname' }, U(o.name)),
             live(id) ? h('span', { class: 'tag ' + (tab === 'fx' ? 'hit' : tab === 'look' ? 'air' : 'live') }, tab === 'look' ? 'PROGRAM' : 'UP') : null,
+            nextBadge(id, o),
             h('small', { class: 'dim' }, id + (o.type ? ` · ${o.type}` : '') + (o.hit ? ' · hit' : '') + (o.tags?.length ? ` · ${o.tags.join(' ')}` : '')))),
             h('td', { class: 'acts', onclick: e => e.stopPropagation() },
               h('button', { class: 'take', onclick: () => Q.line(`${live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'} ${ref(o)}`) }, live(id) && tab !== 'look' ? 'RELEASE' : 'TAKE'),
@@ -470,8 +601,14 @@
       const kind = tab, id = open, o = Q.show[sect][id];
       const selected = o?.space === S.id;
       const key = JSON.stringify([Q.show.seq, S.id, kind, id]);
-      const liveLabel = $('.lib-live', box);
-      if (liveLabel) liveLabel.hidden = !live(id);
+      const paintStatus = host => host.replaceChildren(...[
+        live(id) ? h('span', { class: 'tag ' + (st.onAir ? 'air' : 'live') }, st.onAir ? 'ON AIR' : kind === 'look' ? 'PROGRAM' : 'UP') : null,
+        selected ? nextBadge(id, o) : null,
+        !live(id) && queued !== id ? h('span', { class: 'tag', 'aria-label': 'Not live' }, '—') : null,
+      ].filter(Boolean));
+      const status = $('.lib-status', box);
+      const statusKey = `${!!live(id)}|${st.onAir}|${queued}`;
+      if (status && status.dataset.key !== statusKey) { status.dataset.key = statusKey; paintStatus(status); }
       if (box.dataset.key === key) return;
       box.dataset.key = key;
       if (!selected) { box.replaceChildren(h('p', { class: 'dim m lib-empty' }, 'SELECT AN ITEM TO EDIT')); return; }
@@ -491,7 +628,6 @@
       if (detail.seq !== seq) return; // the show event will refresh the editor with the matching revision
       const itemRef = ref(o), actions = menu(id, o).slice(1), raw = doc?.[sect]?.[id];
       const fields = h('input', { class: 'm', 'aria-label': 'Additional item fields', placeholder: FIELD_HINT[kind] });
-      const number = channelNumber('Item number', o.number, { min: 0, max: Number.MAX_SAFE_INTEGER });
       const message = h('p', { class: 'lib-message m', role: 'status' });
       let busy = false;
       const send = async cmd => {
@@ -499,30 +635,25 @@
         busy = true;
         message.textContent = 'SAVING…';
         try {
-          const r = await Q.send(cmd);
-          message.textContent = r.ok ? 'SAVED' : r.message || 'NOT SAVED';
+          const r = await Q.line(cmd, { expectedItem: { kind, id } });
+          message.textContent = r.ok ? 'SAVED' : r.ask ? 'CONFIRM IN THE COMMAND BAR' : r.message || 'NOT SAVED';
         } catch { message.textContent = 'COULD NOT SAVE — CHECK CONNECTION'; }
         finally { busy = false; }
       };
-      const saveChannel = async (fixture, level) => {
-        const state = Q.spaceState(S.id);
-        if (state.onAir && live(id, state, kind) && !await Q.confirm(`${o.name} is on air. Save this change to channel ${fixture}?`, 'SAVE ON AIR')) return;
-        if (box.isConnected && box.dataset.key === key) send({ op: 'lookchannel', kind, id, space: S.id, fixture, level });
+      const saveChannel = (fixture, level) => {
+        if (box.isConnected && box.dataset.key === key) send(`SPACE ${S.id} ${itemRef} CHANNEL ${fixture} AT ${libNumber(level)}`);
       };
-      const renumber = event => {
-        event.preventDefault();
-        if (number.valueAsNumber === o.number) return;
-        if (number.valueAsNumber <= 0) { message.textContent = 'NUMBER MUST BE ABOVE 0'; return; }
-        send({ op: 'move', kind, id, number: number.valueAsNumber });
-      };
+      const channelKey = `${S.id}:${kind}:${id}`;
+      if (expandedFor !== channelKey) { expandedFor = channelKey; expandedChannels.clear(); }
+      const indicator = h('div', { class: 'lib-status', 'data-key': statusKey });
+      paintStatus(indicator);
       box.replaceChildren(
         h('div', { class: 'lib-head' },
-          h('div', {}, h('div', { class: 'k' }, `${itemRef} · ${id}`), h('h2', {}, o.name)),
-          h('form', { class: 'lib-number', onsubmit: renumber }, h('label', { class: 'k' }, 'NUMBER', number), h('button', { type: 'submit' }, 'ASSIGN')),
-          Q.more(o.name, actions)),
-        h('p', { class: 'lib-live m', hidden: !live(id) }, 'UP · SAVING CHANGES CAN AFFECT OUTPUT'),
+          h('div', {}, h('div', { class: 'k' }, `${word} · ${id}`), h('h2', {}, o.name)),
+          h('div', { class: 'lib-chrome' }, h('b', { class: 'm bignum', 'aria-label': `Number ${libNumber(o.number)}` }, libNumber(o.number)),
+            indicator, Q.more(o.name, actions))),
         libraryFacts(kind, raw),
-        kind === 'fx' ? libraryEffect(detail, S, raw) : libraryChannels(detail.channels, S, saveChannel),
+        kind === 'fx' ? libraryEffect(detail, S, raw) : libraryChannels(detail.channels, S, saveChannel, expandedChannels),
         message,
         h('details', { class: 'lib-fields' }, h('summary', { class: 'm dim' }, 'MORE FIELDS'),
           h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (fields.value.trim()) { Q.line(`${itemRef} ${fields.value}`); fields.value = ''; } } },

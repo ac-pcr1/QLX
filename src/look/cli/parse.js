@@ -17,7 +17,7 @@
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
-//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP [topic]
+//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | DELETE CHANNEL ref | COPY object TO name | LABEL object text | HELP [topic]
 //              | HOME (PROFILE type | FIX id) param (value | DEFAULT)      the home palette's setpoints
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
 //                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
@@ -112,7 +112,7 @@ function findIn(section, ref, { byNumber, extra } = {}) {
   if (ref == null) return null;
   const list = Object.values(section || {});
   if (byNumber && NUM.test(ref)) { const n = +ref; const hit = list.find(o => byNumber(o) && o.number === n); if (hit) return hit.id; }
-  if (section?.[ref]) return ref;
+  if (section && Object.hasOwn(section, ref)) return ref;
   const lo = String(ref).toLowerCase();
   const byId = list.find(o => o.id.toLowerCase() === lo);
   if (byId) return byId.id;
@@ -216,6 +216,21 @@ export function parse(line, ctx, show) {
     const allOr = () => (pw() === 'ALL' ? (next(), 'all') : space);
     const onOff = () => { if (pw() === 'OFF') { next(); return false; } if (pw() === 'ON') next(); return true; };
     const done = () => { if (!end()) fail(`BAD WORD ${peek().toUpperCase()}`); };
+    const channelIn = (sp, ref, scopedDelete = false) => {
+      if (ref == null) fail('CHANNEL NEEDS A NUMBER OR NAME');
+      const fixtures = show.spaces[sp].fixtures;
+      if (Object.hasOwn(show.fixtures, ref) && show.fixtures[ref].space !== sp) fail(`NO CHANNEL ${ref} IN ${sp.toUpperCase()}`);
+      const byId = fixtures.find(id => id.toLowerCase() === ref.toLowerCase());
+      if (byId) return byId;
+      const named = fixtures.filter(id => norm(show.fixtures[id].label) === norm(ref));
+      if (!scopedDelete && named.length) return named[0]; // Preserve explicit commands' name resolution.
+      // Fixtures imported without a channel number display their patch address. Never guess if it is shared.
+      const byAddress = NUM.test(ref) ? fixtures.filter(id => !NUM.test(id) && show.fixtures[id].address === +ref) : [];
+      const matches = byAddress.length ? byAddress : named;
+      if (matches.length > 1) fail(`AMBIGUOUS CHANNEL ${ref} · USE FIXTURE ID`);
+      if (matches.length) return matches[0];
+      fail(`NO CHANNEL ${ref} IN ${sp.toUpperCase()}`);
+    };
 
     // An object: LOOK x, OVERLAY x, CP n, IP n, PR n, PALETTE x, GROUP n|x. `create` lets a new one through.
     const object = (create = false) => {
@@ -357,7 +372,17 @@ export function parse(line, ctx, show) {
       return out([{ op: 'clear', space, layer: l }]);
     }
     if (w === 'DELETE') {
-      next(); const o = object(); if (!o) fail('DELETE WHAT'); done();
+      next();
+      if (pw() === 'CH') {
+        next();
+        const { kind, id } = ctx.open || {};
+        const item = (kind === 'look' || kind === 'overlay') && show[SECT[kind]][id];
+        if (ctx.mode !== 'edit' || !item || item.space !== space || space !== ctx.space) fail('OPEN A LOOK OR OVERLAY IN THIS SPACE FIRST');
+        const fixture = channelIn(space, next(), true);
+        done();
+        return { ...out([{ op: 'lookchannel', kind, id, space, fixture, level: null }]), contextualDelete: true };
+      }
+      const o = object(); if (!o) fail('DELETE WHAT'); done();
       return out([{ op: 'delete', kind: o.kind, id: o.id }]);
     }
     // COPY x TO name | n, MOVE x TO n (a palette, group or look to another number; REPLACE overwrites one there).
@@ -422,9 +447,7 @@ export function parse(line, ctx, show) {
       }
       if (w !== 'FX' && peek()?.toUpperCase() === 'CHANNEL') {
         next();
-        const ref = next(), fixture = Object.hasOwn(show.fixtures, ref) ? ref
-          : findIn(Object.fromEntries(show.spaces[sp].fixtures.map(id => [id, show.fixtures[id]])), ref, { extra: F => F.label });
-        if (!fixture || show.fixtures[fixture].space !== sp) fail(`NO CHANNEL ${ref ?? ''} IN ${sp.toUpperCase()}`.trim());
+        const fixture = channelIn(sp, next());
         const action = pw();
         if (action !== 'AT' && action !== 'REMOVE') fail('CHANNEL NEEDS AT OR REMOVE');
         next();

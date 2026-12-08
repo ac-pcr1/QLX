@@ -4,6 +4,13 @@
 
 > **2026-12-08 — Tab design reference, deferred.** Keep the current tabs unchanged. The alternate tab treatment in the review screenshot titled **EDIT · Program / Preview** (SB-LX header, **NIGHT + ATG** on Program and **ATG v7** in Preview) was easier to read. Revisit that treatment in a future navigation design pass; the rest of the mockup is context, not a proposal to adopt it.
 
+### 2026-12-08 — Edit · Library channel programming
+- Open a look or overlay by number or name with a bounded keyboard typeahead. Choosing a result opens it for blind editing; it never queues or fires it. Use the same picker pattern to add a patched channel by number or name.
+- Default to a single-line tombstone per channel: number, patch label, level and key attribute values. Expand it to see all programmed attributes, including read-only colour, the winning group or fixture source per attribute, and any palette reference. The show compiler resolves the winners; the Library does not reinterpret precedence.
+- Remove a channel from the open look or overlay with `DELETE CHANNEL 911` in the bottom command bar. It never removes it from patch. Existing explicit look/overlay command forms remain available. Contextual deletion requires the same target to still be open, and both forms obey on-air protection.
+- Keep number, status and the actions menu in the upper-right chrome; renumbering stays in that menu. Library has no queue of its own: display `NEXT <number>` for the current tab's RUN preview queue. This does not change how RUN queues or takes a look.
+- FX chase steps and targets remain view-only. A spreadsheet view is outside this pass.
+
 Design review, 2026-12-06. Source: GitHub `UX1` @ 009cc04 (= main 4864279 + handoff), run with `--sim` at 1920x1080.
 Command forms follow the CLI plan (`2026-12-06-cli-plan.md`, other thread): target first, sticky selection, `+`/`-`,
 `LABEL object text`, `RECORD object`. Where this doc needs something from the parser it says so in §7.

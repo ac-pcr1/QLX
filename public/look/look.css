@@ -437,13 +437,13 @@ td.acts button.more:hover{color:var(--tx)}
 .lib tr.sel td{background:#12263d}
 .lib .lib-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:44px;width:100%;padding:4px 0;text-align:left;background:none;border:0}
 .lib-item small{flex-basis:100%;overflow-wrap:anywhere}
-.lib-head,.lib-section-head,.lib-number,.lib-add,.lib-level,.lib-step{display:flex;align-items:center;gap:8px}
+.lib-head,.lib-chrome,.lib-status,.lib-section-head,.lib-add,.lib-level,.lib-step{display:flex;align-items:center;gap:8px}
 .lib-head{flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--ln)}
 .lib-head > div:first-child{flex:1;min-width:160px;overflow-wrap:anywhere}
 .lib-head h2{margin:4px 0 0;font:700 20px var(--sans)}
-.lib-number,.lib-step{align-items:flex-end}
-.lib-number label{display:grid;gap:4px}
-.lib-number input{width:7ch}
+.lib-chrome{margin-left:auto;justify-content:flex-end}
+.lib-chrome .more{min-width:44px;min-height:44px;padding:0;font:700 20px var(--mono)}
+.lib .tag.next{color:var(--next)}
 .lib-step{margin-top:12px;align-items:center}
 .lib-channels{margin-top:14px}
 .lib-section-head{flex-wrap:wrap;margin-bottom:8px}
@@ -452,22 +452,31 @@ td.acts button.more:hover{color:var(--tx)}
 .lib-section-head > span:last-child{margin-left:auto}
 .lib-add{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;margin-bottom:12px}
 .lib-add > *{min-width:0}
+.lib-picker{position:relative;min-width:0}
+.toolbar .lib-picker{flex:1 1 320px;max-width:420px}
+.lib-picker input{width:100%;min-width:0}
+.lib-choices,.lib-choice-status:not(:empty){position:absolute;z-index:5;inset-inline:0;background:var(--p2);border:1px solid var(--ln)}
+.lib-choices{top:100%;max-height:min(45vh,340px);overflow:auto;border-radius:4px}
+.lib-choice{display:flex;align-items:center;min-height:44px;padding:4px 10px;cursor:pointer;font:600 12px var(--mono);overflow-wrap:anywhere}
+.lib-choice:hover,.lib-choice[aria-selected="true"]{background:#12263d}
+.lib-choice-status:not(:empty){bottom:100%;padding:4px 10px;color:var(--dim);font:11px var(--mono)}
 .lib-channel-scroll{overflow:auto;max-height:min(65vh,620px);border:1px solid var(--ln);border-radius:6px}
-.lib-channel-table th{position:sticky;top:0;background:var(--p2);z-index:1}
-.lib-channel-table td{vertical-align:middle}
-.lib-channel-table td:first-child{min-width:115px}
+.lib-tombstone + .lib-tombstone{border-top:1px solid var(--ln)}
+.lib-tombstone summary{display:grid;grid-template-columns:1em minmax(4ch,auto) minmax(0,2fr) minmax(4ch,auto) minmax(0,3fr);align-items:center;gap:8px;min-height:44px;padding:0 10px;cursor:pointer;font:600 12px var(--mono)}
+.lib-tombstone summary::-webkit-details-marker{display:none}
+.lib-tombstone summary::before{content:'›';font-size:16px;color:var(--dim)}
+.lib-tombstone[open] summary::before{content:'⌄'}
+.lib-channel-name,.lib-key-values{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-int{text-align:right}
+.lib-channel-detail{padding:0 10px 8px;overflow:auto}
+.lib-channel-detail td,.lib-channel-detail th{overflow-wrap:anywhere;text-align:left}
 .lib-level{gap:4px;white-space:nowrap}
 .lib-level input{width:7ch;font-weight:700}
-.lib-fixture{display:block;font:11px/1.4 var(--sans);margin-top:3px;overflow-wrap:anywhere}
-.lib-attributes{display:flex;flex-wrap:wrap;gap:4px}
-.lib-attributes .tag{white-space:normal;overflow-wrap:anywhere}
 .lib-fields{border-top:1px solid var(--ln);padding-top:10px;margin-top:12px}
 .lib-fields input{flex:1;min-width:0}
 .lib-fields .row{margin-top:8px}
 .lib-fields summary{cursor:pointer}
 .lib button:not(.more,.lib-item),.lib input,.lib select{min-height:36px}
-.lib .lib-remove{background:none;color:var(--dim)}
-.lib-live{color:var(--next);font-size:11px}
 .lib-message:empty{display:none}
 .lib-message,.lib-empty{font-size:12px}
 .lib-targets{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0}

@@ -64,7 +64,7 @@ export const TOPICS = [
   {
     id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],
     syntax: ['CLEAR [PROGRAMMER | MANUAL]', 'DELETE object', 'COPY object TO name | n [REPLACE]', 'MOVE object TO n [REPLACE]', 'LABEL object text', 'GROUP n LABEL text', 'LABEL text   (the selected group, or the open look)',
-      'LOOK or OVERLAY ref CHANNEL id AT level | REMOVE'],
+      'DELETE CHANNEL ref   (from the open look or overlay, not patch)', 'LOOK or OVERLAY ref CHANNEL id AT level | REMOVE'],
     examples: [['CLEAR', 'clear the layer you are typing into'], ['CLEAR MANUAL', 'drop MANUAL'], ['COPY LOOK day TO day2', 'copy a look'], ['C CP200 TO 210', 'copy CP 200 to CP 210'],
       ['MV CP200 TO 205', 'renumber CP 200 as CP 205'], ['MOVE G5 TO 6 REPLACE', 'renumber, overwriting group 6'], ['LABEL LOOK day Day interview', 'rename it'],
       ['GROUP 999 LABEL Test groups', 'name group 999'], ['G999 L Test groups', 'the same, Eos keypad style (L = LABEL)']],

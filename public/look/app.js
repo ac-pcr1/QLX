@@ -66,7 +66,7 @@
     programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
     groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
   };
-  Q.pageHint = () => 'COMMAND';
+  Q.pageHint = () => Q.page === 'library' && Q.pages.library?.channelTarget() ? 'DELETE CHANNEL …' : 'COMMAND';
   Q.hints = line => {
     const page = (PAGE_HINT[Q.page] || '').split(' · ').map(s => s.trim()).filter(Boolean);
     const q = String(line || '').trim().toUpperCase();
@@ -165,18 +165,27 @@
     setTimeout(() => { tapKey = null; }, 0);
   }, true);
   // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
+  let barQueue = Promise.resolve();
+  const barRequest = (fields = {}) => {
+    const body = { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...fields };
+    const request = barQueue.then(() => Q.call('POST', '/api/cmd', body));
+    barQueue = request.catch(() => {});
+    return request;
+  };
   Q.line = async (line, extra = {}) => {
-    const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
+    const space = Q.space;
+    const r = await barRequest({ line, ...extra });
     if (r.bar) Q.bar = r.bar;
-    if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.focus(); } return r; }
+    if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.dispatchEvent(new Event('input')); i.focus(); } return r; }
     if (r.help) Q.help?.(r.topic || '');
     Q.showResult(r.echo || line, r.help ? { ...r, message: 'HELP' } : r);
-    if (r.bar?.space && r.bar.space !== Q.space) Q.setSpace(r.bar.space, false);
+    if (Q.space === space && r.bar?.space && r.bar.space !== space) Q.setSpace(r.bar.space, false);
+    if (r.opened && r.bar?.space === Q.space) Q.pages.library?.onOpen(r.opened);
     Q.render();
     return r;
   };
   Q.parse = (line, opts = {}) => Q.call('POST', '/api/parse', { line, space: Q.space, ...opts });
-  Q.syncBar = async () => { const r = await Q.call('POST', '/api/cmd', { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined }); if (r.bar) { Q.bar = r.bar; renderBar(); } };
+  Q.syncBar = async fields => { const r = await barRequest(fields); if (r.bar) { Q.bar = r.bar; Q.render(); } };
   Q.setSpace = (id, sync = true) => { Q.space = id; store.set('qlx.space', id); if (sync) Q.syncBar(); Q.render(true); };
   Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
   Q.toast = (msg, err = false) => {
@@ -664,19 +673,27 @@
   };
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
-    const clearSel = () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { if (r.bar) Q.bar = r.bar; renderBar(); });
+    const clearSel = () => Q.syncBar({ clear: 'selection' });
+    let draft = null;
+    const trackDraft = () => {
+      if (!inp.value.trim()) draft = null;
+      else if (!draft) draft = { page: Q.page, space: Q.space, seq: Q.show?.seq,
+        revision: Q.page !== 'library' || Q.pages.library?.channelTarget() ? Q.bar?.openRevision : null };
+      showSelection();
+    };
     inp.addEventListener('keydown', async e => {
       if (e.key === 'Enter') {
         e.preventDefault();
         const line = inp.value;
         if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
-        hIdx = -1; inp.value = '';
-        await Q.line(line);
-      } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) inp.value = hist[++hIdx]; }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; }
-      else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; }
+        const scope = draft?.page === Q.page && draft?.space === Q.space ? draft : null;
+        hIdx = -1; inp.value = ''; draft = null;
+        await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
+      } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) { inp.value = hist[++hIdx]; draft = { revision: null }; } }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; draft = inp.value ? { revision: null } : null; }
+      else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; draft = null; }
     });
-    inp.addEventListener('input', () => showSelection());
+    inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
     // and the selection it will use. A result or a check sits on that same row, and only when it says
@@ -740,7 +757,8 @@
     res.title = r.help || res.textContent;
     const ask = $('#cmdask'); if (ask) { ask.replaceChildren();
       if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
-        const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase()))); }
+        const x = await barRequest({ answer: n }); if (x.bar) Q.bar = x.bar;
+        ask.replaceChildren(); Q.showResult(a.line, x); Q.render(); } }, a.label.toUpperCase()))); }
     if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
 

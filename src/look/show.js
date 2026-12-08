@@ -280,9 +280,9 @@ export function compileShow(raw) {
     if (num(v) && (v < lo || v > hi)) warn(`${where}: ${v} is outside ${lo}..${hi} and will be clamped`);
   }
 
-  // Compile a "set" block into entries [{ f, p, v }] (v: number or { preset }), group entries first so a fixture
-  // named on its own wins over a group it is in.
-  function compileSet(set, spaceId, where, excluded) {
+  // Compile a "set" block into entries [{ f, p, v }], group entries first so LTP fixture values win.
+  // Library entries also carry the authoring target for the per-attribute inspector.
+  function compileSet(set, spaceId, where, excluded, withSource = false) {
     const groupE = [], fixE = [];
     if (set == null) return [];
     if (!isObj(set)) { err(`${where}: set must be { target: { param: value } }`); return []; }
@@ -290,13 +290,14 @@ export function compileShow(raw) {
       const fx = targetFixtures(t, where);
       if (!fx) continue;
       const out = show.fixtures[t] ? fixE : groupE;
+      const source = withSource ? { source: { kind: out === fixE ? 'fixture' : 'group', id: t } } : {};
       const wrong = fx.filter(f => show.fixtures[f].space !== spaceId);
       if (wrong.length) err(`${where}: ${t} includes ${wrong.join(', ')}, which ${wrong.length > 1 ? 'are' : 'is'} not in space ${spaceId}`);
       const inSpace = fx.filter(f => show.fixtures[f].space === spaceId && (out === fixE || !excluded?.has(f)));
       if (isObj(ps) && typeof ps.preset === 'string' && Object.keys(ps).length === 1) {
         const P = show.presets[ps.preset];
         if (!P) { err(`${where}, ${t}: no preset "${ps.preset}"`); continue; }
-        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset } });
+        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset }, ...source });
         if (inSpace.length && !inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
         continue;
       }
@@ -312,7 +313,7 @@ export function compileShow(raw) {
         else checkValue(w, p, v);
         const deaf = inSpace.filter(f => !show.fixtures[f].params.has(p));
         if (deaf.length && deaf.length === inSpace.length) warn(`${w}: no fixture in ${t} has a ${p} parameter`);
-        for (const f of inSpace) out.push({ f, p, v });
+        for (const f of inSpace) out.push({ f, p, v, ...source });
       }
     }
     return [...groupE, ...fixE];
@@ -359,7 +360,7 @@ export function compileShow(raw) {
       return [];
     }
     // Exclusions suppress inherited group data only; an explicit fixture value can still be added later.
-    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels));
+    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels), true);
   }
   function libraryNumber(o, where) {
     if (!libraryNumberOk(o.number)) err(`${where}: number must be above 0 and within the safe numeric range`);
@@ -393,7 +394,7 @@ export function compileShow(raw) {
   dupes(Object.values(show.overlays), O => O.space, 'Overlay number');
 
   each('fx', (id, X) => {
-    const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet, checkValue });
+    const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet: (set, space, where) => compileSet(set, space, where, null, true), checkValue });
     if (fx) show.fx[id] = { ...fx, number: libraryNumber(X, `FX ${id}`) };
   });
   dupes(Object.values(show.fx), X => X.space, 'FX number');

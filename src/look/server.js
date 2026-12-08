@@ -281,8 +281,8 @@ export async function startLookServer(opts = {}) {
     if (!engine.show.spaces[b.space]) b.space = Object.keys(engine.show.spaces)[0];
     return b;
   };
-  const runLine = (bar, line) => {
-    const r = bar.enter(line);
+  const runLine = (bar, line, options) => {
+    const r = bar.enter(line, options);
     return { ...r, bar: bar.bar(), mode: bar.mode };
   };
   // RossTalk "CMD <line>" and OSC /qlx/cmd: a typed line from a control-room box, in RUN unless it says EDIT.
@@ -452,19 +452,24 @@ export async function startLookServer(opts = {}) {
       const section = FIELD_KINDS.includes(kind) && show[SECTION[kind]];
       if (!section || !Object.hasOwn(section, id)) return { ok: false, message: 'NO SUCH LIBRARY ITEM' };
       const item = section[id];
-      const channels = entries => {
+      const channels = (entries, htp = false) => {
         const byFixture = new Map();
         for (const e of entries) {
           if (!byFixture.has(e.f)) byFixture.set(e.f, new Map());
           const params = byFixture.get(e.f), value = entryValue(show, e);
-          if (value == null && params.get(e.p)?.value != null) continue;
-          params.set(e.p, { name: e.p, value: value ?? null, ...(e.v?.preset ? { palette: show.presets[e.v.preset]?.name || e.v.preset } : {}) });
+          const previous = params.get(e.p)?.value;
+          if (previous != null && (value == null || (htp && e.p === 'intensity' && value < previous))) continue;
+          const palette = e.v?.preset && show.presets[e.v.preset];
+          params.set(e.p, { name: e.p, value: value ?? null, source: e.source,
+            ...(palette ? { palette: palette.name, paletteRef: {
+              id: palette.id, number: palette.number, kind: palette.palette ?? 'all', gel: palette.gel,
+            } } : {}) });
         }
         return [...byFixture].map(([fixture, params]) => ({ fixture, params: [...params.values()] }))
           .sort((a, b) => a.fixture.localeCompare(b.fixture, undefined, { numeric: true }));
       };
       const info = { ok: true, seq: showSeq };
-      if (kind !== 'fx') return { ...info, channels: channels(item.entries) };
+      if (kind !== 'fx') return { ...info, channels: channels(item.entries, item.merge === 'htp') };
       if (item.type === 'chase') return { ...info, steps: item.steps.map(step => channels(step.entries)) };
       const [min, max] = rangeOf(item.param);
       return { ...info, targets: item.fixtures, param: item.param, min, max, ...(item.mode === 'rel' ? { size: item.size } : { low: item.low, high: item.high }) };
@@ -555,9 +560,11 @@ export async function startLookServer(opts = {}) {
       if (b.mode) bar.setMode(b.mode);
       if (b.space) { if (!engine.show.spaces[b.space]) return { ok: false, message: `NO SPACE ${String(b.space).toUpperCase()}` }; bar.space = b.space; }
       if (b.clear === 'selection') bar.clearSelection();
+      if (b.clear === 'open') bar.setOpen(null);
       if (b.answer != null) return { ...bar.answer(+b.answer), bar: bar.bar(), mode: bar.mode };
       if (b.line == null) return { ok: true, bar: bar.bar(), mode: bar.mode, history: bar.history.slice(0, 20) };
-      return runLine(bar, String(b.line).slice(0, 500));
+      const expectedOpen = b.expectedShow !== undefined && b.expectedShow !== showSeq ? null : b.expectedOpen;
+      return runLine(bar, String(b.line).slice(0, 500), { expectedOpen, expectedItem: b.expectedItem });
     },
     // ---- show files: export, history, restore, import ----
     // What a palette holds, fixture by fixture (PALETTES > preset detail). Edits go back as { op: 'palvalue' }.
