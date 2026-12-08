@@ -86,6 +86,14 @@ test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in 
   assert.match(css, /\.precord\{[^}]*position:sticky/);
 });
 
+test('PROGRAMMER channel tiles distinguish selection from layer ownership and live level', async () => {
+  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(edit, /'aria-pressed': String\(selected\)/);
+  assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-level'[\s\S]*?class: 'ch-name'[\s\S]*?class: 'ch-state'/);
+  assert.match(edit, /programmed \? h\('span', \{ class: 'ch-layer' \}, 'P'\)[\s\S]*?manual \? h\('span', \{ class: 'ch-layer' \}, 'M'\)[\s\S]*?selected \? h\('span', \{ class: 'ch-check' \}, '✓'\)/);
+  assert.match(css, /\.chgrid \.ch\.sel\{box-shadow:inset 3px 0 var\(--sel\)/);
+});
+
 test('command line: one faint example per page, no running suggestions while typing', async () => {
   const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
   assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);

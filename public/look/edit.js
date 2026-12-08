@@ -39,9 +39,8 @@
       ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, Q.show.fixtures[e.f]?.label || e.f), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
         : [h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'EMPTY: SELECT, THEN AT 70 OR A PALETTE'))]));
   }
-  // Channel view, as on Eos: every channel a fixed-size tile in channel order (number big, label small, the level
-  // and colour on stage), groups as a short numbered list beside it. Tap a channel to add it or take it out; tap a
-  // group to select it (shift adds). The selection posts to the command line, ready for AT 50.
+  // Channel tiles separate identity, on-stage level, and layer/selection state.
+  // The selection posts to the command line, ready for AT 50.
   let chView = Q.store.get('qlx.prog.view') || 'all', chSig = '';
   const CH_VIEWS = [['all', 'ALL'], ['sel', 'SELECTED'], ['prog', 'PROGRAMMER'], ['lit', 'LIT']];
   const chOrder = ids => [...ids].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -55,8 +54,25 @@
       const k = idx.get(el.dataset.id); if (k == null) continue;
       const i = sw.i[k] ?? 0;
       el.style.setProperty('--c', sw.c[k] || '#e8e8e8'); el.style.setProperty('--a', String(i / 100));
-      el.querySelector('em').textContent = i > 0 ? (i >= 100 ? 'FL' : String(Math.round(i))) : '';
+      const readout = el.querySelector('.ch-level');
+      const levelText = i > 0 ? (i >= 100 ? 'FL' : `${Math.round(i)}%`) : '';
+      if (readout.textContent !== levelText) readout.textContent = levelText;
     }
+  }
+  function channelTile(fixture, id, { selected, programmed, manual, hasTargets }) {
+    return h('button', {
+      class: 'ch' + (selected ? ' sel' : ''), 'data-id': id,
+      'aria-pressed': String(selected),
+      title: `${fixture.label} · ${fixture.universe}/${fixture.address}${programmed ? ' · in the programmer' : ''}${manual ? ' · MANUAL' : ''}`,
+      onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : selected ? `- FIX ${id}` : hasTargets ? `+ FIX ${id}` : `FIX ${id}`),
+    },
+    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, id), h('span', { class: 'ch-level' })),
+    h('span', { class: 'ch-name' }, fixture.label),
+    h('span', { class: 'ch-state', 'aria-hidden': 'true' },
+      programmed ? h('span', { class: 'ch-layer' }, 'P') : null,
+      manual ? h('span', { class: 'ch-layer' }, 'M') : null,
+      selected ? h('span', { class: 'ch-check' }, '✓') : null),
+    h('span', { class: 'ch-swatch', 'aria-hidden': 'true' }));
   }
   // RECORD actions: first in the side column, so they're in view without scrolling.
   const recordBar = () => h('div', { class: 'precord' },
@@ -183,7 +199,10 @@
       $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''), title: `${G.name}: ${G.members.length} channels. Shift adds.`,
         onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
       // Channels: rebuilt only when what they show changes; levels paint in place.
-      $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', { class: chView === v ? 'sel' : '', onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); } }, l)));
+      $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', {
+        class: chView === v ? 'sel' : '', 'aria-pressed': String(chView === v),
+        onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); },
+      }, l)));
       const q = Q.findText('chq'), rng = q.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
       const prog = progFix(), man = manFix(), sw = Q.levels[S.id], idx = new Map(S.fixtures.map((id, k) => [id, k]));
       const sig = [S.id, Q.show.seq, chView, q, [...sel].join(','), [...prog].join(','), [...man].join(','), chView === 'lit' ? (sw?.i || []).map(v => (v > 0 ? 1 : 0)).join('') : ''].join('|');
@@ -199,11 +218,9 @@
           return id.toLowerCase() === q || id.toLowerCase().startsWith(q) || (F[id].label || '').toLowerCase().includes(q);
         });
         $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
-        $('#chgrid').replaceChildren(...shown.map(id => h('button', {
-          class: 'ch' + (sel.has(id) ? ' sel' : '') + (prog.has(id) ? ' prog' : '') + (man.has(id) ? ' man' : ''), 'data-id': id,
-          title: `${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}`,
-          onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
-          h('i'), h('b', {}, id), h('em'), h('span', {}, F[id].label))));
+        $('#chgrid').replaceChildren(...shown.map(id => channelTile(F[id], id, {
+          selected: sel.has(id), programmed: prog.has(id), manual: man.has(id), hasTargets: targets.length > 0,
+        })));
         paintChannels();
       }
       // Palettes: one dropdown, rebuilt only when the show changes.
