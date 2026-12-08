@@ -35,6 +35,7 @@ import { PARAMS, rangeOf, classOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
 import { deckProblems } from './deck.js';
+import { fillLibraryNumbers, libraryNumberOk } from './library-numbers.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -55,6 +56,8 @@ export function migrateShow(raw) {
     doc = MIGRATIONS[v](doc); notes.push(`Migrated show file from version ${v} to ${v + 1}`); v++;
   }
   doc.qlx = SHOW_VERSION;
+  // Older shows and partial imports can arrive without library numbers. Materialize them before compiling.
+  fillLibraryNumbers(doc);
   return { doc, notes };
 }
 
@@ -279,7 +282,7 @@ export function compileShow(raw) {
 
   // Compile a "set" block into entries [{ f, p, v }] (v: number or { preset }), group entries first so a fixture
   // named on its own wins over a group it is in.
-  function compileSet(set, spaceId, where) {
+  function compileSet(set, spaceId, where, excluded) {
     const groupE = [], fixE = [];
     if (set == null) return [];
     if (!isObj(set)) { err(`${where}: set must be { target: { param: value } }`); return []; }
@@ -289,12 +292,12 @@ export function compileShow(raw) {
       const out = show.fixtures[t] ? fixE : groupE;
       const wrong = fx.filter(f => show.fixtures[f].space !== spaceId);
       if (wrong.length) err(`${where}: ${t} includes ${wrong.join(', ')}, which ${wrong.length > 1 ? 'are' : 'is'} not in space ${spaceId}`);
-      const inSpace = fx.filter(f => show.fixtures[f].space === spaceId);
+      const inSpace = fx.filter(f => show.fixtures[f].space === spaceId && (out === fixE || !excluded?.has(f)));
       if (isObj(ps) && typeof ps.preset === 'string' && Object.keys(ps).length === 1) {
         const P = show.presets[ps.preset];
         if (!P) { err(`${where}, ${t}: no preset "${ps.preset}"`); continue; }
         for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset } });
-        if (!inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
+        if (inSpace.length && !inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
         continue;
       }
       if (!isObj(ps)) { err(`${where}, ${t}: expected { param: value }`); continue; }
@@ -350,13 +353,24 @@ export function compileShow(raw) {
   };
   for (const S of Object.values(show.spaces)) checkTiming(S.fade, `Space ${S.id} fade`);
 
+  function libraryEntries(id, o, where) {
+    if (o.excludedChannels != null && (!Array.isArray(o.excludedChannels) || !o.excludedChannels.every(f => typeof f === 'string' && ID.test(f)))) {
+      err(`${where} ${id}: excludedChannels must be a list of fixture IDs`);
+      return [];
+    }
+    // Exclusions suppress inherited group data only; an explicit fixture value can still be added later.
+    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels));
+  }
+  function libraryNumber(o, where) {
+    if (!libraryNumberOk(o.number)) err(`${where}: number must be above 0 and within the safe numeric range`);
+    return o.number;
+  }
+
   each('looks', (id, L) => {
     if (!show.spaces[L.space]) { err(`Look ${id}: no space "${L.space}"`); return; }
     checkTiming(L.timing, `Look ${id}`);
-    // Look numbers (LOOK 12, LK12) are optional and per space; decimals slot in between, as cue numbers do on Eos.
-    if (L.number != null && !(typeof L.number === 'number' && Number.isFinite(L.number) && L.number > 0)) err(`Look ${id}: number must be a number above 0`);
-    show.looks[id] = { id, name: L.name || id, space: L.space, number: L.number ?? null, timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
-      entries: compileSet(L.set, L.space, `Look ${id}`) };
+    show.looks[id] = { id, name: L.name || id, space: L.space, number: libraryNumber(L, `Look ${id}`), timing: L.timing || null, tags: Array.isArray(L.tags) ? L.tags.map(String) : [],
+      entries: libraryEntries(id, L, 'Look') };
   });
   dupes(Object.values(show.looks), L => L.space, 'Look number');
 
@@ -373,14 +387,16 @@ export function compileShow(raw) {
       if (!['restart', 'ignore', 'stack'].includes(rt)) err(`Overlay ${id}: retrigger must be restart, ignore or stack`);
       hit = { hold: O.hit?.hold ?? 0, retrigger: rt };
     }
-    show.overlays[id] = { id, name: O.name || id, space: O.space, priority: O.priority ?? 0, merge, in: O.in ?? 0, out: O.out ?? 0,
-      exclusive: O.exclusive ?? null, hit, entries: compileSet(O.set, O.space, `Overlay ${id}`) };
+    show.overlays[id] = { id, name: O.name || id, space: O.space, number: libraryNumber(O, `Overlay ${id}`), priority: O.priority ?? 0, merge, in: O.in ?? 0, out: O.out ?? 0,
+      exclusive: O.exclusive ?? null, hit, entries: libraryEntries(id, O, 'Overlay') };
   });
+  dupes(Object.values(show.overlays), O => O.space, 'Overlay number');
 
   each('fx', (id, X) => {
     const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet, checkValue });
-    if (fx) show.fx[id] = fx;
+    if (fx) show.fx[id] = { ...fx, number: libraryNumber(X, `FX ${id}`) };
   });
+  dupes(Object.values(show.fx), X => X.space, 'FX number');
 
   const t = raw.triggers ?? {};
   if (!isObj(t)) err('"triggers" must be an object');

@@ -26,6 +26,27 @@ test('panel pages and the show summary', async () => {
   assert.ok(body.show.looks.day && body.state.spaces.interview);
 });
 
+test('Library exposes numbered items and readable programmed channels and FX steps', async () => {
+  assert.equal((await get('/qlx-src/library-numbers.js')).status, 200);
+  const { body: { show } } = await get('/api/look');
+  for (const section of ['looks', 'overlays', 'fx']) for (const item of Object.values(show[section])) assert.ok(item.number > 0);
+  const { body: detail } = await get('/api/library?kind=look&id=day');
+  assert.equal(detail.seq, show.seq);
+  assert.deepEqual(detail.channels.find(o => o.fixture === 'fill').params, [{ name: 'intensity', value: 40 }, { name: 'cct', value: 5600 }]);
+  assert.ok(detail.channels.find(o => o.fixture === 'key-l').params.some(p => p.palette));
+  assert.ok((await get('/api/library?kind=fx&id=bg-wipe')).body.steps.length);
+  assert.equal((await get('/api/library?kind=look&id=constructor')).body.ok, false);
+});
+
+test('playback uses labeled purple FX and gold overlays without recoloring main looks', async () => {
+  const run = (await get('/look/run.js')).body, css = (await get('/look/look.css')).body;
+  assert.match(run, /sub overlay-controls.*'OVERLAYS'/);
+  assert.match(run, /sub fx-controls.*'FX'/);
+  assert.match(css, /\.board \.overlay-controls\{--layer-color:#e3ca72\}/);
+  assert.match(css, /\.board \.fx-controls\{--layer-color:#c5aafb\}/);
+  assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 3px 0 var\(--layer-color\)/);
+});
+
 test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
   for (const p of ['/look/touch.css', '/look/phone.js']) assert.equal((await get(p)).status, 200, p);
   const html = (await get('/')).body;

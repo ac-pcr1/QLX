@@ -100,6 +100,10 @@ RossTalk, Companion and the 3D editor.
 
 **P8. Colour + mark, one palette.** ▲ blue up, ▼ amber down, T magenta tracked, M red manual, P park, FX purple. Role tags
 (BASE, LAYER, HOLD, INH, ADD) are neutral outline tags with the word; no amber role tags.
+On RUN · PLAYBACK, the named FX controls use lavender purple (`#c5aafb`), and the named OVERLAYS use muted gold
+(`#e3ca72`), matching the purple and gold families on the Stream Deck. Use a stronger tint and a leading edge while
+active; keep the FX/OVERLAYS headings and the active level readout so colour is never the only cue. Main looks keep
+their neutral buttons and existing PROGRAM/NEXT markers.
 
 **P9. KVM.** 44 px targets, every fader takes a click on its value to type (posts `SUB 4 AT `), no info only in `title`.
 

@@ -38,6 +38,8 @@ import { printCommand, printTargets, objectText } from './print.js';
 import { expandTargets } from '../targets.js';
 import { helpFor } from './help.js';
 import { ALIAS, KEYPAD } from './aliases.js';
+import { NUMBERED } from '../commands.js';
+import { libraryNumberOk, libraryNumberText } from '../library-numbers.js';
 
 // Short forms: one table, in aliases.js (also HELP, the cheat sheet and the live check).
 // x and y are typed together as XY x y (Y alone is REDO).
@@ -98,7 +100,7 @@ export function tokenize(line) {
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
 // The letters a glued keypad string may hold come from aliases.js (KEYPAD): G5, CP200, LK12, OV3, FX2, 101T110A80.
 // A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
-const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE)$/;
+const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE|CHANNEL)$/;
 
 const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -118,10 +120,10 @@ function findIn(section, ref, { byNumber, extra } = {}) {
 const findSpace = (show, ref) => findIn(show.spaces, ref);
 // A new numbered palette or group gets id cp5, g5...; if one moved away still has that id, the next free one.
 const freeId = (sect, base) => { if (!sect?.[base]) return base; let n = 2; while (sect[`${base}-${n}`]) n++; return `${base}-${n}`; };
-const findLook = (show, ref) => findIn(show.looks, ref, { byNumber: L => L.number != null });
-const findOverlay = (show, ref) => findIn(show.overlays, ref);
-const findFx = (show, ref) => findIn(show.fx, ref);
 const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
+const findLibrary = (section, ref, space) => NUM.test(ref)
+  ? Object.values(section).find(o => o.space === space && o.number === +ref)?.id ?? null
+  : findIn(section, ref);
 const FX_TYPE_WORDS = ['WAVE', 'CHASE', 'RANDOM'];
 const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true });
 const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
@@ -209,12 +211,17 @@ export function parse(line, ctx, show) {
       if (k === 'LOOK' || k === 'OVERLAY' || k === 'FX') {
         next();
         const ref = next();
-        if (ref == null) fail(`${k} NEEDS A NAME`);
-        const id = k === 'LOOK' ? findLook(show, ref) : k === 'FX' ? findFx(show, ref) : findOverlay(show, ref);
-        if (id) return { kind: k.toLowerCase(), id };
+        if (ref == null) fail(`${k} NEEDS A NUMBER OR NAME`);
+        const kind = k.toLowerCase(), section = show[SECT[kind]];
+        const id = findLibrary(section, ref, space);
+        if (id) return { kind, id };
         if (!create) fail(`NO ${k} ${ref.toUpperCase()}`);
+        if (NUM.test(ref)) {
+          if (!libraryNumberOk(+ref)) fail(`BAD ${k} NUMBER ${ref}`);
+          return { kind, id: freeId(section, `${kind}${libraryNumberText(+ref)}`), number: +ref, isNew: true };
+        }
         if (!ID.test(ref)) fail(`BAD NAME ${ref.toUpperCase()}`);
-        return { kind: k.toLowerCase(), id: ref, isNew: true };
+        return { kind, id: ref, isNew: true };
       }
       if (PAL_KIND[k]) {
         next();
@@ -265,7 +272,7 @@ export function parse(line, ctx, show) {
       if (pw() === 'LOOK') next();
       const ref = next();
       if (ref == null) fail('TAKE WHAT');
-      const id = findLook(show, ref);
+      const id = findLibrary(show.looks, ref, space);
       if (!id) fail(`NO LOOK ${ref.toUpperCase()}`);
       let fade;
       if (pw() === 'TIME') { next(); fade = seconds(next()); }
@@ -347,19 +354,19 @@ export function parse(line, ctx, show) {
       if (pw() !== 'TO') fail(`${w} NEEDS TO`);
       next();
       const to = next();
-      const numbered = ['preset', 'group', 'look'].includes(o.kind);
-      const isNum = to != null && /^\d+(\.\d+)?$/.test(to);
+      const numbered = NUMBERED.includes(o.kind);
+      const isNum = to != null && NUM.test(to);
       let replace = false;
       while (!end()) { if (pw() === 'REPLACE') { next(); replace = true; } else fail(`BAD WORD ${peek().toUpperCase()}`); }
       if (w === 'MOVE') {
-        if (!numbered) fail('MOVE CHANGES A NUMBER: PALETTES, GROUPS, LOOKS (LABEL RENAMES)');
+        if (!numbered) fail('MOVE CHANGES A NUMBER (LABEL RENAMES)');
         if (!isNum || !(+to > 0)) fail(`MOVE ${objectText(show, o.kind, o.id).toUpperCase()} TO WHAT NUMBER`);
         return out([{ op: 'move', kind: o.kind, id: o.id, number: +to, ...(replace ? { replace } : {}) }]);
       }
       if (isNum && numbered) {
         const P = show.presets[o.id];
-        const prefix = o.kind === 'preset' ? ({ color: 'cp', intensity: 'ip' }[P?.palette] ?? 'pr') : o.kind === 'group' ? 'g' : 'look';
-        return out([{ op: 'copy', kind: o.kind, id: o.id, to: `${prefix}${+to}`, number: +to, ...(replace ? { replace } : {}) }]);
+        const prefix = o.kind === 'preset' ? ({ color: 'cp', intensity: 'ip' }[P?.palette] ?? 'pr') : o.kind === 'group' ? 'g' : o.kind;
+        return out([{ op: 'copy', kind: o.kind, id: o.id, to: `${prefix}${libraryNumberText(+to)}`, number: +to, ...(replace ? { replace } : {}) }]);
       }
       if (to == null || !ID.test(to)) fail(`BAD NAME ${(to ?? '').toUpperCase()}`.trim());
       return out([{ op: 'copy', kind: o.kind, id: o.id, to }]);
@@ -397,9 +404,21 @@ export function parse(line, ctx, show) {
     }
     if (w === 'LOOK' || w === 'OVERLAY' || w === 'FX') {
       const o = object();
+      const sp = show[SECT[o.kind]][o.id].space;
       if (end()) {
-        const sp = show[SECT[o.kind]][o.id].space;
         return { ok: true, force, commands: [], echo: objectText(show, o.kind, o.id), open: { kind: o.kind, id: o.id }, ...(sp !== ctx.space ? { space: sp } : {}) };
+      }
+      if (w !== 'FX' && peek()?.toUpperCase() === 'CHANNEL') {
+        next();
+        const ref = next(), fixture = Object.hasOwn(show.fixtures, ref) ? ref
+          : findIn(Object.fromEntries(show.spaces[sp].fixtures.map(id => [id, show.fixtures[id]])), ref, { extra: F => F.label });
+        if (!fixture || show.fixtures[fixture].space !== sp) fail(`NO CHANNEL ${ref ?? ''} IN ${sp.toUpperCase()}`.trim());
+        const action = pw();
+        if (action !== 'AT' && action !== 'REMOVE') fail('CHANNEL NEEDS AT OR REMOVE');
+        next();
+        const value = action === 'REMOVE' ? null : level(next(), false);
+        done();
+        return out([{ op: 'lookchannel', kind: o.kind, id: o.id, space: sp, fixture, level: value }]);
       }
       const set = fields(o.kind);
       return out([{ op: 'fields', kind: o.kind, id: o.id, set }]);

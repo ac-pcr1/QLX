@@ -23,6 +23,7 @@
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
+//   { op: 'lookchannel', kind: 'look'|'overlay', id, space, fixture, level }  level 0..100, or null removes the channel
 //   { op: 'palvalue', id, fixtures, param | '*', value | null }   a palette's values, fixture by fixture
 //   { op: 'copy', kind, id, to, number?, replace? }   { op: 'move', kind, id, number, replace? }   (a new number)
 //   { op: 'undo' }   { op: 'redo' }   show edits only, never playback
@@ -33,10 +34,11 @@
 //   record kind 'fx': the selection becomes its targets; type? ('wave'|'chase'|'random'), param? for a new one
 import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
+import { libraryNumberOk, LIBRARY_SECTIONS } from './library-numbers.js';
 
 export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
 export const LAYER_OPS = new Set(['set', 'clear']);
-export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'config', 'home', 'palvalue', 'undo', 'redo']);
+export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'config', 'home', 'palvalue', 'undo', 'redo']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
 export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
@@ -53,8 +55,9 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = v => typeof v === 'number' && Number.isFinite(v);
 // What has a number (CP 5, GROUP 60.1, a look's number): what COPY ... TO n and MOVE ... TO n work on. Groups take decimals.
-export const NUMBERED = ['preset', 'group', 'look'];
-const numberOk = cmd => num(cmd.number) && cmd.number > 0 && (cmd.kind === 'group' || Number.isInteger(cmd.number));
+export const NUMBERED = ['preset', 'group', ...FIELD_KINDS];
+const numberOk = cmd => LIBRARY_SECTIONS.includes(SECTION[cmd.kind]) ? libraryNumberOk(cmd.number)
+  : num(cmd.number) && cmd.number > 0 && (cmd.kind === 'group' || Number.isInteger(cmd.number));
 const timeOk = t => (num(t) && t >= 0) || (isObj(t) && (t.up == null || (num(t.up) && t.up >= 0)) && (t.down == null || (num(t.down) && t.down >= 0)));
 
 function checkSpace(show, sp, allowAll = true) {
@@ -137,9 +140,7 @@ export function checkCommand(show, cmd) {
       if (typeof cmd.id !== 'string' || !ID.test(cmd.id)) return `bad ${cmd.kind} id "${cmd.id}"`;
       if (cmd.mode === 'update' && !show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       if (cmd.kind === 'preset' && cmd.palette != null && !PALETTE_KINDS.includes(cmd.palette)) return 'palette must be intensity, color or all';
-      // Groups take decimal numbers (60.1, as on Eos); palette numbers stay whole.
-      if (cmd.number != null && cmd.kind === 'group' && !(typeof cmd.number === 'number' && Number.isFinite(cmd.number) && cmd.number > 0)) return 'number must be above 0';
-      if (cmd.number != null && cmd.kind !== 'group' && !(Number.isInteger(cmd.number) && cmd.number > 0)) return 'number must be a whole number above 0';
+      if (cmd.number != null && !numberOk(cmd)) return 'invalid number: use a positive number (whole for palettes)';
       if (cmd.name != null && !(typeof cmd.name === 'string' && cmd.name.trim())) return 'a label must be text';
       if (cmd.base != null && !show.looks[cmd.base] && !show.overlays[cmd.base]) return `no look or overlay "${cmd.base}"`;
       if (cmd.presets != null && !['preset', 'look'].includes(cmd.presets)) return 'presets must be "preset" or "look"';
@@ -173,9 +174,19 @@ export function checkCommand(show, cmd) {
       }
       return null;
     }
-    // MOVE: a palette, group or look to another number. Its id stays, so nothing that points at it breaks.
+    case 'lookchannel': {
+      if (cmd.kind !== 'look' && cmd.kind !== 'overlay') return 'channel edits need a look or overlay';
+      const objects = show[SECTION[cmd.kind]];
+      if (!Object.hasOwn(objects, cmd.id) || objects[cmd.id].space !== sp) return `no ${cmd.kind} "${cmd.id}" in ${sp}`;
+      const F = Object.hasOwn(show.fixtures, cmd.fixture) && show.fixtures[cmd.fixture];
+      if (!F || F.space !== sp) return `no fixture "${cmd.fixture}" in ${sp}`;
+      if (cmd.level === null) return null;
+      if (!F.params.has('intensity')) return `fixture "${cmd.fixture}" has no intensity`;
+      return num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'intensity must be 0..100';
+    }
+    // MOVE changes a number without changing the ID that triggers and layouts reference.
     case 'move': {
-      if (!NUMBERED.includes(cmd.kind)) return `can't move a "${cmd.kind}": MOVE changes a number (palettes, groups, looks)`;
+      if (!NUMBERED.includes(cmd.kind)) return `can't move a "${cmd.kind}": MOVE changes a number`;
       if (!show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       return numberOk(cmd) ? null : 'number must be above 0';
     }

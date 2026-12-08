@@ -21,6 +21,7 @@ import { entryValue, homeState, resolveSpace } from './resolve.js';
 import { classOf, rangeOf } from './params.js';
 import { parseTarget } from './targets.js';
 import { fxDefaults, TYPE_FIELDS } from './fx.js';
+import { LIBRARY_SECTIONS, nextLibraryNumber } from './library-numbers.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const key = (f, p) => `${f}\u0000${p}`;
@@ -33,10 +34,10 @@ const fail = message => ({ ok: false, message });
 // all in this space) has the same value for a parameter, write it once against the group. Bigger groups first.
 // With no space (a palette's values), any group whose fixtures all exist will do. A block whose values all point at one
 // palette, and cover every parameter that palette has for it, is written as { preset } (as a person would write it).
-export function compactSet(show, space, map) {
+export function compactSet(show, space, map, excluded = new Set()) {
   const left = new Map(map);
   const groups = Object.values(show.groups)
-    .filter(G => G.members.length >= 2 && G.members.every(f => show.fixtures[f] && (space == null || show.fixtures[f].space === space)))
+    .filter(G => G.members.length >= 2 && G.members.every(f => !excluded.has(f) && show.fixtures[f] && (space == null || show.fixtures[f].space === space)))
     .sort((a, b) => b.members.length - a.members.length || a.id.localeCompare(b.id));
   const set = {};
   for (const G of groups) {
@@ -165,6 +166,7 @@ function recordObject(show, doc, rt, cmd, now) {
       def = retype({ ...rawExisting }, cmd.type, cmd.param);
       if (cmd.param && def.type !== 'chase') def.param = cmd.param;
     }
+    def.number = cmd.number ?? existing?.number ?? nextLibraryNumber(show.fx, cmd.space);
     if (targets) def.targets = targets;
     next.fx[cmd.id] = def;
     return { ok: true, doc: next, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name}` };
@@ -208,8 +210,32 @@ function recordObject(show, doc, rt, cmd, now) {
     for (const [ref, vals] of palEdits) next.presets[ref].values = compactSet(show, null, vals);
   }
   if (existing && cmd.mode === 'record' && !cmd.replace) return askReplace();
-  next[sect][cmd.id] = { ...(rawExisting || {}), name: rawExisting?.name ?? cmd.id, space: cmd.space, set: compactSet(show, cmd.space, map) };
+  next[sect][cmd.id] = { ...(rawExisting || {}), name: rawExisting?.name ?? cmd.id, space: cmd.space,
+    number: cmd.number ?? existing?.number ?? nextLibraryNumber(show[sect], cmd.space),
+    set: compactSet(show, cmd.space, map, new Set(rawExisting?.excludedChannels)) };
   return { ok: true, doc: next, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name}` };
+}
+
+// Edit the stored channel, not the programmer. Keep the rest of the set, including group and palette references.
+export function lookChannel(show, doc, cmd) {
+  const sect = SECTION[cmd.kind];
+  const next = structuredClone(doc);
+  const object = next[sect][cmd.id], { fixture, level } = cmd;
+  const name = label(cmd.kind, cmd.id, show);
+  const set = object.set ||= {};
+  if (level === null) {
+    if (!show[sect][cmd.id].entries.some(e => e.f === fixture)) return fail(`${name}: CHANNEL ${up(fixture)} IS NOT PROGRAMMED`);
+    delete set[fixture];
+    if (Object.keys(set).some(target => show.groups[target]?.members.includes(fixture))) {
+      object.excludedChannels = [...new Set([...(object.excludedChannels || []), fixture])];
+    }
+  } else {
+    const raw = Object.hasOwn(set, fixture) ? set[fixture] : {};
+    // Expand a whole-palette shorthand only for this fixture; keep the individual palette references.
+    const block = raw.preset ? Object.fromEntries(Object.keys(show.presets[raw.preset].values[fixture] || {}).map(p => [p, { preset: raw.preset }])) : raw;
+    set[fixture] = { ...block, intensity: level };
+  }
+  return { ok: true, doc: next, message: `${name} · CH ${up(fixture)} ${level === null ? 'REMOVED' : `AT ${level}%`}` };
 }
 
 // An FX's targets in the show file: groups and fixtures by id, as selected (so a group edit moves the FX with it).
@@ -287,21 +313,24 @@ export function housekeeping(show, doc, cmd) {
   // REPLACE: COPY then overwrites that one in place (what points at it keeps working); MOVE deletes it first.
   const holder = n => Object.entries(doc[sect] || {}).find(([id, o]) => id !== cmd.id && o?.number === n
     && (cmd.kind !== 'preset' || (o.palette ?? 'all') === (doc[sect][cmd.id].palette ?? 'all'))
-    && (cmd.kind !== 'look' || o.space === doc[sect][cmd.id].space))?.[0] ?? null;
+    && (!LIBRARY_SECTIONS.includes(sect) || o.space === doc[sect][cmd.id].space))?.[0] ?? null;
   const numText = n => (cmd.kind === 'preset' ? `${{ color: 'CP', intensity: 'IP' }[doc[sect][cmd.id].palette] ?? 'PR'} ${n}` : `${up(cmd.kind)} ${n}`);
   if (cmd.op === 'copy' && cmd.number != null) {
     const h = holder(cmd.number);
     if (h && !cmd.replace) return fail(`${numText(cmd.number)} EXISTS: ADD REPLACE`);
     const c = structuredClone(doc[sect][cmd.id]);
     c.number = cmd.number;
-    const id = h || (doc[sect][cmd.to] ? `${cmd.to}-${Object.keys(doc[sect]).length + 1}` : cmd.to);
+    let id = cmd.to, suffix = 2;
+    while (Object.hasOwn(doc[sect], id)) id = `${cmd.to}-${suffix++}`;
+    id = h || id;
     next[sect][id] = c;
     return { ok: true, doc: next, message: `COPIED ${name} TO ${numText(cmd.number)}${h ? ' (REPLACED)' : ''}` };
   }
   if (cmd.op === 'copy') {
     if (doc[sect]?.[cmd.to]) return fail(`${up(cmd.kind)} ${up(cmd.to)} EXISTS`);
     const c = structuredClone(doc[sect][cmd.id]);
-    delete c.number;
+    if (LIBRARY_SECTIONS.includes(sect)) c.number = nextLibraryNumber(show[sect], c.space);
+    else delete c.number;
     c.name = cmd.to;
     next[sect][cmd.to] = c;
     return { ok: true, doc: next, message: `COPIED ${name} TO ${up(cmd.to)}` };

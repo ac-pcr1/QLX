@@ -2,10 +2,12 @@
 // what was typed (130A5 echoes CH 130 AT 5), and parse(print(cmd)) gives the same command back (tested).
 // Pure JavaScript, no Node or DOM imports.
 import { parseTarget, targetText } from '../targets.js';
+import { libraryNumberText } from '../library-numbers.js';
 
 const fmt = n => String(Math.abs(n) < 1 ? Math.round(n * 1e5) / 1e5 : Math.round(n * 1000) / 1000);
 export const timeText = t => (typeof t === 'object' && t ? `${t.up != null ? fmt(t.up) : ''}/${t.down != null ? fmt(t.down) : ''}` : fmt(t));
 const PAL_WORD = { color: 'CP', intensity: 'IP', all: 'PR' };
+const NUMERIC_ID = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 export function printTargets(show, targets) {
   return (targets || []).map((s, i) => {
@@ -19,9 +21,11 @@ export function printTargets(show, targets) {
 // LOOK 2shot, OVERLAY goal, GROUP 7, CP 5, PALETTE warm-key. A command recording something new carries its number
 // and palette kind itself, since the show doesn't have it yet.
 export function objectText(show, kind, id, { number, palette } = {}) {
-  if (kind === 'look') return `LOOK ${id}`;
-  if (kind === 'overlay') return `OVERLAY ${id}`;
-  if (kind === 'fx') return `FX ${id}`;
+  const section = { look: 'looks', overlay: 'overlays', fx: 'fx' }[kind];
+  if (section) {
+    const n = number ?? (NUMERIC_ID.test(id) ? show?.[section]?.[id]?.number : null);
+    return `${kind.toUpperCase()} ${n == null ? id : libraryNumberText(n)}`;
+  }
   if (kind === 'group') { const n = number ?? show?.groups?.[id]?.number; return `GROUP ${n ?? id}`; }
   const P = show?.presets?.[id];
   const n = number ?? P?.number, k = palette ?? P?.palette;
@@ -47,13 +51,13 @@ export function printCommand(show, cmd, ctx = {}) {
   const pre = sp && sp !== 'all' && ctx.space && sp !== ctx.space ? `SPACE ${sp} ` : '';
   const all = sp === 'all' ? ' ALL' : '';
   switch (cmd.op) {
-    case 'fire': return `TAKE LOOK ${cmd.look}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
-    case 'overlay': return `${cmd.on === false ? 'RELEASE' : 'TAKE'} OVERLAY ${cmd.overlay}`;
+    case 'fire': return `${NUMERIC_ID.test(cmd.look) ? pre : ''}TAKE ${objectText(show, 'look', cmd.look)}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
+    case 'overlay': return `${NUMERIC_ID.test(cmd.overlay) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'overlay', cmd.overlay)}`;
     case 'release': return `${pre}RELEASE${all}`;
     case 'fx':
       if (cmd.fx === 'all') return `${pre}RELEASE FX`;
-      return `${cmd.on === false ? 'RELEASE' : 'TAKE'} FX ${cmd.fx}`;
-    case 'fxrate': return `RATE FX ${cmd.fx} ${rateText(cmd.rate)}`;
+      return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'fx', cmd.fx)}`;
+    case 'fxrate': return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}RATE ${objectText(show, 'fx', cmd.fx)} ${rateText(cmd.rate)}`;
     case 'back': return `${pre}BACK${all}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'panic': return `${pre}SAFE${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;
@@ -79,11 +83,12 @@ export function printCommand(show, cmd, ctx = {}) {
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}${cmd.name ? ` LABEL ${cmd.name}` : ''}`;
     }
     case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
+    case 'lookchannel': return `${pre}${objectText(show, cmd.kind, cmd.id)} CHANNEL ${cmd.fixture} ${cmd.level === null ? 'REMOVE' : `AT ${libraryNumberText(cmd.level)}`}`;
     case 'palvalue': if (cmd.set) return `${objectText(show, 'preset', cmd.id)} ${Object.keys(cmd.set).length} FIXTURES ${cmd.gel ? `GEL ${cmd.gel}` : 'COLOUR'}`;
       return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'REMOVED' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;
-    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number ?? cmd.to}${cmd.replace ? ' REPLACE' : ''}`;
-    case 'move': return `MOVE ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'copy': return `COPY ${objectText(show, cmd.kind, cmd.id)} TO ${cmd.number == null ? cmd.to : libraryNumberText(cmd.number)}${cmd.replace ? ' REPLACE' : ''}`;
+    case 'move': return `MOVE ${objectText(show, cmd.kind, cmd.id)} TO ${libraryNumberText(cmd.number)}${cmd.replace ? ' REPLACE' : ''}`;
     case 'undo': return 'UNDO';
     case 'redo': return 'REDO';
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;

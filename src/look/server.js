@@ -37,8 +37,7 @@ import { CommandLine } from './cli/commandline.js';
 import { printCommand } from './cli/print.js';
 import { parse } from './cli/parse.js';
 import { cheatSheetHtml, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
-import { PLAYBACK_OPS } from './commands.js';
-import { needsSetup } from './commands.js';
+import { PLAYBACK_OPS, needsSetup, FIELD_KINDS, SECTION } from './commands.js';
 import { spaceSwatches, swatch } from './swatch.js';
 import { gamut } from './profile.js';
 import { decodeOsc, oscRequest } from './osc.js';
@@ -53,7 +52,8 @@ import { readImport, mergeShow, review, SECTIONS } from './importers.js';
 import { keyCommand, companionSheet } from './deck.js';
 import { VERSION, buildInfo, updateWatcher } from '../version.js';
 import { rawValues } from './program.js';
-import { PARAMS, classOf } from './params.js';
+import { PARAMS, classOf, rangeOf } from './params.js';
+import { entryValue } from './resolve.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -336,9 +336,9 @@ export async function startLookServer(opts = {}) {
         profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
       presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null, ...(P.gel ? { gel: P.gel } : {}), ...(presetColour(P) ? { colour: presetColour(P) } : {}) })),
-      looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number ?? null })),
-      overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
-      fx: pick(s.fx, X => ({ name: X.name, space: X.space, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
+      looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number })),
+      overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, number: O.number, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
+      fx: pick(s.fx, X => ({ name: X.name, space: X.space, number: X.number, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
       triggers: s.triggers,
       // What colour each fixture type can make (profile -> { kind: hs|cct|rgb|null, cct: [lo, hi], tint }): the colour picker.
       gamuts: Object.fromEntries(Object.values(s.fixtures).map(F => [F.profile, F.mode]).filter(([, m]) => m).map(([p, m]) => [p, { ...gamut(m), name: engine.doc?.profiles?.[p]?.name || p }])),
@@ -383,7 +383,7 @@ export async function startLookServer(opts = {}) {
     req.on('data', d => { s += d; if (s.length > max) { bad(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
-  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js',
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js',
     'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
@@ -440,6 +440,28 @@ export async function startLookServer(opts = {}) {
   const routes = {
     'GET /api/look': () => ({ show: summary(), state: runtimeState(), version: VERSION }),
     'GET /api/show': () => engine.doc,
+    'GET /api/library': q => {
+      const { show } = engine, kind = q.get('kind'), id = q.get('id');
+      const section = FIELD_KINDS.includes(kind) && show[SECTION[kind]];
+      if (!section || !Object.hasOwn(section, id)) return { ok: false, message: 'NO SUCH LIBRARY ITEM' };
+      const item = section[id];
+      const channels = entries => {
+        const byFixture = new Map();
+        for (const e of entries) {
+          if (!byFixture.has(e.f)) byFixture.set(e.f, new Map());
+          const params = byFixture.get(e.f), value = entryValue(show, e);
+          if (value == null && params.get(e.p)?.value != null) continue;
+          params.set(e.p, { name: e.p, value: value ?? null, ...(e.v?.preset ? { palette: show.presets[e.v.preset]?.name || e.v.preset } : {}) });
+        }
+        return [...byFixture].map(([fixture, params]) => ({ fixture, params: [...params.values()] }))
+          .sort((a, b) => a.fixture.localeCompare(b.fixture, undefined, { numeric: true }));
+      };
+      const info = { ok: true, seq: showSeq };
+      if (kind !== 'fx') return { ...info, channels: channels(item.entries) };
+      if (item.type === 'chase') return { ...info, steps: item.steps.map(step => channels(step.entries)) };
+      const [min, max] = rangeOf(item.param);
+      return { ...info, targets: item.fixtures, param: item.param, min, max, ...(item.mode === 'rel' ? { size: item.size } : { low: item.low, high: item.high }) };
+    },
     'GET /api/state': () => runtimeState(),
     'GET /api/log': (q) => engine.log.slice(-Math.min(500, +(q.get('n') || 200))).map(logEntry),
     'GET /api/levels': (q) => ({ spaces: levels((q.get('space') || Object.keys(engine.show.spaces).join(',')).split(','), q.get('stage') === '1') }),
