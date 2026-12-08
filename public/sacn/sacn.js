@@ -109,48 +109,71 @@
   }
   function slotInfo() {
     const el = $('#slot'); if (!el) return;
+    const set = (k, v) => { const n = el.querySelector(`[data-k="${k}"]`); if (n && n.textContent !== v) { n.textContent = v; n.title = v; } };
     const k = hov >= 0 ? hov : pin;
-    const line = (name, value) => `<span class="k">${esc(name)}</span><span class="v" title="${esc(value)}">${esc(value)}</span>`;
     if (k < 0) {
-      el.innerHTML = line('ADDRESS', '—') + line('FIXTURE', '—') + line('TYPE', '—') + line('THIS CHANNEL', 'Click a channel') + line('LEVEL', '—') + line('SOURCE', '—');
+      set('address', '—'); set('fixture', '—'); set('type', '—'); set('param', 'Click a channel'); set('level', '—'); set('source', '—'); set('map', '—');
       return;
     }
     const addr = k + 1, hit = patch.get(`${sel}:${addr}`);
     let level = '—', source = '—';
     if (L) {
       const w = L.wn[k], v = L.lv[k], cid = w === 255 ? null : L.src[w];
-      const s = cid && snap.sources.find(x => x.cid === cid);
+      const s = cid && snap?.sources.find(x => x.cid === cid);
       level = w === 255 ? 'NO SOURCE' : `${Math.round(v * 100 / 255)}% · DMX ${v} · 0x${v.toString(16).toUpperCase().padStart(2, '0')} · PRI ${L.pr[k]}`;
       source = w === 255 ? 'NONE' : (s?.name || shortCid(cid));
     }
-    el.innerHTML = line('ADDRESS', String(addr))
-      + line('FIXTURE', hit ? `${hit.label} · ${hit.id}` : 'NOT IN THE PATCH')
-      + line('TYPE', hit ? hit.type : '—')
-      + line('THIS CHANNEL', hit ? hit.param : 'No parameter mapped here')
-      + line('LEVEL', level)
-      + line('SOURCE', source)
-      + line('MAP', hit?.map || '—');
+    set('address', String(addr));
+    set('fixture', hit ? `${hit.label} · ${hit.id}` : 'NOT IN THE PATCH');
+    set('type', hit ? hit.type : '—');
+    set('param', hit ? hit.param : 'No parameter mapped here');
+    set('level', level);
+    set('source', source);
+    set('map', hit?.map || '—');
   }
 
   // ---- tables ----
+  const rate = n => `${Number(n || 0).toFixed(1)}/s`;
   function universes() {
     const us = snap.universes;
+    const box = $('#us');
     if (!sel && us.length) { sel = (us.find(u => u.live) || us[0]).universe; send(); }
-    let prev = null;
-    const rows = us.map(u => {
-      const sp = spaceOf.get(u.universe);
-      const key = sp?.id || '';
-      const head = key !== prev ? `<div class="ugroup"${sp ? ` style="--sh:${sp.hue}"` : ''}>${sp ? esc(sp.name).toUpperCase() : 'NO SPACE'}</div>` : '';
-      prev = key;
+    // Rebuild only when the universe list or its spaces change. A rate tick updates the numbers in place,
+    // so the row under the pointer is not thrown away four times a second.
+    const key = us.map(u => `${u.universe}:${spaceOf.get(u.universe)?.id || ''}`).join(',');
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      let prev = null;
+      box.replaceChildren(...(us.length ? us.flatMap(u => {
+        const sp = spaceOf.get(u.universe);
+        const id = sp?.id || '';
+        const head = id !== prev ? Object.assign(document.createElement('div'), { className: 'ugroup', textContent: sp ? sp.name.toUpperCase() : 'NO SPACE' }) : null;
+        if (head && sp) head.style.setProperty('--sh', sp.hue);
+        prev = id;
+        const b = document.createElement('button');
+        b.className = 'ur'; b.dataset.u = String(u.universe);
+        if (sp) { b.classList.add('sp'); b.style.setProperty('--sh', sp.hue); }
+        b.innerHTML = '<span class="n"></span><span class="src"></span><span class="rate"></span><span class="f"></span>';
+        b.onclick = () => { sel = +b.dataset.u; store.set('qlx.sacn.u', sel); send(); render(); };
+        return head ? [head, b] : [b];
+      }) : [Object.assign(document.createElement('div'), { className: 'dim', textContent: 'NO UNIVERSES' })]));
+    }
+    for (const u of us) {
+      const b = box.querySelector(`[data-u="${u.universe}"]`); if (!b) continue;
+      b.classList.toggle('sel', u.universe === sel);
+      b.classList.toggle('idle', !u.live);
+      b.querySelector('.n').textContent = String(u.universe);
+      b.querySelector('.src').textContent = `${u.live} SRC${u.topPriority != null ? ` · PRI ${u.topPriority}` : ''}`;
+      b.querySelector('.rate').textContent = rate(u.pps);
       const fl = [u.contention ? '<span class="flag warn">MERGE</span>' : '', u.sources.some(s => s.pap) ? '<span class="flag">PAP</span>' : '',
         u.sources.some(s => s.sync) ? `<span class="flag">SYNC ${u.sources.find(s => s.sync).sync}</span>` : '', u.sources.some(s => s.preview) ? '<span class="flag">PREVIEW</span>' : '',
         !u.sources.length && u.discoveredBy.length ? '<span class="flag">DISC</span>' : '', u.watched && !u.joined ? '<span class="flag bad">NOT JOINED</span>' : ''].join('');
-      return `${head}<button class="ur${sp ? ' sp' : ''} ${u.universe === sel ? 'sel' : ''} ${u.live ? '' : 'idle'}" data-u="${u.universe}"${sp ? ` style="--sh:${sp.hue}"` : ''}><span class="n">${u.universe}</span>
-        <span>${u.live} SRC${u.topPriority != null ? ` · PRI ${u.topPriority}` : ''}</span><span>${u.pps}/s</span><span class="f">${fl || '&nbsp;'}</span></button>`;
-    });
-    $('#us').innerHTML = rows.join('') || '<div class="dim">NO UNIVERSES</div>';
-    for (const b of $('#us').children) if (b.dataset.u) b.onclick = () => { sel = +b.dataset.u; store.set('qlx.sacn.u', sel); send(); render(); };
-    $('#sync').innerHTML = snap.syncs.length ? snap.syncs.map(y => `<div class="m">ADDR ${y.address} · ${y.pps}/s · ${y.sources.length} SRC</div>`).join('') : '—';
+      const f = b.querySelector('.f');
+      if (f.dataset.fl !== fl) { f.dataset.fl = fl; f.innerHTML = fl || '&nbsp;'; }
+    }
+    const sync = snap.syncs.length ? snap.syncs.map(y => `ADDR ${y.address} · ${rate(y.pps)} · ${y.sources.length} SRC`).join('\n') : '—';
+    const syncEl = $('#sync');
+    if (syncEl.textContent !== sync) syncEl.textContent = sync;
   }
   function uSources() {
     const u = snap.universes.find(x => x.universe === sel);

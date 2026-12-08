@@ -32,7 +32,15 @@
       <div class="seg" id="fmt"><button data-f="pct">%</button><button data-f="dec">DMX</button><button data-f="hex">HEX</button></div>
       <div class="seg" id="view"><button data-v="lvl">LEVEL</button><button data-v="pri">PRIORITY</button><button data-v="src">SOURCE</button></div>
     </div>
-    <div id="slot" class="slotcard"></div>
+    <div id="slot" class="slotcard">
+      <span class="k">ADDRESS</span><span class="v" data-k="address">—</span>
+      <span class="k">FIXTURE</span><span class="v" data-k="fixture">—</span>
+      <span class="k">TYPE</span><span class="v" data-k="type">—</span>
+      <span class="k">THIS CHANNEL</span><span class="v" data-k="param">Click a channel</span>
+      <span class="k">LEVEL</span><span class="v" data-k="level">—</span>
+      <span class="k">SOURCE</span><span class="v" data-k="source">—</span>
+      <span class="k">MAP</span><span class="v" data-k="map">—</span>
+    </div>
     <div id="grid" role="grid" aria-label="Universe slots"></div>
     <div class="hd" style="margin-top:12px">SOURCES ON UNIVERSE</div>
     <table class="t" id="usrc"></table>
