@@ -163,7 +163,8 @@
     const r = await Q.call('POST', '/api/cmd', { client, line, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...extra });
     if (r.bar) Q.bar = r.bar;
     if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.focus(); } return r; }
-    Q.showResult(r.echo || line, r);
+    if (r.help) Q.help?.(r.topic || '');
+    Q.showResult(r.echo || line, r.help ? { ...r, message: 'HELP' } : r);
     if (r.bar?.space && r.bar.space !== Q.space) Q.setSpace(r.bar.space, false);
     Q.render();
     return r;
@@ -248,6 +249,35 @@
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
+  // How a tap selects. Click replaces. Ctrl toggles one. Shift selects from the last tap through this one.
+  // ONE, ADD and THRU are the same three for a finger, with no modifier keys.
+  Q.selMode = ['one', 'add', 'thru'].includes(store.get('qlx.selmode')) ? store.get('qlx.selmode') : 'one';
+  let selAnchor = null;
+  Q.selModes = () => h('div', { class: 'seg selmode', title: 'ONE replaces the selection. ADD toggles one, same as Ctrl+click. THRU selects from the last tap through this one, same as Shift+click.' },
+    [['one', 'ONE', 'Replace the selection'], ['add', 'ADD', 'Toggle one. Same as Ctrl+click'], ['thru', 'THRU', 'From the last tap through this one. Same as Shift+click']].map(([id, label, title]) =>
+      h('button', { class: Q.selMode === id ? 'sel' : '', title, onclick: () => { Q.selMode = id; store.set('qlx.selmode', id); Q.render(); } }, label)));
+  const fixWord = id => (/^\d+$/.test(String(id)) ? `CH ${id}` : `FIX ${id}`);
+  Q.pick = (e, id, order, word = fixWord, on = null) => {
+    const thru = e.shiftKey || (!e.ctrlKey && !e.metaKey && Q.selMode === 'thru');
+    const add = e.ctrlKey || e.metaKey || (!e.shiftKey && Q.selMode === 'add');
+    const list = (order || []).map(String);
+    const at = list.indexOf(String(id));
+    const key = list.join('\0');
+    const anchor = selAnchor && selAnchor.key === key ? list.indexOf(selAnchor.id) : -1;
+    selAnchor = { id: String(id), key };
+    if (thru && anchor >= 0 && at >= 0) {
+      const slice = list.slice(Math.min(anchor, at), Math.max(anchor, at) + 1);
+      const nums = slice.every(x => /^\d+$/.test(x));
+      const consec = nums && slice.every((x, i) => i === 0 || +x === +slice[0] + i);
+      const body = slice.length === 1 ? word(slice[0]) : consec ? `CH ${slice[0]} THRU ${slice[slice.length - 1]}` : slice.map(word).join(' + ');
+      return Q.select((e.ctrlKey || e.metaKey) ? `+ ${body}` : body);
+    }
+    if (add) {
+      const lit = on ? on(id) : (Q.selIds?.() || []).includes(id);
+      return Q.select(lit ? `- ${word(id)}` : ((Q.bar?.targets || []).length ? `+ ${word(id)}` : word(id)));
+    }
+    return Q.select(word(id));
+  };
   // ---------- shared list tools (every table page: find, sort, row tap, "⋯" menu, big numbers) ----------
   // Q.findBox: a search box made once in a page's mount, so live redraws never wipe what is typed.
   Q.findBox = (id, placeholder, onInput = () => Q.render()) => h('input', { type: 'search', class: 'm findbox', id, placeholder, autocomplete: 'off', oninput: onInput });
@@ -547,7 +577,7 @@
   };
 
   // ---------- COMMAND BAR ----------
-  // One row: space and selection chips, the field, the live echo, CLEAR, ENTER, F1.
+  // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
   Q.selIds = () => {
@@ -578,8 +608,6 @@
     const a = Q.show?.fixtures?.[id]?.address;
     return a != null ? String(a) : s;
   };
-  Q.destWord = () => (Q.mode === 'run' || Q.bar?.layer === 'MANUAL') ? 'MANUAL' : 'PREVIEW';
-  Q.lastEcho = ''; Q.lastEchoBad = false;
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
     const clearSel = () => Q.call('POST', '/api/cmd', { client, clear: 'selection' }).then(r => { if (r.bar) Q.bar = r.bar; renderBar(); });
@@ -596,17 +624,31 @@
     });
     inp.addEventListener('input', () => showSelection());
     inp.addEventListener('keyup', () => showSelection());
+    // The line is only what you type. Context sits above it, on the left: where it will land, which space,
+    // and the selection it will use. A result or a check sits on that same row, and only when it says
+    // something the line does not already say.
     return h('div', { id: 'cmd' },
       h('div', { id: 'cmdac', hidden: true }),
-      h('select', { id: 'cmdspace', 'aria-label': 'SPACE', onchange: e => Q.setSpace(e.target.value) }),
-      h('span', { id: 'cmdsel', class: 'selchip' }),
-      h('span', { class: 'cmdwrap' }, inp, h('span', { id: 'cmdecho' }), h('span', { id: 'cmdhintslot' })),
-      h('span', { id: 'cmdask' }),
-      h('button', { onclick: () => { if (inp.value) { inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); } else clearSel(); } }, 'CLEAR'),
-      h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
-      h('button', { onclick: () => Q.help?.() }, 'F1'));
+      h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
+        h('span', { class: 'lbl', id: 'cmdlayer' }),
+        h('span', { class: 'lbl', id: 'cmdsel' }),
+        h('span', { id: 'cmdhintslot' }),
+        h('span', { class: 'res', id: 'cmdres' })),
+      h('div', { class: 'cmdrow' },
+        h('select', { id: 'cmdspace', 'aria-label': 'SPACE', onchange: e => Q.setSpace(e.target.value) }),
+        h('span', { class: 'cmdwrap' }, inp),
+        h('span', { id: 'cmdask' }),
+        h('button', { onclick: () => { if (inp.value) { inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); } else clearSel(); } }, 'CLEAR'),
+        h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
+        h('button', { onclick: () => Q.help?.() }, 'F1')));
   }
   function renderBar() {
+    const el = $('#cmdlayer');
+    if (el && Q.bar) {
+      el.textContent = Q.bar.text;
+      el.title = Q.bar.selection ? `${Q.bar.text} · ${Q.bar.selection}` : Q.bar.text;
+      el.className = 'lbl' + (Q.bar.onStage ? ' onstage' : '') + (Q.bar.layer === 'MANUAL' ? ' manual' : '');
+    }
     const sel = $('#cmdspace');
     if (sel && Q.show) {
       const key = Q.show.spaces.map(S => S.id).join(',');
@@ -618,27 +660,26 @@
     }
     showSelection();
   }
+  // SELECTED CH 101 THRU 501, beside the layer. Hidden while the line already starts with that text.
   function showSelection() {
     const s = $('#cmdsel'); if (!s) return;
-    const nums = (Q.selIds?.() || []).map(id => Q.chNo(id));
-    const shown = nums.slice(0, 8).join(' ');
-    s.textContent = nums.length > 8 ? `${shown} +${nums.length - 8}` : shown;
-    s.title = nums.join(' ');
-    s.hidden = !nums.length;
+    const sel = Q.bar?.selection || '', line = ($('#cmdline')?.value || '').trim().toUpperCase();
+    const show = sel && !line.startsWith(sel.toUpperCase());
+    s.textContent = show ? `· SELECTED ${sel}` : '';
+    s.title = show ? `Selected: ${sel}. CLEAR with an empty line clears it.` : '';
   }
   Q.showSelection = showSelection;
   Q.showResult = (echo, r) => {
-    const res = $('#cmdecho'); if (!res) return;
-    const n = Q.selCount();
-    const bits = [echo, n ? `${n} CH` : '', Q.destWord()].filter(Boolean);
-    const bad = r.ok === false && !r.ask;
-    res.textContent = bad ? (r.message || 'REFUSED') : (bits.length ? `→ ${bits.join(' · ')}` : '');
-    res.className = bad ? 'bad' : '';
-    Q.lastEcho = res.textContent; Q.lastEchoBad = bad;
+    const res = $('#cmdres'); if (!res) return;
+    const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK');
+    const same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();
+    res.textContent = same && r.ok !== false ? '' : `${echo ? echo + '  →  ' : ''}${msg}`.toUpperCase();
+    res.className = 'res' + (r.ok === false && !r.ask ? ' bad' : '');
+    res.title = r.help || res.textContent;
     const ask = $('#cmdask'); if (ask) { ask.replaceChildren();
       if (r.ask) ask.append(...r.ask.answers.map((a, n) => h('button', { class: n ? '' : 'on', title: a.line, onclick: async () => {
         const x = await Q.call('POST', '/api/cmd', { client, answer: n }); ask.replaceChildren(); Q.showResult(a.line, x); } }, a.label.toUpperCase()))); }
-    if (bad) Q.toast(r.message || 'REFUSED', true);
+    if (r.ok === false && !r.ask) Q.toast(r.message || 'REFUSED', true);
   };
 
   // ---------- STATUS (sACN and the log; opened from the link chip, not the nav) ----------

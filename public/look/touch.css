@@ -9,7 +9,7 @@
 
 /* ---------- 3. the command bar rides above the on-screen keyboard ---------- */
 #cmd{bottom:var(--kb,0px)}
-#page{height:calc(100% - 48px - 56px - var(--kb,0px))}
+#page{height:calc(100% - 48px - 86px - var(--kb,0px))}
 
 /* ---------- 1. touch ---------- */
 @media (pointer:coarse){

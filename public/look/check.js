@@ -12,6 +12,7 @@
 import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
 import { TOPICS, KEYS, SHORT, findTopic } from '/qlx-src/cli/help.js';
+import { ALIAS } from '/qlx-src/cli/aliases.js';
 
 const Q = window.QLX;
 const { h, $ } = Q;
@@ -40,7 +41,7 @@ Q.check = line => {
   const ctx = { space: Q.bar?.space || Q.space, mode: Q.mode === 'run' ? 'run' : 'edit', selection: Q.bar?.targets || [], open: Q.bar?.open || null };
   let p;
   try { p = parse(line, ctx, compiled); } catch { return { state: 'unknown' }; }
-  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help };
+  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic };
   return { state: p.incomplete ? 'incomplete' : 'error', message: p.message, at: p.at };
 };
 showFor();
@@ -69,17 +70,6 @@ function wire() {
     hint.className = 'm ' + r.state;
     hint.textContent = r.state === 'error' ? r.message : '';
     hint.title = r.state === 'error' ? r.message : '';
-    const echo = $('#cmdecho');
-    if (echo && document.activeElement === inp) {
-      if (r.state === 'error') { echo.textContent = r.message || ''; echo.className = 'bad'; }
-      else if (r.state === 'ok') {
-        const n = Q.selCount?.() || 0;
-        const bits = [r.echo, n ? `${n} CH` : '', Q.destWord?.()].filter(Boolean);
-        echo.textContent = bits.length ? `→ ${bits.join(' · ')}` : '';
-        echo.className = '';
-      } else if (!line.trim()) { echo.textContent = Q.lastEcho || ''; echo.className = Q.lastEchoBad ? 'bad' : ''; }
-      else { echo.textContent = ''; echo.className = ''; }
-    }
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
   };
@@ -115,20 +105,24 @@ function wire() {
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
   // Runs before app.js's Enter handler (capture): a wrong or unfinished line doesn't send.
   inp.addEventListener('keydown', e => {
-    if (e.key === 'F1' || (e.key === '?' && !inp.value.trim())) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
+    if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
+    if (e.key === '?') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const words = inp.value.trim().split(/\s+/).filter(Boolean);
+      const known = w => { const u = w.toUpperCase(), m = ALIAS[u] || u; return findTopic(m) ? m : (findTopic(u) ? u : null); };
+      openHelp(words.map(known).find(Boolean) || '');
+      return;
+    }
     if (e.key !== 'Enter') return;
     const r = Q.check(inp.value);
     if (r.state === 'error' || r.state === 'incomplete') {
       e.preventDefault(); e.stopImmediatePropagation();
       inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
       held = true;
-      if (r.state === 'incomplete') {
-        hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message;
-        const echo = $('#cmdecho'); if (echo) { echo.textContent = r.message || ''; echo.className = ''; }
-      }
+      if (r.state === 'incomplete') { hint.className = 'm incomplete'; hint.textContent = `… ${r.message}`; hint.title = r.message; }
       return;
     }
-    if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(inp.value.replace(/^\s*(HELP|\?)\s*/i, '')); inp.value = ''; paint(); }
+    if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(r.topic || ''); inp.value = ''; paint(); }
   }, true);
   // After app.js clears or recalls the line.
   inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });

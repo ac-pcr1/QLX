@@ -157,7 +157,7 @@
       root.append(h('div', { class: 'prog2' },
         h('div', { class: 'pstrips', id: 'pstrips' }),
         h('div', { class: 'col chcol' },
-          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('span', { class: 'dim m', id: 'chcount' })),
+          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' }), h('span', { class: 'dim m', id: 'chcount' })),
           h('div', { class: 'chgrid', id: 'chgrid' })),
         h('div', { class: 'col pside' },
           recordBar(),
@@ -190,10 +190,12 @@
       const groups = groupsOf(S).filter(([, G]) => !gq || String(G.number ?? '').startsWith(gq) || G.name.toLowerCase().includes(gq))
         .sort(([, a], [, b]) => (a.number ?? Infinity) - (b.number ?? Infinity));
       $('#pgcount').textContent = String(groups.length);
-      $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''), title: `${G.name}: ${G.members.length} channels. Shift adds.`,
-        onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
+      $('#pglist').replaceChildren(...groups.map(([id, G]) => h('button', { class: 'grp' + (pickedGroups.has(id) ? ' sel' : ''),
+        title: `${G.name}: ${G.members.length} channels. Click selects, Ctrl toggles, Shift selects through.`,
+        onclick: e => Q.pick(e, id, groups.map(([gid]) => gid), groupRef, gid => pickedGroups.has(gid)) }, h('b', {}, G.number ?? ''), h('span', {}, U(G.name)), h('i', {}, G.members.length))));
       // Channels: rebuilt only when what they show changes; levels paint in place.
       $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', { class: chView === v ? 'sel' : '', onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); } }, l)));
+      const mode = $('#selmode'); if (mode) mode.replaceChildren(Q.selModes());
       const q = Q.findText('chq'), rng = q.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
       const prog = progFix(), man = manFix(), sw = Q.levels[S.id], idx = new Map(S.fixtures.map((id, k) => [id, k]));
       const sig = [S.id, Q.show.seq, chView, q, [...sel].join(','), [...prog].join(','), [...man].join(','), chView === 'lit' ? (sw?.i || []).map(v => (v > 0 ? 1 : 0)).join('') : ''].join('|');
@@ -211,8 +213,8 @@
         $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
         $('#chgrid').replaceChildren(...shown.map(id => h('button', {
           class: 'ch' + (sel.has(id) ? ' sel' : '') + (prog.has(id) ? ' prog' : '') + (man.has(id) ? ' man' : ''), 'data-id': id,
-          title: `${Q.chNo(id)} ${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}`,
-          onclick: e => Q.select(e.shiftKey ? `FIX ${id}` : sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
+          title: `${Q.chNo(id)} ${F[id].label} · ${F[id].universe}/${F[id].address}${prog.has(id) ? ' · in the programmer' : ''}${man.has(id) ? ' · MANUAL' : ''}. Click selects. Ctrl toggles. Shift selects through.`,
+          onclick: e => Q.pick(e, id, shown) },
           h('i'), h('b', {}, Q.chNo(id)), h('em'), h('span', {}, F[id].label))));
         paintChannels();
       }
@@ -325,7 +327,7 @@
           onclick: () => ask('Record selection as group. Number or name:', v => `RECORD GROUP ${v}`) }, 'RECORD…')),
         h('div', { class: 'gsplit' },
           h('div', { class: 'gtabwrap' }, h('table', { class: 't', id: 'gtab' })),
-          h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')),
+            h('div', { class: 'panel gpick' }, h('div', { class: 'hd' }, 'CHANNELS', h('span', { class: 'r', id: 'gpcount' }, '')), h('div', { id: 'gselmode' }),
             h('div', { class: 'row' }, find), h('div', { class: 'gchips', id: 'gchips' })))));
     },
     render() {
@@ -340,7 +342,7 @@
       const all = groupsOf(S), groups = gsort.apply(all.filter(([, G]) => hit(G)));
       $('#gqcount').textContent = gq ? `${groups.length} OF ${all.length}` : `${all.length} GROUPS`;
       $('#gtab').replaceChildren(h('tr', {}, gsort.head('num', '#', 'bignum'), gsort.head('name', 'NAME'), gsort.head('size', 'MEMBERS'), h('th', {})),
-        ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Tap to select, shift-tap to add', onclick: e => Q.select(`${e.shiftKey ? '+ ' : ''}${groupRef(id)}`) },
+        ...groups.map(([id, G]) => h('tr', { class: 'rowtap' + (pickedGroups.has(id) ? ' sel' : ''), title: 'Click selects. Ctrl toggles. Shift selects through.', onclick: e => Q.pick(e, id, groups.map(([gid]) => gid), groupRef, gid => pickedGroups.has(gid)) },
           h('td', { class: 'bignum' }, G.number ?? ''), h('td', { class: 'rowname' }, U(G.name)), h('td', { class: 'dim' }, h('b', { class: 'count' }, G.members.length), ` ${G.members.map(f => `${Q.chNo(f)} ${Q.show.fixtures[f]?.label || ''}`.trim()).join(', ').slice(0, 160)}`),
           h('td', { class: 'acts', onclick: e => e.stopPropagation() }, Q.more(G.name, [
             { label: 'UPDATE FROM SELECTION', run: () => Q.line(`UPDATE ${groupRef(id)}`) },
@@ -351,11 +353,12 @@
       const q = ($('#gfind')?.value || '').trim().toLowerCase();
       const box = $('#gchips'), sig = `${S.id}|${Q.show.seq}|${[...sel].join(',')}|${q}`;
       $('#gpcount').textContent = `${sel.size} SELECTED`;
+      const gmode = $('#gselmode'); if (gmode) gmode.replaceChildren(Q.selModes());
       if (box.dataset.sig === sig) return;
       box.dataset.sig = sig;
       const fx = chOrder(S.fixtures).filter(id => !q || `${id} ${Q.chNo(id)} ${Q.show.fixtures[id].label}`.toLowerCase().includes(q));
       box.replaceChildren(...fx.map(id => h('button', { class: 'chip' + (sel.has(id) ? ' on' : ''), title: `${Q.chNo(id)} ${Q.show.fixtures[id].label} · ${Q.show.fixtures[id].universe}/${Q.show.fixtures[id].address}`,
-        onclick: () => Q.select(sel.has(id) ? `- FIX ${id}` : targets.length ? `+ FIX ${id}` : `FIX ${id}`) },
+        onclick: e => Q.pick(e, id, fx) },
         h('b', {}, Q.chNo(id)), h('span', {}, Q.show.fixtures[id].label))));
     },
   });
