@@ -18,10 +18,19 @@ export const classOf = p => (p === 'intensity' ? 'intensity' : COLOR.has(p) ? 'c
 
 // Default physical range per parameter (a profile slot can narrow it, e.g. a bicolour unit's 2700..6500 K).
 export const RANGE = { intensity: [0, 100], cct: [1000, 20000], tint: [-100, 100], hue: [0, 360], sat: [0, 100], x: [0, 0.8], y: [0, 0.9] };
-export const rangeOf = p => RANGE[p] || [0, 100];
+export const rangeOf = p => Object.hasOwn(RANGE, p) ? RANGE[p] : [0, 100];
 
 // Where a fixture sits when nothing sets a parameter and its profile slot gives no home.
 export const HOME_DEFAULT = { intensity: 0, cct: 5600, tint: 0, hue: 0, sat: 0, strobe: 0 };
+
+// Physical metadata used by profile readers; a custom slot can override the
+// numeric range but the show format has no field for its engineering units.
+export function parameterSpec(id) {
+  const [min, max] = rangeOf(id);
+  const unit = id === 'cct' ? 'K' : id === 'hue' ? '°' : ['tint', 'x', 'y'].includes(id) ? null
+    : PARAMS.includes(id) || id === 'warm' || id === 'cool' ? '%' : null;
+  return { id, kind: classOf(id), unit, min, max, home: Object.hasOwn(HOME_DEFAULT, id) ? HOME_DEFAULT[id] : null };
+}
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
