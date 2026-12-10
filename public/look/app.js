@@ -78,9 +78,9 @@
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
-    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['redundancy', 'REDUNDANCY'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
+    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
-  // Only mode pages are remembered. About and Diagnostics are side trips.
+  // Only mode pages are remembered. About, Diagnostics and Redundancy are side trips.
   const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
   const pageFor = mode => {
     const id = session.get(`qlx.page.${mode}`);
@@ -634,6 +634,7 @@
       { label: 'HELP', run: () => Q.help?.() },
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
+      { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
       { label: 'DESIGN GALLERY', run: () => { location.href = '/look/design-gallery/index.html'; } },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
@@ -692,7 +693,7 @@
             quick.map(([id, l]) => h('button', { 'data-p': id, 'data-quick': '1', onclick: () => Q.go(id) }, l))),
           h('div', { class: 'view-tools' },
             h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', title: 'All views for this mode', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'),
-            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Save, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS')))),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Save, Redundancy, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS')))),
       h('div', { id: 'page' }),
       cmdBar(), compactFeedback());
     built = true;
@@ -737,9 +738,10 @@
     if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const crumb = $('#viewcrumb');
     if (crumb) {
-      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
+      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : Q.page === 'redundancy' ? 'TOOLS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
       const view = Q.page === 'diagnostics' ? (Q.pages.diagnostics?.tabLabel?.() || 'OVERVIEW')
         : Q.page === 'about' ? 'ABOUT'
+        : Q.page === 'redundancy' ? 'REDUNDANCY'
         : (NAV[Q.mode]?.find(([id]) => id === Q.page)?.[1] || String(Q.page).toUpperCase());
       crumb.textContent = `${loc} / ${view}`;
     }
@@ -749,7 +751,7 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!['about', 'diagnostics'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
+    if (!['about', 'diagnostics', 'redundancy'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
     if (!built || document.body.classList.contains('phone') !== Q.phone) {
       Q.pages[$('#page')?.dataset.p]?.leave?.();
       build();
@@ -762,7 +764,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();

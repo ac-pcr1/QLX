@@ -895,7 +895,7 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
 .abdeltarow .role{color:var(--dim)}
 .abdeltarow .swatch{height:18px;border-radius:3px;background:#c9ced4}
 
-/* SETUP · Redundancy test (KD-21) */
+/* TOOLS · Redundancy test (KD-21) */
 .rdpage{max-width:1400px}
 .rd-path{display:grid;grid-template-columns:10px minmax(0,1fr) max-content;gap:8px;align-items:center;min-height:44px;padding:8px 12px;margin:10px 0;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--warn);font:700 11px var(--mono)}
 .rd-path::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}

@@ -1,4 +1,4 @@
-// SETUP · Redundancy test (KD-21). Interactive simulation only — no peer API, no live DMX, no station branding.
+// TOOLS · Redundancy test (KD-21). Interactive simulation only — no peer API, no live DMX, no station branding.
 (() => {
   const Q = window.QLX, { h } = Q;
   const stages = [
