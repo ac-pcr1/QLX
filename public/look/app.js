@@ -352,12 +352,13 @@
     const d = h('dialog', { class: 'demos' },
       h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
       h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
-        h('td', {}, h('b', {}, x.name.toUpperCase()), h('div', { class: 'dim' }, x.description || '')),
-        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.looks} LK`),
+        h('td', {}, h('b', {}, x.name.toUpperCase()), x.showKind ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, String(x.showKind).toUpperCase()) : null, h('div', { class: 'dim' }, x.description || '')),
+        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.presets || 0} PRE · ${x.looks} LK`),
         h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
         r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
       first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
-        h('button', { class: 'on', onclick: async () => done(await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
+        h('button', { class: 'on', onclick: async () => done(await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE'),
+        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(() => { Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();

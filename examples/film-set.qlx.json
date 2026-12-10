@@ -2,6 +2,11 @@
   "_about": "Demo show: film set. Made-up rig, one space, universe 1 (sACN to a Sidus One, see stations/show), 15 Aputure fixtures and one dimmer. Profiles copied from config/fixtures/aputure.json (unconfirmed). CCT & HSI modes: crossfade 0 = CCT, 100 = HSI. HSIC+ (Sun): sat 0 = white at CCT. Check: node src/look/headless.js --show=examples/film-set.qlx.json --check",
   "qlx": 1,
   "name": "Demo: film set",
+  "showKind": "film",
+  "location": {
+    "venue": "Sound stage",
+    "site": "Lot"
+  },
   "output": {
     "rateHz": 40,
     "sourceName": "QLX film demo",

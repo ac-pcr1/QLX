@@ -54,7 +54,7 @@ import { VERSION, buildInfo, updateWatcher } from '../version.js';
 import { rawValues } from './program.js';
 import { PARAMS, classOf, rangeOf } from './params.js';
 import { entryValue } from './resolve.js';
-import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
+import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -613,7 +613,7 @@ export async function startLookServer(opts = {}) {
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
     // ---- demos (examples/), and a new empty show. Opening one replaces the show with a copy; the current show goes
     // to HISTORY first. The Setup PIN is asked as for OPEN SHOW, except on a first start (nothing there to lose).
-    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
+    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), kinds: SHOW_KINDS, items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
     'POST /api/show/demo': (q, b, req) => {
       if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const r0 = readDemo(b.id, opts.examples); if (!r0) return { ok: false, message: 'NO SUCH DEMO' };
@@ -625,9 +625,34 @@ export async function startLookServer(opts = {}) {
       if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const space = String(b.space || '').trim().slice(0, 40), name = String(b.name || '').trim().slice(0, 80);
       if (!space) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
+      const showKind = String(b.showKind || '').trim().slice(0, 40);
+      const venue = String(b.venue || b.location?.venue || '').trim().slice(0, 80);
+      const site = String(b.site || b.location?.site || '').trim().slice(0, 80);
+      const location = venue || site ? { ...(venue ? { venue } : {}), ...(site ? { site } : {}) } : (typeof b.location === 'string' ? b.location.trim().slice(0, 120) : null);
       const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before new show');
-      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space }), 'NEW SHOW');
+      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space, showKind, location }), 'NEW SHOW');
       return r.ok ? { ...r, kept } : r;
+    },
+    // Show wizard: guided new show (kind, location, universe allocation, optional demo presets).
+    'POST /api/show/wizard': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const name = String(b.name || '').trim().slice(0, 80);
+      if (!name) return { ok: false, message: 'NAME THE SHOW' };
+      const showKind = String(b.showKind || '').trim().slice(0, 40);
+      const venue = String(b.venue || b.location?.venue || '').trim().slice(0, 80);
+      const site = String(b.site || b.location?.site || '').trim().slice(0, 80);
+      const note = String(b.note || b.location?.note || '').trim().slice(0, 200);
+      const location = venue || site || note ? { ...(venue ? { venue } : {}), ...(site ? { site } : {}), ...(note ? { note } : {}) } : null;
+      const fromDemo = b.fromDemo ? String(b.fromDemo).trim() : null;
+      const spaces = Array.isArray(b.spaces) ? b.spaces.map(s => ({
+        name: String(s?.name || '').trim().slice(0, 40),
+        from: Number(s?.from), to: Number(s?.to ?? s?.from),
+      })) : null;
+      const built = wizardShow({ name, showKind, location, fromDemo, spaces: fromDemo ? null : spaces, dir: opts.examples });
+      if (!built.ok) return { ok: false, message: built.message };
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before wizard');
+      const r = engine.replaceDoc(built.doc, fromDemo ? `WIZARD · DEMO ${String(built.fromDemo?.name || fromDemo).toUpperCase()}` : 'WIZARD · NEW SHOW');
+      return r.ok ? { ...r, kept, fromDemo: built.fromDemo?.id || null } : r;
     },
     'POST /api/show/restore': (q, b, req) => {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };

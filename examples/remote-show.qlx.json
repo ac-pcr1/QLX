@@ -2,6 +2,11 @@
   "_about": "Demo show: small remote. Made-up kit, one space, universe 1, 9 fixtures (LED panels, fresnels, RGBW tubes, one dimmer). Check: node src/look/headless.js --show=examples/remote-show.qlx.json --check",
   "qlx": 1,
   "name": "Demo: small remote",
+  "showKind": "remote",
+  "location": {
+    "venue": "Remote kit",
+    "site": "Field"
+  },
   "output": { "rateHz": 40, "sourceName": "QLX remote demo", "priority": 100 },
   "homePalette": "home",
 

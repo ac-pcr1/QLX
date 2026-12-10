@@ -2,6 +2,11 @@
   "_about": "Demo show: corporate install. Made-up lobby and boardroom, one space, universe 1, 11 fixtures (downlights, bicolour table panels, an RGBW brand wall, a logo practical). Check: node src/look/headless.js --show=examples/corporate-install.qlx.json --check",
   "qlx": 1,
   "name": "Demo: corporate install",
+  "showKind": "corporate",
+  "location": {
+    "venue": "Lobby / boardroom",
+    "site": "HQ"
+  },
   "output": { "rateHz": 40, "sourceName": "QLX corporate demo", "priority": 100 },
   "homePalette": "home",
 

@@ -2,6 +2,11 @@
   "_about": "Made-up sample show for the QLX look engine (milestone 1). Not a real rig: the KGO Eos show is still to come. Two spaces: an interview room on universe 6 and a flash camera on universe 8. Run it: node src/look/headless.js --show=examples/sample-show.qlx.json, then node tools/send.js rosstalk \"GPI 1\".",
   "qlx": 1,
   "name": "Sample studio",
+  "showKind": "tv-studio",
+  "location": {
+    "venue": "Sample studio",
+    "site": "Lab"
+  },
   "output": { "rateHz": 40, "sourceName": "QLX sample", "priority": 150 },
   "homePalette": "home-white",
 

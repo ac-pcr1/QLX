@@ -322,11 +322,39 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .pvals summary{cursor:pointer;list-style:revert;margin-top:6px}
 .pvals table{margin-top:6px}
 @media (max-width:1000px){.prog2{grid-template-columns:1fr}.pside{position:static;max-height:none}}
-/* SETUP > SHOW: import (left), export and history (right). Boxes that can grow scroll inside a fixed height. */
+/* SETUP > SHOW: overview + locations + presets + import (left), wizard / save / history (right). */
 .showpage{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:12px;align-items:start}
-.showside{display:flex;flex-direction:column;gap:12px}
+.showmain,.showside{display:flex;flex-direction:column;gap:12px;min-width:0}
 .showpage .panel p{margin:4px 0 0;font-size:11px;line-height:1.5}
 .showpage a.btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--ln);border-radius:6px;color:var(--tx);font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2)}
+.showmeta textarea.showabout{width:100%;min-height:52px;resize:vertical;font:12px/1.4 var(--mono);padding:8px 10px}
+.showkinds{display:flex;flex-wrap:wrap;gap:6px}
+.showpage .showkinds .chip,.showpage .showpreset-kinds .chip{height:30px;padding:0 10px;border:1px solid var(--ln);border-radius:6px;background:var(--p2);color:var(--dim);font:700 10px var(--mono);letter-spacing:.06em}
+.showpage .showkinds .chip.sel{border-color:var(--live);color:#c8f5dc;background:#0e2a1c}
+.showpage .showkinds .chip:hover{color:var(--tx)}
+.showpreset-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.showpreset-list{max-height:260px;overflow:auto;margin-top:6px}
+.showpreset-list td.ok{color:var(--ok,#2ecc71);font:700 11px var(--mono)}
+.showlocs table.t{margin-top:8px}
+.wizsteps{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
+.wizstep{height:28px;padding:0 8px;font:700 10px var(--mono);letter-spacing:.05em;color:var(--dim);border:1px solid var(--ln);border-radius:6px;background:var(--p2)}
+.wizstep.ok{color:var(--preview)}
+.wizstep.sel{border-color:var(--live);color:var(--tx);background:#12263d}
+.wizpanel{border:1px solid var(--ln);border-radius:6px;padding:10px;background:var(--bg)}
+.wizpanel .hd{margin-bottom:8px}
+.wizbody{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.wizdemos{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.wizdemo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;text-align:left;border:1px solid var(--ln);border-radius:6px;background:var(--p2);height:auto;font:11px var(--mono)}
+.wizdemo.sel{border-color:var(--live);background:#0e2a1c}
+.wizdemo b{font:700 11px var(--mono);letter-spacing:.06em}
+.wizunis{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.wizuni-hd,.wizuni-row{display:grid;grid-template-columns:minmax(0,1.4fr) 72px 72px 34px;gap:6px;align-items:center}
+.wizuni-hd{font:700 10px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.wizuni-row input{height:30px;width:100%;font:600 11px var(--mono)}
+.wizpreset-list{display:flex;flex-wrap:wrap;gap:4px}
+.wizsum{margin-top:4px}
+.thisshow .kv,.wizsum{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:4px 10px;margin:6px 0;font:600 12px var(--mono)}
+.thisshow .kv span,.wizsum span{color:var(--dim)}
 .imphint{line-height:1.6}
 .impreport{font:11px/1.5 var(--mono);color:var(--dim);background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;max-height:150px;overflow:auto;margin:6px 0 10px}
 .impreport div:first-child{color:var(--tx)}

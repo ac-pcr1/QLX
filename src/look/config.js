@@ -5,7 +5,53 @@
 const up = s => String(s).toUpperCase();
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
+// Show-level meta on the document root (SETUP > SHOW). Keys map to doc fields; "about" is stored as _about.
+const SHOW_FIELDS = { name: 'name', showKind: 'showKind', location: 'location', about: '_about', homePalette: 'homePalette' };
+
+function showMetaEdit(doc, cmd) {
+  const next = structuredClone(doc);
+  const key = cmd.key == null ? [] : Array.isArray(cmd.key) ? cmd.key : [cmd.key];
+  if (key.length !== 1 || !SHOW_FIELDS[key[0]]) return { ok: false, message: 'SHOW NEEDS name, showKind, location, about OR homePalette' };
+  const field = key[0], dest = SHOW_FIELDS[field], what = `SHOW ${up(field)}`;
+  if (cmd.value === null) {
+    if (!(dest in next)) return { ok: false, message: `NO ${what}` };
+    delete next[dest];
+    return { ok: true, doc: next, message: `CLEARED ${what}` };
+  }
+  if (field === 'name' || field === 'showKind' || field === 'about') {
+    if (typeof cmd.value !== 'string') return { ok: false, message: `${what} MUST BE TEXT` };
+    const text = cmd.value.trim().slice(0, field === 'about' ? 500 : 80);
+    if (field === 'name' && !text) return { ok: false, message: 'SHOW NAME REQUIRED' };
+    if (field === 'showKind' && !text) { delete next.showKind; return { ok: true, doc: next, message: `CLEARED ${what}` }; }
+    next[dest] = text;
+    return { ok: true, doc: next, message: `SET ${what}` };
+  }
+  if (field === 'homePalette') {
+    if (typeof cmd.value !== 'string' || !cmd.value.trim()) return { ok: false, message: 'HOME PALETTE MUST BE A PRESET ID' };
+    next.homePalette = cmd.value.trim();
+    return { ok: true, doc: next, message: `SET ${what}` };
+  }
+  // location: a short string, or { venue, site, note } (any field optional).
+  if (typeof cmd.value === 'string') {
+    const text = cmd.value.trim().slice(0, 120);
+    if (!text) { delete next.location; return { ok: true, doc: next, message: `CLEARED ${what}` }; }
+    next.location = text;
+    return { ok: true, doc: next, message: `SET ${what}` };
+  }
+  if (!isObj(cmd.value)) return { ok: false, message: 'LOCATION MUST BE TEXT OR { VENUE, SITE, NOTE }' };
+  const loc = {};
+  for (const k of ['venue', 'site', 'note']) {
+    if (cmd.value[k] == null || cmd.value[k] === '') continue;
+    if (typeof cmd.value[k] !== 'string') return { ok: false, message: `LOCATION ${up(k)} MUST BE TEXT` };
+    loc[k] = cmd.value[k].trim().slice(0, k === 'note' ? 200 : 80);
+  }
+  if (!Object.keys(loc).length) { delete next.location; return { ok: true, doc: next, message: `CLEARED ${what}` }; }
+  next.location = loc;
+  return { ok: true, doc: next, message: `SET ${what}` };
+}
+
 export function configEdit(doc, cmd) {
+  if (cmd.section === 'show') return showMetaEdit(doc, cmd);
   const next = structuredClone(doc);
   const key = cmd.key == null ? [] : Array.isArray(cmd.key) ? cmd.key : [cmd.key];
   const what = [cmd.section, ...key].join(' ');
