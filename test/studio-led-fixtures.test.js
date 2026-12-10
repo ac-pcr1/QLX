@@ -31,7 +31,7 @@ test('manufacturer manifest lists studio LED packs for lookup', () => {
   const byId = Object.fromEntries(man.manufacturers.map(m => [m.id, m]));
   // Peer packs from other agents must remain (do not clobber).
   for (const key of ['etc', 'cineo', 'arri']) assert.ok(byId[key], key);
-  for (const key of ['aputure', 'amaran', 'nanlite', 'godox', 'nanlux', 'litepanels', 'creamsource']) {
+  for (const key of ['aputure', 'amaran', 'nanlite', 'godox', 'nanlux', 'litepanels', 'astera', 'creamsource']) {
     assert.ok(byId[key], key);
     assert.ok(byId[key].pack.endsWith('.json'), key);
     assert.ok(fs.existsSync(path.join(ROOT, byId[key].pack)), byId[key].pack);

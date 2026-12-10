@@ -2778,37 +2778,1744 @@
       ]
     },
     {
+      "id": "astera",
+      "name": "Astera",
+      "pack": "config/fixtures/astera.json",
+      "models": [
+        {
+          "id": "titan-tube",
+          "name": "Titan Tube",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_titan_rgb_px4",
+              "model": "Astera Titan Tube, RGB \u00d74 pixels 8-bit (12 ch)",
+              "footprint": 12,
+              "patchable": true
+            },
+            {
+              "id": "astera_titan_rgb_px8",
+              "model": "Astera Titan Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+              "footprint": 24,
+              "patchable": true
+            },
+            {
+              "id": "astera_titan_rgb_px16",
+              "model": "Astera Titan Tube, RGB \u00d716 pixels 8-bit (48 ch)",
+              "footprint": 48,
+              "patchable": true
+            },
+            {
+              "id": "astera_titan_dim_rgb_px4",
+              "model": "Astera Titan Tube, Dimmer+RGB \u00d74 pixels 8-bit (16 ch)",
+              "footprint": 16,
+              "patchable": true
+            },
+            {
+              "id": "astera_titan_dim_rgb_px8",
+              "model": "Astera Titan Tube, Dimmer+RGB \u00d78 pixels 8-bit (32 ch)",
+              "footprint": 32,
+              "patchable": true
+            },
+            {
+              "id": "astera_multipixel_cct_unknown",
+              "model": "Astera multi-pixel CCT/GM/xy profiles \u2014 footprint varies; channel map not expanded",
+              "footprint": 0,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "helios-tube",
+          "name": "Helios Tube",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_helios_rgb_px2",
+              "model": "Astera Helios Tube, RGB \u00d72 pixels 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "astera_helios_rgb_px4",
+              "model": "Astera Helios Tube, RGB \u00d74 pixels 8-bit (12 ch)",
+              "footprint": 12,
+              "patchable": true
+            },
+            {
+              "id": "astera_helios_rgb_px8",
+              "model": "Astera Helios Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+              "footprint": 24,
+              "patchable": true
+            },
+            {
+              "id": "astera_multipixel_cct_unknown",
+              "model": "Astera multi-pixel CCT/GM/xy profiles \u2014 footprint varies; channel map not expanded",
+              "footprint": 0,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "hyperion-tube",
+          "name": "Hyperion Tube",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_hyperion_rgb_px8",
+              "model": "Astera Hyperion Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+              "footprint": 24,
+              "patchable": true
+            },
+            {
+              "id": "astera_hyperion_rgb_px16",
+              "model": "Astera Hyperion Tube, RGB \u00d716 pixels 8-bit (48 ch)",
+              "footprint": 48,
+              "patchable": true
+            },
+            {
+              "id": "astera_hyperion_rgb_px32",
+              "model": "Astera Hyperion Tube, RGB \u00d732 pixels 8-bit (96 ch)",
+              "footprint": 96,
+              "patchable": true
+            },
+            {
+              "id": "astera_multipixel_cct_unknown",
+              "model": "Astera multi-pixel CCT/GM/xy profiles \u2014 footprint varies; channel map not expanded",
+              "footprint": 0,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "hydrapanel",
+          "name": "HydraPanel",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_hydra_rgb_px2",
+              "model": "Astera HydraPanel, RGB \u00d72 pixels 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "astera_hydra_rgb_px3",
+              "model": "Astera HydraPanel, RGB \u00d73 pixels 8-bit (9 ch)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "astera_hydra_rgb_px6",
+              "model": "Astera HydraPanel, RGB \u00d76 pixels 8-bit (18 ch)",
+              "footprint": 18,
+              "patchable": true
+            },
+            {
+              "id": "astera_multipixel_cct_unknown",
+              "model": "Astera multi-pixel CCT/GM/xy profiles \u2014 footprint varies; channel map not expanded",
+              "footprint": 0,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "plutofresnel",
+          "name": "PlutoFresnel",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            }
+          ]
+        },
+        {
+          "id": "quikbeam",
+          "name": "QuikBeam",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_rgb_fan4",
+              "model": "Astera Quik, RGB + Fan 8-bit (4 ch, profile 144)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 144
+            },
+            {
+              "id": "astera_rgbw_fan5",
+              "model": "Astera Quik, RGBW + Fan 8-bit (5 ch, profile 145)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 145
+            },
+            {
+              "id": "astera_dim_rgb_fan5",
+              "model": "Astera Quik, Dimmer + RGB + Fan 8-bit (5 ch, profile 147)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 147
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat_fan6",
+              "model": "Astera Quik, Dimmer + CCT + G/M + Hue/Sat + Fan (6 ch, profile 152)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 152
+            }
+          ]
+        },
+        {
+          "id": "quikspot",
+          "name": "QuikSpot",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_rgb_fan4",
+              "model": "Astera Quik, RGB + Fan 8-bit (4 ch, profile 144)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 144
+            },
+            {
+              "id": "astera_rgbw_fan5",
+              "model": "Astera Quik, RGBW + Fan 8-bit (5 ch, profile 145)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 145
+            },
+            {
+              "id": "astera_dim_rgb_fan5",
+              "model": "Astera Quik, Dimmer + RGB + Fan 8-bit (5 ch, profile 147)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 147
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat_fan6",
+              "model": "Astera Quik, Dimmer + CCT + G/M + Hue/Sat + Fan (6 ch, profile 152)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 152
+            }
+          ]
+        },
+        {
+          "id": "quikpunch",
+          "name": "QuikPunch",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "astera_rgb_fan4",
+              "model": "Astera Quik, RGB + Fan 8-bit (4 ch, profile 144)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 144
+            },
+            {
+              "id": "astera_rgbw_fan5",
+              "model": "Astera Quik, RGBW + Fan 8-bit (5 ch, profile 145)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 145
+            },
+            {
+              "id": "astera_dim_rgb_fan5",
+              "model": "Astera Quik, Dimmer + RGB + Fan 8-bit (5 ch, profile 147)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 147
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat_fan6",
+              "model": "Astera Quik, Dimmer + CCT + G/M + Hue/Sat + Fan (6 ch, profile 152)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 152
+            }
+          ]
+        },
+        {
+          "id": "nyx-bulb",
+          "name": "NYX Bulb",
+          "types": [
+            {
+              "id": "astera_rgb3",
+              "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "astera_rgbw4",
+              "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "astera_rgbaw5",
+              "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "astera_dim_rgb4",
+              "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "astera_dim_rgbw5",
+              "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "astera_dim_rgbaw6",
+              "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "astera_rgb_cct_dim_ind6",
+              "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "astera_d_cct_gm_cro_rgb7",
+              "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 89
+            },
+            {
+              "id": "astera_d_cct_gm_hue_sat5",
+              "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 90
+            },
+            {
+              "id": "astera_d16_cct_gm_c_rgb8",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 91
+            },
+            {
+              "id": "astera_d16_cct_gm_h_sat7",
+              "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 92
+            },
+            {
+              "id": "astera_rgbs4",
+              "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "astera_dim_rgbs5",
+              "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            }
+          ]
+        }
+      ],
+      "rdmManufacturerId": 16755
+    },
+    {
       "id": "creamsource",
       "name": "Creamsource",
       "pack": "config/fixtures/creamsource.json",
       "models": [
         {
-          "id": "vortex4-vortex8",
-          "name": "Vortex4 / Vortex8",
+          "id": "vortex4",
+          "name": "Vortex4",
           "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
             {
               "id": "creamsource_vortex_cct5",
               "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
               "footprint": 5,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 2
             },
             {
               "id": "creamsource_vortex_ccthsi8",
               "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
               "footprint": 8,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 3
             },
             {
               "id": "creamsource_vortex_rgbw7",
               "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
               "footprint": 7,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 4
             },
             {
               "id": "creamsource_vortex_hsi5",
               "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
               "footprint": 5,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex4_mz_cctrgbw34",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (34 ch, mode 32, 4 zones / V4/V4S)",
+              "footprint": 34,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex4_mz_hsi14",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (14 ch, mode 33, 4 zones / V4/V4S)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 33
+            }
+          ]
+        },
+        {
+          "id": "vortex4-soft",
+          "name": "Vortex4 Soft",
+          "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex4_mz_cctrgbw34",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (34 ch, mode 32, 4 zones / V4/V4S)",
+              "footprint": 34,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex4_mz_hsi14",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (14 ch, mode 33, 4 zones / V4/V4S)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 33
+            }
+          ]
+        },
+        {
+          "id": "vortex8",
+          "name": "Vortex8",
+          "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex8_mz_cctrgbw66",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (66 ch, mode 32, 8 zones / V8/V8S)",
+              "footprint": 66,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex8_mz_hsi26",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (26 ch, mode 33, 8 zones / V8/V8S)",
+              "footprint": 26,
+              "patchable": true,
+              "rdmPersonality": 33
+            }
+          ]
+        },
+        {
+          "id": "vortex8-soft",
+          "name": "Vortex8 Soft",
+          "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex8_mz_cctrgbw66",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (66 ch, mode 32, 8 zones / V8/V8S)",
+              "footprint": 66,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex8_mz_hsi26",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (26 ch, mode 33, 8 zones / V8/V8S)",
+              "footprint": 26,
+              "patchable": true,
+              "rdmPersonality": 33
             }
           ]
         },
@@ -2817,22 +4524,482 @@
           "name": "Vortex24",
           "types": [
             {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
               "id": "creamsource_vortex_cct5",
               "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
               "footprint": 5,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 2
             },
             {
               "id": "creamsource_vortex_ccthsi8",
               "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
               "footprint": 8,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 3
             },
             {
               "id": "creamsource_vortex_rgbw7",
               "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
               "footprint": 7,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex24_mz_cctrgbw194",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (194 ch, mode 32, 24 zones / V24/V24S)",
+              "footprint": 194,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex24_mz_hsi74",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (74 ch, mode 33, 24 zones / V24/V24S)",
+              "footprint": 74,
+              "patchable": true,
+              "rdmPersonality": 33
+            }
+          ]
+        },
+        {
+          "id": "vortex24-soft",
+          "name": "Vortex24 Soft",
+          "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
+            },
+            {
+              "id": "creamsource_vortex24_mz_cctrgbw194",
+              "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (194 ch, mode 32, 24 zones / V24/V24S)",
+              "footprint": 194,
+              "patchable": true,
+              "rdmPersonality": 32
+            },
+            {
+              "id": "creamsource_vortex24_mz_hsi74",
+              "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (74 ch, mode 33, 24 zones / V24/V24S)",
+              "footprint": 74,
+              "patchable": true,
+              "rdmPersonality": 33
+            }
+          ]
+        },
+        {
+          "id": "vortex2-vortex2-soft",
+          "name": "Vortex2 / Vortex2 Soft",
+          "types": [
+            {
+              "id": "creamsource_vortex_cctrgbw10",
+              "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw16",
+              "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+              "footprint": 18,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "creamsource_vortex_cct16",
+              "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "creamsource_vortex_ccthsi16",
+              "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "creamsource_vortex_rgbw16",
+              "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "creamsource_vortex_hsi16",
+              "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "creamsource_vortex_xy5",
+              "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 11
+            },
+            {
+              "id": "creamsource_vortex_cctxy8",
+              "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 12
+            },
+            {
+              "id": "creamsource_vortex_xy16",
+              "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "creamsource_vortex_cctxy16",
+              "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 14
+            },
+            {
+              "id": "creamsource_vortex_ccthsi_fx14",
+              "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+              "footprint": 14,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "creamsource_vortex_cctrgbw_fx16",
+              "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 16
+            },
+            {
+              "id": "creamsource_vortex_gels6",
+              "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 21
+            },
+            {
+              "id": "creamsource_vortex_cctgels9",
+              "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 22
+            },
+            {
+              "id": "creamsource_vortex_split_cctrgbw19",
+              "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+              "footprint": 19,
+              "patchable": true,
+              "rdmPersonality": 40
+            },
+            {
+              "id": "creamsource_vortex_split_hsi9",
+              "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 41
+            },
+            {
+              "id": "creamsource_vortex_flex_unknown",
+              "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+              "footprint": 0,
+              "patchable": false
             }
           ]
         }

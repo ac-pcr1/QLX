@@ -1,28 +1,213 @@
 {
-  "_about": "Creamsource Vortex studio LED profiles from Creamsource Vortex DMX Tables V3.0. Unconfirmed until checked on a light.",
+  "_about": "DRAFT, UNCONFIRMED. Creamsource Vortex / Vortex Soft studio LED profiles from Creamsource Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0), cross-checked against V3.0 Rev A for modes 2\u20135. Soft siblings (V4S/V8S/V24S/V2S) share the same DMX tables as their hard counterparts; multi-zone footprints differ by zone count (V4=4, V8=8, V24=24). IP65; wired DMX + LumenRadio CRMX (CRMX2 from CreamOS 2.5). RDM is supported over wired DMX and CRMX per CreamOS 2.0+ release notes; ESTA manufacturer ID was not found under the name Creamsource in the public TSP list reviewed for this pack \u2014 do not invent one. Personality indices below follow the fixture Mode number. Status remains unconfirmed until checked on a light.",
   "status": "unconfirmed",
   "manufacturer": "Creamsource",
+  "rdm": {
+    "note": "RDM supported over wired DMX and CRMX (CreamOS \u2265 2.0). ESTA manufacturer ID not listed under Creamsource in the TSP database reviewed; omit rdmManufacturerId rather than guess. Mode numbers are used as RDM personality indices on the fixture (CreamOS renames modes to include the mode number)."
+  },
   "models": {
-    "Vortex4 / Vortex8": {
-      "kind": "full colour panel",
+    "Vortex4": {
+      "kind": "full colour panel IP65 (wired DMX + CRMX)",
       "types": [
+        "creamsource_vortex_cctrgbw10",
         "creamsource_vortex_cct5",
         "creamsource_vortex_ccthsi8",
         "creamsource_vortex_rgbw7",
-        "creamsource_vortex_hsi5"
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex4_mz_cctrgbw34",
+        "creamsource_vortex4_mz_hsi14"
+      ]
+    },
+    "Vortex4 Soft": {
+      "kind": "full colour soft panel IP65 (same DMX tables as Vortex4)",
+      "types": [
+        "creamsource_vortex_cctrgbw10",
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex4_mz_cctrgbw34",
+        "creamsource_vortex4_mz_hsi14"
+      ]
+    },
+    "Vortex8": {
+      "kind": "full colour panel IP65 (wired DMX + CRMX)",
+      "types": [
+        "creamsource_vortex_cctrgbw10",
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex8_mz_cctrgbw66",
+        "creamsource_vortex8_mz_hsi26"
+      ]
+    },
+    "Vortex8 Soft": {
+      "kind": "full colour soft panel IP65 (same DMX tables as Vortex8)",
+      "types": [
+        "creamsource_vortex_cctrgbw10",
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex8_mz_cctrgbw66",
+        "creamsource_vortex8_mz_hsi26"
       ]
     },
     "Vortex24": {
-      "kind": "full colour panel",
+      "kind": "full colour panel IP65 (wired DMX + CRMX)",
       "types": [
+        "creamsource_vortex_cctrgbw10",
         "creamsource_vortex_cct5",
         "creamsource_vortex_ccthsi8",
-        "creamsource_vortex_rgbw7"
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex24_mz_cctrgbw194",
+        "creamsource_vortex24_mz_hsi74"
       ]
+    },
+    "Vortex24 Soft": {
+      "kind": "full colour soft panel IP65 (same DMX tables as Vortex24)",
+      "types": [
+        "creamsource_vortex_cctrgbw10",
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown",
+        "creamsource_vortex24_mz_cctrgbw194",
+        "creamsource_vortex24_mz_hsi74"
+      ]
+    },
+    "Vortex2 / Vortex2 Soft": {
+      "kind": "full colour panel IP65 (wired DMX + CRMX; 2-zone multi)",
+      "types": [
+        "creamsource_vortex_cctrgbw10",
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5",
+        "creamsource_vortex_cctrgbw16",
+        "creamsource_vortex_cct16",
+        "creamsource_vortex_ccthsi16",
+        "creamsource_vortex_rgbw16",
+        "creamsource_vortex_hsi16",
+        "creamsource_vortex_xy5",
+        "creamsource_vortex_cctxy8",
+        "creamsource_vortex_xy16",
+        "creamsource_vortex_cctxy16",
+        "creamsource_vortex_ccthsi_fx14",
+        "creamsource_vortex_cctrgbw_fx16",
+        "creamsource_vortex_gels6",
+        "creamsource_vortex_cctgels9",
+        "creamsource_vortex_split_cctrgbw19",
+        "creamsource_vortex_split_hsi9",
+        "creamsource_vortex_flex_unknown"
+      ],
+      "_note": "V3.1 lists distinct V2 multi-zone footprints (e.g. mode 32 = 18 ch). Single-fixture modes 1\u201330 match V4/V8/V24."
     }
   },
   "sources": [
-    "https://knowledge.creamsource.com/hubfs/Vortex%20DMX%20Tabels%20V3.0%20RevA.pdf (Vortex DMX Tables V3.0 Rev A)"
+    "https://knowledge.creamsource.com/hubfs/Vortex%20DMX%20Tabels%20V3.1%20RevB-2.pdf (Vortex DMX Tables V3.1 Rev B)",
+    "https://knowledge.creamsource.com/hubfs/Vortex%20DMX%20Tabels%20V3.0%20RevA.pdf (Vortex DMX Tables V3.0 Rev A \u2014 modes 2\u20135 preserved)",
+    "https://knowledge.creamsource.com/vortex-dmx-tables",
+    "https://knowledge.creamsource.com/wireless-dmx-control (CRMX / wired priority)",
+    "https://knowledge.creamsource.com/creamos-firmware-v2.0.0 (RDM over wired DMX + CRMX)"
   ],
   "types": {
     "creamsource_vortex_cct5": {
@@ -96,7 +281,10 @@
           "home": 0
         }
       },
-      "source": "Vortex DMX Tables V3.0 Mode 2 (CCT)"
+      "source": "Vortex DMX Tables V3.0 Mode 2 (CCT); unchanged in Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0)",
+      "rdm": {
+        "personality": 2
+      }
     },
     "creamsource_vortex_ccthsi8": {
       "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
@@ -194,7 +382,10 @@
           "home": 0
         }
       },
-      "source": "Vortex DMX Tables V3.0 Mode 3 (CCT and Hue/Saturation)"
+      "source": "Vortex DMX Tables V3.0 Mode 3 (CCT and Hue/Saturation); unchanged in Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0)",
+      "rdm": {
+        "personality": 3
+      }
     },
     "creamsource_vortex_rgbw7": {
       "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
@@ -251,7 +442,10 @@
           "home": 0
         }
       },
-      "source": "Vortex DMX Tables V3.0 Mode 4 (RGBW)"
+      "source": "Vortex DMX Tables V3.0 Mode 4 (RGBW); unchanged in Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0)",
+      "rdm": {
+        "personality": 4
+      }
     },
     "creamsource_vortex_hsi5": {
       "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
@@ -300,7 +494,5226 @@
           "home": 0
         }
       },
-      "source": "Vortex DMX Tables V3.0 Mode 5 (Hue/Saturation)"
+      "source": "Vortex DMX Tables V3.0 Mode 5 (Hue/Saturation); unchanged in Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0)",
+      "rdm": {
+        "personality": 5
+      }
+    },
+    "creamsource_vortex_cctrgbw10": {
+      "model": "Creamsource Vortex, CCT & RGBW 8-bit (10 ch, mode 1)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          9,
+          1,
+          5
+        ],
+        [
+          "Control",
+          10,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 1 (CCT and RGBW)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 1
+      }
+    },
+    "creamsource_vortex_cctrgbw16": {
+      "model": "Creamsource Vortex, CCT & RGBW 16-bit (18 ch, mode 6)",
+      "footprint": 18,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Red",
+          9,
+          2,
+          3
+        ],
+        [
+          "Green",
+          11,
+          2,
+          3
+        ],
+        [
+          "Blue",
+          13,
+          2,
+          3
+        ],
+        [
+          "White",
+          15,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          17,
+          1,
+          5
+        ],
+        [
+          "Control",
+          18,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 6 (CCT and RGBW 16-bit)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              5001
+            ],
+            [
+              -1,
+              35267
+            ],
+            [
+              0,
+              35268
+            ],
+            [
+              1,
+              35269
+            ],
+            [
+              100,
+              65535
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 6
+      }
+    },
+    "creamsource_vortex_cct16": {
+      "model": "Creamsource Vortex, CCT 16-bit (8 ch, mode 7)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 7 (CCT 16-bit)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              5001
+            ],
+            [
+              -1,
+              35267
+            ],
+            [
+              0,
+              35268
+            ],
+            [
+              1,
+              35269
+            ],
+            [
+              100,
+              65535
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 7
+      }
+    },
+    "creamsource_vortex_ccthsi16": {
+      "model": "Creamsource Vortex, CCT & HSI 16-bit (14 ch, mode 8)",
+      "footprint": 14,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "Hue",
+          9,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          11,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          13,
+          1,
+          5
+        ],
+        [
+          "Control",
+          14,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 8 (CCT and Hue/Saturation 16-bit)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              5001
+            ],
+            [
+              -1,
+              35267
+            ],
+            [
+              0,
+              35268
+            ],
+            [
+              1,
+              35269
+            ],
+            [
+              100,
+              65535
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 8
+      }
+    },
+    "creamsource_vortex_rgbw16": {
+      "model": "Creamsource Vortex, RGBW 16-bit (12 ch, mode 9)",
+      "footprint": 12,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Red",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green",
+          5,
+          2,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          2,
+          3
+        ],
+        [
+          "White",
+          9,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          11,
+          1,
+          5
+        ],
+        [
+          "Control",
+          12,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 9 (RGBW 16-bit)",
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 9
+      }
+    },
+    "creamsource_vortex_hsi16": {
+      "model": "Creamsource Vortex, HSI 16-bit (8 ch, mode 10)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Hue",
+          3,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 10 (Hue/Saturation 16-bit)",
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 10
+      }
+    },
+    "creamsource_vortex_xy5": {
+      "model": "Creamsource Vortex, xy 8-bit (5 ch, mode 11)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "X",
+          2,
+          1,
+          3
+        ],
+        [
+          "Y",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 11 (xy Coordinates)",
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 11
+      }
+    },
+    "creamsource_vortex_cctxy8": {
+      "model": "Creamsource Vortex, CCT & xy 8-bit (8 ch, mode 12)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "X",
+          5,
+          1,
+          3
+        ],
+        [
+          "Y",
+          6,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 12 (CCT and xy Coordinates)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 12
+      }
+    },
+    "creamsource_vortex_xy16": {
+      "model": "Creamsource Vortex, xy 16-bit (8 ch, mode 13)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "X",
+          3,
+          2,
+          3
+        ],
+        [
+          "Y",
+          5,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 13 (xy Coordinates 16-bit)",
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 13
+      }
+    },
+    "creamsource_vortex_cctxy16": {
+      "model": "Creamsource Vortex, CCT & xy 16-bit (14 ch, mode 14)",
+      "footprint": 14,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Crossfade",
+          7,
+          2,
+          3
+        ],
+        [
+          "X",
+          9,
+          2,
+          3
+        ],
+        [
+          "Y",
+          11,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          13,
+          1,
+          5
+        ],
+        [
+          "Control",
+          14,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 14 (CCT and xy Coordinates 16-bit)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              5001
+            ],
+            [
+              -1,
+              35267
+            ],
+            [
+              0,
+              35268
+            ],
+            [
+              1,
+              35269
+            ],
+            [
+              100,
+              65535
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 14
+      }
+    },
+    "creamsource_vortex_ccthsi_fx14": {
+      "model": "Creamsource Vortex, CCT & HSI + Effects 8-bit (14 ch, mode 15)",
+      "footprint": 14,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Effects_Mode",
+          7,
+          1,
+          5
+        ],
+        [
+          "Effects_1",
+          8,
+          1,
+          5
+        ],
+        [
+          "Effects_2",
+          9,
+          1,
+          5
+        ],
+        [
+          "Effects_3",
+          10,
+          1,
+          5
+        ],
+        [
+          "Effects_4",
+          11,
+          1,
+          5
+        ],
+        [
+          "Effects_5",
+          12,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          13,
+          1,
+          5
+        ],
+        [
+          "Control",
+          14,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 15 (CCT and Hue/Saturation with Effects)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Effects_Mode": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 15
+      }
+    },
+    "creamsource_vortex_cctrgbw_fx16": {
+      "model": "Creamsource Vortex, CCT & RGBW + Effects 8-bit (16 ch, mode 16)",
+      "footprint": 16,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ],
+        [
+          "Effects_Mode",
+          9,
+          1,
+          5
+        ],
+        [
+          "Effects_1",
+          10,
+          1,
+          5
+        ],
+        [
+          "Effects_2",
+          11,
+          1,
+          5
+        ],
+        [
+          "Effects_3",
+          12,
+          1,
+          5
+        ],
+        [
+          "Effects_4",
+          13,
+          1,
+          5
+        ],
+        [
+          "Effects_5",
+          14,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          15,
+          1,
+          5
+        ],
+        [
+          "Control",
+          16,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 16 (CCT and RGBW with Effects)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Effects_Mode": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 16
+      }
+    },
+    "creamsource_vortex_gels6": {
+      "model": "Creamsource Vortex, Gels 8-bit (6 ch, mode 21)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Gel_Library",
+          2,
+          1,
+          3
+        ],
+        [
+          "Gel_Swatch",
+          3,
+          1,
+          3
+        ],
+        [
+          "Gel_Source",
+          4,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ],
+        [
+          "Control",
+          6,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 21 (Gels)",
+      "ranges": {
+        "Gel_Source": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 21
+      }
+    },
+    "creamsource_vortex_cctgels9": {
+      "model": "Creamsource Vortex, CCT & Gels 8-bit (9 ch, mode 22)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Gel_Library",
+          5,
+          1,
+          3
+        ],
+        [
+          "Gel_Swatch",
+          6,
+          1,
+          3
+        ],
+        [
+          "Gel_Source",
+          7,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          8,
+          1,
+          5
+        ],
+        [
+          "Control",
+          9,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 22 (CCT and Gels)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Gel_Source": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 22
+      }
+    },
+    "creamsource_vortex4_mz_cctrgbw34": {
+      "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (34 ch, mode 32, 4 zones / V4/V4S)",
+      "footprint": 34,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red_1",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          7,
+          1,
+          3
+        ],
+        [
+          "White_1",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          9,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_2",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_2",
+          11,
+          1,
+          3
+        ],
+        [
+          "Crossfade_2",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          15,
+          1,
+          3
+        ],
+        [
+          "White_2",
+          16,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          17,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_3",
+          18,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_3",
+          19,
+          1,
+          3
+        ],
+        [
+          "Crossfade_3",
+          20,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          21,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          22,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          23,
+          1,
+          3
+        ],
+        [
+          "White_3",
+          24,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          25,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_4",
+          26,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_4",
+          27,
+          1,
+          3
+        ],
+        [
+          "Crossfade_4",
+          28,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          29,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          30,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          31,
+          1,
+          3
+        ],
+        [
+          "White_4",
+          32,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          33,
+          1,
+          5
+        ],
+        [
+          "Control",
+          34,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 32 (Multi Zone CCT and RGBW) V4/V4S",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta_1": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_2": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_3": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_4": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade_1": {
+          "home": 0
+        },
+        "Crossfade_2": {
+          "home": 0
+        },
+        "Crossfade_3": {
+          "home": 0
+        },
+        "Crossfade_4": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 32
+      }
+    },
+    "creamsource_vortex8_mz_cctrgbw66": {
+      "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (66 ch, mode 32, 8 zones / V8/V8S)",
+      "footprint": 66,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red_1",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          7,
+          1,
+          3
+        ],
+        [
+          "White_1",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          9,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_2",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_2",
+          11,
+          1,
+          3
+        ],
+        [
+          "Crossfade_2",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          15,
+          1,
+          3
+        ],
+        [
+          "White_2",
+          16,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          17,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_3",
+          18,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_3",
+          19,
+          1,
+          3
+        ],
+        [
+          "Crossfade_3",
+          20,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          21,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          22,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          23,
+          1,
+          3
+        ],
+        [
+          "White_3",
+          24,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          25,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_4",
+          26,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_4",
+          27,
+          1,
+          3
+        ],
+        [
+          "Crossfade_4",
+          28,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          29,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          30,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          31,
+          1,
+          3
+        ],
+        [
+          "White_4",
+          32,
+          1,
+          3
+        ],
+        [
+          "Intensity_5",
+          33,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_5",
+          34,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_5",
+          35,
+          1,
+          3
+        ],
+        [
+          "Crossfade_5",
+          36,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          37,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          38,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          39,
+          1,
+          3
+        ],
+        [
+          "White_5",
+          40,
+          1,
+          3
+        ],
+        [
+          "Intensity_6",
+          41,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_6",
+          42,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_6",
+          43,
+          1,
+          3
+        ],
+        [
+          "Crossfade_6",
+          44,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          45,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          46,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          47,
+          1,
+          3
+        ],
+        [
+          "White_6",
+          48,
+          1,
+          3
+        ],
+        [
+          "Intensity_7",
+          49,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_7",
+          50,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_7",
+          51,
+          1,
+          3
+        ],
+        [
+          "Crossfade_7",
+          52,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          53,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          54,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          55,
+          1,
+          3
+        ],
+        [
+          "White_7",
+          56,
+          1,
+          3
+        ],
+        [
+          "Intensity_8",
+          57,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_8",
+          58,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_8",
+          59,
+          1,
+          3
+        ],
+        [
+          "Crossfade_8",
+          60,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          61,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          62,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          63,
+          1,
+          3
+        ],
+        [
+          "White_8",
+          64,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          65,
+          1,
+          5
+        ],
+        [
+          "Control",
+          66,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 32 (Multi Zone CCT and RGBW) V8/V8S",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta_1": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_2": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_3": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_4": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_5": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_6": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_7": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_8": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade_1": {
+          "home": 0
+        },
+        "Crossfade_2": {
+          "home": 0
+        },
+        "Crossfade_3": {
+          "home": 0
+        },
+        "Crossfade_4": {
+          "home": 0
+        },
+        "Crossfade_5": {
+          "home": 0
+        },
+        "Crossfade_6": {
+          "home": 0
+        },
+        "Crossfade_7": {
+          "home": 0
+        },
+        "Crossfade_8": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 32
+      }
+    },
+    "creamsource_vortex24_mz_cctrgbw194": {
+      "model": "Creamsource Vortex, Multi-Zone CCT & RGBW 8-bit (194 ch, mode 32, 24 zones / V24/V24S)",
+      "footprint": 194,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red_1",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          7,
+          1,
+          3
+        ],
+        [
+          "White_1",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          9,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_2",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_2",
+          11,
+          1,
+          3
+        ],
+        [
+          "Crossfade_2",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          15,
+          1,
+          3
+        ],
+        [
+          "White_2",
+          16,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          17,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_3",
+          18,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_3",
+          19,
+          1,
+          3
+        ],
+        [
+          "Crossfade_3",
+          20,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          21,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          22,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          23,
+          1,
+          3
+        ],
+        [
+          "White_3",
+          24,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          25,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_4",
+          26,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_4",
+          27,
+          1,
+          3
+        ],
+        [
+          "Crossfade_4",
+          28,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          29,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          30,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          31,
+          1,
+          3
+        ],
+        [
+          "White_4",
+          32,
+          1,
+          3
+        ],
+        [
+          "Intensity_5",
+          33,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_5",
+          34,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_5",
+          35,
+          1,
+          3
+        ],
+        [
+          "Crossfade_5",
+          36,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          37,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          38,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          39,
+          1,
+          3
+        ],
+        [
+          "White_5",
+          40,
+          1,
+          3
+        ],
+        [
+          "Intensity_6",
+          41,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_6",
+          42,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_6",
+          43,
+          1,
+          3
+        ],
+        [
+          "Crossfade_6",
+          44,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          45,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          46,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          47,
+          1,
+          3
+        ],
+        [
+          "White_6",
+          48,
+          1,
+          3
+        ],
+        [
+          "Intensity_7",
+          49,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_7",
+          50,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_7",
+          51,
+          1,
+          3
+        ],
+        [
+          "Crossfade_7",
+          52,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          53,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          54,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          55,
+          1,
+          3
+        ],
+        [
+          "White_7",
+          56,
+          1,
+          3
+        ],
+        [
+          "Intensity_8",
+          57,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_8",
+          58,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_8",
+          59,
+          1,
+          3
+        ],
+        [
+          "Crossfade_8",
+          60,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          61,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          62,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          63,
+          1,
+          3
+        ],
+        [
+          "White_8",
+          64,
+          1,
+          3
+        ],
+        [
+          "Intensity_9",
+          65,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_9",
+          66,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_9",
+          67,
+          1,
+          3
+        ],
+        [
+          "Crossfade_9",
+          68,
+          1,
+          3
+        ],
+        [
+          "Red_9",
+          69,
+          1,
+          3
+        ],
+        [
+          "Green_9",
+          70,
+          1,
+          3
+        ],
+        [
+          "Blue_9",
+          71,
+          1,
+          3
+        ],
+        [
+          "White_9",
+          72,
+          1,
+          3
+        ],
+        [
+          "Intensity_10",
+          73,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_10",
+          74,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_10",
+          75,
+          1,
+          3
+        ],
+        [
+          "Crossfade_10",
+          76,
+          1,
+          3
+        ],
+        [
+          "Red_10",
+          77,
+          1,
+          3
+        ],
+        [
+          "Green_10",
+          78,
+          1,
+          3
+        ],
+        [
+          "Blue_10",
+          79,
+          1,
+          3
+        ],
+        [
+          "White_10",
+          80,
+          1,
+          3
+        ],
+        [
+          "Intensity_11",
+          81,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_11",
+          82,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_11",
+          83,
+          1,
+          3
+        ],
+        [
+          "Crossfade_11",
+          84,
+          1,
+          3
+        ],
+        [
+          "Red_11",
+          85,
+          1,
+          3
+        ],
+        [
+          "Green_11",
+          86,
+          1,
+          3
+        ],
+        [
+          "Blue_11",
+          87,
+          1,
+          3
+        ],
+        [
+          "White_11",
+          88,
+          1,
+          3
+        ],
+        [
+          "Intensity_12",
+          89,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_12",
+          90,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_12",
+          91,
+          1,
+          3
+        ],
+        [
+          "Crossfade_12",
+          92,
+          1,
+          3
+        ],
+        [
+          "Red_12",
+          93,
+          1,
+          3
+        ],
+        [
+          "Green_12",
+          94,
+          1,
+          3
+        ],
+        [
+          "Blue_12",
+          95,
+          1,
+          3
+        ],
+        [
+          "White_12",
+          96,
+          1,
+          3
+        ],
+        [
+          "Intensity_13",
+          97,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_13",
+          98,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_13",
+          99,
+          1,
+          3
+        ],
+        [
+          "Crossfade_13",
+          100,
+          1,
+          3
+        ],
+        [
+          "Red_13",
+          101,
+          1,
+          3
+        ],
+        [
+          "Green_13",
+          102,
+          1,
+          3
+        ],
+        [
+          "Blue_13",
+          103,
+          1,
+          3
+        ],
+        [
+          "White_13",
+          104,
+          1,
+          3
+        ],
+        [
+          "Intensity_14",
+          105,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_14",
+          106,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_14",
+          107,
+          1,
+          3
+        ],
+        [
+          "Crossfade_14",
+          108,
+          1,
+          3
+        ],
+        [
+          "Red_14",
+          109,
+          1,
+          3
+        ],
+        [
+          "Green_14",
+          110,
+          1,
+          3
+        ],
+        [
+          "Blue_14",
+          111,
+          1,
+          3
+        ],
+        [
+          "White_14",
+          112,
+          1,
+          3
+        ],
+        [
+          "Intensity_15",
+          113,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_15",
+          114,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_15",
+          115,
+          1,
+          3
+        ],
+        [
+          "Crossfade_15",
+          116,
+          1,
+          3
+        ],
+        [
+          "Red_15",
+          117,
+          1,
+          3
+        ],
+        [
+          "Green_15",
+          118,
+          1,
+          3
+        ],
+        [
+          "Blue_15",
+          119,
+          1,
+          3
+        ],
+        [
+          "White_15",
+          120,
+          1,
+          3
+        ],
+        [
+          "Intensity_16",
+          121,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_16",
+          122,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_16",
+          123,
+          1,
+          3
+        ],
+        [
+          "Crossfade_16",
+          124,
+          1,
+          3
+        ],
+        [
+          "Red_16",
+          125,
+          1,
+          3
+        ],
+        [
+          "Green_16",
+          126,
+          1,
+          3
+        ],
+        [
+          "Blue_16",
+          127,
+          1,
+          3
+        ],
+        [
+          "White_16",
+          128,
+          1,
+          3
+        ],
+        [
+          "Intensity_17",
+          129,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_17",
+          130,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_17",
+          131,
+          1,
+          3
+        ],
+        [
+          "Crossfade_17",
+          132,
+          1,
+          3
+        ],
+        [
+          "Red_17",
+          133,
+          1,
+          3
+        ],
+        [
+          "Green_17",
+          134,
+          1,
+          3
+        ],
+        [
+          "Blue_17",
+          135,
+          1,
+          3
+        ],
+        [
+          "White_17",
+          136,
+          1,
+          3
+        ],
+        [
+          "Intensity_18",
+          137,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_18",
+          138,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_18",
+          139,
+          1,
+          3
+        ],
+        [
+          "Crossfade_18",
+          140,
+          1,
+          3
+        ],
+        [
+          "Red_18",
+          141,
+          1,
+          3
+        ],
+        [
+          "Green_18",
+          142,
+          1,
+          3
+        ],
+        [
+          "Blue_18",
+          143,
+          1,
+          3
+        ],
+        [
+          "White_18",
+          144,
+          1,
+          3
+        ],
+        [
+          "Intensity_19",
+          145,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_19",
+          146,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_19",
+          147,
+          1,
+          3
+        ],
+        [
+          "Crossfade_19",
+          148,
+          1,
+          3
+        ],
+        [
+          "Red_19",
+          149,
+          1,
+          3
+        ],
+        [
+          "Green_19",
+          150,
+          1,
+          3
+        ],
+        [
+          "Blue_19",
+          151,
+          1,
+          3
+        ],
+        [
+          "White_19",
+          152,
+          1,
+          3
+        ],
+        [
+          "Intensity_20",
+          153,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_20",
+          154,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_20",
+          155,
+          1,
+          3
+        ],
+        [
+          "Crossfade_20",
+          156,
+          1,
+          3
+        ],
+        [
+          "Red_20",
+          157,
+          1,
+          3
+        ],
+        [
+          "Green_20",
+          158,
+          1,
+          3
+        ],
+        [
+          "Blue_20",
+          159,
+          1,
+          3
+        ],
+        [
+          "White_20",
+          160,
+          1,
+          3
+        ],
+        [
+          "Intensity_21",
+          161,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_21",
+          162,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_21",
+          163,
+          1,
+          3
+        ],
+        [
+          "Crossfade_21",
+          164,
+          1,
+          3
+        ],
+        [
+          "Red_21",
+          165,
+          1,
+          3
+        ],
+        [
+          "Green_21",
+          166,
+          1,
+          3
+        ],
+        [
+          "Blue_21",
+          167,
+          1,
+          3
+        ],
+        [
+          "White_21",
+          168,
+          1,
+          3
+        ],
+        [
+          "Intensity_22",
+          169,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_22",
+          170,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_22",
+          171,
+          1,
+          3
+        ],
+        [
+          "Crossfade_22",
+          172,
+          1,
+          3
+        ],
+        [
+          "Red_22",
+          173,
+          1,
+          3
+        ],
+        [
+          "Green_22",
+          174,
+          1,
+          3
+        ],
+        [
+          "Blue_22",
+          175,
+          1,
+          3
+        ],
+        [
+          "White_22",
+          176,
+          1,
+          3
+        ],
+        [
+          "Intensity_23",
+          177,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_23",
+          178,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_23",
+          179,
+          1,
+          3
+        ],
+        [
+          "Crossfade_23",
+          180,
+          1,
+          3
+        ],
+        [
+          "Red_23",
+          181,
+          1,
+          3
+        ],
+        [
+          "Green_23",
+          182,
+          1,
+          3
+        ],
+        [
+          "Blue_23",
+          183,
+          1,
+          3
+        ],
+        [
+          "White_23",
+          184,
+          1,
+          3
+        ],
+        [
+          "Intensity_24",
+          185,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_24",
+          186,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_24",
+          187,
+          1,
+          3
+        ],
+        [
+          "Crossfade_24",
+          188,
+          1,
+          3
+        ],
+        [
+          "Red_24",
+          189,
+          1,
+          3
+        ],
+        [
+          "Green_24",
+          190,
+          1,
+          3
+        ],
+        [
+          "Blue_24",
+          191,
+          1,
+          3
+        ],
+        [
+          "White_24",
+          192,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          193,
+          1,
+          5
+        ],
+        [
+          "Control",
+          194,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 32 (Multi Zone CCT and RGBW) V24/V24S",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta_1": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_2": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_3": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_4": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_5": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_6": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_7": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_8": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_9": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_10": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_11": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_12": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_13": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_14": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_15": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_16": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_17": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_18": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_19": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_20": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_21": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_22": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_23": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_24": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade_1": {
+          "home": 0
+        },
+        "Crossfade_2": {
+          "home": 0
+        },
+        "Crossfade_3": {
+          "home": 0
+        },
+        "Crossfade_4": {
+          "home": 0
+        },
+        "Crossfade_5": {
+          "home": 0
+        },
+        "Crossfade_6": {
+          "home": 0
+        },
+        "Crossfade_7": {
+          "home": 0
+        },
+        "Crossfade_8": {
+          "home": 0
+        },
+        "Crossfade_9": {
+          "home": 0
+        },
+        "Crossfade_10": {
+          "home": 0
+        },
+        "Crossfade_11": {
+          "home": 0
+        },
+        "Crossfade_12": {
+          "home": 0
+        },
+        "Crossfade_13": {
+          "home": 0
+        },
+        "Crossfade_14": {
+          "home": 0
+        },
+        "Crossfade_15": {
+          "home": 0
+        },
+        "Crossfade_16": {
+          "home": 0
+        },
+        "Crossfade_17": {
+          "home": 0
+        },
+        "Crossfade_18": {
+          "home": 0
+        },
+        "Crossfade_19": {
+          "home": 0
+        },
+        "Crossfade_20": {
+          "home": 0
+        },
+        "Crossfade_21": {
+          "home": 0
+        },
+        "Crossfade_22": {
+          "home": 0
+        },
+        "Crossfade_23": {
+          "home": 0
+        },
+        "Crossfade_24": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 32
+      }
+    },
+    "creamsource_vortex4_mz_hsi14": {
+      "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (14 ch, mode 33, 4 zones / V4/V4S)",
+      "footprint": 14,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          4,
+          1,
+          1
+        ],
+        [
+          "Hue_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          7,
+          1,
+          1
+        ],
+        [
+          "Hue_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Saturation_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          10,
+          1,
+          1
+        ],
+        [
+          "Hue_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Saturation_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          13,
+          1,
+          5
+        ],
+        [
+          "Control",
+          14,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 33 (Multi Zone Hue/Saturation) V4/V4S",
+      "ranges": {
+        "Hue_1": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_2": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_3": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_4": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 33
+      }
+    },
+    "creamsource_vortex8_mz_hsi26": {
+      "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (26 ch, mode 33, 8 zones / V8/V8S)",
+      "footprint": 26,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          4,
+          1,
+          1
+        ],
+        [
+          "Hue_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          7,
+          1,
+          1
+        ],
+        [
+          "Hue_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Saturation_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          10,
+          1,
+          1
+        ],
+        [
+          "Hue_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Saturation_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Intensity_5",
+          13,
+          1,
+          1
+        ],
+        [
+          "Hue_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Saturation_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Intensity_6",
+          16,
+          1,
+          1
+        ],
+        [
+          "Hue_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Saturation_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Intensity_7",
+          19,
+          1,
+          1
+        ],
+        [
+          "Hue_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Saturation_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Intensity_8",
+          22,
+          1,
+          1
+        ],
+        [
+          "Hue_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Saturation_8",
+          24,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          25,
+          1,
+          5
+        ],
+        [
+          "Control",
+          26,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 33 (Multi Zone Hue/Saturation) V8/V8S",
+      "ranges": {
+        "Hue_1": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_2": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_3": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_4": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_5": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_6": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_7": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_8": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 33
+      }
+    },
+    "creamsource_vortex24_mz_hsi74": {
+      "model": "Creamsource Vortex, Multi-Zone HSI 8-bit (74 ch, mode 33, 24 zones / V24/V24S)",
+      "footprint": 74,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          4,
+          1,
+          1
+        ],
+        [
+          "Hue_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          7,
+          1,
+          1
+        ],
+        [
+          "Hue_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Saturation_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          10,
+          1,
+          1
+        ],
+        [
+          "Hue_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Saturation_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Intensity_5",
+          13,
+          1,
+          1
+        ],
+        [
+          "Hue_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Saturation_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Intensity_6",
+          16,
+          1,
+          1
+        ],
+        [
+          "Hue_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Saturation_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Intensity_7",
+          19,
+          1,
+          1
+        ],
+        [
+          "Hue_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Saturation_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Intensity_8",
+          22,
+          1,
+          1
+        ],
+        [
+          "Hue_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Saturation_8",
+          24,
+          1,
+          3
+        ],
+        [
+          "Intensity_9",
+          25,
+          1,
+          1
+        ],
+        [
+          "Hue_9",
+          26,
+          1,
+          3
+        ],
+        [
+          "Saturation_9",
+          27,
+          1,
+          3
+        ],
+        [
+          "Intensity_10",
+          28,
+          1,
+          1
+        ],
+        [
+          "Hue_10",
+          29,
+          1,
+          3
+        ],
+        [
+          "Saturation_10",
+          30,
+          1,
+          3
+        ],
+        [
+          "Intensity_11",
+          31,
+          1,
+          1
+        ],
+        [
+          "Hue_11",
+          32,
+          1,
+          3
+        ],
+        [
+          "Saturation_11",
+          33,
+          1,
+          3
+        ],
+        [
+          "Intensity_12",
+          34,
+          1,
+          1
+        ],
+        [
+          "Hue_12",
+          35,
+          1,
+          3
+        ],
+        [
+          "Saturation_12",
+          36,
+          1,
+          3
+        ],
+        [
+          "Intensity_13",
+          37,
+          1,
+          1
+        ],
+        [
+          "Hue_13",
+          38,
+          1,
+          3
+        ],
+        [
+          "Saturation_13",
+          39,
+          1,
+          3
+        ],
+        [
+          "Intensity_14",
+          40,
+          1,
+          1
+        ],
+        [
+          "Hue_14",
+          41,
+          1,
+          3
+        ],
+        [
+          "Saturation_14",
+          42,
+          1,
+          3
+        ],
+        [
+          "Intensity_15",
+          43,
+          1,
+          1
+        ],
+        [
+          "Hue_15",
+          44,
+          1,
+          3
+        ],
+        [
+          "Saturation_15",
+          45,
+          1,
+          3
+        ],
+        [
+          "Intensity_16",
+          46,
+          1,
+          1
+        ],
+        [
+          "Hue_16",
+          47,
+          1,
+          3
+        ],
+        [
+          "Saturation_16",
+          48,
+          1,
+          3
+        ],
+        [
+          "Intensity_17",
+          49,
+          1,
+          1
+        ],
+        [
+          "Hue_17",
+          50,
+          1,
+          3
+        ],
+        [
+          "Saturation_17",
+          51,
+          1,
+          3
+        ],
+        [
+          "Intensity_18",
+          52,
+          1,
+          1
+        ],
+        [
+          "Hue_18",
+          53,
+          1,
+          3
+        ],
+        [
+          "Saturation_18",
+          54,
+          1,
+          3
+        ],
+        [
+          "Intensity_19",
+          55,
+          1,
+          1
+        ],
+        [
+          "Hue_19",
+          56,
+          1,
+          3
+        ],
+        [
+          "Saturation_19",
+          57,
+          1,
+          3
+        ],
+        [
+          "Intensity_20",
+          58,
+          1,
+          1
+        ],
+        [
+          "Hue_20",
+          59,
+          1,
+          3
+        ],
+        [
+          "Saturation_20",
+          60,
+          1,
+          3
+        ],
+        [
+          "Intensity_21",
+          61,
+          1,
+          1
+        ],
+        [
+          "Hue_21",
+          62,
+          1,
+          3
+        ],
+        [
+          "Saturation_21",
+          63,
+          1,
+          3
+        ],
+        [
+          "Intensity_22",
+          64,
+          1,
+          1
+        ],
+        [
+          "Hue_22",
+          65,
+          1,
+          3
+        ],
+        [
+          "Saturation_22",
+          66,
+          1,
+          3
+        ],
+        [
+          "Intensity_23",
+          67,
+          1,
+          1
+        ],
+        [
+          "Hue_23",
+          68,
+          1,
+          3
+        ],
+        [
+          "Saturation_23",
+          69,
+          1,
+          3
+        ],
+        [
+          "Intensity_24",
+          70,
+          1,
+          1
+        ],
+        [
+          "Hue_24",
+          71,
+          1,
+          3
+        ],
+        [
+          "Saturation_24",
+          72,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          73,
+          1,
+          5
+        ],
+        [
+          "Control",
+          74,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 33 (Multi Zone Hue/Saturation) V24/V24S",
+      "ranges": {
+        "Hue_1": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_2": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_3": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_4": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_5": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_6": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_7": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_8": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_9": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_10": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_11": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_12": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_13": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_14": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_15": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_16": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_17": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_18": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_19": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_20": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_21": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_22": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_23": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_24": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 33
+      }
+    },
+    "creamsource_vortex_split_cctrgbw19": {
+      "model": "Creamsource Vortex, Split-Zone CCT & RGBW 8-bit (19 ch, mode 40)",
+      "footprint": 19,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red_1",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          7,
+          1,
+          3
+        ],
+        [
+          "White_1",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          9,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature_2",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta_2",
+          11,
+          1,
+          3
+        ],
+        [
+          "Crossfade_2",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          15,
+          1,
+          3
+        ],
+        [
+          "White_2",
+          16,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          17,
+          1,
+          5
+        ],
+        [
+          "Control",
+          18,
+          1,
+          5
+        ],
+        [
+          "Zone_Orientation",
+          19,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 40 (Split Zone CCT and RGBW)",
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta_1": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Green_Magenta_2": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade_1": {
+          "home": 0
+        },
+        "Crossfade_2": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        },
+        "Zone_Orientation": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 40
+      }
+    },
+    "creamsource_vortex_split_hsi9": {
+      "model": "Creamsource Vortex, Split-Zone HSI 8-bit (9 ch, mode 41)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          4,
+          1,
+          1
+        ],
+        [
+          "Hue_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ],
+        [
+          "Zone_Orientation",
+          9,
+          1,
+          5
+        ]
+      ],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 41 (Split Zone Hue/Saturation)",
+      "ranges": {
+        "Hue_1": {
+          "min": 0,
+          "max": 360
+        },
+        "Hue_2": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        },
+        "Zone_Orientation": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 41
+      }
+    },
+    "creamsource_vortex_flex_unknown": {
+      "model": "Creamsource Vortex, FLEX mode (mode 31) \u2014 footprint depends on selected sub-mode",
+      "patchable": false,
+      "footprint": 0,
+      "params": [],
+      "source": "Vortex DMX Tables V3.1 Rev B (CreamOS \u2265 3.1.0) Mode 31 (FLEX)",
+      "_note": "FLEX selects any mode via slot 1; patch the concrete mode instead."
     }
   }
 }
