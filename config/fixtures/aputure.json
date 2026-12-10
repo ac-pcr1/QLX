@@ -199,6 +199,110 @@
         "aputure_infinimat_ccthsi16",
         "aputure_infinimat_advhsi16"
       ]
+    },
+    "LS 600x Pro": {
+      "kind": "bicolour 2700-6500 K",
+      "types": [
+        "aputure_ls600x_2ch",
+        "aputure_ls600x_6ch"
+      ]
+    },
+    "LS 300x II": {
+      "kind": "bicolour (check light menu; often shares LS 300x / 600x family charts)",
+      "types": [
+        "aputure_ls300x_6ch",
+        "aputure_ls600x_2ch"
+      ]
+    },
+    "Electro Storm CS15": {
+      "kind": "full colour point source",
+      "types": [
+        "aputure_cs15_cct8",
+        "aputure_cs15_cctrgb8",
+        "aputure_cs15_advhsi8"
+      ]
+    },
+    "Electro Storm XT26": {
+      "kind": "high-output point source (daylight/bi family; verify DMX menu)",
+      "types": [
+        "aputure_ls_d_5ch"
+      ],
+      "_note": "Confirm personality on the light; XT26 firmware may expose additional CCT/FX modes not yet charted here."
+    },
+    "STORM 250c": {
+      "kind": "full colour (BLAIR-CG family profiles as NOVA II / STORM 80c)",
+      "types": [
+        "aputure_blaircg_cctplus8",
+        "aputure_blaircg_cctplus16",
+        "aputure_blaircg_hsi8",
+        "aputure_blaircg_hsi16",
+        "aputure_blaircg_hsicplus8",
+        "aputure_blaircg_hsicplus16"
+      ]
+    },
+    "INFINIBAR PB3": {
+      "kind": "full colour pixel bar, whole-bar modes",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8"
+      ]
+    },
+    "INFINIBAR PB6": {
+      "kind": "full colour pixel bar, whole-bar modes",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8"
+      ]
+    },
+    "INFINIBAR PB12": {
+      "kind": "full colour pixel bar, whole-bar modes",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8",
+        "aputure_pixel_ccthsi8"
+      ]
+    },
+    "MC": {
+      "kind": "full colour pocket light (legacy; prefer MC Pro charts when firmware matches)",
+      "types": [
+        "aputure_pixel_cct8",
+        "aputure_pixel_hsi8"
+      ],
+      "_note": "Original MC DMX via Sidus One / USB-C adapters may differ; confirm on the light."
+    },
+    "Spotlight Max": {
+      "kind": "optical projection mount (no DMX)",
+      "types": [
+        "aputure_spotlight_mount"
+      ]
+    },
+    "Fresnel F10": {
+      "kind": "optical modifier (no DMX)",
+      "types": [
+        "aputure_spotlight_mount"
+      ]
+    },
+    "LS 60d": {
+      "kind": "daylight (5600 K); DMX via Sidus / adapter paths",
+      "types": [
+        "aputure_ls600d_1ch",
+        "aputure_ls_d_5ch"
+      ],
+      "_note": "Small LS units often need a Sidus bridge for console DMX; verify the bridge profile matches."
+    },
+    "LS 1200c Pro": {
+      "kind": "full colour (verify against current LS 1200c chart; CCT/HSI family overlaps LS 600c)",
+      "types": [
+        "aputure_ls600c_cct8",
+        "aputure_ls600c_cct16",
+        "aputure_ls600c_hsi8",
+        "aputure_ls600c_hsi16",
+        "aputure_ls600c_ccthsi8",
+        "aputure_ls600c_ccthsi16"
+      ],
+      "_note": "Mapped to LS 600c Pro family layouts pending a dedicated LS 1200c Pro chart check on the light."
     }
   },
   "sources": [
@@ -218,7 +322,9 @@
     "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/Infinibar/All%20Files/INFINIBAR%20DMX%20Profile%20Specification%20V2.0.pdf (INFINIBAR DMX Profile Specification, controller firmware V2.0 (Aug 2024))",
     "https://www.aputure.com/wp-content/uploads/2022/07/MT-Pro-DMX-Profile-Specification-V1.2.pdf (MT Pro DMX Profile Specification V1.1, controller firmware V1.2 (Sep 2022))",
     "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/MC%20Pro/All%20Files/MC%20Pro%20DMX%20Profile%20Specification%20V2.0.pdf (MC Pro DMX Profile Specification 2.0, controller firmware V2.0 (Feb 2025))",
-    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/INFINIMAT/Documents/INFINIMAT%20DMX%20Profile%20Specification%20V1.1.pdf (INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025); one-pixel modes only)"
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/INFINIMAT/Documents/INFINIMAT%20DMX%20Profile%20Specification%20V1.1.pdf (INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025); one-pixel modes only)",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/LS%20600x%20Pro/All%20Files/LS600X-Pro-DMX-Profile-Specification-V1.0-.pdf (LS 600X Pro DMX Profile Specification V1.0.1 (Feb 2022))",
+    "https://docs.aputure.com/hubfs/Knowledge%20Base/Aputure/Electro%20Storm%20CS15/Electro%20Storm%20CS15%20DMX%20Profile%20Specification%20V1.1.pdf (Electro Storm CS15 DMX Profile Specification V1.1 (Jan 2024))"
   ],
   "types": {
     "aputure_ls_d_5ch": {
@@ -3463,6 +3569,372 @@
       },
       "source": "INFINIMAT DMX Profile Specification V1.1, controller firmware V1.0 (Jan 2025)",
       "_note": "HSI_Base_CCT: DMX 0-2295 is 6500 K, 2296-65535 is 2000-10000 K; it rests at 6500 K here. The last two channels (fan, dimming curve) exist only when Function Configuration is on in the light's DMX menu (off by default); the footprint keeps room for them either way. Fan rests at 0, Smart; the light's dimming curve is held at Linear (0) so QLX's own curve is the only one."
+    },
+    "aputure_ls600x_2ch": {
+      "model": "Aputure LS 600x Pro, Lighting 8-bit (2 ch, mode 1)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "LS 600X Pro DMX Profile Specification V1.0.1 (Feb 2022)",
+      "_note": "Bicolour COB: intensity + CCT only. Same Lighting mode also used as the white half of Lighting & Effects."
+    },
+    "aputure_ls600x_6ch": {
+      "model": "Aputure LS 600x Pro, Lighting & Effects 8-bit (6 ch, mode 3)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "FX_Mode",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Select",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Frequency",
+          5,
+          1,
+          5
+        ],
+        [
+          "FX_Trigger",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "FX_Mode": {
+          "home": 0
+        },
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Frequency": {
+          "home": 0
+        },
+        "FX_Trigger": {
+          "home": 0
+        }
+      },
+      "source": "LS 600X Pro DMX Profile Specification V1.0.1 (Feb 2022)",
+      "_note": "Ch 3 below 50% is lighting, 50%+ effects. FX channels rest at 0 so the light just dims and holds CCT."
+    },
+    "aputure_cs15_cct8": {
+      "model": "Aputure Electro Storm CS15, CCT 8-bit base (4 ch, mode 2 without motorized accessories)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Electro Storm CS15 DMX Profile Specification V1.1 (Jan 2024)",
+      "_note": "Base footprint with Motorized Accessories OFF. When accessories/function channels are enabled the light grows to 9 ch; use the light's DMX menu and expand the profile before patching zoom/pan/tilt/fan."
+    },
+    "aputure_cs15_cctrgb8": {
+      "model": "Aputure Electro Storm CS15, CCT & RGB 8-bit base (8 ch, mode 1 without motorized accessories)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          8,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Electro Storm CS15 DMX Profile Specification V1.1 (Jan 2024)",
+      "_note": "Crossfade 0 = CCT side. Motorized Accessories OFF footprint; enable accessories on the light for zoom/pan/tilt and function channels."
+    },
+    "aputure_cs15_advhsi8": {
+      "model": "Aputure Electro Storm CS15, Adv.HSI 8-bit base (5 ch, mode 5 without motorized accessories)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "HSI_Base_CCT",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 359
+        },
+        "HSI_Base_CCT": {
+          "points": [
+            [
+              2000,
+              11
+            ],
+            [
+              10000,
+              255
+            ]
+          ],
+          "home": 6500
+        },
+        "Strobe": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              20
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "Electro Storm CS15 DMX Profile Specification V1.1 (Jan 2024)",
+      "_note": "HSI_Base_CCT: DMX 0-10 is 6500 K band on related Aputure charts; rests at 6500 K. Motorized Accessories OFF."
+    },
+    "aputure_spotlight_mount": {
+      "model": "Aputure Spotlight Max / Fresnel / Bowens optical mounts (no DMX)",
+      "patchable": false,
+      "footprint": 0,
+      "params": [],
+      "source": "Aputure Spotlight Max / Fresnel product pages (optical accessories; DMX lives on the host COB)",
+      "_note": "Not a DMX personality: mounts ride on an LS / STORM / Electro Storm host. Patch the host light's profile instead."
     }
   }
 }
