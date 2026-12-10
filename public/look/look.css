@@ -563,6 +563,36 @@ table.t tr.refused td{color:#ff8a80}
 #patchtab .bignum{width:5.5ch;font-size:14px}
 #patchtab th:nth-child(4),#patchtab td:nth-child(4){width:4.5ch}
 
+/* Native Patch review (Design Book impact table + address excerpt). Reserved heights keep neighbouring controls steady. */
+.patch-native{margin-top:12px;min-height:280px}
+.patch-native-form{align-items:start}
+.patch-native-status{min-height:1.4em;margin:0}
+.patch-native-status.bad{color:var(--program)}
+.patch-native-split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(220px,.9fr);gap:12px;align-items:start;min-height:200px}
+.patch-impact{min-width:0;display:flex;flex-direction:column;gap:6px;min-height:180px}
+.patch-impact-head{display:flex;flex-direction:column;gap:2px;min-height:2.6em}
+.patch-impact-head .caption{color:var(--dim);font:600 11px var(--mono);letter-spacing:.06em}
+.patch-impact-list{display:grid;gap:4px;min-height:132px;align-content:start}
+.patch-impact-empty,.patch-impact-note,.patch-excerpt-empty{min-height:44px;display:flex;align-items:center}
+.patch-impact-row{display:grid;grid-template-columns:minmax(0,1fr) 6.5em;gap:6px;align-items:center;min-height:44px;width:100%;text-align:left;padding:6px 8px;border:1px solid var(--ln);border-radius:4px;background:var(--p1);color:var(--tx);font:700 11px/1.3 var(--mono)}
+.patch-impact-row.sel,.patch-impact-row[aria-pressed=true]{border-color:var(--sel)}
+.patch-impact-row small{display:block;color:var(--dim);font:600 10px/1.3 var(--mono)}
+.patch-impact-row .verdict{text-align:right;color:var(--preview);font-size:10px;letter-spacing:.04em}
+.patch-impact-row .verdict.bad{color:var(--program)}
+.patch-move-editors{min-height:53px;display:flex;flex-direction:column;gap:4px}
+.patch-move-row{gap:8px;align-items:center}
+.patch-move-row input{width:5.5rem}
+.patch-excerpt{min-width:0;min-height:180px;border:1px solid var(--ln);border-radius:4px;background:var(--p1);padding:8px;display:flex;flex-direction:column;gap:6px}
+.patch-excerpt-head{font:700 11px var(--mono);letter-spacing:.04em;color:var(--dim)}
+.patch-excerpt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(28px,1fr));gap:2px}
+.patch-excerpt-cell{min-height:28px;display:grid;place-items:center;border:1px solid #252f39;border-radius:2px;background:var(--p0);color:var(--dim);font:700 10px var(--mono)}
+.patch-excerpt-cell.mine{background:#1a2a3a;color:#cfe4ff;border-color:var(--sel)}
+.patch-excerpt-cell.taken{background:#1a2228;color:var(--tx)}
+.patch-excerpt-cell.clash,.patch-excerpt-cell.out{background:#4a1714;color:#ffb4ae;border-color:#7a2a24}
+.patch-excerpt-legend{margin-top:auto}
+.patch-native-problems{margin:0;padding-left:1.2em;color:var(--program);font:600 11px/1.4 var(--mono)}
+@media (max-width:900px){.patch-native-split{grid-template-columns:1fr}}
+
 @media (max-width:900px){.edit3,.lib,.setup2{grid-template-columns:1fr}.boards{grid-template-columns:1fr}}
 /* Action bars (SAVE, APPLY…): pinned to the bottom of the page while a long form or table scrolls under them. */
 .actbar{position:sticky;bottom:0;z-index:4;background:var(--p1);border-top:1px solid var(--ln);margin-top:12px;padding:10px 0 2px;box-shadow:0 -8px 12px -8px #0009}
