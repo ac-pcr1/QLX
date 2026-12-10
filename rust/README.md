@@ -55,6 +55,19 @@ wire, patch, groups, palettes, Companion keys and trigger log they end in. `test
 
 Differs: the binary prints "(Rust)" after the version on start-up. Everything a client can see is the same.
 
+## Look engine (Rust slice)
+
+`src/look/` is a Rust port of the Node look engine in `../src/look/` (params, profiles → DMX, show
+compile, resolve stack, and playback: fire / overlay / release / back / panic / GM / blackout). It
+loads `examples/sample-show.qlx.json` and matches the Node golden Day frame plus the core fade and
+preset tests. Still Node-only for now: FX (wave / chase / random), CIE xy gamut mapping, look HTTP
+server / OSC, and show-edit commands (record / undo).
+
+```
+cd rust
+cargo test look
+```
+
 ## Tests
 
 ```
@@ -62,6 +75,7 @@ cd rust
 cargo test
 ```
 
+- `src/look/`: look-engine unit tests (Node `test/look-engine.test.js` core slice)
 - `tests/engine.rs`: the engine tests from `test/engine.test.js`
 - `tests/peer.rs`: the two-copy failover tests from `test/peer.test.js`, on a fake clock
 - `tests/station.rs`: the station-profile tests from `test/station.test.js`
@@ -75,6 +89,7 @@ cargo test
 
 ## Source
 
+- `src/look/`: look engine (show files, resolve, DMX frames, playback) — see “Look engine” above
 - `src/engine.rs`: looks, fades, hits, on-air lockout, panic, CCT, sensor, shutoff, saved looks, priorities,
   the trigger log and tally settings
 - `src/rig.rs`, `src/rigedit.rs`: the patch, groups and palettes, and Setup's edits to them

@@ -1,0 +1,410 @@
+//! Resolver: home → base → overlays → manual/programmer → GM → safe (port of `src/look/resolve.js`).
+//! FX layer is skipped in this slice.
+
+use std::collections::HashMap;
+
+use super::params::{
+    class_of, class_time, cm_of, delay_of, is_strobe, lerp_param, progress, ParamClass,
+};
+use super::profile::slot_home;
+use super::show::{Entry, EntryVal, Show, Space};
+
+pub type FixState = HashMap<String, f64>;
+pub type SpaceState = HashMap<String, FixState>;
+
+#[derive(Debug, Clone, Default)]
+pub struct BaseRec {
+    pub look: Option<String>,
+    pub at: f64,
+    pub from: Option<SpaceState>,
+    pub fade: Option<f64>,
+    pub via: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct OverlayInst {
+    pub overlay: String,
+    pub at: f64,
+    pub p0: f64,
+    pub rel: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LayerEntry {
+    pub f: String,
+    pub p: String,
+    pub v: EntryVal,
+    pub at: Option<f64>,
+    pub from: Option<f64>,
+    pub t: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct GmRec {
+    pub level: f64,
+    pub from: f64,
+    pub at: f64,
+    pub time: f64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SpaceRuntime {
+    pub base: Option<BaseRec>,
+    pub prev: Option<Option<String>>,
+    pub overlays: Vec<OverlayInst>,
+    pub manual: Vec<LayerEntry>,
+    pub programmer: Vec<LayerEntry>,
+    pub on_air: bool,
+    pub gm: Option<GmRec>,
+    pub blackout: bool,
+    pub safe: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Runtime {
+    pub seq: u64,
+    pub spaces: HashMap<String, SpaceRuntime>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResolveOpts {
+    pub preview: bool,
+    pub masters: bool,
+    pub fx: bool,
+}
+
+impl Default for ResolveOpts {
+    fn default() -> Self {
+        Self {
+            preview: false,
+            masters: true,
+            fx: true,
+        }
+    }
+}
+
+pub fn entry_value(show: &Show, e: &Entry) -> Option<f64> {
+    match &e.v {
+        EntryVal::Num(n) => Some(*n),
+        EntryVal::Preset(id) => show
+            .presets
+            .get(id)
+            .and_then(|P| P.values.get(&e.f))
+            .and_then(|m| m.get(&e.p))
+            .copied(),
+    }
+}
+
+fn entry_value_layer(show: &Show, e: &LayerEntry) -> Option<f64> {
+    match &e.v {
+        EntryVal::Num(n) => Some(*n),
+        EntryVal::Preset(id) => show
+            .presets
+            .get(id)
+            .and_then(|P| P.values.get(&e.f))
+            .and_then(|m| m.get(&e.p))
+            .copied(),
+    }
+}
+
+fn apply_entries(show: &Show, state: &mut SpaceState, entries: &[Entry]) {
+    for e in entries {
+        let Some(v) = entry_value(show, e) else { continue };
+        let st = state.entry(e.f.clone()).or_default();
+        st.insert(e.p.clone(), v);
+        if let Some(cm) = cm_of(&e.p) {
+            // encode colour model as special key
+            st.insert("_cm".into(), cm_tag(cm));
+        }
+    }
+}
+
+fn cm_tag(cm: &str) -> f64 {
+    match cm {
+        "xy" => 1.0,
+        "hs" => 2.0,
+        "cct" => 3.0,
+        "emit" => 4.0,
+        _ => 0.0,
+    }
+}
+
+pub fn cm_from_tag(n: f64) -> Option<&'static str> {
+    match n as i32 {
+        1 => Some("xy"),
+        2 => Some("hs"),
+        3 => Some("cct"),
+        4 => Some("emit"),
+        _ => None,
+    }
+}
+
+fn copy_state(st: &SpaceState) -> SpaceState {
+    st.iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+pub fn home_state(show: &Show, S: &Space) -> SpaceState {
+    let mut st = SpaceState::new();
+    let pal = S
+        .home_palette
+        .as_ref()
+        .and_then(|id| show.presets.get(id))
+        .map(|p| &p.values);
+    for id in &S.fixtures {
+        let F = &show.fixtures[id];
+        let mut o = FixState::new();
+        let hp = pal.and_then(|p| p.get(id));
+        for p in &F.params {
+            if p == "x" || p == "y" {
+                if let Some(v) = hp.and_then(|h| h.get(p)) {
+                    o.insert(p.clone(), *v);
+                    o.insert("_cm".into(), cm_tag("xy"));
+                }
+                continue;
+            }
+            let v = hp
+                .and_then(|h| h.get(p))
+                .copied()
+                .unwrap_or_else(|| slot_home(&F.mode, p));
+            o.insert(p.clone(), v);
+        }
+        st.insert(id.clone(), o);
+    }
+    apply_entries(show, &mut st, &S.home);
+    st
+}
+
+pub fn look_target(show: &Show, S: &Space, look_id: Option<&str>) -> SpaceState {
+    let mut st = home_state(show, S);
+    if let Some(id) = look_id {
+        if let Some(L) = show.looks.get(id) {
+            apply_entries(show, &mut st, &L.entries);
+        }
+    }
+    st
+}
+
+pub fn base_state(show: &Show, S: &Space, base: Option<&BaseRec>, now: f64) -> SpaceState {
+    let look_id = base.and_then(|b| b.look.as_deref());
+    let target = look_target(show, S, look_id);
+    let Some(base) = base else {
+        return target;
+    };
+    let Some(from) = &base.from else {
+        return target;
+    };
+    let L = base.look.as_ref().and_then(|id| show.looks.get(id));
+    let override_timing = base.fade.map(|f| super::params::Timing {
+        intensity: super::params::TimingVal::Sec(f),
+        color: super::params::TimingVal::Sec(f),
+        other: super::params::TimingVal::Sec(f),
+        delay: L.and_then(|l| l.timing.as_ref()).and_then(|t| t.delay),
+    });
+    let timing = if override_timing.is_some() {
+        override_timing.as_ref()
+    } else {
+        L.and_then(|l| l.timing.as_ref())
+    };
+    let delay = delay_of(timing, Some(&S.fade));
+    let mut out = SpaceState::new();
+    for (f, tv) in &target {
+        let fv = from.get(f);
+        let mut o = FixState::new();
+        let mut moved = false;
+        for (p, &b) in tv {
+            if p == "_cm" {
+                continue;
+            }
+            let a = fv.and_then(|m| m.get(p)).copied().unwrap_or(b);
+            let t = class_time(timing, Some(&S.fade), class_of(p), b > a);
+            let k = progress(now, base.at, t, delay);
+            if k > 0.0 {
+                moved = true;
+            }
+            o.insert(p.clone(), lerp_param(p, a, b, k));
+        }
+        let cm = if moved {
+            tv.get("_cm").copied()
+        } else {
+            fv.and_then(|m| m.get("_cm").copied())
+                .or_else(|| tv.get("_cm").copied())
+        };
+        if let Some(c) = cm {
+            o.insert("_cm".into(), c);
+        }
+        out.insert(f.clone(), o);
+    }
+    out
+}
+
+pub fn base_duration(show: &Show, S: &Space, base: Option<&BaseRec>) -> f64 {
+    let Some(base) = base else {
+        return 0.0;
+    };
+    if base.from.is_none() {
+        return 0.0;
+    }
+    let L = base.look.as_ref().and_then(|id| show.looks.get(id));
+    let override_timing = base.fade.map(|f| super::params::Timing {
+        intensity: super::params::TimingVal::Sec(f),
+        color: super::params::TimingVal::Sec(f),
+        other: super::params::TimingVal::Sec(f),
+        delay: L.and_then(|l| l.timing.as_ref()).and_then(|t| t.delay),
+    });
+    let timing = if override_timing.is_some() {
+        override_timing.as_ref()
+    } else {
+        L.and_then(|l| l.timing.as_ref())
+    };
+    let mut t = 0.0_f64;
+    for cls in [ParamClass::Intensity, ParamClass::Color, ParamClass::Other] {
+        for rising in [true, false] {
+            t = t.max(class_time(timing, Some(&S.fade), cls, rising));
+        }
+    }
+    delay_of(timing, Some(&S.fade)) + t
+}
+
+pub fn overlay_release_at(O: &super::show::Overlay, inst: &OverlayInst) -> Option<f64> {
+    if let Some(r) = inst.rel {
+        return Some(r);
+    }
+    if let Some(hit) = &O.hit {
+        return Some(inst.at + ((1.0 - inst.p0) * O.inn + hit.hold) * 1000.0);
+    }
+    None
+}
+
+pub fn overlay_level(O: &super::show::Overlay, inst: &OverlayInst, now: f64) -> f64 {
+    let p0 = inst.p0;
+    let pin = |t: f64| p0 + (1.0 - p0) * progress(t, inst.at, (1.0 - p0) * O.inn, 0.0);
+    match overlay_release_at(O, inst) {
+        None => pin(now),
+        Some(r) if now < r => pin(now),
+        Some(r) => pin(r) * (1.0 - progress(now, r, O.out, 0.0)),
+    }
+}
+
+pub fn overlay_done(O: &super::show::Overlay, inst: &OverlayInst, now: f64) -> bool {
+    match overlay_release_at(O, inst) {
+        Some(r) => now >= r && progress(now, r, O.out, 0.0) >= 1.0,
+        None => false,
+    }
+}
+
+fn apply_overlays(show: &Show, state: &mut SpaceState, insts: &[OverlayInst], now: f64) {
+    let mut list: Vec<&OverlayInst> = insts.iter().collect();
+    list.sort_by(|a, b| {
+        let pa = show.overlays.get(&a.overlay).map(|o| o.priority).unwrap_or(0);
+        let pb = show.overlays.get(&b.overlay).map(|o| o.priority).unwrap_or(0);
+        pa.cmp(&pb)
+            .then(a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    for inst in list {
+        let Some(O) = show.overlays.get(&inst.overlay) else { continue };
+        let k = overlay_level(O, inst, now);
+        if k <= 0.0 {
+            continue;
+        }
+        for e in &O.entries {
+            let Some(v) = entry_value(show, e) else { continue };
+            let st = state.entry(e.f.clone()).or_default();
+            let u = st.get(&e.p).copied().unwrap_or(0.0);
+            let nv = if O.merge == "htp" && e.p == "intensity" {
+                u.max(v * k)
+            } else {
+                lerp_param(&e.p, u, v, k)
+            };
+            st.insert(e.p.clone(), nv);
+            if let Some(cm) = cm_of(&e.p) {
+                st.insert("_cm".into(), cm_tag(cm));
+            }
+        }
+    }
+}
+
+pub fn gm_level(rt: &SpaceRuntime, now: f64) -> f64 {
+    if rt.blackout {
+        return 0.0;
+    }
+    let Some(g) = &rt.gm else {
+        return 100.0;
+    };
+    lerp_param(
+        "intensity",
+        g.from,
+        g.level,
+        progress(now, g.at, g.time, 0.0),
+    )
+}
+
+fn apply_layer(show: &Show, st: &mut SpaceState, entries: &[LayerEntry], now: f64) {
+    for e in entries {
+        let Some(v) = entry_value_layer(show, e) else { continue };
+        let v = if e.from.is_some() && e.t.is_some() {
+            let from = e.from.unwrap();
+            let t = e.t.unwrap();
+            lerp_param(&e.p, from, v, progress(now, e.at.unwrap_or(0.0), t, 0.0))
+        } else {
+            v
+        };
+        let o = st.entry(e.f.clone()).or_default();
+        o.insert(e.p.clone(), v);
+        if let Some(cm) = cm_of(&e.p) {
+            o.insert("_cm".into(), cm_tag(cm));
+        }
+    }
+}
+
+pub fn resolve_space(
+    show: &Show,
+    S: &Space,
+    rt: &SpaceRuntime,
+    now: f64,
+    opts: &ResolveOpts,
+) -> SpaceState {
+    let mut st = copy_state(&base_state(show, S, rt.base.as_ref(), now));
+    apply_overlays(show, &mut st, &rt.overlays, now);
+    if !rt.manual.is_empty() {
+        apply_layer(show, &mut st, &rt.manual, now);
+    }
+    if !rt.programmer.is_empty() && (opts.preview || !rt.on_air) {
+        apply_layer(show, &mut st, &rt.programmer, now);
+    }
+    if !opts.masters {
+        return st;
+    }
+    let g = gm_level(rt, now);
+    if g < 100.0 {
+        for o in st.values_mut() {
+            if let Some(i) = o.get_mut("intensity") {
+                *i *= g / 100.0;
+            }
+        }
+    }
+    if rt.safe {
+        apply_entries(show, &mut st, &S.safe);
+    }
+    if rt.safe || show.output.strobe != "allow" {
+        for o in st.values_mut() {
+            o.retain(|p, _| !is_strobe(p));
+        }
+    }
+    st
+}
+
+pub fn resolve(
+    show: &Show,
+    runtime: &Runtime,
+    now: f64,
+    opts: &ResolveOpts,
+) -> HashMap<String, SpaceState> {
+    let mut out = HashMap::new();
+    for (id, S) in &show.spaces {
+        let rt = runtime.spaces.get(id).cloned().unwrap_or_default();
+        out.insert(id.clone(), resolve_space(show, S, &rt, now, opts));
+    }
+    out
+}

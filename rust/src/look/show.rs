@@ -1,0 +1,896 @@
+//! Show file compile (port of the core of `src/look/show.js` for sample-show parity).
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use indexmap::IndexMap;
+use serde_json::{Map, Value};
+
+use super::params::{range_of, Timing, TimingVal};
+use super::profile::{mode_params, norm_mode, Mode};
+
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub f: String,
+    pub p: String,
+    pub v: EntryVal,
+}
+
+#[derive(Debug, Clone)]
+pub enum EntryVal {
+    Num(f64),
+    Preset(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct UniverseMeta {
+    pub priority: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Space {
+    pub id: String,
+    pub name: String,
+    pub universes: IndexMap<u16, UniverseMeta>,
+    pub sync: Option<u16>,
+    pub fade: Timing,
+    pub back_fade: f64,
+    pub manual_on_take: String,
+    pub fixtures: Vec<String>,
+    pub home: Vec<Entry>,
+    pub safe: Vec<Entry>,
+    pub home_palette: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    pub id: String,
+    pub label: String,
+    pub profile: String,
+    pub space: String,
+    pub universe: u16,
+    pub address: u16,
+    pub also: Vec<(u16, u16)>,
+    pub mode: Mode,
+    pub params: HashSet<String>,
+    pub trim: HashMap<String, f64>,
+    pub curve: Curve,
+}
+
+#[derive(Debug, Clone)]
+pub enum Curve {
+    Linear,
+    S,
+    Square,
+    Log,
+    Points(Vec<(f64, f64)>),
+}
+
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub members: Vec<String>,
+    pub number: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Preset {
+    pub id: String,
+    pub name: String,
+    /// fixture id → param → value
+    pub values: HashMap<String, HashMap<String, f64>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Look {
+    pub id: String,
+    pub name: String,
+    pub space: String,
+    pub timing: Option<Timing>,
+    pub tags: Vec<String>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct OverlayHit {
+    pub hold: f64,
+    pub retrigger: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Overlay {
+    pub id: String,
+    pub name: String,
+    pub space: String,
+    pub priority: i64,
+    pub merge: String,
+    pub inn: f64,
+    pub out: f64,
+    pub exclusive: Option<String>,
+    pub hit: Option<OverlayHit>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct OutputCfg {
+    pub rate_hz: f64,
+    pub source_name: String,
+    pub priority: i64,
+    pub strobe: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Show {
+    pub name: String,
+    pub output: OutputCfg,
+    pub spaces: IndexMap<String, Space>,
+    pub fixtures: IndexMap<String, Fixture>,
+    pub groups: IndexMap<String, Group>,
+    pub presets: IndexMap<String, Preset>,
+    pub looks: IndexMap<String, Look>,
+    pub overlays: IndexMap<String, Overlay>,
+}
+
+pub struct ShowLoad {
+    pub show: Show,
+    pub doc: Value,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+fn is_obj(v: &Value) -> bool {
+    v.is_object()
+}
+
+fn num(v: &Value) -> Option<f64> {
+    v.as_f64().filter(|n| n.is_finite())
+}
+
+fn parse_timing(v: Option<&Value>) -> Timing {
+    let mut t = Timing {
+        intensity: TimingVal::Sec(3.0),
+        color: TimingVal::Sec(3.0),
+        other: TimingVal::Sec(3.0),
+        delay: Some(0.0),
+    };
+    let Some(obj) = v.and_then(|x| x.as_object()) else {
+        return t;
+    };
+    let parse_val = |key: &str| -> TimingVal {
+        match obj.get(key) {
+            None => TimingVal::Missing,
+            Some(Value::Number(n)) => TimingVal::Sec(n.as_f64().unwrap_or(0.0)),
+            Some(Value::Object(o)) => TimingVal::Split {
+                up: o.get("up").and_then(|x| x.as_f64()),
+                down: o.get("down").and_then(|x| x.as_f64()),
+            },
+            _ => TimingVal::Missing,
+        }
+    };
+    let inten = parse_val("intensity");
+    if !matches!(inten, TimingVal::Missing) {
+        t.intensity = inten;
+    }
+    let color = parse_val("color");
+    if !matches!(color, TimingVal::Missing) {
+        t.color = color;
+    }
+    let other = parse_val("other");
+    if !matches!(other, TimingVal::Missing) {
+        t.other = other;
+    }
+    if let Some(d) = obj.get("delay").and_then(|x| x.as_f64()) {
+        t.delay = Some(d);
+    }
+    t
+}
+
+fn parse_timing_opt(v: Option<&Value>) -> Option<Timing> {
+    v.filter(|x| x.is_object()).map(|x| {
+        let mut t = Timing::default();
+        let obj = x.as_object().unwrap();
+        let parse_val = |key: &str| -> TimingVal {
+            match obj.get(key) {
+                None => TimingVal::Missing,
+                Some(Value::Number(n)) => TimingVal::Sec(n.as_f64().unwrap_or(0.0)),
+                Some(Value::Object(o)) => TimingVal::Split {
+                    up: o.get("up").and_then(|x| x.as_f64()),
+                    down: o.get("down").and_then(|x| x.as_f64()),
+                },
+                _ => TimingVal::Missing,
+            }
+        };
+        t.intensity = parse_val("intensity");
+        t.color = parse_val("color");
+        t.other = parse_val("other");
+        t.delay = obj.get("delay").and_then(|x| x.as_f64());
+        t
+    })
+}
+
+fn section_items<'a>(
+    raw: &'a Value,
+    key: &str,
+    errors: &mut Vec<String>,
+) -> Vec<(&'a str, &'a Map<String, Value>)> {
+    let Some(sect) = raw.get(key) else {
+        return vec![];
+    };
+    let Some(obj) = sect.as_object() else {
+        errors.push(format!("\"{key}\" must be an object keyed by id"));
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for (id, v) in obj {
+        if id.starts_with('_') {
+            continue;
+        }
+        let Some(o) = v.as_object() else {
+            errors.push(format!("{key} \"{id}\" must be an object"));
+            continue;
+        };
+        out.push((id.as_str(), o));
+    }
+    out
+}
+
+/// Compile a raw show JSON value.
+pub fn load_show(raw: Value) -> ShowLoad {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    let doc = raw.clone();
+
+    let out_raw = raw.get("output").cloned().unwrap_or(Value::Object(Map::new()));
+    let mut output = OutputCfg {
+        rate_hz: 40.0,
+        source_name: "QLX".into(),
+        priority: 150,
+        strobe: "lock".into(),
+    };
+    if let Some(o) = out_raw.as_object() {
+        if let Some(v) = o.get("rateHz").and_then(|v| v.as_f64()) {
+            output.rate_hz = v;
+        }
+        if let Some(v) = o.get("sourceName").and_then(|v| v.as_str()) {
+            output.source_name = v.into();
+        }
+        if let Some(v) = o.get("priority").and_then(|v| v.as_i64()) {
+            output.priority = v;
+        }
+        if let Some(v) = o.get("strobe").and_then(|v| v.as_str()) {
+            output.strobe = v.into();
+        }
+    }
+    if output.strobe != "lock" && output.strobe != "allow" {
+        errors.push(format!("output.strobe must be \"lock\" or \"allow\""));
+    }
+
+    let mut show = Show {
+        name: raw
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Untitled")
+            .into(),
+        output,
+        spaces: IndexMap::new(),
+        fixtures: IndexMap::new(),
+        groups: IndexMap::new(),
+        presets: IndexMap::new(),
+        looks: IndexMap::new(),
+        overlays: IndexMap::new(),
+    };
+
+    let mut uni_owner: HashMap<u16, String> = HashMap::new();
+    let mut raw_home: HashMap<String, Value> = HashMap::new();
+    let mut raw_safe: HashMap<String, Value> = HashMap::new();
+    let mut raw_palette: HashMap<String, Option<String>> = HashMap::new();
+    let home_palette_global = raw
+        .get("homePalette")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    for (id, s) in section_items(&raw, "spaces", &mut errors) {
+        let mut unis = IndexMap::new();
+        let list: IndexMap<String, Value> = if let Some(arr) = s.get("universes").and_then(|v| v.as_array()) {
+            arr.iter()
+                .filter_map(|u| {
+                    let n = u.as_u64().or_else(|| u.as_i64().map(|i| i as u64))?;
+                    Some((n.to_string(), Value::Object(Map::new())))
+                })
+                .collect()
+        } else if let Some(obj) = s.get("universes").and_then(|v| v.as_object()) {
+            obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        } else {
+            IndexMap::new()
+        };
+        for (u, o) in &list {
+            let n: u16 = match u.parse() {
+                Ok(n) if (1..=63999).contains(&n) => n,
+                _ => {
+                    errors.push(format!("Space {id}: universe \"{u}\" must be 1..63999"));
+                    continue;
+                }
+            };
+            if let Some(prev) = uni_owner.insert(n, id.to_string()) {
+                errors.push(format!("Universe {n} is owned by both {prev} and {id}"));
+                continue;
+            }
+            let pr = o
+                .get("priority")
+                .and_then(|v| v.as_i64())
+                .or_else(|| s.get("priority").and_then(|v| v.as_i64()))
+                .unwrap_or(show.output.priority);
+            unis.insert(n, UniverseMeta { priority: pr });
+        }
+        if unis.is_empty() {
+            errors.push(format!("Space {id}: no universes"));
+        }
+        let fade = parse_timing(s.get("fade"));
+        let back_fade = s
+            .get("backFade")
+            .and_then(num)
+            .filter(|n| *n >= 0.0)
+            .unwrap_or(2.0);
+        let manual_on_take = s
+            .get("manualOnTake")
+            .and_then(|v| v.as_str())
+            .unwrap_or("clear")
+            .to_string();
+        let sync = s.get("sync").and_then(|v| v.as_u64()).map(|n| n as u16);
+        raw_home.insert(id.into(), s.get("home").cloned().unwrap_or(Value::Object(Map::new())));
+        raw_safe.insert(id.into(), s.get("safe").cloned().unwrap_or(Value::Object(Map::new())));
+        raw_palette.insert(
+            id.into(),
+            s.get("homePalette")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .or_else(|| home_palette_global.clone()),
+        );
+        show.spaces.insert(
+            id.into(),
+            Space {
+                id: id.into(),
+                name: s
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(id)
+                    .into(),
+                universes: unis,
+                sync,
+                fade,
+                back_fade,
+                manual_on_take,
+                fixtures: vec![],
+                home: vec![],
+                safe: vec![],
+                home_palette: None,
+            },
+        );
+    }
+    if show.spaces.is_empty() {
+        errors.push("No spaces".into());
+    }
+
+    let mut modes: HashMap<String, Mode> = HashMap::new();
+    for (id, p) in section_items(&raw, "profiles", &mut errors) {
+        let Some(ms) = p.get("modes").and_then(|v| v.as_object()) else {
+            errors.push(format!("Profile {id}: no modes"));
+            continue;
+        };
+        if ms.is_empty() {
+            errors.push(format!("Profile {id}: no modes"));
+            continue;
+        }
+        for (mid, m) in ms {
+            let (mode, errs) = norm_mode(m, &format!("Profile {id} mode {mid}"));
+            errors.extend(errs);
+            if let Some(mode) = mode {
+                modes.insert(format!("{id}\0{mid}"), mode);
+            }
+        }
+    }
+
+    for (id, f) in section_items(&raw, "fixtures", &mut errors) {
+        let profile = f.get("profile").and_then(|v| v.as_str()).unwrap_or("");
+        let mode_id = f.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(mode) = modes.get(&format!("{profile}\0{mode_id}")) else {
+            errors.push(format!("Fixture {id}: no profile \"{profile}\" mode \"{mode_id}\""));
+            continue;
+        };
+        let space = f.get("space").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(S) = show.spaces.get_mut(space) else {
+            errors.push(format!("Fixture {id}: no space \"{space}\""));
+            continue;
+        };
+        let u = f.get("universe").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let a = f.get("address").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        if !S.universes.contains_key(&u) {
+            errors.push(format!(
+                "Fixture {id}: universe {u} is not one of space {space}'s universes"
+            ));
+            continue;
+        }
+        if a < 1 || a as usize + mode.footprint as usize - 1 > 512 {
+            errors.push(format!(
+                "Fixture {id}: address {a} with footprint {} does not fit 1..512",
+                mode.footprint
+            ));
+            continue;
+        }
+        let mut trim = HashMap::new();
+        if let Some(t) = f.get("trim").and_then(|v| v.as_object()) {
+            for (p, v) in t {
+                if let Some(n) = num(v) {
+                    trim.insert(p.clone(), n);
+                } else {
+                    errors.push(format!("Fixture {id}: trim {p} must be a number"));
+                }
+            }
+        }
+        let curve = match f.get("curve") {
+            None => Curve::Linear,
+            Some(Value::String(s)) => match s.as_str() {
+                "linear" | "" => Curve::Linear,
+                "s" => Curve::S,
+                "square" => Curve::Square,
+                "log" => Curve::Log,
+                _ => Curve::Linear,
+            },
+            Some(Value::Array(arr)) => Curve::Points(
+                arr.iter()
+                    .filter_map(|pt| {
+                        let a = pt.as_array()?;
+                        Some((a[0].as_f64()?, a[1].as_f64()?))
+                    })
+                    .collect(),
+            ),
+            _ => Curve::Linear,
+        };
+        let params = mode_params(mode);
+        S.fixtures.push(id.into());
+        show.fixtures.insert(
+            id.into(),
+            Fixture {
+                id: id.into(),
+                label: f
+                    .get("label")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(id)
+                    .into(),
+                profile: profile.into(),
+                space: space.into(),
+                universe: u,
+                address: a,
+                also: vec![],
+                mode: mode.clone(),
+                params,
+                trim,
+                curve,
+            },
+        );
+    }
+
+    // Groups with nested expansion
+    let mut raw_groups: IndexMap<String, Vec<String>> = IndexMap::new();
+    let mut group_names: HashMap<String, String> = HashMap::new();
+    for (id, g) in section_items(&raw, "groups", &mut errors) {
+        if show.fixtures.contains_key(id) {
+            errors.push(format!("Group {id}: id is also a fixture id; targets share one name space"));
+            continue;
+        }
+        let members = g
+            .get("members")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|m| m.as_str().map(|s| s.to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        group_names.insert(
+            id.into(),
+            g.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+        );
+        raw_groups.insert(id.into(), members);
+    }
+
+    fn expand_group(
+        id: &str,
+        raw_groups: &IndexMap<String, Vec<String>>,
+        fixtures: &IndexMap<String, Fixture>,
+        seen: &mut Vec<String>,
+        errors: &mut Vec<String>,
+    ) -> Vec<String> {
+        if seen.contains(&id.to_string()) {
+            errors.push(format!("Group loop: {} > {id}", seen.join(" > ")));
+            return vec![];
+        }
+        seen.push(id.into());
+        let mut out = Vec::new();
+        if let Some(members) = raw_groups.get(id) {
+            for m in members {
+                if fixtures.contains_key(m) {
+                    out.push(m.clone());
+                } else if raw_groups.contains_key(m) {
+                    out.extend(expand_group(m, raw_groups, fixtures, seen, errors));
+                } else {
+                    errors.push(format!("Group {id}: no fixture or group \"{m}\""));
+                }
+            }
+        }
+        seen.pop();
+        let mut uniq = Vec::new();
+        for f in out {
+            if !uniq.contains(&f) {
+                uniq.push(f);
+            }
+        }
+        uniq
+    }
+
+    for id in raw_groups.keys().cloned().collect::<Vec<_>>() {
+        let members = expand_group(id.as_str(), &raw_groups, &show.fixtures, &mut vec![], &mut errors);
+        show.groups.insert(
+            id.clone(),
+            Group {
+                id: id.clone(),
+                name: group_names.get(&id).cloned().unwrap_or(id.clone()),
+                members,
+                number: None,
+            },
+        );
+    }
+
+    let target_fixtures = |t: &str, where_: &str, errors: &mut Vec<String>| -> Option<Vec<String>> {
+        if show.fixtures.contains_key(t) {
+            return Some(vec![t.into()]);
+        }
+        if let Some(g) = show.groups.get(t) {
+            return Some(g.members.clone());
+        }
+        errors.push(format!("{where_}: no fixture or group \"{t}\""));
+        None
+    };
+
+    // Presets
+    for (id, p) in section_items(&raw, "presets", &mut errors) {
+        let mut by_fix: HashMap<String, HashMap<String, f64>> = HashMap::new();
+        if let Some(profiles) = p.get("profiles").and_then(|v| v.as_object()) {
+            for (pid, ps) in profiles {
+                let Some(ps) = ps.as_object() else { continue };
+                let fx: Vec<_> = show
+                    .fixtures
+                    .values()
+                    .filter(|F| F.profile == *pid)
+                    .map(|F| F.id.clone())
+                    .collect();
+                for (param, v) in ps {
+                    let Some(n) = num(v) else {
+                        errors.push(format!("Preset {id}, profile {pid}.{param}: preset values must be numbers"));
+                        continue;
+                    };
+                    for fid in &fx {
+                        let F = &show.fixtures[fid];
+                        if F.params.contains(param) {
+                            by_fix.entry(fid.clone()).or_default().insert(param.clone(), n);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(values) = p.get("values").and_then(|v| v.as_object()) {
+            for (t, ps) in values {
+                let Some(fx) = target_fixtures(t, &format!("Preset {id}"), &mut errors) else {
+                    continue;
+                };
+                let Some(ps) = ps.as_object() else { continue };
+                let specific = show.fixtures.contains_key(t);
+                for (param, v) in ps {
+                    let Some(n) = num(v) else {
+                        errors.push(format!("Preset {id}, {t}.{param}: preset values must be numbers"));
+                        continue;
+                    };
+                    for f in &fx {
+                        let cur = by_fix.entry(f.clone()).or_default();
+                        let marker = format!("\0{param}");
+                        if specific || !cur.contains_key(&marker) {
+                            cur.insert(param.clone(), n);
+                            if specific {
+                                cur.insert(marker, 1.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for o in by_fix.values_mut() {
+            o.retain(|k, _| !k.starts_with('\0'));
+        }
+        show.presets.insert(
+            id.into(),
+            Preset {
+                id: id.into(),
+                name: p.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+                values: by_fix,
+            },
+        );
+    }
+
+    if let Some(hp) = &home_palette_global {
+        if !show.presets.contains_key(hp) {
+            errors.push(format!("homePalette: no preset \"{hp}\""));
+        }
+    }
+
+    let compile_set = |set: &Value,
+                       space_id: &str,
+                       where_: &str,
+                       excluded: Option<&HashSet<String>>,
+                       show: &Show,
+                       errors: &mut Vec<String>,
+                       warnings: &mut Vec<String>|
+     -> Vec<Entry> {
+        let mut group_e = Vec::new();
+        let mut fix_e = Vec::new();
+        let Some(obj) = set.as_object() else {
+            if !set.is_null() {
+                errors.push(format!("{where_}: set must be {{ target: {{ param: value }} }}"));
+            }
+            return vec![];
+        };
+        for (t, ps) in obj {
+            let Some(fx) = (if show.fixtures.contains_key(t) {
+                Some(vec![t.clone()])
+            } else if let Some(g) = show.groups.get(t) {
+                Some(g.members.clone())
+            } else {
+                errors.push(format!("{where_}: no fixture or group \"{t}\""));
+                None
+            }) else {
+                continue;
+            };
+            let out = if show.fixtures.contains_key(t) {
+                &mut fix_e
+            } else {
+                &mut group_e
+            };
+            let wrong: Vec<_> = fx
+                .iter()
+                .filter(|f| show.fixtures[*f].space != space_id)
+                .cloned()
+                .collect();
+            if !wrong.is_empty() {
+                errors.push(format!(
+                    "{where_}: {t} includes {}, which is not in space {space_id}",
+                    wrong.join(", ")
+                ));
+            }
+            let in_space: Vec<_> = fx
+                .into_iter()
+                .filter(|f| {
+                    show.fixtures[f].space == space_id
+                        && (show.fixtures.contains_key(t)
+                            || excluded.map(|e| !e.contains(f)).unwrap_or(true))
+                })
+                .collect();
+
+            if let Some(preset_id) = ps
+                .as_object()
+                .filter(|o| o.len() == 1 && o.contains_key("preset"))
+                .and_then(|o| o.get("preset"))
+                .and_then(|v| v.as_str())
+            {
+                let Some(P) = show.presets.get(preset_id) else {
+                    errors.push(format!("{where_}, {t}: no preset \"{preset_id}\""));
+                    continue;
+                };
+                for f in &in_space {
+                    if let Some(vals) = P.values.get(f) {
+                        for p in vals.keys() {
+                            out.push(Entry {
+                                f: f.clone(),
+                                p: p.clone(),
+                                v: EntryVal::Preset(preset_id.into()),
+                            });
+                        }
+                    }
+                }
+                continue;
+            }
+            let Some(ps) = ps.as_object() else {
+                errors.push(format!("{where_}, {t}: expected {{ param: value }}"));
+                continue;
+            };
+            for (p, v) in ps {
+                if let Some(preset_id) = v.get("preset").and_then(|x| x.as_str()) {
+                    if !show.presets.contains_key(preset_id) {
+                        errors.push(format!("{where_}, {t}.{p}: no preset \"{preset_id}\""));
+                        continue;
+                    }
+                    for f in &in_space {
+                        out.push(Entry {
+                            f: f.clone(),
+                            p: p.clone(),
+                            v: EntryVal::Preset(preset_id.into()),
+                        });
+                    }
+                } else if let Some(n) = num(v) {
+                    let (lo, hi) = range_of(p);
+                    if n < lo || n > hi {
+                        warnings.push(format!(
+                            "{where_}, {t}.{p}: {n} is outside {lo}..{hi} and will be clamped"
+                        ));
+                    }
+                    for f in &in_space {
+                        out.push(Entry {
+                            f: f.clone(),
+                            p: p.clone(),
+                            v: EntryVal::Num(n),
+                        });
+                    }
+                } else {
+                    errors.push(format!("{where_}, {t}.{p}: value must be a number or {{ \"preset\": id }}"));
+                }
+            }
+        }
+        group_e.extend(fix_e);
+        group_e
+    };
+
+    // Home / safe / palette on spaces
+    for (sid, S) in show.spaces.iter_mut() {
+        if let Some(Some(hp)) = raw_palette.get(sid) {
+            if show.presets.contains_key(hp) {
+                S.home_palette = Some(hp.clone());
+            }
+        }
+    }
+    // Need immutable show borrow for compile — collect home/safe after
+    let space_ids: Vec<String> = show.spaces.keys().cloned().collect();
+    for sid in space_ids {
+        let home_raw = raw_home.get(&sid).cloned().unwrap_or(Value::Object(Map::new()));
+        let safe_raw = raw_safe.get(&sid).cloned().unwrap_or(Value::Object(Map::new()));
+        let home = compile_set(
+            &home_raw,
+            &sid,
+            &format!("Space {sid} home"),
+            None,
+            &show,
+            &mut errors,
+            &mut warnings,
+        );
+        let safe = compile_set(
+            &safe_raw,
+            &sid,
+            &format!("Space {sid} safe"),
+            None,
+            &show,
+            &mut errors,
+            &mut warnings,
+        );
+        if let Some(S) = show.spaces.get_mut(&sid) {
+            S.home = home;
+            S.safe = safe;
+        }
+    }
+
+    for (id, L) in section_items(&raw, "looks", &mut errors) {
+        let space = L.get("space").and_then(|v| v.as_str()).unwrap_or("");
+        if !show.spaces.contains_key(space) {
+            errors.push(format!("Look {id}: no space \"{space}\""));
+            continue;
+        }
+        let set = L.get("set").cloned().unwrap_or(Value::Object(Map::new()));
+        let excl = L
+            .get("excludedChannels")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect::<HashSet<_>>()
+            });
+        let entries = compile_set(
+            &set,
+            space,
+            &format!("Look {id}"),
+            excl.as_ref(),
+            &show,
+            &mut errors,
+            &mut warnings,
+        );
+        let tags = L
+            .get("tags")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| t.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        show.looks.insert(
+            id.into(),
+            Look {
+                id: id.into(),
+                name: L.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+                space: space.into(),
+                timing: parse_timing_opt(L.get("timing")),
+                tags,
+                entries,
+            },
+        );
+    }
+
+    for (id, O) in section_items(&raw, "overlays", &mut errors) {
+        let space = O.get("space").and_then(|v| v.as_str()).unwrap_or("");
+        if !show.spaces.contains_key(space) {
+            errors.push(format!("Overlay {id}: no space \"{space}\""));
+            continue;
+        }
+        let merge = O
+            .get("merge")
+            .and_then(|v| v.as_str())
+            .unwrap_or("ltp")
+            .to_string();
+        let set = O.get("set").cloned().unwrap_or(Value::Object(Map::new()));
+        let excl = O
+            .get("excludedChannels")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect::<HashSet<_>>()
+            });
+        let entries = compile_set(
+            &set,
+            space,
+            &format!("Overlay {id}"),
+            excl.as_ref(),
+            &show,
+            &mut errors,
+            &mut warnings,
+        );
+        let hit = O.get("hit").and_then(|h| {
+            Some(OverlayHit {
+                hold: h.get("hold").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                retrigger: h
+                    .get("retrigger")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("restart")
+                    .into(),
+            })
+        });
+        show.overlays.insert(
+            id.into(),
+            Overlay {
+                id: id.into(),
+                name: O.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+                space: space.into(),
+                priority: O.get("priority").and_then(|v| v.as_i64()).unwrap_or(0),
+                merge,
+                inn: O.get("in").and_then(|v| v.as_f64()).unwrap_or(0.5),
+                out: O.get("out").and_then(|v| v.as_f64()).unwrap_or(1.0),
+                exclusive: O
+                    .get("exclusive")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                hit,
+                entries,
+            },
+        );
+    }
+
+    ShowLoad {
+        show,
+        doc,
+        errors,
+        warnings,
+    }
+}
+
+pub fn load_show_file(path: impl AsRef<Path>) -> Result<ShowLoad, String> {
+    let text = fs::read_to_string(path.as_ref()).map_err(|e| e.to_string())?;
+    let raw: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(load_show(raw))
+}
