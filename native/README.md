@@ -1,9 +1,10 @@
-# QLX native fixture-mode core
+# QLX native fixture-mode and Patch core
 
 This package ports the fixture-mode inspection contract from the committed
-QLX Look engine. It does not replace the existing Node app or `rust/` station
-controller. It is read-only: it does not allocate addresses, write a show or
-send lighting data.
+QLX Look engine and adds explicit Patch review/apply. It does not replace the
+existing Node app or `rust/` station controller. Profile inspection stays
+read-only. Patch apply mutates a show document only after a confirmed review;
+it never drives sACN.
 
 ## Linux development and inspection
 
@@ -18,6 +19,28 @@ cargo run --locked --manifest-path native/Cargo.toml --bin qlx-profile -- \
 `qlx-profile <mode.json>` also accepts a standalone raw mode. The CLI writes a
 JSON model and returns 0 for a clean mode, 1 for mode diagnostics, or 2 for
 an input, selection, or usage error.
+
+## Patch review and apply
+
+`qlx_native::patch` plans mode and placement changes (primary + `also`),
+blocks overlaps, universe boundaries, and stale confirmations, then commits
+atomically (revalidate → temp write → rename).
+
+```sh
+cargo run --locked --manifest-path native/Cargo.toml --bin qlx-patch -- \
+  review /tmp/show.qlx.json /tmp/request.json --session=setup
+cargo run --locked --manifest-path native/Cargo.toml --bin qlx-patch -- \
+  apply /tmp/show.qlx.json <token> --confirm --session=setup
+```
+
+`request.json` carries `profile`, `mode`, `draft_mode`, and optional
+`revision`, `mode_base`, `candidate`, and `moves`. Review returns a short-lived
+token only when the plan is clean and show validation passes. Apply without
+`--confirm`, with a used/expired token, or after the show fingerprint/`show_seq`
+changes, refuses and leaves the show untouched.
+
+Design Book Patch table UI (impact rows / address grid aligned to the profile
+builder board) is not part of this package yet.
 
 `qlx_native::profile::describe_mode` accepts native `slots` or legacy Eos
 `params`/`ranges`. It returns an ordered physical footprint and mappings with

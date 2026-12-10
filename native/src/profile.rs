@@ -46,7 +46,7 @@ pub struct AttributeSpec {
     pub home: Value,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Capability {
     #[serde(flatten)]
     pub spec: AttributeSpec,
@@ -114,7 +114,7 @@ pub struct PhysicalSlot {
     pub mappings: Vec<Mapping>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IssueSource {
     Runtime,
@@ -673,9 +673,9 @@ fn physical_slots(
                 );
             }
             let (home, home_source) = if let Some(home) = field(&slot.json, "home") {
-                if !home
+                if home
                     .as_f64()
-                    .is_some_and(|n| !(n < numeric(Some(&min)) || n > numeric(Some(&max))))
+                    .is_none_or(|n| n < numeric(Some(&min)) || n > numeric(Some(&max)))
                 {
                     diagnostics.push(
                         Authoring,
