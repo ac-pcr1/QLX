@@ -598,55 +598,102 @@
   }
 
   // ---------- shell ----------
+  // App chrome (KD-19): identity + modes stay in #top; live status uses a reserved #statrail so chips never
+  // reflow neighbors; view destinations live on #viewrail with Views ▾ / Tools ▾ overflow (tablet + phone).
   let built = false;
+  const modeLabel = { run: 'RUN', edit: 'EDIT', setup: 'SETUP' };
   const viewerIcon = () => {
     const a = h('a', { id: 'viewicon', class: 'viewicon', href: '/viewer', target: '_blank', title: 'VIEWER', 'aria-label': 'VIEWER', hidden: Q.about?.viewer !== true });
     a.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>';
     return a;
   };
+  const diagnosticsButton = (compact = false) => h('button', { id: 'linkchip', type: 'button', onclick: Q.toggleDiagnostics },
+    compact ? 'DIAG' : null);
+  const openViewsMenu = (anchor) => {
+    const diag = Q.page === 'diagnostics';
+    const locked = Q.mode === 'setup' && !Q.setupOk && !diag;
+    if (diag) {
+      Q.menu(anchor, [
+        { label: 'OVERVIEW', run: () => Q.pages.diagnostics?.selectTab?.(0) },
+        { label: 'sACN', run: () => Q.pages.diagnostics?.selectTab?.(1) },
+        { label: 'TRIGGER LOG', run: () => Q.pages.diagnostics?.selectTab?.(2) },
+        { label: 'EXIT DIAGNOSTICS', run: () => Q.toggleDiagnostics() },
+      ]);
+      return;
+    }
+    const pages = locked
+      ? [{ label: 'HELP', run: () => Q.help?.() }, { label: 'UNLOCK SETUP…', run: () => Q.go(NAV.setup[0][0]) }]
+      : NAV[Q.mode].map(([id, l]) => ({ label: l, run: () => Q.go(id) }));
+    Q.menu(anchor, pages);
+  };
+  const openToolsMenu = (anchor) => {
+    const items = [
+      { label: 'ABOUT', run: () => Q.go('about') },
+      { label: 'HELP', run: () => Q.help?.() },
+      ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
+      ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
+      { label: 'DESIGN GALLERY', run: () => { location.href = '/look/design-gallery/index.html'; } },
+      ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
+    ];
+    Q.menu(anchor, items);
+  };
+  const viewButtons = () => {
+    const diag = Q.page === 'diagnostics';
+    const locked = Q.mode === 'setup' && !Q.setupOk && !diag;
+    // Locked Setup keeps destinations listed (PIN still enforced server-side); HELP stays reachable.
+    const nav = diag ? [] : NAV[Q.mode];
+    const quickSetup = [['config', 'CONFIG'], ['patch', 'PATCH'], ['show', 'SHOW']];
+    const quick = Q.mode === 'setup' && !diag ? quickSetup : nav.slice(0, 3);
+    return { nav, quick, locked, diag };
+  };
   function build() {
     document.title = `QLX · ${Q.show.name}`;
     document.body.classList.toggle('phone', Q.phone);
     if (Q.phone && Q.pages.phone) {
-      // Phone: no modes, no page list, no command line. Space picker, link light and a way to the full panel.
+      // Phone Stage shell: intentional — no modes/cmd. Views ▾ / Tools cover the full catalog + side trips.
       const spaces = Q.show.spaces;
       document.body.replaceChildren(
-        h('div', { id: 'top' },
-          h('span', { class: 'appmark' }, 'QLX'),
-          spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
-            spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
-          h('div', { id: 'stat' }),
-          diagnosticsButton()),
+        h('div', { id: 'chrome' },
+          h('div', { id: 'top' },
+            h('span', { class: 'appmark' }, 'QLX'),
+            spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
+              spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+            diagnosticsButton(true),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS'),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'))),
         h('div', { id: 'page' }),
         compactFeedback());
       built = true;
       return;
     }
-    const nav = Q.mode === 'setup' && !Q.setupOk ? [] : NAV[Q.mode];
+    const { nav, quick } = viewButtons();
     document.body.replaceChildren(
-      h('div', { id: 'top', 'data-mode': Q.mode },
-        h('button', { class: 'appmark', id: 'aboutnav', title: 'ABOUT', onclick: () => Q.go('about') }, 'QLX'),
-        h('button', { class: 'showchip', id: 'showchip', title: 'SAVE AND HISTORY', onclick: () => openShow() },
-          h('b', {}, Q.show.name.toUpperCase()),
-          h('span', { class: 'ver', id: 'showver' }, 'v1'),
-          h('span', { class: 'pend', id: 'showpend' })),
-        h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
-          h('button', { class: Q.mode === id ? 'sel' : '', 'data-mode': id, title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
-        h('nav', { id: 'nav' }, nav.map(([id, l]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, l)),
-          h('button', { class: 'navlink', title: 'Help: commands, examples and keys (F1)', onclick: () => Q.help?.() }, 'HELP'),
-          Q.mode === 'setup' && Q.setupOk ? h('button', { class: 'lock', onclick: () => Q.lock() }, 'LOCK') : null),
-        viewerIcon(),
-        h('div', { id: 'stat' }),
-        diagnosticsButton(),
-        h('span', { id: 'panelclock', class: 'm dim' }),
-        Q.mode !== 'run' ? h('button', { id: 'savebtn', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null,
-        Q.mode === 'setup' && Q.setupOk ? h('span', { id: 'prog' }, 'SETUP') : null),
+      h('div', { id: 'chrome', 'data-mode': Q.mode },
+        h('div', { id: 'top', 'data-mode': Q.mode },
+          h('button', { class: 'appmark', id: 'aboutnav', title: 'ABOUT', onclick: () => Q.go('about') }, 'QLX'),
+          h('button', { class: 'showchip', id: 'showchip', title: 'SAVE AND HISTORY', onclick: () => openShow() },
+            h('b', {}, Q.show.name.toUpperCase()),
+            h('span', { class: 'ver', id: 'showver' }, 'v1'),
+            h('span', { class: 'pend', id: 'showpend' })),
+          h('div', { class: 'seg modes' }, [['run', 'RUN'], ['edit', 'EDIT'], ['setup', 'SETUP']].map(([id, l]) =>
+            h('button', { class: Q.mode === id ? 'sel' : '', 'data-mode': id, title: id === 'run' ? 'Playback; commands go to MANUAL' : id === 'edit' ? 'Looks, overlays, FX, groups, palettes; commands go to PROGRAMMER' : 'Config, triggers, TSL and patch (Setup PIN)', onclick: () => Q.setMode(id) }, l))),
+          diagnosticsButton(),
+          h('span', { id: 'panelclock', class: 'm dim' }),
+          Q.mode !== 'run' ? h('button', { id: 'savebtn', class: 'chrome-save', title: 'Save the show file now (Ctrl+S). Every change is also saved as it is made.', onclick: () => Q.saveShow() }, 'SAVE') : null),
+        h('div', { id: 'statrail', 'aria-label': 'Status' },
+          h('div', { id: 'stat' }),
+          viewerIcon()),
+        h('div', { id: 'viewrail' },
+          h('span', { class: 'crumb', id: 'viewcrumb', 'aria-live': 'polite' }),
+          h('nav', { id: 'nav', class: 'view-links' },
+            nav.map(([id, l]) => h('button', { 'data-p': id, 'data-full': '1', onclick: () => Q.go(id) }, l)),
+            quick.map(([id, l]) => h('button', { 'data-p': id, 'data-quick': '1', onclick: () => Q.go(id) }, l))),
+          h('div', { class: 'view-tools' },
+            h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', title: 'All views for this mode', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Save, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS')))),
       h('div', { id: 'page' }),
       cmdBar(), compactFeedback());
     built = true;
-  }
-  function diagnosticsButton() {
-    return h('button', { id: 'linkchip', type: 'button', onclick: Q.toggleDiagnostics });
   }
   function renderStat() {
     const el = $('#stat'); if (!el) return;
@@ -660,24 +707,41 @@
     const ver = $('#showver'), pend = $('#showpend');
     if (ver) ver.textContent = sv.ok === false ? 'NOT SAVED' : `v${sv.rev ?? 1}`;
     if (pend) pend.textContent = sv.ok !== false && sv.pending ? `+${sv.pending}` : '';
-    // replaceChildren prints null as the text "null", so drop the chips that are off.
-    el.replaceChildren(...[
-      air.length ? h('span', { class: 'tag air' }, `ON AIR ${air.join(' ')}`) : null,
-      safe.length ? h('span', { class: 'tag warn', title: 'SAFE: work lights over everything' }, `WORK LIGHTS ${safe.join(' ')}`) : null,
-      !ver && sv.ok === false ? h('span', { class: 'tag air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED') : null,
-      // The programmer keeps its values on every page until RECORD, CLEAR or RELEASE (AC, Dec 6): say so everywhere.
-      progFix ? h('span', { class: 'progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
+    // Reserved slots stay mounted (ghost when off) so the view rail does not shift when live tags change.
+    const airSlot = h('span', { class: 'stat-slot' + (air.length ? ' on air' : ' ghost'), title: air.length ? `ON AIR ${air.join(' ')}` : 'ON AIR off' },
+      air.length ? `ON AIR ${air.join(' ')}` : '— ON AIR');
+    const workSlot = h('span', { class: 'stat-slot' + (safe.length ? ' warn' : ' ghost'), title: safe.length ? 'SAFE: work lights over everything' : 'WORK LIGHTS off' },
+      safe.length ? `WORK ${safe.join(' ')}` : '— WORK');
+    const progSlot = progFix
+      ? h('span', { class: 'stat-slot on progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
         h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
-        h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×')) : null,
-      man ? h('span', { class: 'chipm' }, `M ${man}`) : null].filter(Boolean));
+        h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×'))
+      : h('span', { class: 'stat-slot ghost', title: 'Programmer empty' }, '— PROG');
+    const manSlot = h('span', { class: 'stat-slot' + (man ? ' on chipm' : ' ghost') }, man ? `M ${man}` : '— M');
+    const saveSlot = !ver && sv.ok === false
+      ? h('span', { class: 'stat-slot on air', title: 'The show file could not be written. SETUP > SHOW.' }, 'SHOW NOT SAVED')
+      : null;
+    el.replaceChildren(...[airSlot, workSlot, progSlot, manSlot, saveSlot].filter(Boolean));
     const chip = $('#linkchip'), active = Q.page === 'diagnostics';
-    const linkLabel = `${Q.connected ? 'LINK' : 'NO LINK'} · DIAGNOSTICS`;
-    if (chip.textContent !== linkLabel) chip.textContent = linkLabel;
-    chip.dataset.connected = String(Q.connected);
-    chip.setAttribute('aria-pressed', String(active));
-    chip.title = active ? 'Return to the previous panel' : 'Open Diagnostics';
+    if (chip) {
+      const compact = document.body.classList.contains('phone');
+      const linkLabel = compact ? (Q.connected ? '● LINK' : '● DIAG') : `${Q.connected ? 'LINK' : 'NO LINK'} · DIAGNOSTICS`;
+      if (chip.textContent !== linkLabel) chip.textContent = linkLabel;
+      chip.dataset.connected = String(Q.connected);
+      chip.setAttribute('aria-pressed', String(active));
+      chip.title = active ? 'Return to the previous panel' : 'Open Diagnostics';
+    }
     const clock = $('#panelclock');
     if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const crumb = $('#viewcrumb');
+    if (crumb) {
+      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
+      const view = Q.page === 'diagnostics' ? (Q.pages.diagnostics?.tabLabel?.() || 'OVERVIEW')
+        : Q.page === 'about' ? 'ABOUT'
+        : (NAV[Q.mode]?.find(([id]) => id === Q.page)?.[1] || String(Q.page).toUpperCase());
+      crumb.textContent = `${loc} / ${view}`;
+    }
+    for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
   }
   let pending = false, force = false;
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
@@ -690,9 +754,10 @@
     }
     document.body.classList.toggle('full', !!Q.full && !Q.phone && Q.mode === 'run' && Q.page === 'playback');
     paintFeedback();
-    for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
     $('#aboutnav')?.classList.toggle('upd', !!(Q.about?.update?.newer || Q.about?.update?.branchBehind));
     const view = $('#viewicon'); if (view) view.hidden = Q.about?.viewer !== true;
+    document.getElementById('chrome')?.setAttribute('data-mode', Q.mode);
+    document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
     const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];

@@ -9,6 +9,27 @@ button:active{transform:none}
 #top .appmark{font:700 15px var(--mono);letter-spacing:.12em;color:var(--sel)}
 /* One font for the whole panel: the console mono. Buttons, links and fields take it too. */
 body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:tabular-nums}
+/* KD-19 chrome stack: identity (#top) + reserved status (#statrail) + views (#viewrail). Fixed heights keep #page steady. */
+:root{--chrome-top:48px;--stat-rail:28px;--view-rail:44px;--cmd-h:86px;--chrome-h:calc(var(--chrome-top) + var(--stat-rail) + var(--view-rail))}
+#chrome{display:flex;flex-direction:column;flex:none;background:#07090b;border-bottom:1px solid var(--ln)}
+#chrome #top{border-bottom:0;height:var(--chrome-top)}
+#statrail{display:flex;align-items:center;gap:6px;min-height:var(--stat-rail);height:var(--stat-rail);padding:0 12px;border-bottom:1px solid var(--ln);overflow:hidden}
+#stat{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow:hidden}
+.stat-slot{flex:0 0 auto;max-width:11em;min-height:20px;padding:2px 6px;border:1px solid var(--ln);border-radius:3px;font:700 9px/1.35 var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-slot.ghost{opacity:.55}
+.stat-slot.on{color:var(--live);border-color:#3f6b52}
+.stat-slot.warn{color:var(--warn);border-color:#6f5a3f}
+.stat-slot.air{color:var(--air);border-color:#6b3a38}
+.stat-slot.progchip{display:inline-flex;align-items:center;gap:2px;max-width:14em;padding:0}
+.stat-slot .pc,.stat-slot .px{background:none;border:0;color:inherit;font:inherit;padding:2px 6px;cursor:pointer;min-height:0}
+.stat-slot .px{padding:2px 5px;opacity:.8}
+#viewrail{display:grid;grid-template-columns:minmax(72px,140px) minmax(0,1fr) max-content;align-items:center;gap:6px;min-height:var(--view-rail);height:var(--view-rail);padding:0 8px 0 12px}
+#viewrail .crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11px/1.35 var(--mono);color:var(--warn);letter-spacing:.04em}
+#viewrail .view-tools{display:flex;gap:4px;flex:none}
+.chrome-tool{min-height:32px;padding:0 10px;border:1px solid var(--ln);border-radius:4px;background:var(--p1);color:var(--tx);font:700 11px var(--mono);letter-spacing:.06em;white-space:nowrap;cursor:pointer}
+.chrome-tool[aria-expanded=true]{border-color:#7c6347;color:var(--warn)}
+#nav.view-links{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden}
+#nav.view-links button[data-quick="1"]{display:none}
 #top .appmark{background:none;border:0;padding:0;cursor:pointer}
 #aboutnav.upd::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:1px}
 .showchip{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;background:var(--p1);border:1px solid var(--ln);border-radius:6px;color:var(--tx);max-width:280px}
@@ -55,9 +76,14 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 .modes button.sel[data-mode="run"]{background:#2d8cff;border-color:#2d8cff;color:#fff}
 .modes button.sel[data-mode="edit"]{background:#f0b429;border-color:#f0b429;color:#111}
 .modes button.sel[data-mode="setup"]{background:#8b97a3;border-color:#8b97a3;color:#111}
-#top[data-mode="run"]{box-shadow:inset 0 -2px 0 #2d8cff}
-#top[data-mode="edit"]{box-shadow:inset 0 -2px 0 #f0b429}
-#top[data-mode="setup"]{box-shadow:inset 0 -2px 0 #8b97a3}
+#chrome[data-mode="run"],#top[data-mode="run"]{box-shadow:inset 0 -2px 0 #2d8cff}
+#chrome[data-mode="edit"],#top[data-mode="edit"]{box-shadow:inset 0 -2px 0 #f0b429}
+#chrome[data-mode="setup"],#top[data-mode="setup"]{box-shadow:inset 0 -2px 0 #8b97a3}
+#chrome{box-shadow:none}
+#chrome[data-mode="run"]{box-shadow:inset 0 -2px 0 #2d8cff}
+#chrome[data-mode="edit"]{box-shadow:inset 0 -2px 0 #f0b429}
+#chrome[data-mode="setup"]{box-shadow:inset 0 -2px 0 #8b97a3}
+#top[data-mode]{box-shadow:none}
 .tabs .hd{margin:0 8px 0 0}
 /* ONE / ADD / THRU are for a finger. A mouse already has click, Ctrl and Shift, so the desktop hides them. */
 .selmode{display:none}
@@ -81,7 +107,8 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px}
 #cmd #cmdspace{height:32px;max-width:160px;font:700 11px var(--mono)}
 #cmd .cmdrow{display:flex;align-items:center;gap:10px;min-width:0}
-#page{height:calc(100% - 48px - 86px)}
+#page{height:calc(100% - var(--chrome-h) - var(--cmd-h))}
+body.phone #chrome{--chrome-h:52px}
 #cmd #cmdlayer{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cmd #cmdlayer.onstage{color:var(--next)}
 #cmd #cmdlayer.manual{color:var(--hit)}
@@ -178,6 +205,15 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 .diag-warn{color:var(--warn)}
 .diag-monitor{display:block;width:100%;height:100%;border:0}
 @media(max-width:1100px){#panelclock{display:none}}
+/* Tablet: three quick views + Views ▾ / Tools ▾; full rail stays available via the menu. */
+@media(max-width:1199px){
+  #nav.view-links button[data-full="1"]{display:none}
+  #nav.view-links button[data-quick="1"]{display:inline-flex}
+  #viewrail{grid-template-columns:minmax(64px,120px) minmax(0,1fr) max-content}
+}
+@media(min-width:1200px){
+  #viewsbtn{display:none}
+}
 @media(pointer:coarse){#linkchip,.diag-header button{min-height:44px}}
 /* The shot grid gets the board width. Status and preview stay compact at every screen size. */
 .board .lk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
@@ -222,7 +258,7 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
    board follows the board's width (cqi), so one space on a 4K monitor reads from across the control room. */
 .fullbtn{font:600 11px var(--mono);letter-spacing:.08em}
 .fullstat{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
-body.full #top,body.full #cmd{display:none}
+body.full #chrome,body.full #cmd{display:none}
 body.full #page{height:calc(100% - var(--compact-feedback-height));overflow:hidden}
 body.full .playpage{height:100%;display:flex;flex-direction:column;padding:10px}
 body.full .playpage #pfilter{flex:0 0 auto;margin-bottom:10px}
@@ -581,7 +617,7 @@ table.t tr.refused td{color:#ff8a80}
 .form .actbar{margin-top:4px}
 .imphint p{margin:0 0 4px}
 @media print{.actbar{position:static;box-shadow:none}}
-@media print{#top,#cmd{display:none}#page{height:auto}}
+@media print{#chrome,#cmd{display:none}#page{height:auto}}
 .homepal{margin-top:14px}
 .palkinds{margin:0 0 8px;gap:6px}
 .palkinds button{border-radius:6px;background:transparent;border:1px solid var(--ln);color:var(--dim)}

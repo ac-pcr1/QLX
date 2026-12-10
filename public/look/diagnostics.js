@@ -124,6 +124,7 @@
     stopRefresh = renderOverview = null;
   }
 
+  let selectTabFn = null;
   Q.addPage('diagnostics', {
     mount(root) {
       const heading = h('h1', { class: 'hd' }, 'Diagnostics');
@@ -159,12 +160,16 @@
         else if (id === 'log') log(body);
         else body.append(h('iframe', { class: 'diag-monitor', src: '/sacn?embed=1', title: 'sACN Monitor' }));
       }
+      selectTabFn = select;
       bar.append(...buttons);
       select(activeTab);
     },
+    selectTab(index) { selectTabFn?.(index, true); },
+    tabLabel() { return TABS[activeTab]?.[1]?.toUpperCase() || 'OVERVIEW'; },
     render() { if (workspace?.isConnected) renderOverview?.(); },
     leave() {
       clearTab();
+      selectTabFn = null;
       workspace = null;
       if (Q.page !== 'diagnostics') activeTab = 0;
     },
