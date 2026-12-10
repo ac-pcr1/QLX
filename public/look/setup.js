@@ -7,7 +7,8 @@
 // TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
 // TSL:      the multiviewer tally (UMD) target per space.
 // PATCH:    a 512-address grid per universe and the fixtures on it. BY ADDRESS: type 6/14 and see the channel,
-//           or patch a channel onto that address when it is free.
+//           or patch a channel onto that address when it is free. Native qlx-patch review → confirm → apply
+//           fills the Design Book impact table and address excerpt (primary + also) without driving sACN.
 (() => {
   const Q = window.QLX;
   const { h, $ } = Q;
@@ -188,6 +189,11 @@
   const SPACE_HUE = [210, 168, 262, 28, 332, 145];
   // Fixture list: find filters rows in place (no redraw, so typing keeps focus) and keeps its text across redraws.
   let patchQ = '';
+  // Native Patch review state (Design Book impact table). Reserved space keeps neighbouring controls steady.
+  const patchNative = {
+    profile: '', mode: '', pick: null, token: null, review: null, status: '',
+    available: null, busy: false, moves: {}, focus: null,
+  };
   const filterRows = (table, q) => {
     let n = 0, all = 0;
     for (const tr of document.querySelectorAll(`#${table} tr[data-q]`)) { all++; const on = !q || tr.dataset.q.includes(q); tr.hidden = !on; if (on) n++; }
@@ -201,6 +207,238 @@
     return h('div', { class: 'row findrow' }, box, count);
   };
   const patchSort = Q.sorter('patch', { addr: Q.byNum(([, f]) => f.address), label: Q.byText(([id, f]) => f.label || id), profile: Q.byText(r => r[3]), ch: Q.byNum(r => r[2]) }, { key: 'addr', dir: 1 }, () => redrawPatch());
+  const cloneMode = mode => JSON.parse(JSON.stringify(mode || {}));
+  const moveKey = (id, index) => `${id}:${index}`;
+  const stagedMoves = () => Object.entries(patchNative.moves).map(([key, v]) => {
+    const [fixture, index] = key.split(':');
+    return { fixture, index: Number(index), universe: Number(v.universe), address: Number(v.address) };
+  }).filter(m => m.fixture && Number.isFinite(m.index) && Number.isFinite(m.universe) && Number.isFinite(m.address));
+  const impactVerdict = row => {
+    const issues = (row.placements || []).flatMap(p => p.issues || []);
+    if (!issues.length) return { label: 'FITS', bad: false };
+    const codes = [...new Set(issues.map(p => String(p.code || 'issue').toUpperCase()))];
+    return { label: codes[0] || 'BLOCKED', bad: true };
+  };
+  const sayPlace = (u, a, n) => `U${u}/${String(a).padStart(3, '0')}–${String(a + n - 1).padStart(3, '0')}`;
+  const buildNativePatch = (doc, profiles) => {
+    const catalog = Object.entries(profiles).filter(([id]) => id && !String(id).startsWith('_'))
+      .map(([id, p]) => ({
+        id,
+        name: p?.name || id,
+        modes: Object.keys(p?.modes || {}).filter(m => m && !String(m).startsWith('_')),
+      })).filter(p => p.modes.length);
+    if (!catalog.length) {
+      return h('div', { class: 'panel patch-native', id: 'patch-native' },
+        h('div', { class: 'hd' }, 'NATIVE PATCH REVIEW', h('span', { class: 'r dim' }, 'NO PROFILES')),
+        h('p', { class: 'dim m patch-native-status' }, 'Add a fixture profile before reviewing Patch.'));
+    }
+    if (!catalog.some(p => p.id === patchNative.profile)) patchNative.profile = catalog[0].id;
+    const entry = catalog.find(p => p.id === patchNative.profile) || catalog[0];
+    if (!entry.modes.includes(patchNative.mode)) patchNative.mode = entry.modes[0];
+    const profileSel = sel(patchNative.profile, catalog.map(p => [p.id, U(p.name || p.id)]), { id: 'npatch-profile', 'aria-label': 'Profile for native review' });
+    const modeSel = sel(patchNative.mode, entry.modes.map(m => [m, U(m)]), { id: 'npatch-mode', 'aria-label': 'Mode for native review' });
+    profileSel.addEventListener('change', () => {
+      patchNative.profile = profileSel.value;
+      patchNative.mode = '';
+      patchNative.token = null; patchNative.review = null; patchNative.moves = {}; patchNative.pick = null;
+      redrawPatch();
+    });
+    modeSel.addEventListener('change', () => {
+      patchNative.mode = modeSel.value;
+      patchNative.token = null; patchNative.review = null; patchNative.moves = {}; patchNative.pick = null;
+      redrawPatch();
+    });
+    const review = patchNative.review;
+    const affected = Array.isArray(review?.affected) ? review.affected : [];
+    const problems = Array.isArray(review?.problems) ? review.problems : [];
+    const blockers = affected.filter(row => impactVerdict(row).bad).length;
+    const status = h('p', {
+      class: 'dim m patch-native-status' + (problems.length ? ' bad' : ''),
+      role: 'status',
+      id: 'npatch-status',
+    }, patchNative.status
+      || (patchNative.available === false ? 'QLX-PATCH NOT INSTALLED IN THIS IMAGE'
+        : review
+          ? (review.ok
+            ? `REVIEW CLEAN · ${affected.length} AFFECTED · TOKEN READY`
+            : `REVIEW BLOCKED · ${problems.length || blockers} ISSUE${(problems.length || blockers) === 1 ? '' : 'S'}`)
+          : 'REVIEW A MODE TO FILL THE IMPACT TABLE. APPLY NEEDS A FRESH TOKEN AND CONFIRM.'));
+    const runReview = async () => {
+      if (patchNative.busy) return;
+      const modeDoc = profiles[patchNative.profile]?.modes?.[patchNative.mode];
+      if (!modeDoc) return Q.toast('PICK A PROFILE AND MODE', true);
+      patchNative.busy = true; patchNative.status = 'REVIEWING…'; redrawPatch();
+      try {
+        const data = await Q.call('POST', '/api/native/patch/review', {
+          profile: patchNative.profile,
+          mode: patchNative.mode,
+          draft_mode: cloneMode(modeDoc),
+          moves: stagedMoves(),
+          session: 'setup',
+        });
+        if (data?.setup === false) { patchNative.status = 'SETUP PIN'; Q.toast('SETUP PIN', true); return; }
+        if (data?.available === false) {
+          patchNative.available = false;
+          patchNative.review = null; patchNative.token = null;
+          patchNative.status = data.message || 'QLX-PATCH NOT INSTALLED';
+          return;
+        }
+        patchNative.available = true;
+        patchNative.review = {
+          ok: !!data.ok,
+          affected: data.affected || data.review?.affected || [],
+          problems: data.problems || data.review?.problems || [],
+          grid: data.grid || data.review?.grid || null,
+          footprint: data.footprint ?? data.review?.footprint ?? null,
+          changed: data.changed ?? data.review?.changed,
+        };
+        patchNative.token = data.ok ? (data.token || null) : null;
+        patchNative.status = '';
+        if (!data.ok && data.message && !patchNative.review.problems.length) {
+          patchNative.status = data.message;
+        }
+      } catch (error) {
+        patchNative.token = null; patchNative.review = null;
+        patchNative.status = error?.message || 'REVIEW FAILED';
+      } finally {
+        patchNative.busy = false; redrawPatch();
+      }
+    };
+    const runApply = async () => {
+      if (patchNative.busy || !patchNative.token) return;
+      if (!await Q.confirm(
+        `Apply native Patch for ${U(patchNative.profile)} / ${U(patchNative.mode)}? Revalidates the show, then writes atomically.`,
+        'APPLY PATCH',
+        true,
+      )) return;
+      patchNative.busy = true; patchNative.status = 'APPLYING…'; redrawPatch();
+      try {
+        const data = await Q.call('POST', '/api/native/patch/apply', {
+          token: patchNative.token,
+          confirm: true,
+          session: 'setup',
+        });
+        if (data?.setup === false) { patchNative.status = 'SETUP PIN'; Q.toast('SETUP PIN', true); return; }
+        if (!data?.ok) {
+          patchNative.token = null;
+          patchNative.status = data?.message || (data?.problems?.[0]?.message) || 'APPLY REFUSED';
+          Q.toast(patchNative.status, true);
+          return;
+        }
+        Q.doc = null;
+        patchNative.token = null; patchNative.review = null; patchNative.moves = {}; patchNative.pick = null;
+        patchNative.status = data.message || 'NATIVE PATCH APPLIED';
+        Q.toast(patchNative.status);
+      } catch (error) {
+        patchNative.status = error?.message || 'APPLY FAILED';
+        Q.toast(patchNative.status, true);
+      } finally {
+        patchNative.busy = false; redrawPatch();
+      }
+    };
+    const impactHead = h('div', { class: 'patch-impact-head' },
+      h('span', { class: 'caption' }, affected.length
+        ? `${affected.length} AFFECTED · ${blockers} BLOCKER${blockers === 1 ? '' : 'S'}`
+        : '0 AFFECTED'),
+      h('b', {}, affected.length ? 'CURRENT FIXTURES ON THIS MODE' : 'NO REVIEW YET'));
+    const impactList = h('div', { class: 'patch-impact-list', id: 'npatch-impact', 'aria-label': 'Affected fixture review' },
+      ...(affected.length ? affected.map(row => {
+        const verdict = impactVerdict(row);
+        const primary = row.placements?.[0];
+        const before = row.before?.[0];
+        const fp = primary?.footprint || review?.footprint || 1;
+        const also = (row.placements || []).length > 1 ? ' + ALSO' : '';
+        const from = before ? sayPlace(before.universe, before.address, fp) : '—';
+        const to = primary ? sayPlace(primary.universe, primary.address, fp) : '—';
+        return h('button', {
+          type: 'button',
+          class: 'patch-impact-row' + (patchNative.pick === row.id ? ' sel' : ''),
+          'aria-pressed': patchNative.pick === row.id ? 'true' : 'false',
+          'data-fixture': row.id,
+          onclick: () => { patchNative.pick = row.id; redrawPatch(); },
+        },
+          h('span', {},
+            h('b', {}, `#${U(row.id)} · ${U(row.label || row.id)}${row.candidate ? ' · NEW' : ''}`),
+            h('small', {}, `${from} → ${to}${also}`)),
+          h('span', { class: 'verdict' + (verdict.bad ? ' bad' : '') }, verdict.label));
+      }) : [h('div', { class: 'dim m patch-impact-empty' }, 'Run REVIEW to list primary and also placements.')]));
+    const picked = affected.find(row => row.id === patchNative.pick) || null;
+    const moveEditors = h('div', { class: 'patch-move-editors', id: 'npatch-moves' });
+    if (picked) {
+      moveEditors.append(
+        h('p', { class: 'dim m' }, `STAGE MOVES FOR #${U(picked.id)}. RE-REVIEW AFTER CHANGES.`),
+        ...(picked.placements || []).map(place => {
+          const key = moveKey(picked.id, place.index);
+          const staged = patchNative.moves[key];
+          const uBox = inp(staged?.universe ?? place.universe, { type: 'number', min: 1, 'aria-label': `Universe for ${picked.id} placement ${place.index}` });
+          const aBox = inp(staged?.address ?? place.address, { type: 'number', min: 1, max: 512, 'aria-label': `Address for ${picked.id} placement ${place.index}` });
+          const commit = () => {
+            patchNative.moves[key] = { universe: Number(uBox.value), address: Number(aBox.value) };
+            patchNative.token = null;
+            patchNative.focus = key;
+          };
+          uBox.addEventListener('change', commit);
+          aBox.addEventListener('change', commit);
+          return h('div', { class: 'row patch-move-row' },
+            h('span', { class: 'dim m' }, place.index === 0 ? 'PRIMARY' : `ALSO ${place.index}`),
+            uBox, aBox,
+            h('span', { class: 'dim m' }, `END ${place.end} · ${place.footprint} CH`));
+        }),
+      );
+    } else {
+      moveEditors.append(h('p', { class: 'dim m patch-impact-note' },
+        affected.length ? 'Select a fixture to stage primary or also address moves.' : 'Impact rows reserve this space after REVIEW.'));
+    }
+    const grid = review?.grid;
+    const excerpt = h('div', { class: 'patch-excerpt', 'aria-label': 'Patch address excerpt' });
+    if (grid?.cells?.length) {
+      excerpt.append(
+        h('div', { class: 'patch-excerpt-head' }, `U${grid.universe} · ${grid.start}–${grid.start + grid.cells.length - 1}${grid.fixture ? ` · #${U(grid.fixture)}` : ''}`),
+        h('div', { class: 'patch-excerpt-grid' }, ...grid.cells.map(cell => {
+          const owners = cell.owners || [];
+          const clash = owners.length > 1 || cell.out;
+          const mine = grid.fixture && owners.includes(grid.fixture);
+          return h('div', {
+            class: 'patch-excerpt-cell' + (mine ? ' mine' : owners.length ? ' taken' : '') + (clash ? ' clash' : '') + (cell.out ? ' out' : ''),
+            title: owners.length ? owners.join(', ') : 'FREE',
+          }, cell.offset != null ? String(cell.offset) : '·');
+        })),
+        h('div', { class: 'patch-excerpt-legend dim m' }, 'OFFSET ON FOCUS · TAKEN · CLASH / OUTSIDE'),
+      );
+    } else {
+      excerpt.append(h('div', { class: 'patch-excerpt-empty dim m' }, 'Address excerpt appears after REVIEW.'));
+    }
+    const problemList = problems.length
+      ? h('ul', { class: 'patch-native-problems' }, problems.slice(0, 8).map(p => h('li', {},
+        `${String(p.code || '').toUpperCase()}${p.fixture ? ` · #${U(p.fixture)}` : ''}: ${p.message || ''}`)))
+      : null;
+    const actions = h('div', { class: 'full row actbar' },
+      h('button', { class: 'on', type: 'button', disabled: patchNative.busy, onclick: runReview }, patchNative.busy && patchNative.status === 'REVIEWING…' ? 'REVIEWING…' : 'REVIEW'),
+      h('button', {
+        class: 'on', type: 'button',
+        disabled: patchNative.busy || !patchNative.token,
+        title: patchNative.token ? 'Confirm and apply the reviewed Patch' : 'Review must succeed before apply',
+        onclick: runApply,
+      }, 'CONFIRM APPLY'),
+      h('button', {
+        type: 'button',
+        disabled: patchNative.busy || (!patchNative.review && !Object.keys(patchNative.moves).length),
+        onclick: () => {
+          patchNative.token = null; patchNative.review = null; patchNative.moves = {}; patchNative.pick = null; patchNative.status = '';
+          redrawPatch();
+        },
+      }, 'CLEAR REVIEW'));
+    return h('div', { class: 'panel patch-native', id: 'patch-native' },
+      h('div', { class: 'hd' }, 'NATIVE PATCH REVIEW', h('span', { class: 'r dim' }, 'QLX-PATCH · NO SACN')),
+      h('div', { class: 'form patch-native-form' },
+        field('PROFILE', profileSel), field('MODE', modeSel),
+        h('div', { class: 'full' }, status),
+        h('div', { class: 'full patch-native-split' },
+          h('div', { class: 'patch-impact' }, impactHead, impactList, moveEditors),
+          excerpt),
+        problemList ? h('div', { class: 'full' }, problemList) : null,
+        actions));
+  };
   const redrawPatch = page('patch', async root => {
     {
       const doc = await Q.loadDoc();
@@ -519,6 +757,16 @@
       const rows = h('div', { class: 'prows', 'aria-hidden': 'true' }, ...Array.from({ length: 16 }, (_, i) => h('span', {}, String(i * 32 + 1))));
       const listAt = root.querySelector('#patchscroll')?.scrollTop || 0;
       const formAt = root.querySelector('#pform')?.scrollTop || 0;
+      const nativeAt = root.querySelector('#patch-native')?.scrollTop || 0;
+      // Prefer the selected fixture's profile/mode when the native review has no selection yet.
+      if (pick && doc.fixtures[pick] && !patchNative.review) {
+        const F = doc.fixtures[pick];
+        if (F.profile && profiles[F.profile]?.modes?.[F.mode]) {
+          if (!patchNative.profile) patchNative.profile = F.profile;
+          if (!patchNative.mode) patchNative.mode = F.mode;
+        }
+      }
+      const nativePanel = buildNativePatch(doc, profiles);
       root.replaceChildren(h('div', { class: 'pad patchpage' },
         h('div', { class: 'patchhead' },
           h('div', { class: 'row tabs' }, h('span', { class: 'hd' }, 'UNIVERSE'), unis.map(u => h('button', {
@@ -532,16 +780,28 @@
           h('div', { class: 'panel spacewash patchscroll', id: 'patchscroll', style: { '--sh': String(hueHere) } }, patchFind(), h('table', { class: 't', id: 'patchtab' },
             h('tr', {}, patchSort.head('addr', 'ADDR', 'bignum'), patchSort.head('label', 'CHANNEL'), patchSort.head('profile', 'PROFILE'), patchSort.head('ch', 'CH')),
             patchSort.apply(fixtures.map(([id, f]) => [id, f, footprint(f), U(profiles[f.profile]?.name || f.profile)])).map(([id, f, w, pname]) => h('tr', {
-              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => { pick = id; pinAddr = Number(f.address); newAt = null; redrawPatch(); } },
+              class: 'rowtap' + (id === pick ? ' sel' : ''), 'data-q': `${id} ${f.label || ''} ${f.address} ${pname} ${f.profile}`.toLowerCase(), onclick: () => {
+                pick = id; pinAddr = Number(f.address); newAt = null;
+                if (!patchNative.review) { patchNative.profile = f.profile || patchNative.profile; patchNative.mode = f.mode || patchNative.mode; }
+                redrawPatch();
+              } },
               h('td', { class: 'bignum' }, `${f.address}`), h('td', { class: 'rowname' }, U(id), f.label && U(f.label) !== U(id) ? h('span', { class: 'dim' }, `  ${U(f.label)}`) : ''), h('td', { class: 'dim' }, `${pname} ${U(f.mode)}`), h('td', { class: 'dim' }, `${w}`))))),
-          form)));
+          form),
+        nativePanel));
       const sc = root.querySelector('#patchscroll');
       if (sc) sc.scrollTop = listAt;
+      const nativeEl = root.querySelector('#patch-native');
+      if (nativeEl) nativeEl.scrollTop = nativeAt;
       const firstFree = slots.findIndex((v, i) => i > 0 && !v);
       edit(pick && doc.fixtures[pick] ? pick : null, newAt ?? (firstFree > 0 ? firstFree : 1));
       form.scrollTop = formAt;
       const focus = catchFocus === 'ch' ? chBox : catchFocus === 'addr' ? addrBox : null;
       if (focus) { focus.focus({ preventScroll: true }); const n = focus.value.length; focus.setSelectionRange?.(n, n); }
+      else if (patchNative.focus) {
+        const moveFocus = root.querySelector(`#npatch-moves input[aria-label*="${CSS.escape(patchNative.focus.split(':')[0])}"]`);
+        patchNative.focus = null;
+        moveFocus?.focus({ preventScroll: true });
+      }
     }
   });
 
