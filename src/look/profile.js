@@ -19,7 +19,7 @@
 //   { "footprint": 5, "params": [["Red", 1, 1], ["Color_Temperature", 4, 1]], "cct": { "min": 2700, "max": 6200 } }
 //   "ranges": { "<param name as in params>": { min, max, home, fixed, points } } gives a parameter the same
 //   options a native slot has (the Aputure profiles use it for their green/magenta and strobe bands).
-import { EMITTERS, rangeOf, clamp, HOME_DEFAULT } from './params.js';
+import { EMITTERS, PARAMS, parameterSpec, rangeOf, clamp, HOME_DEFAULT } from './params.js';
 import { gamutOf, xyFor } from './colour.js';
 
 const EOS_NAMES = {
@@ -30,50 +30,141 @@ const EOS_NAMES = {
   strobe: 'strobe', shutter_strobe: 'strobe',
 };
 const SLOT_OPTIONS = ['min', 'max', 'home', 'fixed', 'points', 'invert'];
+const UNIVERSE_SLOTS = 512;
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 // An Eos (or GDTF-style) parameter name as a look-engine parameter: Intens -> intensity, Color_Temperature -> cct.
-export const eosParam = name => EOS_NAMES[slug(name)] || slug(name);
+export const eosParam = name => {
+  const key = slug(name);
+  return Object.hasOwn(EOS_NAMES, key) ? EOS_NAMES[key] : key;
+};
 
-// One normalized mode: { footprint, slots: [{ param, ch, bits, fine, min, max, invert, home, fixed }], bicolour, cct }
-export function normMode(m, where = 'mode') {
-  const errors = [];
-  if (!m || typeof m !== 'object') return { mode: null, errors: [`${where}: not an object`] };
+function normalizeMode(m, where) {
+  const issues = [];
+  const issue = (code, message, fields = {}) => issues.push({ code, message: `${where}: ${message}`, ...fields });
+  if (!m || typeof m !== 'object') {
+    issue('mode-object', 'not an object');
+    return { mode: null, issues };
+  }
   let slots;
   if (Array.isArray(m.slots)) slots = m.slots.map(s => ({ ...s }));
   else if (Array.isArray(m.params)) {
-    slots = m.params.map(([name, ch, size]) => {
-      const p = EOS_NAMES[slug(name)] || slug(name);
+    slots = m.params.map((row, index) => {
+      if (!Array.isArray(row)) {
+        issue('legacy-slot', 'expected an Eos parameter tuple', { index });
+        return {};
+      }
+      const [name, ch, size] = row;
+      const p = eosParam(name);
       const s = { param: p, ch: Number(ch), bits: Number(size) === 2 ? 16 : 8 };
       if (p === 'cct') { s.min = m.cct?.min ?? 2700; s.max = m.cct?.max ?? 6500; }
       const r = m.ranges?.[name];
       if (r && typeof r === 'object') for (const k of SLOT_OPTIONS) if (r[k] != null) s[k] = r[k];
       return s;
     });
-  } else return { mode: null, errors: [`${where}: needs "slots" (or Eos-style "params")`] };
-  const footprint = Number(m.footprint) || Math.max(0, ...slots.map(s => (s.bits === 16 ? s.fine ?? s.ch + 1 : s.ch)));
+  } else {
+    issue('slot-list', 'needs "slots" (or Eos-style "params")');
+    return { mode: null, issues };
+  }
+  const footprint = Number(m.footprint) || slots.reduce((n, s) => Math.max(n, s.bits === 16 ? s.fine ?? s.ch + 1 : s.ch), 0);
   const used = new Map();
-  for (const s of slots) {
-    if (!s.param || typeof s.param !== 'string') errors.push(`${where}: a slot has no param`);
-    if (!Number.isInteger(s.ch) || s.ch < 1 || s.ch > footprint) errors.push(`${where}: slot ${s.param} ch ${s.ch} is outside 1..${footprint}`);
+  for (const [index, s] of slots.entries()) {
+    if (!s.param || typeof s.param !== 'string') issue('parameter-required', 'a slot has no param', { index, field: 'param' });
+    if (!Number.isInteger(s.ch) || s.ch < 1 || s.ch > footprint) issue('offset-range', `slot ${s.param} ch ${s.ch} is outside 1..${footprint}`, { index, offset: s.ch, field: 'ch' });
     s.bits = s.bits === 16 ? 16 : 8;
     if (s.bits === 16) s.fine = s.fine ?? s.ch + 1;
     if (s.min == null || s.max == null) { const [lo, hi] = rangeOf(s.param); s.min ??= lo; s.max ??= hi; }
     if (s.points != null) {
       const full = s.bits === 16 ? 65535 : 255, pts = s.points;
       if (!Array.isArray(pts) || pts.length < 2 || pts.some(q => !Array.isArray(q) || q.length !== 2 || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || q[1] < 0 || q[1] > full))
-        errors.push(`${where}: slot ${s.param} "points" needs two or more [value, DMX 0-${full}] pairs`);
-      else if (pts.some((q, i) => i && q[0] <= pts[i - 1][0])) errors.push(`${where}: slot ${s.param} "points" values must rise`);
+        issue('curve-points', `slot ${s.param} "points" needs two or more [value, DMX 0-${full}] pairs`, { index, offset: s.ch, field: 'points' });
+      else if (pts.some((q, i) => i && q[0] <= pts[i - 1][0])) issue('curve-order', `slot ${s.param} "points" values must rise`, { index, offset: s.ch, field: 'points' });
     }
-    for (const c of s.bits === 16 ? [s.ch, s.fine] : [s.ch]) {
-      if (used.has(c)) errors.push(`${where}: ch ${c} is used by both ${used.get(c)} and ${s.param}`);
+    for (const field of s.bits === 16 ? ['ch', 'fine'] : ['ch']) {
+      const c = s[field];
+      if (used.has(c)) issue('offset-conflict', `ch ${c} is used by both ${used.get(c)} and ${s.param}`, { index, offset: c, field });
       used.set(c, s.param);
     }
   }
   const mode = { footprint, slots, ...(m.bicolour ? { bicolour: { warm: +m.bicolour.warm, cool: +m.bicolour.cool } } : {}) };
   const has = p => slots.some(s => s.param === p);
-  if (mode.bicolour && !(has('warm') && has('cool'))) errors.push(`${where}: "bicolour" needs a warm and a cool slot`);
-  if ((has('warm') || has('cool')) && !mode.bicolour) errors.push(`${where}: warm/cool slots need "bicolour": { "warm": K, "cool": K }`);
-  return { mode, errors };
+  if (mode.bicolour && !(has('warm') && has('cool'))) issue('bicolour-slots', '"bicolour" needs a warm and a cool slot', { field: 'bicolour' });
+  if ((has('warm') || has('cool')) && !mode.bicolour) issue('bicolour-required', 'warm/cool slots need "bicolour": { "warm": K, "cool": K }', { field: 'bicolour' });
+  return { mode, issues };
+}
+
+// Keep the runtime contract and its diagnostics unchanged. The authoring
+// contract below shares normalization but can flag currently tolerated inputs.
+export function normMode(m, where = 'mode') {
+  const { mode, issues } = normalizeMode(m, where);
+  return { mode, errors: issues.map(i => i.message) };
+}
+
+export const profileAttributes = () => [...PARAMS, 'warm', 'cool'].map(parameterSpec);
+
+// Inspect a *raw* native or Eos mode. Offsets are physical positions within the
+// mode, never universe addresses. `index` points back to its source array so
+// callers can edit raw data without reserializing away legacy fields.
+export function describeMode(raw, where = 'mode') {
+  const { mode, issues } = normalizeMode(raw, where);
+  for (const i of issues) i.source = 'runtime';
+  if (!mode) return { footprint: null, slots: [], attributes: [], issues };
+  const { footprint } = mode;
+  const issue = (code, message, fields = {}) => issues.push({ code, source: 'authoring', message: `${where}: ${message}`, ...fields });
+  const validFootprint = Number.isInteger(footprint) && footprint >= 1 && footprint <= UNIVERSE_SLOTS;
+  if (!validFootprint || (raw.footprint != null && (!Number.isInteger(Number(raw.footprint)) || Number(raw.footprint) < 1)))
+    issue('footprint-range', `footprint must be a whole number from 1 to ${UNIVERSE_SLOTS}`, { field: 'footprint' });
+  const slots = validFootprint ? Array.from({ length: footprint }, (_, index) => ({ offset: index + 1, role: 'reserved', mappings: [] })) : [];
+  const byAttribute = new Map();
+  const add = (offset, role, mapping) => {
+    const slot = Number.isInteger(offset) && slots[offset - 1];
+    if (!slot) return;
+    slot.mappings.push({ ...mapping, role });
+    slot.role = slot.mappings.length === 1 ? role : 'conflict';
+  };
+  for (const [index, s] of mode.slots.entries()) {
+    if (typeof s.param !== 'string' || !s.param) continue;
+    const spec = parameterSpec(s.param);
+    const fields = { index, offset: s.ch };
+    if (s.bits === 16 && (!Number.isInteger(s.fine) || s.fine < 1 || s.fine > footprint))
+      issue('fine-range', `slot ${s.param} fine offset must fit in 1..${footprint}`, { ...fields, field: 'fine' });
+    const mapping = { index, param: s.param, coarse: s.ch };
+    if (s.fixed != null) {
+      if (s.bits === 16 || !Number.isInteger(s.fixed) || s.fixed < 0 || s.fixed > 255)
+        issue('fixed-byte', `slot ${s.param} fixed must be a single DMX byte (0–255)`, { ...fields, field: 'fixed' });
+      add(s.ch, 'fixed', { ...mapping, bits: 8, fixed: s.fixed });
+      continue; // renderer writes only the coarse byte for a fixed slot
+    }
+    if (!Number.isFinite(s.min) || !Number.isFinite(s.max) || s.min > s.max)
+      issue('parameter-range', `slot ${s.param} needs a finite, ordered range`, { ...fields, field: 'range' });
+    if (s.home != null && (!Number.isFinite(s.home) || s.home < s.min || s.home > s.max))
+      issue('parameter-home', `slot ${s.param} explicit home must be inside its range`, { ...fields, field: 'home' });
+    const home = s.home ?? spec.home ?? s.min;
+    const encoded = { ...mapping, bits: s.bits, ...(s.bits === 16 ? { fine: s.fine } : {}), unit: spec.unit,
+      min: s.min, max: s.max, home, homeSource: s.home != null ? 'slot' : spec.home != null ? 'parameter' : 'range-minimum',
+      ...(s.invert != null ? { invert: s.invert } : {}), ...(s.points != null ? { points: structuredClone(s.points) } : {}) };
+    add(s.ch, s.bits === 16 ? 'coarse' : 'mapped', encoded);
+    if (s.bits === 16) add(s.fine, 'fine', encoded);
+    if (!byAttribute.has(s.param)) byAttribute.set(s.param, []);
+    byAttribute.get(s.param).push(encoded);
+  }
+  if (mode.bicolour && (!Number.isFinite(mode.bicolour.warm) || !Number.isFinite(mode.bicolour.cool) ||
+      mode.bicolour.warm <= 0 || mode.bicolour.cool <= mode.bicolour.warm))
+    issue('bicolour-range', 'warm/cool endpoints must be positive and ordered in Kelvin', { field: 'bicolour' });
+  const attributes = [...modeParams(mode)].map(id => {
+    const mapped = byAttribute.get(id) || [];
+    const spec = parameterSpec(id);
+    const first = mapped[0];
+    const sameRange = first && mapped.every(s => s.min === first.min && s.max === first.max);
+    const sameHome = first && mapped.every(s => s.home === first.home);
+    const mixedCct = id === 'cct' && !first && mode.bicolour;
+    return { ...spec,
+      ...(sameRange ? { min: first.min, max: first.max } : mixedCct ? { min: Math.min(mixedCct.warm, mixedCct.cool), max: Math.max(mixedCct.warm, mixedCct.cool) } : {}),
+      ...(sameHome ? { home: first.home } : {}),
+      offsets: mapped.map(s => s.coarse).sort((a, b) => a - b),
+      derived: !first,
+    };
+  });
+  return { footprint, slots, attributes, issues };
 }
 
 // The parameters a mode understands, for validation ("look sets hue on a dimmer").
@@ -98,7 +189,7 @@ export function gamut(mode) {
 // Where a fixture rests when nothing sets a parameter.
 export function slotHome(mode, p) {
   const s = mode.slots.find(x => x.param === p && x.home != null);
-  return s ? s.home : HOME_DEFAULT[p] ?? 0;
+  return s ? s.home : (Object.hasOwn(HOME_DEFAULT, p) ? HOME_DEFAULT[p] : 0);
 }
 
 // Kelvin to normalized RGB (0..1, max channel 1). Tanner Helland's fit; good enough to tint RGB units, and
@@ -196,7 +287,7 @@ export function renderFixture(mode, values, data, address) {
     if (s.param === 'intensity') v = I;
     else if (bi && (s.param === 'warm' || s.param === 'cool')) v = bi[s.param];
     else if (em && s.param in em) v = em[s.param] * scale;
-    else v = values[s.param] ?? s.home ?? HOME_DEFAULT[s.param] ?? s.min;
+    else v = values[s.param] ?? s.home ?? (Object.hasOwn(HOME_DEFAULT, s.param) ? HOME_DEFAULT[s.param] : s.min);
     writeSlot(data, base, s, v);
   }
 }
