@@ -1,0 +1,98 @@
+{
+  "_about": "DRAFT, UNCONFIRMED. Cineo fixture packs. HS2 Wave 1-channel and 3-channel DMX from the HS2 Wave User Guide (RDM450 power supply). Matchbox, Standard, and Triton are stub models (patchable:false) until published channel charts are added.",
+  "status": "unconfirmed",
+  "models": {
+    "HS2 Wave": {
+      "kind": "remote phosphor soft light (RDM450 Wave PSU)",
+      "types": [
+        "cineo_hs2_1ch",
+        "cineo_hs2_3ch"
+      ]
+    },
+    "Matchbox": {
+      "kind": "stub — channel chart unknown",
+      "types": [
+        "cineo_matchbox_unknown"
+      ]
+    },
+    "Standard": {
+      "kind": "stub — channel chart unknown",
+      "types": [
+        "cineo_standard_unknown"
+      ]
+    },
+    "Triton": {
+      "kind": "stub — channel chart unknown",
+      "types": [
+        "cineo_triton_unknown"
+      ]
+    }
+  },
+  "sources": [
+    "https://www.bhphotovideo.com/lit_files/326137.pdf (Cineo HS2 Wave User Guide Rev 1.1, Oct 2016: Local / 1-Channel DMX / 3-Channel DMX left+right+fine; RDM450)",
+    "https://www.bhphotovideo.com/lit_files/307649.pdf (HS2 lamphead / RDM450 features sheet)"
+  ],
+  "types": {
+    "cineo_hs2_1ch": {
+      "model": "Cineo HS2 Wave / RDM450, 1-Channel DMX (1 ch)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "HS2 Wave User Guide Rev 1.1",
+      "_note": "Entire fixture on one address; 0-255 = 0-100%. Values 0 and 255 switch instantly (strobe); 1-254 use dimming hysteresis."
+    },
+    "cineo_hs2_3ch": {
+      "model": "Cineo HS2 Wave / RDM450, 3-Channel DMX (3 ch: left, right, fine)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Right_Intensity",
+          2,
+          1,
+          1
+        ],
+        [
+          "Fine",
+          3,
+          1,
+          5
+        ]
+      ],
+      "source": "HS2 Wave User Guide Rev 1.1",
+      "_note": "Ch 1 = left mixing chamber, ch 2 = right, ch 3 = fine dimming (precision in the low end). Display shows the left-side start address."
+    },
+    "cineo_matchbox_unknown": {
+      "model": "Cineo Matchbox (channel layout unknown)",
+      "footprint": null,
+      "params": null,
+      "patchable": false,
+      "_note": "Stub for manufacturer library lookup. Add DMX chart when available."
+    },
+    "cineo_standard_unknown": {
+      "model": "Cineo Standard (channel layout unknown)",
+      "footprint": null,
+      "params": null,
+      "patchable": false,
+      "_note": "Stub for manufacturer library lookup. Add DMX chart when available."
+    },
+    "cineo_triton_unknown": {
+      "model": "Cineo Triton (channel layout unknown)",
+      "footprint": null,
+      "params": null,
+      "patchable": false,
+      "_note": "Stub for manufacturer library lookup. Add DMX chart when available."
+    }
+  }
+}

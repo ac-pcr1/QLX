@@ -1,0 +1,1733 @@
+{
+  "_about": "DRAFT, UNCONFIRMED. ETC LED fixture packs from published DMX/RDM personality charts (Series 3 / Desire Fresnel user manuals, ColorSource Spot/PAR install guides + OFL, Selador Desire Series quick guide). Layouts are the maker's; none has been checked on a light here yet. ColorSource CYC is deferred until a dedicated channel chart is pulled (PAR/Spot family charts are included). Plus-7 Desire profiles omitted.",
+  "status": "unconfirmed",
+  "models": {
+    "Source Four LED Series 3 Lustr X8": {
+      "kind": "full colour LED ellipsoidal (Lustr X8)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelIds": {
+          "S4LEDS3L": 1280,
+          "S4LEDS3LS": 1280
+        }
+      },
+      "types": [
+        "etc_led_lustr_direct",
+        "etc_led_expanded",
+        "etc_led_studio",
+        "etc_led_rgb",
+        "etc_led_1ch",
+        "etc_led_hsic",
+        "etc_led_expanded16",
+        "etc_led_studio16",
+        "etc_led_hsic16",
+        "etc_led_lustr_direct16"
+      ]
+    },
+    "Source Four LED Series 3 Daylight HDR": {
+      "kind": "daylight LED ellipsoidal (Daylight HDR)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelIds": {
+          "S4LEDS3D": 1281,
+          "S4LEDS3DS": 1281
+        }
+      },
+      "types": [
+        "etc_led_daylight_direct",
+        "etc_led_expanded",
+        "etc_led_studio",
+        "etc_led_rgb",
+        "etc_led_1ch",
+        "etc_led_hsic",
+        "etc_led_expanded16",
+        "etc_led_studio16",
+        "etc_led_hsic16",
+        "etc_led_daylight_direct16"
+      ]
+    },
+    "Desire Fresnel": {
+      "kind": "full colour LED fresnel",
+      "types": [
+        "etc_led_lustr_direct",
+        "etc_led_expanded",
+        "etc_led_studio",
+        "etc_led_rgb",
+        "etc_led_1ch",
+        "etc_led_hsic",
+        "etc_led_lustr_direct16",
+        "etc_led_expanded16",
+        "etc_led_studio16",
+        "etc_led_hsic16"
+      ]
+    },
+    "ColorSource Spot": {
+      "kind": "LED ellipsoidal (RGB-L)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelId": 517
+      },
+      "types": [
+        "etc_colorsource_5ch",
+        "etc_colorsource_direct",
+        "etc_colorsource_1ch",
+        "etc_colorsource_rgb"
+      ]
+    },
+    "ColorSource Spot Deep Blue": {
+      "kind": "LED ellipsoidal (RGB-L Deep Blue)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelId": 518
+      },
+      "types": [
+        "etc_colorsource_db_5ch",
+        "etc_colorsource_db_direct",
+        "etc_colorsource_1ch",
+        "etc_colorsource_db_rgb"
+      ]
+    },
+    "ColorSource PAR": {
+      "kind": "LED PAR (RGB-L)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelId": 513
+      },
+      "types": [
+        "etc_colorsource_5ch",
+        "etc_colorsource_direct",
+        "etc_colorsource_1ch",
+        "etc_colorsource_rgb"
+      ]
+    },
+    "ColorSource PAR Deep Blue": {
+      "kind": "LED PAR (RGB-L Deep Blue)",
+      "rdm": {
+        "manufacturerId": 25972,
+        "modelId": 514
+      },
+      "types": [
+        "etc_colorsource_db_5ch",
+        "etc_colorsource_db_direct",
+        "etc_colorsource_1ch",
+        "etc_colorsource_db_rgb"
+      ]
+    },
+    "Selador Desire D40 / D40XT": {
+      "kind": "LED wash (Vivid / Lustr+ / Fire / Ice / Studio HD)",
+      "types": [
+        "etc_desire_d40_direct",
+        "etc_desire_d40_hsi",
+        "etc_desire_d40_hsic",
+        "etc_desire_d40_studio"
+      ]
+    },
+    "Selador Desire D60 / D60X": {
+      "kind": "LED wash (Vivid / Lustr+ / Fire / Ice / Studio HD)",
+      "types": [
+        "etc_desire_d60_direct",
+        "etc_desire_d60_hsi",
+        "etc_desire_d60_hsic",
+        "etc_desire_d60_studio"
+      ]
+    }
+  },
+  "sources": [
+    "https://ltb.no/media/multicase/documents/etc/series%203%20og%202/s4_led_series3_v1.4.0_usermanual_reva.pdf (Source Four LED Series 3 User Manual v1.4.0: Direct/Expanded/Studio/3 Ch RGB/1 Ch/HSIC + 16-bit variants; RDM IDs 1-10; CCT/tint/tuning tables)",
+    "https://open-fixture-library.org/etc/source-four-led-series-3-lustr-x8 (OFL Source Four LED Series 3 Lustr X8 modes)",
+    "https://glmedia.tech/downloads/documentacion/a4e393f7b220/desire-fresnel-manual-1-4-0.pdf (Desire Fresnel User Manual v1.4.0: same 8-bit mode family as Series 3 Lustr X8)",
+    "https://www.grandstage.com/assets/images/Rental%20Manuals/Manual%20-%20ColorSource%20Spot.pdf (ColorSource Spot v1.7/v3.0 Installation Guide: 5ch/dir/1ch/rgb; RDM manuf 0x6574; personalities 1-4; model IDs 0x0205 / 0x0206 Deep Blue)",
+    "https://open-fixture-library.org/etc/colorsource-spot (OFL ColorSource Spot)",
+    "https://open-fixture-library.org/etc/colorsource-par (OFL ColorSource PAR: same four personalities as Spot)",
+    "https://open-fixture-library.org/etc/colorsource-par-deep-blue (OFL ColorSource PAR Deep Blue: Indigo on ch 4)",
+    "https://www.lightmoves.com.au/downloads/Documentation/ETC/Desire%20Series%20Quick%20Guide%20%28v1.8.1%20revA%29.pdf (Desire Fixture Series v1.8.1 Quick Guide: D40/D60 Direct, HSI, HSIC, Studio)"
+  ],
+  "types": {
+    "etc_led_lustr_direct": {
+      "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct (12 ch, RDM ID 1)",
+      "footprint": 12,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 1
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Deep_Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Red",
+          3,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          4,
+          1,
+          3
+        ],
+        [
+          "Lime",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Cyan",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          8,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          9,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          10,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          11,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          12,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0; OFL Lustr X8"
+    },
+    "etc_led_daylight_direct": {
+      "model": "ETC Source Four LED Series 3 Daylight HDR, Direct (10 ch, RDM ID 1)",
+      "footprint": 10,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 1
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Deep_Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Red",
+          3,
+          1,
+          3
+        ],
+        [
+          "Mint",
+          4,
+          1,
+          3
+        ],
+        [
+          "Cyan",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          6,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          7,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          8,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          9,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          10,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 User Manual v1.4.0 Direct (Daylight HDR)"
+    },
+    "etc_led_expanded": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded (11 ch, RDM ID 2)",
+      "footprint": 11,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 2
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Tuning",
+          4,
+          1,
+          5
+        ],
+        [
+          "Mix",
+          5,
+          1,
+          5
+        ],
+        [
+          "Red",
+          6,
+          1,
+          3
+        ],
+        [
+          "Green",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          8,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          10,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          11,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Tuning": {
+          "home": 0
+        },
+        "Mix": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0",
+      "_note": "Mix 0 = full Studio, 255 = full RGB. Tint (Green_Magenta) is ETC -10..+10 green scale."
+    },
+    "etc_led_studio": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio (7 ch, RDM ID 3)",
+      "footprint": 7,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 3
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Tuning",
+          4,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          6,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Tuning": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0"
+    },
+    "etc_led_rgb": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, 3 Ch RGB (3 ch, RDM ID 4)",
+      "footprint": 3,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 4
+      },
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ]
+      ],
+      "virtualIntensity": true,
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0",
+      "_note": "Curve fixed Incandescent, Fan fixed Auto on the fixture in this mode."
+    },
+    "etc_led_1ch": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, 1 Channel (1 ch, RDM ID 5)",
+      "footprint": 1,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 5
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0",
+      "_note": "Intensity of a gel/preset/studio look set on the fixture UI."
+    },
+    "etc_led_hsic": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC (8 ch, RDM ID 6)",
+      "footprint": 8,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 6
+      },
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          4,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          5,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          7,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          8,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0",
+      "_note": "Hue is coarse+fine (16-bit across ch 1-2) per ETC chart."
+    },
+    "etc_led_lustr_direct16": {
+      "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct 16-bit (21 ch, RDM ID 7)",
+      "footprint": 21,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 7
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Deep_Red",
+          3,
+          2,
+          3
+        ],
+        [
+          "Red",
+          5,
+          2,
+          3
+        ],
+        [
+          "Amber",
+          7,
+          2,
+          3
+        ],
+        [
+          "Lime",
+          9,
+          2,
+          3
+        ],
+        [
+          "Green",
+          11,
+          2,
+          3
+        ],
+        [
+          "Cyan",
+          13,
+          2,
+          3
+        ],
+        [
+          "Blue",
+          15,
+          2,
+          3
+        ],
+        [
+          "Indigo",
+          17,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          19,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          20,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          21,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0"
+    },
+    "etc_led_daylight_direct16": {
+      "model": "ETC Source Four LED Series 3 Daylight HDR, Direct 16-bit (17 ch, RDM ID 7)",
+      "footprint": 17,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 7
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Deep_Red",
+          3,
+          2,
+          3
+        ],
+        [
+          "Red",
+          5,
+          2,
+          3
+        ],
+        [
+          "Mint",
+          7,
+          2,
+          3
+        ],
+        [
+          "Cyan",
+          9,
+          2,
+          3
+        ],
+        [
+          "Blue",
+          11,
+          2,
+          3
+        ],
+        [
+          "Indigo",
+          13,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          15,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          16,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          17,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 User Manual v1.4.0"
+    },
+    "etc_led_expanded16": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded 16-bit (16 ch, RDM ID 8)",
+      "footprint": 16,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 8
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          1,
+          3
+        ],
+        [
+          "Tuning",
+          6,
+          1,
+          5
+        ],
+        [
+          "Mix",
+          7,
+          1,
+          5
+        ],
+        [
+          "Red",
+          8,
+          2,
+          3
+        ],
+        [
+          "Green",
+          10,
+          2,
+          3
+        ],
+        [
+          "Blue",
+          12,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          14,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          15,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          16,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Tuning": {
+          "home": 0
+        },
+        "Mix": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0"
+    },
+    "etc_led_studio16": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio 16-bit (9 ch, RDM ID 9)",
+      "footprint": 9,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 9
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          1,
+          3
+        ],
+        [
+          "Tuning",
+          6,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          7,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          8,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          9,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Tuning": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0"
+    },
+    "etc_led_hsic16": {
+      "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC 16-bit (11 ch, RDM ID 10)",
+      "footprint": 11,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 10
+      },
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          2,
+          3
+        ],
+        [
+          "Intensity",
+          5,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          7,
+          2,
+          3
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Dim_Curve",
+          10,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          11,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 1900,
+        "max": 10450,
+        "_note": "ETC CCT: DMX 0=3200K, 1-165=1900-6000K (25K steps), 166-254=6050-10450K (50K steps), 255=5600K; linear map is approximate"
+      },
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Dim_Curve": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Series 3 / Desire Fresnel manuals v1.4.0"
+    },
+    "etc_colorsource_5ch": {
+      "model": "ETC ColorSource Spot / PAR, 5 Channel (5 ch, RDM personality 1)",
+      "footprint": 5,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 1
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "ColorSource Spot install guide; OFL ColorSource Spot / PAR"
+    },
+    "etc_colorsource_direct": {
+      "model": "ETC ColorSource Spot / PAR, Direct (6 ch, RDM personality 2)",
+      "footprint": 6,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 2
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Lime",
+          5,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "ColorSource Spot install guide; OFL ColorSource Spot / PAR",
+      "_note": "Original array: ch 4 is Blue. Deep Blue variants use Indigo on ch 4 (see etc_colorsource_db_*)."
+    },
+    "etc_colorsource_1ch": {
+      "model": "ETC ColorSource Spot / PAR, 1 Channel (1 ch, RDM personality 3)",
+      "footprint": 1,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 3
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "ColorSource Spot install guide; OFL",
+      "_note": "Intensity of preset 1 (defaults to 3200 K white)."
+    },
+    "etc_colorsource_rgb": {
+      "model": "ETC ColorSource Spot / PAR, RGB (3 ch, RDM personality 4)",
+      "footprint": 3,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 4
+      },
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ]
+      ],
+      "virtualIntensity": true,
+      "source": "ColorSource Spot install guide; OFL"
+    },
+    "etc_colorsource_db_5ch": {
+      "model": "ETC ColorSource Spot / PAR Deep Blue, 5 Channel (5 ch, RDM personality 1)",
+      "footprint": 5,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 1
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "ColorSource Spot install guide; OFL ColorSource PAR Deep Blue"
+    },
+    "etc_colorsource_db_direct": {
+      "model": "ETC ColorSource Spot / PAR Deep Blue, Direct (6 ch, RDM personality 2)",
+      "footprint": 6,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 2
+      },
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          4,
+          1,
+          3
+        ],
+        [
+          "Lime",
+          5,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "ColorSource Spot install guide; OFL ColorSource PAR Deep Blue"
+    },
+    "etc_colorsource_db_rgb": {
+      "model": "ETC ColorSource Spot / PAR Deep Blue, RGB (3 ch, RDM personality 4)",
+      "footprint": 3,
+      "rdm": {
+        "manufacturerId": 25972,
+        "personality": 4
+      },
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          3,
+          1,
+          3
+        ]
+      ],
+      "virtualIntensity": true,
+      "source": "OFL ColorSource PAR Deep Blue"
+    },
+    "etc_desire_d40_direct": {
+      "model": "ETC Selador Desire D40 / D40XT (Vivid/Lustr+/Fire/Ice/Studio HD), Direct (9 ch)",
+      "footprint": 9,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Orange",
+          2,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          3,
+          1,
+          3
+        ],
+        [
+          "Green",
+          4,
+          1,
+          3
+        ],
+        [
+          "Cyan",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          6,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          7,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          8,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1",
+      "_note": "Lustr+ uses White on ch 2 instead of Orange. Studio HD uses 3200K/5000K white on ch 5/6."
+    },
+    "etc_desire_d40_hsi": {
+      "model": "ETC Selador Desire D40 / D40XT / D22, HSI (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          4,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1"
+    },
+    "etc_desire_d40_hsic": {
+      "model": "ETC Selador Desire D40 / D40XT / D22, HSIC (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          4,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Color_Temperature",
+          6,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1"
+    },
+    "etc_desire_d40_studio": {
+      "model": "ETC Selador Desire D40 / D40XT / D22, Studio (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1"
+    },
+    "etc_desire_d60_direct": {
+      "model": "ETC Selador Desire D60 / D60X (Vivid/Lustr+/Fire/Ice/Studio HD), Direct (10 ch)",
+      "footprint": 10,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Orange",
+          2,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          3,
+          1,
+          3
+        ],
+        [
+          "Green",
+          4,
+          1,
+          3
+        ],
+        [
+          "Cyan",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          6,
+          1,
+          3
+        ],
+        [
+          "Indigo",
+          7,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          8,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          10,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1"
+    },
+    "etc_desire_d60_hsi": {
+      "model": "ETC Selador Desire D60 / D60X, HSI (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          4,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Desire Fixture Series Quick Guide v1.8.1"
+    },
+    "etc_desire_d60_hsic": {
+      "model": "ETC Selador Desire D60 / D60X, HSIC (7 ch)",
+      "footprint": 7,
+      "params": [
+        [
+          "Hue",
+          1,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          4,
+          1,
+          1
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Color_Temperature",
+          7,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Desire D60 datasheet / Desire Fixture Series Quick Guide",
+      "_note": "Fan is ch 6; Colour Point (CCT) is ch 7 per D60 channel table."
+    },
+    "etc_desire_d60_studio": {
+      "model": "ETC Selador Desire D60 / D60X, Studio (6 ch; ch 4 unused)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Desire D60 datasheet",
+      "_note": "Ch 4 is unused (n/a) in the published Studio table; footprint keeps address space through Fan on ch 6."
+    }
+  }
+}
