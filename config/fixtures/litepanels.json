@@ -1,14 +1,137 @@
 {
-  "_about": "Litepanels broadcast LED profiles from published DMX charts (Gemini, Astra). Unconfirmed until checked on a light.",
+  "_about": "DRAFT, UNCONFIRMED. Litepanels (Vitec/Videndum group historically) professional LED profiles from published litepanels.com DMX/RDM charts and manuals. Gemini Soft/Hard 1x1 and 2x1 share Litepanels P-profile layouts (FW Rev E5 / RDM chart v2.8). Astra IP uses BiColor CCT P01/P02. Classic Astra 3X/6X/Soft/BiFocus from HitLight/GDTF charts cross-checked against Astra manuals. Sola/Inca Fresnels use the common 2-channel intensity+zoom map (Eos Sola Series Fresnel 2CH). Studio X2\u2013X7 mono/bi charts from official Studio X DMX PDFs. Lykos+ is Bluetooth-only (no native DMX). Status remains unconfirmed until checked on a light.",
   "status": "unconfirmed",
   "manufacturer": "Litepanels",
+  "rdm": {
+    "manufacturerId": "0x01AA",
+    "manufacturer": "Vitec Group / Litepanels",
+    "personalities": {
+      "gemini_p": [
+        {
+          "index": 1,
+          "name": "P1: CCT&RGBW 8b",
+          "typeId": "litepanels_gemini_cct_rgbw12",
+          "footprint": 12
+        },
+        {
+          "index": 2,
+          "name": "P2: CCT 8b",
+          "typeId": "litepanels_gemini_cct6",
+          "footprint": 6
+        },
+        {
+          "index": 3,
+          "name": "P3: CCT&HSI 8b",
+          "typeId": "litepanels_gemini_cct_hsi10",
+          "footprint": 10
+        },
+        {
+          "index": 4,
+          "name": "P4: RGBW 8b",
+          "typeId": "litepanels_gemini_rgbw8",
+          "footprint": 8
+        },
+        {
+          "index": 5,
+          "name": "P5: HSI 8b",
+          "typeId": "litepanels_gemini_hsi6",
+          "footprint": 6
+        },
+        {
+          "index": 7,
+          "name": "P7: CCT 16b",
+          "typeId": "litepanels_gemini_cct16",
+          "footprint": 8
+        },
+        {
+          "index": 13,
+          "name": "P13: EFFECTS 8b",
+          "typeId": "litepanels_gemini_effects9",
+          "footprint": 9
+        }
+      ],
+      "astra_ip": [
+        {
+          "index": 1,
+          "name": "P01: BiColor CCT 8bit",
+          "typeId": "litepanels_astra_ip_cct4",
+          "footprint": 4
+        },
+        {
+          "index": 2,
+          "name": "P02: BiColor CCT 16bit",
+          "typeId": "litepanels_astra_ip_cct16",
+          "footprint": 6
+        }
+      ]
+    }
+  },
   "models": {
-    "Gemini 1x1 Soft / Hard": {
-      "kind": "full colour panel",
+    "Gemini 1x1 Soft": {
+      "kind": "full colour RGBWW panel",
+      "rdm": {
+        "modelId": "0x0201"
+      },
       "types": [
+        "litepanels_gemini_cct_rgbw12",
         "litepanels_gemini_cct6",
+        "litepanels_gemini_cct_hsi10",
+        "litepanels_gemini_rgbw8",
         "litepanels_gemini_hsi6",
-        "litepanels_gemini_rgbw8"
+        "litepanels_gemini_cct16",
+        "litepanels_gemini_effects9"
+      ]
+    },
+    "Gemini 1x1 Hard": {
+      "kind": "full colour RGBWW panel",
+      "rdm": {
+        "modelId": "0x0202"
+      },
+      "types": [
+        "litepanels_gemini_cct_rgbw12",
+        "litepanels_gemini_cct6",
+        "litepanels_gemini_cct_hsi10",
+        "litepanels_gemini_rgbw8",
+        "litepanels_gemini_hsi6",
+        "litepanels_gemini_cct16",
+        "litepanels_gemini_effects9"
+      ]
+    },
+    "Gemini 2x1 Soft": {
+      "kind": "full colour RGBWW panel",
+      "rdm": {
+        "modelId": "0x0102"
+      },
+      "types": [
+        "litepanels_gemini_cct_rgbw12",
+        "litepanels_gemini_cct6",
+        "litepanels_gemini_cct_hsi10",
+        "litepanels_gemini_rgbw8",
+        "litepanels_gemini_hsi6",
+        "litepanels_gemini_cct16",
+        "litepanels_gemini_effects9"
+      ]
+    },
+    "Gemini 2x1 Hard": {
+      "kind": "full colour RGBWW panel",
+      "rdm": {
+        "modelId": "0x0103"
+      },
+      "types": [
+        "litepanels_gemini_cct_rgbw12",
+        "litepanels_gemini_cct6",
+        "litepanels_gemini_cct_hsi10",
+        "litepanels_gemini_rgbw8",
+        "litepanels_gemini_hsi6",
+        "litepanels_gemini_cct16",
+        "litepanels_gemini_effects9"
+      ]
+    },
+    "Astra IP 1x1 Bi-Color": {
+      "kind": "bicolour IP panel",
+      "types": [
+        "litepanels_astra_ip_cct4",
+        "litepanels_astra_ip_cct16"
       ]
     },
     "Astra 6X Bi-Color": {
@@ -17,26 +140,264 @@
         "litepanels_astra_bi3"
       ]
     },
+    "Astra 3X Bi-Color": {
+      "kind": "bicolour panel",
+      "types": [
+        "litepanels_astra_bi3"
+      ]
+    },
+    "Astra Soft Bi-Color": {
+      "kind": "bicolour soft panel",
+      "types": [
+        "litepanels_astra_soft_bi2",
+        "litepanels_astra_soft_bi3"
+      ]
+    },
     "Astra 6X Daylight": {
       "kind": "daylight panel",
       "types": [
         "litepanels_astra_day1"
       ]
     },
-    "Sola 6": {
-      "kind": "daylight Fresnel",
+    "Astra 3X Daylight": {
+      "kind": "daylight panel",
+      "types": [
+        "litepanels_astra_day1"
+      ]
+    },
+    "Astra Soft Daylight": {
+      "kind": "daylight soft panel",
+      "types": [
+        "litepanels_astra_day1"
+      ]
+    },
+    "Astra Soft Tungsten": {
+      "kind": "tungsten soft panel",
+      "types": [
+        "litepanels_astra_day1"
+      ]
+    },
+    "Astra BiFocus Daylight": {
+      "kind": "daylight bifocus panel",
+      "types": [
+        "litepanels_astra_bifocus2"
+      ]
+    },
+    "Astra BiFocus Tungsten": {
+      "kind": "tungsten bifocus panel",
+      "types": [
+        "litepanels_astra_bifocus2"
+      ]
+    },
+    "Sola 4+": {
+      "kind": "daylight LED Fresnel",
       "types": [
         "litepanels_sola6_2ch"
+      ]
+    },
+    "Sola 6 / Sola 6+": {
+      "kind": "daylight LED Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    },
+    "Sola 9": {
+      "kind": "daylight LED Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    },
+    "Sola 12": {
+      "kind": "daylight LED Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    },
+    "Inca 4": {
+      "kind": "tungsten LED Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    },
+    "Inca 6": {
+      "kind": "tungsten LED Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    },
+    "Studio X2\u2013X7 Daylight / Tungsten": {
+      "kind": "mono-colour studio Fresnel/soft family",
+      "types": [
+        "litepanels_studiox_mono1",
+        "litepanels_studiox_mono16"
+      ]
+    },
+    "Studio X2\u2013X7 Bi-Color": {
+      "kind": "bicolour studio Fresnel/soft family",
+      "types": [
+        "litepanels_studiox_bi2",
+        "litepanels_studiox_bi16"
+      ]
+    },
+    "Lykos+ Bi-Color": {
+      "kind": "on-camera bicolour panel",
+      "types": [
+        "litepanels_lykos_no_dmx"
       ]
     }
   },
   "sources": [
-    "https://www.hitlight.app/fixtures/litepanels/gemini-1x1-soft (Gemini 1x1 Soft DMX modes)",
-    "https://www.hitlight.app/fixtures/litepanels/astra (Astra DMX modes)"
+    "https://www.litepanels.com/wp-content/uploads/2023/06/lp_gemini_dmx_function_chart.pdf (Gemini DMX Function Chart v4.2, FW Rev E5)",
+    "https://www.litepanels.com/wp-content/uploads/2023/12/Gemini-RDM-Chart-v2.8-E4.pdf (Gemini RDM Chart v2.8; manuf 0x01AA)",
+    "https://www.litepanels.com/wp-content/uploads/2026/10/Litepanels_Astra-IP-DMX-Chart-v1.2_Web.pdf (Astra IP DMX Chart v1.2)",
+    "https://help.litepanels.com/en/dmx---console-profiles.html (Astra IP console/DMX profiles)",
+    "https://www.litepanels.com/wp-content/uploads/2023/07/DMX-CHART-X3-X4-X5-X6-MONOCOLOR.pdf (Studio X mono)",
+    "https://www.litepanels.com/wp-content/uploads/2023/07/DMX-CHART-X3-X4-X5-X6-BICOLOR.pdf (Studio X bi-color)",
+    "https://www.litepanels.com/wp-content/uploads/2023/06/astra-6x-3x-bi-color-user-manual.pdf (Astra 6X/3X bi-color manual)",
+    "https://www.hitlight.app/fixtures/litepanels/astra (Astra classic DMX modes)",
+    "https://www.litepanels.com/en/products/inca-sola/ (Sola/Inca DMX dim + focus)",
+    "https://www.litepanels.com/en/product/lykos-bi-color/ (Lykos+ Bluetooth; no native DMX)"
   ],
   "types": {
+    "litepanels_gemini_cct_rgbw12": {
+      "model": "Litepanels Gemini, P01 CCT & RGBW 8-bit (12 ch, RDM personality 1)",
+      "footprint": 12,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_White_RGB",
+          4,
+          1,
+          5
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          9,
+          1,
+          5
+        ],
+        [
+          "Reserved_10",
+          10,
+          1,
+          5
+        ],
+        [
+          "Reserved_11",
+          11,
+          1,
+          5
+        ],
+        [
+          "Reserved_12",
+          12,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              20
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              133
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              245
+            ]
+          ],
+          "home": 0
+        },
+        "Crossfade_White_RGB": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Reserved_10": {
+          "home": 0
+        },
+        "Reserved_11": {
+          "home": 0
+        },
+        "Reserved_12": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 1
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P01; RDM Chart v2.8 personality 0x01"
+    },
     "litepanels_gemini_cct6": {
-      "model": "Litepanels Gemini, CCT 8-bit (6 ch)",
+      "model": "Litepanels Gemini, P02 CCT 8-bit (6 ch, RDM personality 2)",
       "footprint": 6,
       "params": [
         [
@@ -88,20 +449,28 @@
               20
             ],
             [
+              -99,
+              21
+            ],
+            [
               -1,
               119
             ],
             [
               0,
-              136
+              133
             ],
             [
               1,
               146
             ],
             [
+              99,
+              244
+            ],
+            [
               100,
-              250
+              245
             ]
           ],
           "home": 0
@@ -110,18 +479,224 @@
           "home": 0
         },
         "Control": {
-          "home": 30,
-          "fixed": 30
+          "home": 15,
+          "fixed": 15
         },
         "Fan": {
           "home": 0
         }
       },
-      "source": "Litepanels Gemini 1x1 Soft CCT 8-Bit chart",
-      "_note": "Control channel fixed in CCT band (DMX ~30). Gemini CCT is stepped on the printed chart; linear 2700-10000 is a working approximation until a points table is verified on the panel."
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 2
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P02; RDM Chart v2.8 personality 0x02",
+      "_note": "Control is DMX Mode Control (CCT band 0-29). Fixed home keeps the fixture in CCT when Mode Control is enabled."
+    },
+    "litepanels_gemini_cct_hsi10": {
+      "model": "Litepanels Gemini, P03 CCT & HSI 8-bit (10 ch, RDM personality 3)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade_White_HSI",
+          4,
+          1,
+          5
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Reserved_8",
+          8,
+          1,
+          5
+        ],
+        [
+          "Reserved_9",
+          9,
+          1,
+          5
+        ],
+        [
+          "Reserved_10",
+          10,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              20
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              133
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              245
+            ]
+          ],
+          "home": 0
+        },
+        "Crossfade_White_HSI": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Reserved_8": {
+          "home": 0
+        },
+        "Reserved_9": {
+          "home": 0
+        },
+        "Reserved_10": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 3
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P03; RDM Chart v2.8 personality 0x03"
+    },
+    "litepanels_gemini_rgbw8": {
+      "model": "Litepanels Gemini, P04 RGBW 8-bit (8 ch, RDM personality 4)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "White",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red",
+          4,
+          1,
+          3
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Green",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          8,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 10000
+      },
+      "ranges": {
+        "Control": {
+          "home": 105,
+          "fixed": 105
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 4
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P04; RDM Chart v2.8 personality 0x04",
+      "_note": "Official P04 order is Dimmer, CCT, White, Red, Mode Control, Fan, Green, Blue (not sequential RGBW)."
     },
     "litepanels_gemini_hsi6": {
-      "model": "Litepanels Gemini, HSI 8-bit (6 ch)",
+      "model": "Litepanels Gemini, P05 HSI 8-bit (6 ch, RDM personality 5)",
       "footprint": 6,
       "params": [
         [
@@ -170,55 +745,41 @@
           "home": 0
         },
         "Control": {
-          "home": 64,
-          "fixed": 64
+          "home": 45,
+          "fixed": 45
         },
         "Fan": {
           "home": 0
         }
       },
-      "source": "Litepanels Gemini 1x1 Soft HSI 8-Bit chart",
-      "_note": "Control fixed in HSI band (~43-85). Confirm exact home on the panel."
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 5
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P05; RDM Chart v2.8 personality 0x05",
+      "_note": "Control fixed in HSI band (30-59)."
     },
-    "litepanels_gemini_rgbw8": {
-      "model": "Litepanels Gemini, RGBW 8-bit (8 ch)",
+    "litepanels_gemini_cct16": {
+      "model": "Litepanels Gemini, P07 CCT 16-bit (8 ch, RDM personality 7)",
       "footprint": 8,
       "params": [
         [
           "Intensity",
           1,
-          1,
+          2,
           1
         ],
         [
-          "Red",
-          2,
-          1,
-          3
-        ],
-        [
-          "Green",
+          "Color_Temperature",
           3,
-          1,
+          2,
           3
         ],
         [
-          "Blue",
-          4,
-          1,
-          3
-        ],
-        [
-          "White",
+          "Green_Magenta",
           5,
-          1,
+          2,
           3
-        ],
-        [
-          "Reserved_6",
-          6,
-          1,
-          5
         ],
         [
           "Control",
@@ -233,22 +794,246 @@
           5
         ]
       ],
+      "cct": {
+        "min": 2700,
+        "max": 10000
+      },
       "ranges": {
-        "Reserved_6": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              10000
+            ],
+            [
+              -99,
+              10001
+            ],
+            [
+              -1,
+              29999
+            ],
+            [
+              0,
+              35000
+            ],
+            [
+              1,
+              40001
+            ],
+            [
+              99,
+              59999
+            ],
+            [
+              100,
+              60000
+            ]
+          ],
           "home": 0
         },
         "Control": {
-          "home": 149,
-          "fixed": 149
+          "home": 15,
+          "fixed": 15
         },
         "Fan": {
           "home": 0
         }
       },
-      "source": "Litepanels Gemini 1x1 Soft RGBW Mode 8-Bit chart"
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 7
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P07; RDM Chart v2.8 personality 0x07"
+    },
+    "litepanels_gemini_effects9": {
+      "model": "Litepanels Gemini, P13 Effects 8-bit (9 ch, RDM personality 13)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Effect",
+          2,
+          1,
+          5
+        ],
+        [
+          "Effect_Param_1",
+          3,
+          1,
+          5
+        ],
+        [
+          "Effect_Param_2",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Effect_Param_3",
+          7,
+          1,
+          5
+        ],
+        [
+          "Effect_Param_4",
+          8,
+          1,
+          5
+        ],
+        [
+          "Effect_Param_5",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Effect": {
+          "home": 0
+        },
+        "Effect_Param_1": {
+          "home": 0
+        },
+        "Effect_Param_2": {
+          "home": 0
+        },
+        "Control": {
+          "home": 135,
+          "fixed": 135
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Effect_Param_3": {
+          "home": 0
+        },
+        "Effect_Param_4": {
+          "home": 0
+        },
+        "Effect_Param_5": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 13
+      },
+      "source": "Litepanels Gemini DMX Function Chart v4.2 P13; RDM Chart v2.8 personality 0x0D"
+    },
+    "litepanels_astra_ip_cct4": {
+      "model": "Litepanels Astra IP, P01 BiColor CCT 8-bit (4 ch, RDM personality 1)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          3,
+          1,
+          5
+        ],
+        [
+          "Reserved_4",
+          4,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Reserved_4": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 1
+      },
+      "source": "Litepanels Astra IP DMX Chart v1.2 P01; help.litepanels.com DMX profiles"
+    },
+    "litepanels_astra_ip_cct16": {
+      "model": "Litepanels Astra IP, P02 BiColor CCT 16-bit (6 ch, RDM personality 2)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ],
+        [
+          "Reserved_6",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Reserved_6": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x01AA",
+        "personality": 2
+      },
+      "source": "Litepanels Astra IP DMX Chart v1.2 P02; help.litepanels.com DMX profiles"
     },
     "litepanels_astra_bi3": {
-      "model": "Litepanels Astra 6X Bi-Color (3 ch)",
+      "model": "Litepanels Astra 6X / 3X Bi-Color (3 ch)",
       "footprint": 3,
       "params": [
         [
@@ -279,11 +1064,11 @@
           "home": 0
         }
       },
-      "source": "Litepanels Astra 6x Bi Color chart",
-      "_note": "Some Astra bi-color sheets treat ch2 as a two-stop daylight/tungsten switch rather than a smooth ramp \u2014 check the fixture."
+      "source": "HitLight / GDTF Astra 6x & 3x Bi Color charts; Astra 6X/3X bi-color user manual",
+      "_note": "Ch2 is a two-stop Daylight (0-254) / Tungsten (255) CTO switch on classic Astra bi-color sheets, not a smooth CCT ramp. Astra 3X has no fan hardware \u2014 Fan channel still present on some charts."
     },
     "litepanels_astra_day1": {
-      "model": "Litepanels Astra Daylight (1 ch)",
+      "model": "Litepanels Astra Daylight / Soft Daylight / Soft Tungsten (1 ch)",
       "footprint": 1,
       "params": [
         [
@@ -293,10 +1078,92 @@
           1
         ]
       ],
-      "source": "Litepanels Astra 6x Daylight chart"
+      "source": "HitLight Astra 6x/3x/Soft Daylight & Soft Tungsten 1-channel charts"
+    },
+    "litepanels_astra_soft_bi2": {
+      "model": "Litepanels Astra Soft Bi-Color, 2 Channel (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 3200,
+        "max": 5600
+      },
+      "source": "HitLight Astra Soft Bi-Color 2 Channel chart",
+      "_note": "Published sheet treats CCT as a 3200K / 5600K two-stop switch (0-254 / 255)."
+    },
+    "litepanels_astra_soft_bi3": {
+      "model": "Litepanels Astra Soft Bi-Color, 3 Channel (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          3,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 3200,
+        "max": 5600
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "HitLight Astra Soft Bi-Color 3 Channel chart"
+    },
+    "litepanels_astra_bifocus2": {
+      "model": "Litepanels Astra BiFocus Daylight / Tungsten (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Focus",
+          2,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Focus": {
+          "home": 0
+        }
+      },
+      "source": "HitLight Astra BiFocus Daylight / Tungsten 2-channel charts"
     },
     "litepanels_sola6_2ch": {
-      "model": "Litepanels Sola 6 (2 ch)",
+      "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
       "footprint": 2,
       "params": [
         [
@@ -317,7 +1184,88 @@
           "home": 0
         }
       },
-      "source": "Litepanels Sola 6 (intensity + zoom); matches common Eos personality"
+      "source": "Litepanels Sola/Inca datasheets (DMX dimming + focus); Eos Sola Series Fresnel 2CH / ControlOne SOLA Series FRESNEL 2CH",
+      "_note": "Shared across Sola 4+/6/6+/9/12 and Inca 4/6. Zoom is remote focus on the Fresnel."
+    },
+    "litepanels_studiox_mono1": {
+      "model": "Litepanels Studio X2\u2013X7 Daylight / Tungsten, 8-bit (1 ch)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "Litepanels Studio X3\u2013X6 MONOCOLOR DMX chart (applies across Studio X mono family)"
+    },
+    "litepanels_studiox_mono16": {
+      "model": "Litepanels Studio X2\u2013X7 Daylight / Tungsten, 16-bit (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ]
+      ],
+      "source": "Litepanels Studio X3\u2013X6 MONOCOLOR DMX chart 16-bit"
+    },
+    "litepanels_studiox_bi2": {
+      "model": "Litepanels Studio X2\u2013X7 Bi-Color, 8-bit (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "Litepanels Studio X3\u2013X6 BICOLOR DMX chart 8-bit"
+    },
+    "litepanels_studiox_bi16": {
+      "model": "Litepanels Studio X2\u2013X7 Bi-Color, 16-bit dimmer (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "Litepanels Studio X3\u2013X6 BICOLOR DMX chart 16-bit"
+    },
+    "litepanels_lykos_no_dmx": {
+      "model": "Litepanels Lykos+ Bi-Color (Bluetooth / no native DMX)",
+      "footprint": null,
+      "patchable": false,
+      "params": null,
+      "source": "Litepanels Lykos+ Bi Color product page (Bluetooth Module; no DMX chart)",
+      "_note": "On-camera/travel panel. No published DMX map \u2014 patchable false."
     }
   }
 }

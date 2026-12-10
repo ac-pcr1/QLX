@@ -2294,29 +2294,250 @@
     {
       "id": "litepanels",
       "name": "Litepanels",
+      "rdmManufacturerId": 426,
       "pack": "config/fixtures/litepanels.json",
       "models": [
         {
-          "id": "gemini-1x1-soft-hard",
-          "name": "Gemini 1x1 Soft / Hard",
+          "id": "gemini-1x1-soft",
+          "name": "Gemini 1x1 Soft",
           "types": [
             {
-              "id": "litepanels_gemini_cct6",
-              "model": "Litepanels Gemini, CCT 8-bit (6 ch)",
-              "footprint": 6,
-              "patchable": true
+              "id": "litepanels_gemini_cct_rgbw12",
+              "model": "Litepanels Gemini, P01 CCT & RGBW 8-bit (12 ch, RDM personality 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
             },
             {
-              "id": "litepanels_gemini_hsi6",
-              "model": "Litepanels Gemini, HSI 8-bit (6 ch)",
+              "id": "litepanels_gemini_cct6",
+              "model": "Litepanels Gemini, P02 CCT 8-bit (6 ch, RDM personality 2)",
               "footprint": 6,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "litepanels_gemini_cct_hsi10",
+              "model": "Litepanels Gemini, P03 CCT & HSI 8-bit (10 ch, RDM personality 3)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
             },
             {
               "id": "litepanels_gemini_rgbw8",
-              "model": "Litepanels Gemini, RGBW 8-bit (8 ch)",
+              "model": "Litepanels Gemini, P04 RGBW 8-bit (8 ch, RDM personality 4)",
               "footprint": 8,
-              "patchable": true
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "litepanels_gemini_hsi6",
+              "model": "Litepanels Gemini, P05 HSI 8-bit (6 ch, RDM personality 5)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "litepanels_gemini_cct16",
+              "model": "Litepanels Gemini, P07 CCT 16-bit (8 ch, RDM personality 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "litepanels_gemini_effects9",
+              "model": "Litepanels Gemini, P13 Effects 8-bit (9 ch, RDM personality 13)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 13
+            }
+          ],
+          "rdmModelId": 513
+        },
+        {
+          "id": "gemini-1x1-hard",
+          "name": "Gemini 1x1 Hard",
+          "types": [
+            {
+              "id": "litepanels_gemini_cct_rgbw12",
+              "model": "Litepanels Gemini, P01 CCT & RGBW 8-bit (12 ch, RDM personality 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "litepanels_gemini_cct6",
+              "model": "Litepanels Gemini, P02 CCT 8-bit (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "litepanels_gemini_cct_hsi10",
+              "model": "Litepanels Gemini, P03 CCT & HSI 8-bit (10 ch, RDM personality 3)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "litepanels_gemini_rgbw8",
+              "model": "Litepanels Gemini, P04 RGBW 8-bit (8 ch, RDM personality 4)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "litepanels_gemini_hsi6",
+              "model": "Litepanels Gemini, P05 HSI 8-bit (6 ch, RDM personality 5)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "litepanels_gemini_cct16",
+              "model": "Litepanels Gemini, P07 CCT 16-bit (8 ch, RDM personality 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "litepanels_gemini_effects9",
+              "model": "Litepanels Gemini, P13 Effects 8-bit (9 ch, RDM personality 13)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 13
+            }
+          ],
+          "rdmModelId": 514
+        },
+        {
+          "id": "gemini-2x1-soft",
+          "name": "Gemini 2x1 Soft",
+          "types": [
+            {
+              "id": "litepanels_gemini_cct_rgbw12",
+              "model": "Litepanels Gemini, P01 CCT & RGBW 8-bit (12 ch, RDM personality 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "litepanels_gemini_cct6",
+              "model": "Litepanels Gemini, P02 CCT 8-bit (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "litepanels_gemini_cct_hsi10",
+              "model": "Litepanels Gemini, P03 CCT & HSI 8-bit (10 ch, RDM personality 3)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "litepanels_gemini_rgbw8",
+              "model": "Litepanels Gemini, P04 RGBW 8-bit (8 ch, RDM personality 4)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "litepanels_gemini_hsi6",
+              "model": "Litepanels Gemini, P05 HSI 8-bit (6 ch, RDM personality 5)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "litepanels_gemini_cct16",
+              "model": "Litepanels Gemini, P07 CCT 16-bit (8 ch, RDM personality 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "litepanels_gemini_effects9",
+              "model": "Litepanels Gemini, P13 Effects 8-bit (9 ch, RDM personality 13)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 13
+            }
+          ],
+          "rdmModelId": 258
+        },
+        {
+          "id": "gemini-2x1-hard",
+          "name": "Gemini 2x1 Hard",
+          "types": [
+            {
+              "id": "litepanels_gemini_cct_rgbw12",
+              "model": "Litepanels Gemini, P01 CCT & RGBW 8-bit (12 ch, RDM personality 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "litepanels_gemini_cct6",
+              "model": "Litepanels Gemini, P02 CCT 8-bit (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "litepanels_gemini_cct_hsi10",
+              "model": "Litepanels Gemini, P03 CCT & HSI 8-bit (10 ch, RDM personality 3)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "litepanels_gemini_rgbw8",
+              "model": "Litepanels Gemini, P04 RGBW 8-bit (8 ch, RDM personality 4)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "litepanels_gemini_hsi6",
+              "model": "Litepanels Gemini, P05 HSI 8-bit (6 ch, RDM personality 5)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "litepanels_gemini_cct16",
+              "model": "Litepanels Gemini, P07 CCT 16-bit (8 ch, RDM personality 7)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "litepanels_gemini_effects9",
+              "model": "Litepanels Gemini, P13 Effects 8-bit (9 ch, RDM personality 13)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 13
+            }
+          ],
+          "rdmModelId": 259
+        },
+        {
+          "id": "astra-ip-1x1-bi-color",
+          "name": "Astra IP 1x1 Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_astra_ip_cct4",
+              "model": "Litepanels Astra IP, P01 BiColor CCT 8-bit (4 ch, RDM personality 1)",
+              "footprint": 4,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "litepanels_astra_ip_cct16",
+              "model": "Litepanels Astra IP, P02 BiColor CCT 16-bit (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
             }
           ]
         },
@@ -2326,7 +2547,37 @@
           "types": [
             {
               "id": "litepanels_astra_bi3",
-              "model": "Litepanels Astra 6X Bi-Color (3 ch)",
+              "model": "Litepanels Astra 6X / 3X Bi-Color (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-3x-bi-color",
+          "name": "Astra 3X Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_astra_bi3",
+              "model": "Litepanels Astra 6X / 3X Bi-Color (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-soft-bi-color",
+          "name": "Astra Soft Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_astra_soft_bi2",
+              "model": "Litepanels Astra Soft Bi-Color, 2 Channel (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "litepanels_astra_soft_bi3",
+              "model": "Litepanels Astra Soft Bi-Color, 3 Channel (3 ch)",
               "footprint": 3,
               "patchable": true
             }
@@ -2338,21 +2589,189 @@
           "types": [
             {
               "id": "litepanels_astra_day1",
-              "model": "Litepanels Astra Daylight (1 ch)",
+              "model": "Litepanels Astra Daylight / Soft Daylight / Soft Tungsten (1 ch)",
               "footprint": 1,
               "patchable": true
             }
           ]
         },
         {
-          "id": "sola-6",
-          "name": "Sola 6",
+          "id": "astra-3x-daylight",
+          "name": "Astra 3X Daylight",
+          "types": [
+            {
+              "id": "litepanels_astra_day1",
+              "model": "Litepanels Astra Daylight / Soft Daylight / Soft Tungsten (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-soft-daylight",
+          "name": "Astra Soft Daylight",
+          "types": [
+            {
+              "id": "litepanels_astra_day1",
+              "model": "Litepanels Astra Daylight / Soft Daylight / Soft Tungsten (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-soft-tungsten",
+          "name": "Astra Soft Tungsten",
+          "types": [
+            {
+              "id": "litepanels_astra_day1",
+              "model": "Litepanels Astra Daylight / Soft Daylight / Soft Tungsten (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-bifocus-daylight",
+          "name": "Astra BiFocus Daylight",
+          "types": [
+            {
+              "id": "litepanels_astra_bifocus2",
+              "model": "Litepanels Astra BiFocus Daylight / Tungsten (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-bifocus-tungsten",
+          "name": "Astra BiFocus Tungsten",
+          "types": [
+            {
+              "id": "litepanels_astra_bifocus2",
+              "model": "Litepanels Astra BiFocus Daylight / Tungsten (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sola-4plus",
+          "name": "Sola 4+",
           "types": [
             {
               "id": "litepanels_sola6_2ch",
-              "model": "Litepanels Sola 6 (2 ch)",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
               "footprint": 2,
               "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sola-6-sola-6plus",
+          "name": "Sola 6 / Sola 6+",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sola-9",
+          "name": "Sola 9",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sola-12",
+          "name": "Sola 12",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "inca-4",
+          "name": "Inca 4",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "inca-6",
+          "name": "Inca 6",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola / Inca Fresnel (2 ch: intensity + zoom/focus)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "studio-x2-x7-daylight-tungsten",
+          "name": "Studio X2\u2013X7 Daylight / Tungsten",
+          "types": [
+            {
+              "id": "litepanels_studiox_mono1",
+              "model": "Litepanels Studio X2\u2013X7 Daylight / Tungsten, 8-bit (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "litepanels_studiox_mono16",
+              "model": "Litepanels Studio X2\u2013X7 Daylight / Tungsten, 16-bit (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "studio-x2-x7-bi-color",
+          "name": "Studio X2\u2013X7 Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_studiox_bi2",
+              "model": "Litepanels Studio X2\u2013X7 Bi-Color, 8-bit (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "litepanels_studiox_bi16",
+              "model": "Litepanels Studio X2\u2013X7 Bi-Color, 16-bit dimmer (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "lykosplus-bi-color",
+          "name": "Lykos+ Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_lykos_no_dmx",
+              "model": "Litepanels Lykos+ Bi-Color (Bluetooth / no native DMX)",
+              "footprint": null,
+              "patchable": false
             }
           ]
         }
