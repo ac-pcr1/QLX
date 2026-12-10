@@ -1,0 +1,2037 @@
+{
+  "_about": "DRAFT, UNCONFIRMED. ARRI cinema LED fixture profiles from ARRI's published DMX protocol specs and manuals (and cross-checked against Open Fixture Library / HitLight charts). Layouts are the maker's; none has been checked on a light here yet (fixture menu → DMX mode, step a channel, watch the output). SkyPanel S30/S60/S120/S360-C share the Sxx-C colour protocol. Orbiter entries use DMX Mode Spec V5.0 with Operation and ECC off (footprints grow when those are on). L5-C / L7-C / L10-C share the L-Series colour modes. RDM manufacturer ID is 0x20B9 (ARRI Lighting / ESTA) — not 0x21A0. SkyLink excluded. Fresnel LED beyond L-Series omitted (no clear separate charts beyond L5/L7/L10).",
+  "status": "unconfirmed",
+  "rdm": {
+    "manufacturerId": "0x20B9",
+    "manufacturer": "ARRI Lighting",
+    "personalities": {
+      "skypanel_sxx_c": [
+        {
+          "index": 1,
+          "name": "CCT & RGBW 8-bit",
+          "typeId": "arri_skypanel_cct_rgbw8",
+          "footprint": 12
+        },
+        {
+          "index": 2,
+          "name": "CCT 8-bit",
+          "typeId": "arri_skypanel_cct8",
+          "footprint": 7
+        },
+        {
+          "index": 3,
+          "name": "CCT & HSI 8-bit",
+          "typeId": "arri_skypanel_cct_hsi8",
+          "footprint": 10
+        },
+        {
+          "index": 4,
+          "name": "RGBW 8-bit (direct)",
+          "typeId": "arri_skypanel_rgbw8",
+          "footprint": 9
+        },
+        {
+          "index": 5,
+          "name": "HSI 8-bit",
+          "typeId": "arri_skypanel_hsi8",
+          "footprint": 7
+        },
+        {
+          "index": 7,
+          "name": "CCT 16-bit",
+          "typeId": "arri_skypanel_cct16",
+          "footprint": 10
+        },
+        {
+          "index": 22,
+          "name": "Effects 8-bit",
+          "typeId": "arri_skypanel_effects8",
+          "footprint": 13
+        }
+      ],
+      "orbiter_v5": [
+        {
+          "index": 1,
+          "name": "CCT 8-bit",
+          "typeId": "arri_orbiter_cct8",
+          "footprint": 6
+        },
+        {
+          "index": 3,
+          "name": "HSI 8-bit",
+          "typeId": "arri_orbiter_hsi8",
+          "footprint": 6
+        },
+        {
+          "index": 7,
+          "name": "Gel Selection 8-bit",
+          "typeId": "arri_orbiter_gel8",
+          "footprint": 9
+        },
+        {
+          "index": 11,
+          "name": "Lighting Effects 8-bit",
+          "typeId": "arri_orbiter_effects8",
+          "footprint": 13
+        },
+        {
+          "index": 13,
+          "name": "RGBACL 8-bit (direct)",
+          "typeId": "arri_orbiter_rgbacl8",
+          "footprint": 13
+        },
+        {
+          "index": 15,
+          "name": "CCT & HSI 8-bit",
+          "typeId": "arri_orbiter_cct_hsi8",
+          "footprint": 9
+        }
+      ],
+      "l_series_c": [
+        {
+          "index": 1,
+          "name": "White & RGBW 8-bit",
+          "typeId": "arri_lseries_cct_rgbw8",
+          "footprint": 8
+        },
+        {
+          "index": 2,
+          "name": "White/CCT 8-bit",
+          "typeId": "arri_lseries_cct8",
+          "footprint": 3
+        },
+        {
+          "index": 3,
+          "name": "White & HSI 8-bit",
+          "typeId": "arri_lseries_cct_hsi8",
+          "footprint": 6
+        },
+        {
+          "index": 4,
+          "name": "RGBW 8-bit (direct)",
+          "typeId": "arri_lseries_rgbw8",
+          "footprint": 5
+        },
+        {
+          "index": 5,
+          "name": "HSI 8-bit",
+          "typeId": "arri_lseries_hsi8",
+          "footprint": 3
+        },
+        {
+          "index": 7,
+          "name": "White/CCT 16-bit",
+          "typeId": "arri_lseries_cct16",
+          "footprint": 6
+        }
+      ]
+    }
+  },
+  "models": {
+    "SkyPanel S30-C": {
+      "kind": "full colour LED panel",
+      "rdmModelId": "0x0202",
+      "types": [
+        "arri_skypanel_cct8",
+        "arri_skypanel_cct16",
+        "arri_skypanel_hsi8",
+        "arri_skypanel_rgbw8",
+        "arri_skypanel_cct_hsi8",
+        "arri_skypanel_cct_rgbw8",
+        "arri_skypanel_effects8"
+      ]
+    },
+    "SkyPanel S60-C": {
+      "kind": "full colour LED panel",
+      "rdmModelId": "0x0201",
+      "types": [
+        "arri_skypanel_cct8",
+        "arri_skypanel_cct16",
+        "arri_skypanel_hsi8",
+        "arri_skypanel_rgbw8",
+        "arri_skypanel_cct_hsi8",
+        "arri_skypanel_cct_rgbw8",
+        "arri_skypanel_effects8"
+      ]
+    },
+    "SkyPanel S120-C": {
+      "kind": "full colour LED panel",
+      "rdmModelId": "0x0205",
+      "types": [
+        "arri_skypanel_cct8",
+        "arri_skypanel_cct16",
+        "arri_skypanel_hsi8",
+        "arri_skypanel_rgbw8",
+        "arri_skypanel_cct_hsi8",
+        "arri_skypanel_cct_rgbw8",
+        "arri_skypanel_effects8"
+      ]
+    },
+    "SkyPanel S360-C": {
+      "kind": "full colour LED panel",
+      "rdmModelId": "0x0206",
+      "types": [
+        "arri_skypanel_cct8",
+        "arri_skypanel_cct16",
+        "arri_skypanel_hsi8",
+        "arri_skypanel_rgbw8",
+        "arri_skypanel_cct_hsi8",
+        "arri_skypanel_cct_rgbw8",
+        "arri_skypanel_effects8"
+      ]
+    },
+    "Orbiter": {
+      "kind": "full colour LED point source (RGBACL)",
+      "rdmModelId": "0x0301",
+      "types": [
+        "arri_orbiter_cct8",
+        "arri_orbiter_hsi8",
+        "arri_orbiter_rgbacl8",
+        "arri_orbiter_cct_hsi8",
+        "arri_orbiter_gel8",
+        "arri_orbiter_effects8"
+      ]
+    },
+    "L5-C": {
+      "kind": "full colour LED Fresnel",
+      "rdmModelId": "0x0102",
+      "types": [
+        "arri_lseries_cct8",
+        "arri_lseries_cct16",
+        "arri_lseries_hsi8",
+        "arri_lseries_rgbw8",
+        "arri_lseries_cct_hsi8",
+        "arri_lseries_cct_rgbw8"
+      ]
+    },
+    "L7-C": {
+      "kind": "full colour LED Fresnel",
+      "rdmModelId": "0x0107",
+      "types": [
+        "arri_lseries_cct8",
+        "arri_lseries_cct16",
+        "arri_lseries_hsi8",
+        "arri_lseries_rgbw8",
+        "arri_lseries_cct_hsi8",
+        "arri_lseries_cct_rgbw8"
+      ]
+    },
+    "L10-C": {
+      "kind": "full colour LED Fresnel",
+      "rdmModelId": "0x0103",
+      "types": [
+        "arri_lseries_cct8",
+        "arri_lseries_cct16",
+        "arri_lseries_hsi8",
+        "arri_lseries_rgbw8",
+        "arri_lseries_cct_hsi8",
+        "arri_lseries_cct_rgbw8"
+      ]
+    }
+  },
+  "sources": [
+    "https://www.arri.com/resource/blob/65958/25350975b94a164ef97cb22e4d5eb9fe/skypanel-dmx-protocol-specification-v4-4-data.pdf (SkyPanel DMX Protocol Specification V4.4)",
+    "https://www.arri.com/resource/blob/65958/560471fec7f8f2e186ef8ca9e6cdd489/arri-skypanel-dmx-protocol-specification-v4-4-en-okt2018-data.pdf (SkyPanel DMX Protocol Specification V4.4 EN)",
+    "https://open-fixture-library.org/arri/skypanel-s60c (OFL SkyPanel S60C modes P01–P15)",
+    "https://www.hitlight.app/fixtures/arri/skypanel-s60c (HitLight SkyPanel S60C mode footprints incl. Effects)",
+    "https://www.arri.com/resource/blob/281324/c563bed1e5ac8c3d9d91fe0855f47c27/l5-0037960-arri-orbiter-dmx-mode-specification-en-v5-0-jul2022-data.pdf (Orbiter DMX Mode Specification V5.0)",
+    "https://www.arri.com/resource/blob/220754/f76f8aac0148955b263095391545f9cb/orbiter-rdm-command-specification-v1-0-data.pdf (Orbiter RDM Command Specification V2.0 — manufacturer 0x20B9, personalities V5.0)",
+    "https://www.arri.com/resource/blob/31174/5c30684c910e11841089884edd029107/l5-31899-0-arri-l-series-l7-user-manual-en-data.pdf (L-Series L7 User Manual, Oct 2022 — Modes 1–15)",
+    "https://open-fixture-library.org/arri/l5-c (OFL L5-C)",
+    "https://open-fixture-library.org/arri/l10-c (OFL L10-C)",
+    "https://www.arri.com/resource/blob/31234/12158ba33cbf58137dfa32cc4d29becf/l-series-and-skypanel-rdm-protocol-specification-data.pdf (L-Series and SkyPanel RDM Protocol Specification V4.7 — manufacturer 0x20B9, model IDs)",
+    "https://tsp.esta.org/tsp/working_groups/CP/mfctrIDs.php (ESTA: 0x20B9 = ARRI Arnold & Richter)"
+  ],
+  "types": {
+    "arri_skypanel_cct8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          5,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 2
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4"
+    },
+    "arri_skypanel_cct16": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          8,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          10,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7200
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ],
+          "home": 35061
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 7
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4"
+    },
+    "arri_skypanel_hsi8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          5,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          7,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 5
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4"
+    },
+    "arri_skypanel_rgbw8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          7,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          8,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          9,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 4
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4",
+      "_note": "ARRI has no DMX mode literally named Direct; Mode 4 RGBW is the direct emitter path. Calibrated RGBW white-point behaviour depends on fixture colour-space settings."
+    },
+    "arri_skypanel_cct_hsi8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          8,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          9,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          10,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 3
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4",
+      "_note": "Crossfade 0 = white/CCT side, 255 = HSI colour."
+    },
+    "arri_skypanel_cct_rgbw8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+      "footprint": 12,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          9,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          10,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          11,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          12,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 1
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4",
+      "_note": "Factory default on Sxx-C. Crossfade 0 = CCT white, 255 = RGBW colour (calibrated mode)."
+    },
+    "arri_skypanel_effects8": {
+      "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+      "footprint": 13,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "FX_Select",
+          2,
+          1,
+          5
+        ],
+        [
+          "FX_Param_1",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Param_2",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Param_3",
+          5,
+          1,
+          5
+        ],
+        [
+          "FX_Param_4",
+          6,
+          1,
+          5
+        ],
+        [
+          "FX_Param_5",
+          7,
+          1,
+          5
+        ],
+        [
+          "FX_Param_6",
+          8,
+          1,
+          5
+        ],
+        [
+          "FX_Param_7",
+          9,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          10,
+          1,
+          5
+        ],
+        [
+          "Preset",
+          11,
+          1,
+          5
+        ],
+        [
+          "Reserved_1",
+          12,
+          1,
+          5
+        ],
+        [
+          "Reserved_2",
+          13,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Param_1": {
+          "home": 0
+        },
+        "FX_Param_2": {
+          "home": 0
+        },
+        "FX_Param_3": {
+          "home": 0
+        },
+        "FX_Param_4": {
+          "home": 0
+        },
+        "FX_Param_5": {
+          "home": 0
+        },
+        "FX_Param_6": {
+          "home": 0
+        },
+        "FX_Param_7": {
+          "home": 0
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Preset": {
+          "home": 0
+        },
+        "Reserved_1": {
+          "home": 0
+        },
+        "Reserved_2": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 22
+      },
+      "source": "ARRI SkyPanel DMX Protocol Specification V4.4",
+      "_note": "Effect selection bands (DMX 10–179): Party, Candle, Clouds, Club Lights, Color Chase, Cop Car, Fire, Fireworks, Light Strobe, Lightning, Paparazzi, Pulsing, Television, Explosion, Fluorescent Flicker, Process, Welding. Parameter meaning depends on the selected effect; check ARRI effects table before live use."
+    },
+    "arri_orbiter_cct8": {
+      "model": "ARRI Orbiter, V5.0 Mode 1 CCT 8-bit (6 ch, Operation/ECC off)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Zoom",
+          4,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          5,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 1,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)",
+      "_note": "Footprint grows when Operation and/or Extended Color Control (ECC) are enabled in the fixture DMX menu. Zoom/Focus only act with optics attached (DMX 0–19 = no effect)."
+    },
+    "arri_orbiter_hsi8": {
+      "model": "ARRI Orbiter, V5.0 Mode 3 HSI 8-bit (6 ch, Operation/ECC off)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Zoom",
+          4,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          5,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          6,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 3,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)"
+    },
+    "arri_orbiter_rgbacl8": {
+      "model": "ARRI Orbiter, V5.0 Mode 13 RGBACL 8-bit / direct emitters (13 ch, Operation/ECC off)",
+      "footprint": 13,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          5,
+          1,
+          3
+        ],
+        [
+          "Cyan",
+          6,
+          1,
+          3
+        ],
+        [
+          "Lime",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ],
+        [
+          "Color_Temperature",
+          9,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          10,
+          1,
+          3
+        ],
+        [
+          "Zoom",
+          11,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          12,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          13,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 13,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)",
+      "_note": "Direct six-colour path. Amber/Cyan/Lime used when Calibration is Off; White + CCT + G/M used when Calibration is On. Confirm Calibration setting on the fixture."
+    },
+    "arri_orbiter_cct_hsi8": {
+      "model": "ARRI Orbiter, V5.0 Mode 15 CCT & HSI 8-bit (9 ch, Operation/ECC off)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Zoom",
+          7,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          8,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          9,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 15,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)",
+      "_note": "Crossfade 0 = CCT side, 255 = HSI side."
+    },
+    "arri_orbiter_gel8": {
+      "model": "ARRI Orbiter, V5.0 Mode 7 Gel Selection 8-bit (9 ch, Operation/ECC off)",
+      "footprint": 9,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Gel_CCT",
+          2,
+          1,
+          3
+        ],
+        [
+          "Gel_Best_Color",
+          3,
+          1,
+          3
+        ],
+        [
+          "Gel_Brand",
+          4,
+          1,
+          5
+        ],
+        [
+          "Gel_Category",
+          5,
+          1,
+          5
+        ],
+        [
+          "Gel",
+          6,
+          1,
+          3
+        ],
+        [
+          "Zoom",
+          7,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          8,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          9,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 20000
+      },
+      "ranges": {
+        "Gel_CCT": {
+          "home": 0
+        },
+        "Gel_Best_Color": {
+          "home": 0
+        },
+        "Gel_Brand": {
+          "home": 0
+        },
+        "Gel_Category": {
+          "home": 0
+        },
+        "Gel": {
+          "home": 0
+        },
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 7,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)",
+      "_note": "Gel_CCT is the white point under the selected gel (2,000–20,000 K). Brand/Category/Gel pick Rosco or LEE virtual gels — see Orbiter gels tables. Channel layout assumed Operation off."
+    },
+    "arri_orbiter_effects8": {
+      "model": "ARRI Orbiter, V5.0 Mode 11 Lighting Effects 8-bit (13 ch, Operation/ECC off)",
+      "footprint": 13,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "FX_Select",
+          2,
+          1,
+          5
+        ],
+        [
+          "FX_Param_1",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Param_2",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Param_3",
+          5,
+          1,
+          5
+        ],
+        [
+          "FX_Param_4",
+          6,
+          1,
+          5
+        ],
+        [
+          "FX_Param_5",
+          7,
+          1,
+          5
+        ],
+        [
+          "FX_Param_6",
+          8,
+          1,
+          5
+        ],
+        [
+          "FX_Param_7",
+          9,
+          1,
+          5
+        ],
+        [
+          "FX_Param_8",
+          10,
+          1,
+          5
+        ],
+        [
+          "Zoom",
+          11,
+          1,
+          5
+        ],
+        [
+          "Focus",
+          12,
+          1,
+          5
+        ],
+        [
+          "Reserved",
+          13,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Param_1": {
+          "home": 0
+        },
+        "FX_Param_2": {
+          "home": 0
+        },
+        "FX_Param_3": {
+          "home": 0
+        },
+        "FX_Param_4": {
+          "home": 0
+        },
+        "FX_Param_5": {
+          "home": 0
+        },
+        "FX_Param_6": {
+          "home": 0
+        },
+        "FX_Param_7": {
+          "home": 0
+        },
+        "FX_Param_8": {
+          "home": 0
+        },
+        "Zoom": {
+          "home": 0
+        },
+        "Focus": {
+          "home": 0
+        },
+        "Reserved": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "modelId": "0x0301",
+        "personality": 11,
+        "protocol": "V5.0"
+      },
+      "source": "ARRI Orbiter DMX Mode Specification V5.0 (LiOS 2)",
+      "_note": "Effect list differs slightly from SkyPanel (Orbiter V5.0: Party through Welding; no Color Chase / Process in the same bands). Confirm effect table on the fixture or in the Orbiter DMX spec before show use."
+    },
+    "arri_lseries_cct8": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 2
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C"
+    },
+    "arri_lseries_cct16": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Green_Magenta",
+          5,
+          2,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              7200
+            ],
+            [
+              -99,
+              9831
+            ],
+            [
+              -1,
+              30145
+            ],
+            [
+              0,
+              35061
+            ],
+            [
+              1,
+              39977
+            ],
+            [
+              99,
+              60292
+            ],
+            [
+              100,
+              62914
+            ]
+          ],
+          "home": 35061
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 7
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C",
+      "_note": "True 16-bit on intensity, CCT and G/M per L-Series Mode 7 tables / OFL. Some third-party charts show coarse/fine tint banding on the high byte — verify on metal if G/M looks stepped."
+    },
+    "arri_lseries_hsi8": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ]
+      ],
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 5
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C"
+    },
+    "arri_lseries_rgbw8": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ]
+      ],
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 4
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C"
+    },
+    "arri_lseries_cct_hsi8": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 3
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C",
+      "_note": "L7 manual labels ch4 as Xfade to color White → RGBW color in the Mode 3 table header mix-up with Mode 1; Mode 3 is White & HSI so crossfade targets HSI (hue/sat). Confirm on the fixture menu."
+    },
+    "arri_lseries_cct_rgbw8": {
+      "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 132
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "manufacturerId": "0x20B9",
+        "personality": 1
+      },
+      "source": "ARRI L-Series L7 User Manual (Oct 2022) / OFL L5-C L10-C"
+    }
+  }
+}

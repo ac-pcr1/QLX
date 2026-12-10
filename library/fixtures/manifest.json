@@ -1,0 +1,930 @@
+{
+  "_about": "Local fixture-library index for patch-wizard manufacturer lookup (design: local cache first). Points at config/fixtures packs; type ids match loadProfileLibrary keys.",
+  "manufacturers": [
+    {
+      "id": "etc",
+      "name": "ETC",
+      "rdmManufacturerId": 25972,
+      "pack": "config/fixtures/etc.json",
+      "models": [
+        {
+          "id": "source-four-led-series-3-lustr-x8",
+          "name": "Source Four LED Series 3 Lustr X8",
+          "types": [
+            {
+              "id": "etc_led_lustr_direct",
+              "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct (12 ch, RDM ID 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_led_expanded",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded (11 ch, RDM ID 2)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_led_studio",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio (7 ch, RDM ID 3)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_led_rgb",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 3 Ch RGB (3 ch, RDM ID 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "etc_led_1ch",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 1 Channel (1 ch, RDM ID 5)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "etc_led_hsic",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC (8 ch, RDM ID 6)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "etc_led_expanded16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded 16-bit (16 ch, RDM ID 8)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "etc_led_studio16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio 16-bit (9 ch, RDM ID 9)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "etc_led_hsic16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC 16-bit (11 ch, RDM ID 10)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "etc_led_lustr_direct16",
+              "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct 16-bit (21 ch, RDM ID 7)",
+              "footprint": 21,
+              "patchable": true,
+              "rdmPersonality": 7
+            }
+          ]
+        },
+        {
+          "id": "source-four-led-series-3-daylight-hdr",
+          "name": "Source Four LED Series 3 Daylight HDR",
+          "types": [
+            {
+              "id": "etc_led_daylight_direct",
+              "model": "ETC Source Four LED Series 3 Daylight HDR, Direct (10 ch, RDM ID 1)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_led_expanded",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded (11 ch, RDM ID 2)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_led_studio",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio (7 ch, RDM ID 3)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_led_rgb",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 3 Ch RGB (3 ch, RDM ID 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "etc_led_1ch",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 1 Channel (1 ch, RDM ID 5)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "etc_led_hsic",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC (8 ch, RDM ID 6)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "etc_led_expanded16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded 16-bit (16 ch, RDM ID 8)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "etc_led_studio16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio 16-bit (9 ch, RDM ID 9)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "etc_led_hsic16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC 16-bit (11 ch, RDM ID 10)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 10
+            },
+            {
+              "id": "etc_led_daylight_direct16",
+              "model": "ETC Source Four LED Series 3 Daylight HDR, Direct 16-bit (17 ch, RDM ID 7)",
+              "footprint": 17,
+              "patchable": true,
+              "rdmPersonality": 7
+            }
+          ]
+        },
+        {
+          "id": "desire-fresnel",
+          "name": "Desire Fresnel",
+          "types": [
+            {
+              "id": "etc_led_lustr_direct",
+              "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct (12 ch, RDM ID 1)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_led_expanded",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded (11 ch, RDM ID 2)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_led_studio",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio (7 ch, RDM ID 3)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_led_rgb",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 3 Ch RGB (3 ch, RDM ID 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "etc_led_1ch",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, 1 Channel (1 ch, RDM ID 5)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "etc_led_hsic",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC (8 ch, RDM ID 6)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 6
+            },
+            {
+              "id": "etc_led_lustr_direct16",
+              "model": "ETC Source Four LED Series 3 Lustr X8 / Desire Fresnel, Direct 16-bit (21 ch, RDM ID 7)",
+              "footprint": 21,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "etc_led_expanded16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Expanded 16-bit (16 ch, RDM ID 8)",
+              "footprint": 16,
+              "patchable": true,
+              "rdmPersonality": 8
+            },
+            {
+              "id": "etc_led_studio16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, Studio 16-bit (9 ch, RDM ID 9)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 9
+            },
+            {
+              "id": "etc_led_hsic16",
+              "model": "ETC Source Four LED Series 3 / Desire Fresnel, HSIC 16-bit (11 ch, RDM ID 10)",
+              "footprint": 11,
+              "patchable": true,
+              "rdmPersonality": 10
+            }
+          ]
+        },
+        {
+          "id": "colorsource-spot",
+          "name": "ColorSource Spot",
+          "rdmModelId": 517,
+          "types": [
+            {
+              "id": "etc_colorsource_5ch",
+              "model": "ETC ColorSource Spot / PAR, 5 Channel (5 ch, RDM personality 1)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_colorsource_direct",
+              "model": "ETC ColorSource Spot / PAR, Direct (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_colorsource_1ch",
+              "model": "ETC ColorSource Spot / PAR, 1 Channel (1 ch, RDM personality 3)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_colorsource_rgb",
+              "model": "ETC ColorSource Spot / PAR, RGB (3 ch, RDM personality 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            }
+          ]
+        },
+        {
+          "id": "colorsource-spot-deep-blue",
+          "name": "ColorSource Spot Deep Blue",
+          "rdmModelId": 518,
+          "types": [
+            {
+              "id": "etc_colorsource_db_5ch",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, 5 Channel (5 ch, RDM personality 1)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_colorsource_db_direct",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, Direct (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_colorsource_1ch",
+              "model": "ETC ColorSource Spot / PAR, 1 Channel (1 ch, RDM personality 3)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_colorsource_db_rgb",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, RGB (3 ch, RDM personality 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            }
+          ]
+        },
+        {
+          "id": "colorsource-par",
+          "name": "ColorSource PAR",
+          "rdmModelId": 513,
+          "types": [
+            {
+              "id": "etc_colorsource_5ch",
+              "model": "ETC ColorSource Spot / PAR, 5 Channel (5 ch, RDM personality 1)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_colorsource_direct",
+              "model": "ETC ColorSource Spot / PAR, Direct (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_colorsource_1ch",
+              "model": "ETC ColorSource Spot / PAR, 1 Channel (1 ch, RDM personality 3)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_colorsource_rgb",
+              "model": "ETC ColorSource Spot / PAR, RGB (3 ch, RDM personality 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            }
+          ]
+        },
+        {
+          "id": "colorsource-par-deep-blue",
+          "name": "ColorSource PAR Deep Blue",
+          "rdmModelId": 514,
+          "types": [
+            {
+              "id": "etc_colorsource_db_5ch",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, 5 Channel (5 ch, RDM personality 1)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "etc_colorsource_db_direct",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, Direct (6 ch, RDM personality 2)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "etc_colorsource_1ch",
+              "model": "ETC ColorSource Spot / PAR, 1 Channel (1 ch, RDM personality 3)",
+              "footprint": 1,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "etc_colorsource_db_rgb",
+              "model": "ETC ColorSource Spot / PAR Deep Blue, RGB (3 ch, RDM personality 4)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 4
+            }
+          ]
+        },
+        {
+          "id": "selador-desire-d40-d40xt",
+          "name": "Selador Desire D40 / D40XT",
+          "types": [
+            {
+              "id": "etc_desire_d40_direct",
+              "model": "ETC Selador Desire D40 / D40XT (Vivid/Lustr+/Fire/Ice/Studio HD), Direct (9 ch)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d40_hsi",
+              "model": "ETC Selador Desire D40 / D40XT / D22, HSI (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d40_hsic",
+              "model": "ETC Selador Desire D40 / D40XT / D22, HSIC (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d40_studio",
+              "model": "ETC Selador Desire D40 / D40XT / D22, Studio (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "selador-desire-d60-d60x",
+          "name": "Selador Desire D60 / D60X",
+          "types": [
+            {
+              "id": "etc_desire_d60_direct",
+              "model": "ETC Selador Desire D60 / D60X (Vivid/Lustr+/Fire/Ice/Studio HD), Direct (10 ch)",
+              "footprint": 10,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d60_hsi",
+              "model": "ETC Selador Desire D60 / D60X, HSI (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d60_hsic",
+              "model": "ETC Selador Desire D60 / D60X, HSIC (7 ch)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "etc_desire_d60_studio",
+              "model": "ETC Selador Desire D60 / D60X, Studio (6 ch; ch 4 unused)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cineo",
+      "name": "Cineo",
+      "pack": "config/fixtures/cineo.json",
+      "models": [
+        {
+          "id": "hs2-wave",
+          "name": "HS2 Wave",
+          "types": [
+            {
+              "id": "cineo_hs2_1ch",
+              "model": "Cineo HS2 Wave / RDM450, 1-Channel DMX (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "cineo_hs2_3ch",
+              "model": "Cineo HS2 Wave / RDM450, 3-Channel DMX (3 ch: left, right, fine)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "matchbox",
+          "name": "Matchbox",
+          "types": [
+            {
+              "id": "cineo_matchbox_unknown",
+              "model": "Cineo Matchbox (channel layout unknown)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "standard",
+          "name": "Standard",
+          "types": [
+            {
+              "id": "cineo_standard_unknown",
+              "model": "Cineo Standard (channel layout unknown)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "triton",
+          "name": "Triton",
+          "types": [
+            {
+              "id": "cineo_triton_unknown",
+              "model": "Cineo Triton (channel layout unknown)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arri",
+      "name": "ARRI",
+      "rdmManufacturerId": 8377,
+      "pack": "config/fixtures/arri.json",
+      "models": [
+        {
+          "id": "skypanel-s30-c",
+          "name": "SkyPanel S30-C",
+          "rdmModelId": 514,
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s60-c",
+          "name": "SkyPanel S60-C",
+          "rdmModelId": 513,
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s120-c",
+          "name": "SkyPanel S120-C",
+          "rdmModelId": 517,
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s360-c",
+          "name": "SkyPanel S360-C",
+          "rdmModelId": 518,
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "orbiter",
+          "name": "Orbiter",
+          "rdmModelId": 769,
+          "types": [
+            {
+              "id": "arri_orbiter_cct8",
+              "model": "ARRI Orbiter, V5.0 Mode 1 CCT 8-bit (6 ch, Operation/ECC off)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_orbiter_hsi8",
+              "model": "ARRI Orbiter, V5.0 Mode 3 HSI 8-bit (6 ch, Operation/ECC off)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_orbiter_rgbacl8",
+              "model": "ARRI Orbiter, V5.0 Mode 13 RGBACL 8-bit / direct emitters (13 ch, Operation/ECC off)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "arri_orbiter_cct_hsi8",
+              "model": "ARRI Orbiter, V5.0 Mode 15 CCT & HSI 8-bit (9 ch, Operation/ECC off)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "arri_orbiter_gel8",
+              "model": "ARRI Orbiter, V5.0 Mode 7 Gel Selection 8-bit (9 ch, Operation/ECC off)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_orbiter_effects8",
+              "model": "ARRI Orbiter, V5.0 Mode 11 Lighting Effects 8-bit (13 ch, Operation/ECC off)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 11
+            }
+          ]
+        },
+        {
+          "id": "l5-c",
+          "name": "L5-C",
+          "rdmModelId": 258,
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        },
+        {
+          "id": "l7-c",
+          "name": "L7-C",
+          "rdmModelId": 263,
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        },
+        {
+          "id": "l10-c",
+          "name": "L10-C",
+          "rdmModelId": 259,
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
