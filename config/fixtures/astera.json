@@ -1,0 +1,3567 @@
+{
+  "_about": "DRAFT, UNCONFIRMED. Astera LED Technology GmbH (ESTA 0x4173) full-colour IP65 fixtures with wireless DMX/CRMX. Channel maps from official Astera DMX profile PDFs (Titan/Helios/Hyperion tubes, HydraPanel, PlutoFresnel, QuikBeam/QuikSpot/QuikPunch, NYX Bulb), cross-checked against Open Fixture Library (FP1/FP2/FP3/FP5) and the Krank'd / HitLight charts. Single-pixel profiles 1\u20137 / 8 / 11 / 89\u201392 are shared across the colour family; Quik units add fan profiles 144/145/147/152. Selected multi-pixel RGB (and Titan dim+RGB) layouts are expanded; large multi-pixel CCT/GM/xy blocks stay patchable:false until mapped. Status remains unconfirmed until checked on a light.",
+  "status": "unconfirmed",
+  "manufacturer": "Astera",
+  "rdm": {
+    "manufacturerId": "0x4173",
+    "manufacturer": "Astera LED Technology GmbH",
+    "estaOrg": "Astera LED Technology GmbH",
+    "note": "ESTA Control Protocols Manufacturer ID 0x4173 = 16755 decimal. Profile numbers are used as DMX/RDM personalities in AsteraApp / fixture menu.",
+    "personalities": {
+      "single_pixel": [
+        {
+          "index": 1,
+          "name": "P1: RGB",
+          "typeId": "astera_rgb3",
+          "footprint": 3
+        },
+        {
+          "index": 2,
+          "name": "P2: RGBW",
+          "typeId": "astera_rgbw4",
+          "footprint": 4
+        },
+        {
+          "index": 3,
+          "name": "P3: RGBAW",
+          "typeId": "astera_rgbaw5",
+          "footprint": 5
+        },
+        {
+          "index": 4,
+          "name": "P4: DIM RGB",
+          "typeId": "astera_dim_rgb4",
+          "footprint": 4
+        },
+        {
+          "index": 5,
+          "name": "P5: DIM RGBW",
+          "typeId": "astera_dim_rgbw5",
+          "footprint": 5
+        },
+        {
+          "index": 6,
+          "name": "P6: DIM RGBAW",
+          "typeId": "astera_dim_rgbaw6",
+          "footprint": 6
+        },
+        {
+          "index": 7,
+          "name": "P7: RGB CCT DIM IND",
+          "typeId": "astera_rgb_cct_dim_ind6",
+          "footprint": 6
+        },
+        {
+          "index": 8,
+          "name": "P8: RGBS",
+          "typeId": "astera_rgbs4",
+          "footprint": 4
+        },
+        {
+          "index": 11,
+          "name": "P11: DIM RGBS",
+          "typeId": "astera_dim_rgbs5",
+          "footprint": 5
+        },
+        {
+          "index": 89,
+          "name": "P89: D CCT GM CRO RGB",
+          "typeId": "astera_d_cct_gm_cro_rgb7",
+          "footprint": 7
+        },
+        {
+          "index": 90,
+          "name": "P90: D CCT GM HUE SAT",
+          "typeId": "astera_d_cct_gm_hue_sat5",
+          "footprint": 5
+        },
+        {
+          "index": 91,
+          "name": "P91: D16 CCT GM C RGB",
+          "typeId": "astera_d16_cct_gm_c_rgb8",
+          "footprint": 8
+        },
+        {
+          "index": 92,
+          "name": "P92: D16 CCT GM H SAT",
+          "typeId": "astera_d16_cct_gm_h_sat7",
+          "footprint": 7
+        }
+      ],
+      "quik_fan": [
+        {
+          "index": 144,
+          "name": "P144: RGB FAN",
+          "typeId": "astera_rgb_fan4",
+          "footprint": 4
+        },
+        {
+          "index": 145,
+          "name": "P145: RGBW FAN",
+          "typeId": "astera_rgbw_fan5",
+          "footprint": 5
+        },
+        {
+          "index": 147,
+          "name": "P147: DIM RGB FAN",
+          "typeId": "astera_dim_rgb_fan5",
+          "footprint": 5
+        },
+        {
+          "index": 152,
+          "name": "P152: D CCT GM HUE SAT FAN",
+          "typeId": "astera_d_cct_gm_hue_sat_fan6",
+          "footprint": 6
+        }
+      ]
+    }
+  },
+  "models": {
+    "Titan Tube": {
+      "kind": "full colour RGBAW tube IP65 (wireless DMX / CRMX)",
+      "rdm": {
+        "modelId": "FP1"
+      },
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_titan_rgb_px4",
+        "astera_titan_rgb_px8",
+        "astera_titan_rgb_px16",
+        "astera_titan_dim_rgb_px4",
+        "astera_titan_dim_rgb_px8",
+        "astera_multipixel_cct_unknown"
+      ]
+    },
+    "Helios Tube": {
+      "kind": "full colour RGBAW tube IP65 (wireless DMX / CRMX)",
+      "rdm": {
+        "modelId": "FP2"
+      },
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_helios_rgb_px2",
+        "astera_helios_rgb_px4",
+        "astera_helios_rgb_px8",
+        "astera_multipixel_cct_unknown"
+      ]
+    },
+    "Hyperion Tube": {
+      "kind": "full colour RGBAW tube IP65 (wireless DMX / CRMX)",
+      "rdm": {
+        "modelId": "FP3"
+      },
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_hyperion_rgb_px8",
+        "astera_hyperion_rgb_px16",
+        "astera_hyperion_rgb_px32",
+        "astera_multipixel_cct_unknown"
+      ]
+    },
+    "HydraPanel": {
+      "kind": "full colour RGBAW panel IP65 (wireless DMX / CRMX)",
+      "rdm": {
+        "modelId": "FP6"
+      },
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_hydra_rgb_px2",
+        "astera_hydra_rgb_px3",
+        "astera_hydra_rgb_px6",
+        "astera_multipixel_cct_unknown"
+      ]
+    },
+    "PlutoFresnel": {
+      "kind": "full colour Fresnel IP65 (wireless DMX / CRMX)",
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5"
+      ]
+    },
+    "QuikBeam": {
+      "kind": "full colour LED spot IP65 (wireless DMX / CRMX; fan channel profiles)",
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_rgb_fan4",
+        "astera_rgbw_fan5",
+        "astera_dim_rgb_fan5",
+        "astera_d_cct_gm_hue_sat_fan6"
+      ]
+    },
+    "QuikSpot": {
+      "kind": "full colour LED spot IP65 (wireless DMX / CRMX; fan channel profiles)",
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_rgb_fan4",
+        "astera_rgbw_fan5",
+        "astera_dim_rgb_fan5",
+        "astera_d_cct_gm_hue_sat_fan6"
+      ]
+    },
+    "QuikPunch": {
+      "kind": "full colour LED punch IP65 (wireless DMX / CRMX; fan channel profiles)",
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5",
+        "astera_rgb_fan4",
+        "astera_rgbw_fan5",
+        "astera_dim_rgb_fan5",
+        "astera_d_cct_gm_hue_sat_fan6"
+      ]
+    },
+    "NYX Bulb": {
+      "kind": "full colour RGBAW bulb IP65 (wireless DMX / CRMX)",
+      "rdm": {
+        "modelId": "FP5"
+      },
+      "types": [
+        "astera_rgb3",
+        "astera_rgbw4",
+        "astera_rgbaw5",
+        "astera_dim_rgb4",
+        "astera_dim_rgbw5",
+        "astera_dim_rgbaw6",
+        "astera_rgb_cct_dim_ind6",
+        "astera_d_cct_gm_cro_rgb7",
+        "astera_d_cct_gm_hue_sat5",
+        "astera_d16_cct_gm_c_rgb8",
+        "astera_d16_cct_gm_h_sat7",
+        "astera_rgbs4",
+        "astera_dim_rgbs5"
+      ]
+    }
+  },
+  "sources": [
+    "https://astera-led.com/Downloads/Profile/Helios%20Tube%20DMX%20Profiles.pdf",
+    "https://astera-led.com/Downloads/Profile/Hyperion%20Tube%20DMX%20Profiles.pdf",
+    "https://astera-led.com/wp-content/uploads/FP1_TitanTube_Technical_Reference_Manual_V1.pdf",
+    "https://astera-led.com/products/plutofresnel/downloads/",
+    "https://astera-led.com/products/quikbeam/downloads/",
+    "https://astera-led.com/downloads/ (QuikSpot, QuikPunch, NYX Bulb, HydraPanel DMX profiles)",
+    "https://open-fixture-library.org/astera",
+    "https://krankd.com.au/dmx-charts/astera-titan-tube/",
+    "https://www.hitlight.app/fixtures/astera-led-technology/ast-qukbm-quikbeam",
+    "http://rdm.openlighting.org/manufacturer/list (Astera LED Technology GmbH = 0x4173)"
+  ],
+  "types": {
+    "astera_rgb3": {
+      "model": "Astera, RGB 8-bit (3 ch, profile 1, 1 px)",
+      "footprint": 3,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 1",
+      "rdm": {
+        "personality": 1
+      },
+      "virtualIntensity": true
+    },
+    "astera_rgbw4": {
+      "model": "Astera, RGBW 8-bit (4 ch, profile 2, 1 px)",
+      "footprint": 4,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "White",
+          4,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 2",
+      "rdm": {
+        "personality": 2
+      },
+      "virtualIntensity": true
+    },
+    "astera_rgbaw5": {
+      "model": "Astera, RGBAW 8-bit (5 ch, profile 3, 1 px)",
+      "footprint": 5,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 3",
+      "rdm": {
+        "personality": 3
+      },
+      "virtualIntensity": true
+    },
+    "astera_dim_rgb4": {
+      "model": "Astera, Dimmer + RGB 8-bit (4 ch, profile 4, 1 px)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 4",
+      "rdm": {
+        "personality": 4
+      }
+    },
+    "astera_dim_rgbw5": {
+      "model": "Astera, Dimmer + RGBW 8-bit (5 ch, profile 5, 1 px)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 5",
+      "rdm": {
+        "personality": 5
+      }
+    },
+    "astera_dim_rgbaw6": {
+      "model": "Astera, Dimmer + RGBAW 8-bit (6 ch, profile 6, 1 px)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Amber",
+          5,
+          1,
+          3
+        ],
+        [
+          "White",
+          6,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 6",
+      "rdm": {
+        "personality": 6
+      }
+    },
+    "astera_rgb_cct_dim_ind6": {
+      "model": "Astera, RGB + CCT + Dimmer + Index 8-bit (6 ch, profile 7, 1 px)",
+      "footprint": 6,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "Color_Temperature",
+          4,
+          1,
+          3
+        ],
+        [
+          "Intensity",
+          5,
+          1,
+          1
+        ],
+        [
+          "Color_Index",
+          6,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 7 (RGB CCT DIM IND); CCT=2000+20\u00d7DMX",
+      "cct": {
+        "min": 2000,
+        "max": 7100
+      },
+      "ranges": {
+        "Color_Index": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 7
+      }
+    },
+    "astera_d_cct_gm_cro_rgb7": {
+      "model": "Astera, Dimmer + CCT + G/M + Crossfade + RGB 8-bit (7 ch, profile 89, 1 px)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 89 (D CCT GM CRO RGB); CCT=1750+32\u00d7DMX",
+      "cct": {
+        "min": 1750,
+        "max": 9910
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -96,
+              5
+            ],
+            [
+              0,
+              128
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 89
+      }
+    },
+    "astera_d_cct_gm_hue_sat5": {
+      "model": "Astera, Dimmer + CCT + G/M + Hue/Sat 8-bit (5 ch, profile 90, 1 px)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 90 (D CCT GM HUE SAT); CCT=1750+32\u00d7DMX",
+      "cct": {
+        "min": 1750,
+        "max": 9910
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -96,
+              5
+            ],
+            [
+              0,
+              128
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        }
+      },
+      "rdm": {
+        "personality": 90
+      }
+    },
+    "astera_d16_cct_gm_c_rgb8": {
+      "model": "Astera, Dimmer 16-bit + CCT + G/M + Crossfade + RGB (8 ch, profile 91, 1 px)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          4,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          5,
+          1,
+          3
+        ],
+        [
+          "Red",
+          6,
+          1,
+          3
+        ],
+        [
+          "Green",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          8,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart / OFL Profile 91 (D16 CCT GM C RGB)",
+      "cct": {
+        "min": 1750,
+        "max": 9910
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -96,
+              5
+            ],
+            [
+              0,
+              128
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 91
+      }
+    },
+    "astera_d16_cct_gm_h_sat7": {
+      "model": "Astera, Dimmer 16-bit + CCT + G/M + Hue 16-bit + Sat (7 ch, profile 92, 1 px)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          2,
+          3
+        ],
+        [
+          "Saturation",
+          7,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart / OFL Profile 92 (D16 CCT GM H SAT)",
+      "cct": {
+        "min": 1750,
+        "max": 9910
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -96,
+              5
+            ],
+            [
+              0,
+              128
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        }
+      },
+      "rdm": {
+        "personality": 92
+      }
+    },
+    "astera_rgbs4": {
+      "model": "Astera, RGB + Strobe 8-bit (4 ch, profile 8, 1 px)",
+      "footprint": 4,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 8 (RGBS)",
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 8
+      },
+      "virtualIntensity": true
+    },
+    "astera_dim_rgbs5": {
+      "model": "Astera, Dimmer + RGB + Strobe 8-bit (5 ch, profile 11, 1 px)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          5,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 11 (DIM RGBS)",
+      "ranges": {
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "rdm": {
+        "personality": 11
+      }
+    },
+    "astera_rgb_fan4": {
+      "model": "Astera Quik, RGB + Fan 8-bit (4 ch, profile 144)",
+      "footprint": 4,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera QuikBeam / QuikSpot / QuikPunch DMX Profiles (astera-led.com); HitLight AST-QUKBM Profile 144 (RGB FAN)",
+      "ranges": {
+        "Fan": {
+          "home": 2
+        }
+      },
+      "rdm": {
+        "personality": 144
+      },
+      "virtualIntensity": true
+    },
+    "astera_rgbw_fan5": {
+      "model": "Astera Quik, RGBW + Fan 8-bit (5 ch, profile 145)",
+      "footprint": 5,
+      "params": [
+        [
+          "Red",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          3,
+          1,
+          3
+        ],
+        [
+          "White",
+          4,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera QuikBeam / QuikSpot / QuikPunch DMX Profiles (astera-led.com); HitLight AST-QUKBM Profile 145 (RGBW FAN)",
+      "ranges": {
+        "Fan": {
+          "home": 2
+        }
+      },
+      "rdm": {
+        "personality": 145
+      },
+      "virtualIntensity": true
+    },
+    "astera_dim_rgb_fan5": {
+      "model": "Astera Quik, Dimmer + RGB + Fan 8-bit (5 ch, profile 147)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera QuikBeam / QuikSpot / QuikPunch DMX Profiles (astera-led.com); HitLight AST-QUKBM Profile 147 (DIM RGB FAN)",
+      "ranges": {
+        "Fan": {
+          "home": 2
+        }
+      },
+      "rdm": {
+        "personality": 147
+      }
+    },
+    "astera_d_cct_gm_hue_sat_fan6": {
+      "model": "Astera Quik, Dimmer + CCT + G/M + Hue/Sat + Fan (6 ch, profile 152)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          4,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          5,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "source": "Astera QuikBeam / QuikSpot / QuikPunch DMX Profiles (astera-led.com); HitLight AST-QUKBM Profile 152 (D CCT GM HUE SAT FAN)",
+      "cct": {
+        "min": 1750,
+        "max": 9910
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -96,
+              5
+            ],
+            [
+              0,
+              128
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 2
+        }
+      },
+      "rdm": {
+        "personality": 152
+      }
+    },
+    "astera_titan_rgb_px4": {
+      "model": "Astera Titan Tube, RGB \u00d74 pixels 8-bit (12 ch)",
+      "footprint": 12,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 18 @ PIXEL=4 (12 ch)",
+      "virtualIntensity": true
+    },
+    "astera_titan_rgb_px8": {
+      "model": "Astera Titan Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+      "footprint": 24,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 66 @ PIXEL=8 (24 ch)",
+      "virtualIntensity": true
+    },
+    "astera_titan_rgb_px16": {
+      "model": "Astera Titan Tube, RGB \u00d716 pixels 8-bit (48 ch)",
+      "footprint": 48,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ],
+        [
+          "Red_9",
+          25,
+          1,
+          3
+        ],
+        [
+          "Green_9",
+          26,
+          1,
+          3
+        ],
+        [
+          "Blue_9",
+          27,
+          1,
+          3
+        ],
+        [
+          "Red_10",
+          28,
+          1,
+          3
+        ],
+        [
+          "Green_10",
+          29,
+          1,
+          3
+        ],
+        [
+          "Blue_10",
+          30,
+          1,
+          3
+        ],
+        [
+          "Red_11",
+          31,
+          1,
+          3
+        ],
+        [
+          "Green_11",
+          32,
+          1,
+          3
+        ],
+        [
+          "Blue_11",
+          33,
+          1,
+          3
+        ],
+        [
+          "Red_12",
+          34,
+          1,
+          3
+        ],
+        [
+          "Green_12",
+          35,
+          1,
+          3
+        ],
+        [
+          "Blue_12",
+          36,
+          1,
+          3
+        ],
+        [
+          "Red_13",
+          37,
+          1,
+          3
+        ],
+        [
+          "Green_13",
+          38,
+          1,
+          3
+        ],
+        [
+          "Blue_13",
+          39,
+          1,
+          3
+        ],
+        [
+          "Red_14",
+          40,
+          1,
+          3
+        ],
+        [
+          "Green_14",
+          41,
+          1,
+          3
+        ],
+        [
+          "Blue_14",
+          42,
+          1,
+          3
+        ],
+        [
+          "Red_15",
+          43,
+          1,
+          3
+        ],
+        [
+          "Green_15",
+          44,
+          1,
+          3
+        ],
+        [
+          "Blue_15",
+          45,
+          1,
+          3
+        ],
+        [
+          "Red_16",
+          46,
+          1,
+          3
+        ],
+        [
+          "Green_16",
+          47,
+          1,
+          3
+        ],
+        [
+          "Blue_16",
+          48,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 42 @ PIXEL=16 (48 ch)",
+      "virtualIntensity": true
+    },
+    "astera_titan_dim_rgb_px4": {
+      "model": "Astera Titan Tube, Dimmer+RGB \u00d74 pixels 8-bit (16 ch)",
+      "footprint": 16,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          5,
+          1,
+          1
+        ],
+        [
+          "Red_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          9,
+          1,
+          1
+        ],
+        [
+          "Red_3",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          12,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          13,
+          1,
+          1
+        ],
+        [
+          "Red_4",
+          14,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          15,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          16,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 21 @ PIXEL=4 (16 ch)"
+    },
+    "astera_titan_dim_rgb_px8": {
+      "model": "Astera Titan Tube, Dimmer+RGB \u00d78 pixels 8-bit (32 ch)",
+      "footprint": 32,
+      "params": [
+        [
+          "Intensity_1",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          4,
+          1,
+          3
+        ],
+        [
+          "Intensity_2",
+          5,
+          1,
+          1
+        ],
+        [
+          "Red_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          7,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          8,
+          1,
+          3
+        ],
+        [
+          "Intensity_3",
+          9,
+          1,
+          1
+        ],
+        [
+          "Red_3",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          12,
+          1,
+          3
+        ],
+        [
+          "Intensity_4",
+          13,
+          1,
+          1
+        ],
+        [
+          "Red_4",
+          14,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          15,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          16,
+          1,
+          3
+        ],
+        [
+          "Intensity_5",
+          17,
+          1,
+          1
+        ],
+        [
+          "Red_5",
+          18,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          19,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          20,
+          1,
+          3
+        ],
+        [
+          "Intensity_6",
+          21,
+          1,
+          1
+        ],
+        [
+          "Red_6",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          24,
+          1,
+          3
+        ],
+        [
+          "Intensity_7",
+          25,
+          1,
+          1
+        ],
+        [
+          "Red_7",
+          26,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          27,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          28,
+          1,
+          3
+        ],
+        [
+          "Intensity_8",
+          29,
+          1,
+          1
+        ],
+        [
+          "Red_8",
+          30,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          31,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          32,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Profile 69 @ PIXEL=8 (32 ch)"
+    },
+    "astera_helios_rgb_px2": {
+      "model": "Astera Helios Tube, RGB \u00d72 pixels 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Helios FP2 RGB RGB @ PIXEL=2 (6 ch)",
+      "virtualIntensity": true
+    },
+    "astera_helios_rgb_px4": {
+      "model": "Astera Helios Tube, RGB \u00d74 pixels 8-bit (12 ch)",
+      "footprint": 12,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Helios FP2 RGB RGB @ PIXEL=4 (12 ch)",
+      "virtualIntensity": true
+    },
+    "astera_helios_rgb_px8": {
+      "model": "Astera Helios Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+      "footprint": 24,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Helios FP2 RGB RGB @ PIXEL=8 (24 ch)",
+      "virtualIntensity": true
+    },
+    "astera_hyperion_rgb_px8": {
+      "model": "Astera Hyperion Tube, RGB \u00d78 pixels 8-bit (24 ch)",
+      "footprint": 24,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Hyperion FP3 RGB RGB @ PIXEL=8 (24 ch)",
+      "virtualIntensity": true
+    },
+    "astera_hyperion_rgb_px16": {
+      "model": "Astera Hyperion Tube, RGB \u00d716 pixels 8-bit (48 ch)",
+      "footprint": 48,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ],
+        [
+          "Red_9",
+          25,
+          1,
+          3
+        ],
+        [
+          "Green_9",
+          26,
+          1,
+          3
+        ],
+        [
+          "Blue_9",
+          27,
+          1,
+          3
+        ],
+        [
+          "Red_10",
+          28,
+          1,
+          3
+        ],
+        [
+          "Green_10",
+          29,
+          1,
+          3
+        ],
+        [
+          "Blue_10",
+          30,
+          1,
+          3
+        ],
+        [
+          "Red_11",
+          31,
+          1,
+          3
+        ],
+        [
+          "Green_11",
+          32,
+          1,
+          3
+        ],
+        [
+          "Blue_11",
+          33,
+          1,
+          3
+        ],
+        [
+          "Red_12",
+          34,
+          1,
+          3
+        ],
+        [
+          "Green_12",
+          35,
+          1,
+          3
+        ],
+        [
+          "Blue_12",
+          36,
+          1,
+          3
+        ],
+        [
+          "Red_13",
+          37,
+          1,
+          3
+        ],
+        [
+          "Green_13",
+          38,
+          1,
+          3
+        ],
+        [
+          "Blue_13",
+          39,
+          1,
+          3
+        ],
+        [
+          "Red_14",
+          40,
+          1,
+          3
+        ],
+        [
+          "Green_14",
+          41,
+          1,
+          3
+        ],
+        [
+          "Blue_14",
+          42,
+          1,
+          3
+        ],
+        [
+          "Red_15",
+          43,
+          1,
+          3
+        ],
+        [
+          "Green_15",
+          44,
+          1,
+          3
+        ],
+        [
+          "Blue_15",
+          45,
+          1,
+          3
+        ],
+        [
+          "Red_16",
+          46,
+          1,
+          3
+        ],
+        [
+          "Green_16",
+          47,
+          1,
+          3
+        ],
+        [
+          "Blue_16",
+          48,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Hyperion FP3 RGB RGB @ PIXEL=16 (48 ch)",
+      "virtualIntensity": true
+    },
+    "astera_hyperion_rgb_px32": {
+      "model": "Astera Hyperion Tube, RGB \u00d732 pixels 8-bit (96 ch)",
+      "footprint": 96,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ],
+        [
+          "Red_7",
+          19,
+          1,
+          3
+        ],
+        [
+          "Green_7",
+          20,
+          1,
+          3
+        ],
+        [
+          "Blue_7",
+          21,
+          1,
+          3
+        ],
+        [
+          "Red_8",
+          22,
+          1,
+          3
+        ],
+        [
+          "Green_8",
+          23,
+          1,
+          3
+        ],
+        [
+          "Blue_8",
+          24,
+          1,
+          3
+        ],
+        [
+          "Red_9",
+          25,
+          1,
+          3
+        ],
+        [
+          "Green_9",
+          26,
+          1,
+          3
+        ],
+        [
+          "Blue_9",
+          27,
+          1,
+          3
+        ],
+        [
+          "Red_10",
+          28,
+          1,
+          3
+        ],
+        [
+          "Green_10",
+          29,
+          1,
+          3
+        ],
+        [
+          "Blue_10",
+          30,
+          1,
+          3
+        ],
+        [
+          "Red_11",
+          31,
+          1,
+          3
+        ],
+        [
+          "Green_11",
+          32,
+          1,
+          3
+        ],
+        [
+          "Blue_11",
+          33,
+          1,
+          3
+        ],
+        [
+          "Red_12",
+          34,
+          1,
+          3
+        ],
+        [
+          "Green_12",
+          35,
+          1,
+          3
+        ],
+        [
+          "Blue_12",
+          36,
+          1,
+          3
+        ],
+        [
+          "Red_13",
+          37,
+          1,
+          3
+        ],
+        [
+          "Green_13",
+          38,
+          1,
+          3
+        ],
+        [
+          "Blue_13",
+          39,
+          1,
+          3
+        ],
+        [
+          "Red_14",
+          40,
+          1,
+          3
+        ],
+        [
+          "Green_14",
+          41,
+          1,
+          3
+        ],
+        [
+          "Blue_14",
+          42,
+          1,
+          3
+        ],
+        [
+          "Red_15",
+          43,
+          1,
+          3
+        ],
+        [
+          "Green_15",
+          44,
+          1,
+          3
+        ],
+        [
+          "Blue_15",
+          45,
+          1,
+          3
+        ],
+        [
+          "Red_16",
+          46,
+          1,
+          3
+        ],
+        [
+          "Green_16",
+          47,
+          1,
+          3
+        ],
+        [
+          "Blue_16",
+          48,
+          1,
+          3
+        ],
+        [
+          "Red_17",
+          49,
+          1,
+          3
+        ],
+        [
+          "Green_17",
+          50,
+          1,
+          3
+        ],
+        [
+          "Blue_17",
+          51,
+          1,
+          3
+        ],
+        [
+          "Red_18",
+          52,
+          1,
+          3
+        ],
+        [
+          "Green_18",
+          53,
+          1,
+          3
+        ],
+        [
+          "Blue_18",
+          54,
+          1,
+          3
+        ],
+        [
+          "Red_19",
+          55,
+          1,
+          3
+        ],
+        [
+          "Green_19",
+          56,
+          1,
+          3
+        ],
+        [
+          "Blue_19",
+          57,
+          1,
+          3
+        ],
+        [
+          "Red_20",
+          58,
+          1,
+          3
+        ],
+        [
+          "Green_20",
+          59,
+          1,
+          3
+        ],
+        [
+          "Blue_20",
+          60,
+          1,
+          3
+        ],
+        [
+          "Red_21",
+          61,
+          1,
+          3
+        ],
+        [
+          "Green_21",
+          62,
+          1,
+          3
+        ],
+        [
+          "Blue_21",
+          63,
+          1,
+          3
+        ],
+        [
+          "Red_22",
+          64,
+          1,
+          3
+        ],
+        [
+          "Green_22",
+          65,
+          1,
+          3
+        ],
+        [
+          "Blue_22",
+          66,
+          1,
+          3
+        ],
+        [
+          "Red_23",
+          67,
+          1,
+          3
+        ],
+        [
+          "Green_23",
+          68,
+          1,
+          3
+        ],
+        [
+          "Blue_23",
+          69,
+          1,
+          3
+        ],
+        [
+          "Red_24",
+          70,
+          1,
+          3
+        ],
+        [
+          "Green_24",
+          71,
+          1,
+          3
+        ],
+        [
+          "Blue_24",
+          72,
+          1,
+          3
+        ],
+        [
+          "Red_25",
+          73,
+          1,
+          3
+        ],
+        [
+          "Green_25",
+          74,
+          1,
+          3
+        ],
+        [
+          "Blue_25",
+          75,
+          1,
+          3
+        ],
+        [
+          "Red_26",
+          76,
+          1,
+          3
+        ],
+        [
+          "Green_26",
+          77,
+          1,
+          3
+        ],
+        [
+          "Blue_26",
+          78,
+          1,
+          3
+        ],
+        [
+          "Red_27",
+          79,
+          1,
+          3
+        ],
+        [
+          "Green_27",
+          80,
+          1,
+          3
+        ],
+        [
+          "Blue_27",
+          81,
+          1,
+          3
+        ],
+        [
+          "Red_28",
+          82,
+          1,
+          3
+        ],
+        [
+          "Green_28",
+          83,
+          1,
+          3
+        ],
+        [
+          "Blue_28",
+          84,
+          1,
+          3
+        ],
+        [
+          "Red_29",
+          85,
+          1,
+          3
+        ],
+        [
+          "Green_29",
+          86,
+          1,
+          3
+        ],
+        [
+          "Blue_29",
+          87,
+          1,
+          3
+        ],
+        [
+          "Red_30",
+          88,
+          1,
+          3
+        ],
+        [
+          "Green_30",
+          89,
+          1,
+          3
+        ],
+        [
+          "Blue_30",
+          90,
+          1,
+          3
+        ],
+        [
+          "Red_31",
+          91,
+          1,
+          3
+        ],
+        [
+          "Green_31",
+          92,
+          1,
+          3
+        ],
+        [
+          "Blue_31",
+          93,
+          1,
+          3
+        ],
+        [
+          "Red_32",
+          94,
+          1,
+          3
+        ],
+        [
+          "Green_32",
+          95,
+          1,
+          3
+        ],
+        [
+          "Blue_32",
+          96,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart Hyperion FP3 RGB RGB @ PIXEL=32 (96 ch)",
+      "virtualIntensity": true
+    },
+    "astera_hydra_rgb_px2": {
+      "model": "Astera HydraPanel, RGB \u00d72 pixels 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera HydraPanel (FP6) DMX Profiles V1 (astera-led.com) RGB RGB @ PIXEL=2",
+      "virtualIntensity": true
+    },
+    "astera_hydra_rgb_px3": {
+      "model": "Astera HydraPanel, RGB \u00d73 pixels 8-bit (9 ch)",
+      "footprint": 9,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera HydraPanel (FP6) DMX Profiles V1 (astera-led.com) RGB RGB @ PIXEL=3",
+      "virtualIntensity": true
+    },
+    "astera_hydra_rgb_px6": {
+      "model": "Astera HydraPanel, RGB \u00d76 pixels 8-bit (18 ch)",
+      "footprint": 18,
+      "params": [
+        [
+          "Red_1",
+          1,
+          1,
+          3
+        ],
+        [
+          "Green_1",
+          2,
+          1,
+          3
+        ],
+        [
+          "Blue_1",
+          3,
+          1,
+          3
+        ],
+        [
+          "Red_2",
+          4,
+          1,
+          3
+        ],
+        [
+          "Green_2",
+          5,
+          1,
+          3
+        ],
+        [
+          "Blue_2",
+          6,
+          1,
+          3
+        ],
+        [
+          "Red_3",
+          7,
+          1,
+          3
+        ],
+        [
+          "Green_3",
+          8,
+          1,
+          3
+        ],
+        [
+          "Blue_3",
+          9,
+          1,
+          3
+        ],
+        [
+          "Red_4",
+          10,
+          1,
+          3
+        ],
+        [
+          "Green_4",
+          11,
+          1,
+          3
+        ],
+        [
+          "Blue_4",
+          12,
+          1,
+          3
+        ],
+        [
+          "Red_5",
+          13,
+          1,
+          3
+        ],
+        [
+          "Green_5",
+          14,
+          1,
+          3
+        ],
+        [
+          "Blue_5",
+          15,
+          1,
+          3
+        ],
+        [
+          "Red_6",
+          16,
+          1,
+          3
+        ],
+        [
+          "Green_6",
+          17,
+          1,
+          3
+        ],
+        [
+          "Blue_6",
+          18,
+          1,
+          3
+        ]
+      ],
+      "source": "Astera HydraPanel (FP6) DMX Profiles V1 (astera-led.com) RGB RGB @ PIXEL=6",
+      "virtualIntensity": true
+    },
+    "astera_multipixel_cct_unknown": {
+      "model": "Astera multi-pixel CCT/GM/xy profiles \u2014 footprint varies; channel map not expanded",
+      "patchable": false,
+      "footprint": 0,
+      "params": [],
+      "source": "Astera Titan/Helios/Hyperion Tube DMX Profiles (astera-led.com); OFL Astera FP1/FP2/FP3; Krank'd Titan chart",
+      "_note": "Large multi-pixel CCT/GM/xy profiles (e.g. Titan 16 px profiles 111\u2013123 / 190\u2013195, 80\u2013160 ch) stay unpatchable until expanded."
+    }
+  }
+}
