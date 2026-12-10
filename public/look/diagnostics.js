@@ -2,7 +2,7 @@
 (() => {
   const Q = window.QLX;
   const { h } = Q;
-  const TABS = [['overview', 'Overview'], ['sacn', 'sACN'], ['log', 'Trigger Log']];
+  const TABS = [['overview', 'Overview'], ['sacn', 'sACN'], ['log', 'Trigger Log'], ['profile', 'Profile']];
   const REFRESH_MS = 2000;
   const EMPTY = '—';
   let workspace, renderOverview, stopRefresh, activeTab = 0;
@@ -124,6 +124,79 @@
     stopRefresh = renderOverview = null;
   }
 
+  // Read-only native mode report from qlx-profile. Select a show profile/mode; no edit or Patch apply.
+  function profile(host) {
+    const status = h('div', { class: 'diag-note dim', role: 'status' }, 'LOADING NATIVE PROFILE…');
+    const profileSel = h('select', { id: 'diag-profile', 'aria-label': 'Profile' });
+    const modeSel = h('select', { id: 'diag-mode', 'aria-label': 'Mode' });
+    const inspectBtn = h('button', { type: 'button', class: 'on', disabled: true }, 'INSPECT');
+    const report = h('pre', { class: 'diag-profile-report', 'aria-live': 'polite' }, '');
+    const meta = h('div', { class: 'diag-note dim' });
+    host.append(h('div', { class: 'pad diag-profile' },
+      status,
+      panel('Native mode (qlx-profile)',
+        text('Read-only Rust report for a selected fixture mode. Does not edit the show or write sACN.', 'dim m'),
+        h('div', { class: 'row diag-profile-pick' },
+          h('label', {}, 'PROFILE', profileSel),
+          h('label', {}, 'MODE', modeSel),
+          inspectBtn),
+        meta,
+        report)));
+
+    let catalog = [];
+    const fillModes = () => {
+      const entry = catalog.find(item => item.id === profileSel.value);
+      const modes = entry?.modes || [];
+      modeSel.replaceChildren(...(modes.length ? modes : ['']).map(mode => h('option', { value: mode }, mode || 'NONE')));
+      modeSel.disabled = !modes.length;
+      inspectBtn.disabled = !modes.length;
+    };
+    profileSel.addEventListener('change', fillModes);
+    inspectBtn.addEventListener('click', async () => {
+      inspectBtn.disabled = true;
+      status.textContent = 'RUNNING QLX-PROFILE…';
+      report.textContent = '';
+      try {
+        const q = new URLSearchParams({ profile: profileSel.value, mode: modeSel.value });
+        const data = await Q.call('GET', `/api/native/profile/inspect?${q}`);
+        if (!data?.ok) {
+          status.textContent = data?.message || 'INSPECT FAILED';
+          meta.textContent = data?.bin ? `BIN ${data.bin}` : '';
+          report.textContent = data?.stderr || '';
+          return;
+        }
+        status.textContent = data.issues ? `REPORT WITH ${data.issues} ISSUE${data.issues === 1 ? '' : 'S'} (EXIT ${data.exitCode})` : `CLEAN REPORT (EXIT ${data.exitCode})`;
+        meta.textContent = `${String(data.profile).toUpperCase()} / ${String(data.mode).toUpperCase()} · ${data.bin}`;
+        report.textContent = JSON.stringify(data.report, null, 2);
+      } catch (error) {
+        status.textContent = error?.message || 'INSPECT FAILED';
+      } finally {
+        inspectBtn.disabled = !modeSel.value;
+      }
+    });
+
+    Q.call('GET', '/api/native/profile').then(data => {
+      if (!data?.ok) {
+        status.textContent = data?.message || 'NATIVE PROFILE UNAVAILABLE';
+        return;
+      }
+      catalog = data.profiles || [];
+      if (!data.available) {
+        status.textContent = 'QLX-PROFILE NOT INSTALLED ON THIS HOST';
+        meta.textContent = 'Install ships /usr/local/bin/qlx-profile in the look-engine image, or set QLX_PROFILE_BIN.';
+        profileSel.replaceChildren(h('option', { value: '' }, 'NONE'));
+        fillModes();
+        return;
+      }
+      status.textContent = catalog.length ? 'SELECT A PROFILE AND MODE' : 'NO PROFILES IN THIS SHOW';
+      meta.textContent = `BIN ${data.bin}${data.showFile ? ` · SHOW ${data.showFile}` : ''} · READ ONLY`;
+      profileSel.replaceChildren(...(catalog.length ? catalog : [{ id: '', name: 'NONE' }]).map(item =>
+        h('option', { value: item.id }, item.id ? `${String(item.name || item.id).toUpperCase()} (${item.id})` : 'NONE')));
+      profileSel.disabled = !catalog.length;
+      fillModes();
+    }).catch(() => { status.textContent = 'NATIVE PROFILE UNAVAILABLE'; });
+  }
+
   let selectTabFn = null;
   Q.addPage('diagnostics', {
     mount(root) {
@@ -158,6 +231,7 @@
         if (announce) Q.feedback(`DIAGNOSTICS VIEW · ${label}`);
         if (id === 'overview') overview(body);
         else if (id === 'log') log(body);
+        else if (id === 'profile') profile(body);
         else body.append(h('iframe', { class: 'diag-monitor', src: '/sacn?embed=1', title: 'sACN Monitor' }));
       }
       selectTabFn = select;

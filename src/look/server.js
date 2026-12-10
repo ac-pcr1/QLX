@@ -55,6 +55,8 @@ import { rawValues } from './program.js';
 import { PARAMS, classOf, rangeOf } from './params.js';
 import { entryValue } from './resolve.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
+import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from './qlx-profile.js';
+import { applyPatch, resolveQlxPatchBin, reviewPatch } from './qlx-patch.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -754,6 +756,101 @@ export async function startLookServer(opts = {}) {
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
     'GET /api/about': () => ({ ok: true, ...about() }),
+    // Native qlx-profile (read-only fixture-mode inspection). No show mutation, no Patch apply, no sACN write.
+    'GET /api/native/profile': (q) => {
+      const bin = resolveQlxProfileBin({ bin: opts.qlxProfile });
+      const profiles = profileCatalog(engine.doc);
+      return {
+        ok: true,
+        available: !!bin,
+        bin,
+        showFile: showPath ? path.relative(ROOT, path.resolve(showPath)) : null,
+        profiles,
+        readOnly: true,
+      };
+    },
+    'GET /api/native/profile/inspect': async (q) => {
+      const profile = q.get('profile'), mode = q.get('mode');
+      if (!profile || !mode) return { ok: false, message: 'PROFILE AND MODE REQUIRED' };
+      const catalog = profileCatalog(engine.doc);
+      const entry = catalog.find(p => p.id === profile);
+      if (!entry) return { ok: false, message: `NO PROFILE ${String(profile).toUpperCase()}` };
+      if (!entry.modes.includes(mode)) return { ok: false, message: `NO MODE ${String(profile).toUpperCase()}/${String(mode).toUpperCase()}` };
+      return inspectShowMode({ showPath, profileId: profile, modeId: mode, bin: opts.qlxProfile });
+    },
+    // Native qlx-patch (Setup PIN): Design Book impact table → review → confirm → atomic apply. No sACN write.
+    'GET /api/native/patch': (q, b, req) => {
+      if (!isSetup(req)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const bin = resolveQlxPatchBin({ bin: opts.qlxPatch });
+      return {
+        ok: true,
+        available: !!bin,
+        bin,
+        showFile: showPath ? path.relative(ROOT, path.resolve(showPath)) : null,
+        profiles: profileCatalog(engine.doc),
+        confirmRequired: true,
+      };
+    },
+    'POST /api/native/patch/review': async (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      if (!showPath) return { ok: false, message: 'NO SHOW FILE' };
+      const profile = String(b.profile || '').trim();
+      const mode = String(b.mode || '').trim();
+      if (!profile || !mode) return { ok: false, message: 'PROFILE AND MODE REQUIRED' };
+      const draft = b.draft_mode ?? b.draftMode;
+      if (draft == null || typeof draft !== 'object' || Array.isArray(draft)) {
+        return { ok: false, message: 'DRAFT_MODE REQUIRED' };
+      }
+      // Disk must match the live document so qlx-patch fingerprints the same show the panel is editing.
+      try { writeJsonAtomic(showPath, engine.doc); }
+      catch (e) { return { ok: false, message: `SHOW NOT WRITABLE: ${String(e.message || e).toUpperCase()}` }; }
+      const request = {
+        profile,
+        mode,
+        draft_mode: draft,
+        ...(b.revision != null ? { revision: String(b.revision) } : {}),
+        ...(b.mode_base != null || b.modeBase != null ? { mode_base: String(b.mode_base ?? b.modeBase) } : {}),
+        ...(b.candidate && typeof b.candidate === 'object' ? { candidate: b.candidate } : {}),
+        moves: Array.isArray(b.moves) ? b.moves : [],
+      };
+      return reviewPatch({
+        showPath,
+        request,
+        session: String(b.session || 'setup'),
+        bin: opts.qlxPatch,
+      });
+    },
+    'POST /api/native/patch/apply': async (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      if (!showPath) return { ok: false, message: 'NO SHOW FILE' };
+      if (!b.confirm) return { ok: false, message: 'CONFIRMATION REQUIRED', problems: [{ code: 'confirmation-required', message: 'Apply needs confirm: true' }] };
+      const token = String(b.token || '').trim();
+      if (!token) return { ok: false, message: 'TOKEN REQUIRED' };
+      const applied = await applyPatch({
+        showPath,
+        token,
+        confirm: true,
+        session: String(b.session || 'setup'),
+        bin: opts.qlxPatch,
+      });
+      if (!applied.ok) return applied;
+      // CLI wrote the show atomically; load it into the engine like IMPORT / RESTORE.
+      let next;
+      try { next = loadShowFile(showPath); }
+      catch (e) { return { ok: false, message: `APPLIED ON DISK BUT RELOAD FAILED: ${String(e.message || e).toUpperCase()}` }; }
+      if (next.errors?.length) {
+        return { ok: false, message: `APPLIED ON DISK BUT RELOAD REFUSED: ${String(next.errors[0]).toUpperCase()}` };
+      }
+      const r = engine.replaceDoc(next.doc, 'NATIVE PATCH APPLY', { keepUndo: true });
+      if (!r.ok) return r;
+      return {
+        ok: true,
+        message: r.message || 'NATIVE PATCH APPLIED',
+        fingerprint: applied.fingerprint,
+        problems: applied.problems || [],
+        showFile: path.relative(ROOT, path.resolve(showPath)),
+      };
+    },
     // sACN monitor: sources, universes, sync, and one universe's merged slots (?universe=n). Read-only, no PIN.
     'GET /api/sacn': q => (mon ? { ok: true, ...mon.snapshot({ universe: q.get('universe') ? +q.get('universe') : null }) } : { ok: false, message: 'SACN MONITOR OFF' }),
     'POST /api/sacn/watch': (q, b) => {
