@@ -1,0 +1,323 @@
+{
+  "_about": "Litepanels broadcast LED profiles from published DMX charts (Gemini, Astra). Unconfirmed until checked on a light.",
+  "status": "unconfirmed",
+  "manufacturer": "Litepanels",
+  "models": {
+    "Gemini 1x1 Soft / Hard": {
+      "kind": "full colour panel",
+      "types": [
+        "litepanels_gemini_cct6",
+        "litepanels_gemini_hsi6",
+        "litepanels_gemini_rgbw8"
+      ]
+    },
+    "Astra 6X Bi-Color": {
+      "kind": "bicolour panel",
+      "types": [
+        "litepanels_astra_bi3"
+      ]
+    },
+    "Astra 6X Daylight": {
+      "kind": "daylight panel",
+      "types": [
+        "litepanels_astra_day1"
+      ]
+    },
+    "Sola 6": {
+      "kind": "daylight Fresnel",
+      "types": [
+        "litepanels_sola6_2ch"
+      ]
+    }
+  },
+  "sources": [
+    "https://www.hitlight.app/fixtures/litepanels/gemini-1x1-soft (Gemini 1x1 Soft DMX modes)",
+    "https://www.hitlight.app/fixtures/litepanels/astra (Astra DMX modes)"
+  ],
+  "types": {
+    "litepanels_gemini_cct6": {
+      "model": "Litepanels Gemini, CCT 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Reserved_4",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              20
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              136
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              100,
+              250
+            ]
+          ],
+          "home": 0
+        },
+        "Reserved_4": {
+          "home": 0
+        },
+        "Control": {
+          "home": 30,
+          "fixed": 30
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Litepanels Gemini 1x1 Soft CCT 8-Bit chart",
+      "_note": "Control channel fixed in CCT band (DMX ~30). Gemini CCT is stepped on the printed chart; linear 2700-10000 is a working approximation until a points table is verified on the panel."
+    },
+    "litepanels_gemini_hsi6": {
+      "model": "Litepanels Gemini, HSI 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Reserved_4",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Reserved_4": {
+          "home": 0
+        },
+        "Control": {
+          "home": 64,
+          "fixed": 64
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Litepanels Gemini 1x1 Soft HSI 8-Bit chart",
+      "_note": "Control fixed in HSI band (~43-85). Confirm exact home on the panel."
+    },
+    "litepanels_gemini_rgbw8": {
+      "model": "Litepanels Gemini, RGBW 8-bit (8 ch)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ],
+        [
+          "Reserved_6",
+          6,
+          1,
+          5
+        ],
+        [
+          "Control",
+          7,
+          1,
+          5
+        ],
+        [
+          "Fan",
+          8,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Reserved_6": {
+          "home": 0
+        },
+        "Control": {
+          "home": 149,
+          "fixed": 149
+        },
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Litepanels Gemini 1x1 Soft RGBW Mode 8-Bit chart"
+    },
+    "litepanels_astra_bi3": {
+      "model": "Litepanels Astra 6X Bi-Color (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          3,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 3200,
+        "max": 5600
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        }
+      },
+      "source": "Litepanels Astra 6x Bi Color chart",
+      "_note": "Some Astra bi-color sheets treat ch2 as a two-stop daylight/tungsten switch rather than a smooth ramp \u2014 check the fixture."
+    },
+    "litepanels_astra_day1": {
+      "model": "Litepanels Astra Daylight (1 ch)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "Litepanels Astra 6x Daylight chart"
+    },
+    "litepanels_sola6_2ch": {
+      "model": "Litepanels Sola 6 (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Zoom",
+          2,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Zoom": {
+          "home": 0
+        }
+      },
+      "source": "Litepanels Sola 6 (intensity + zoom); matches common Eos personality"
+    }
+  }
+}

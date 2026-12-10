@@ -1,0 +1,183 @@
+{
+  "_about": "Quasar Science tube LED profiles. Prefer verified charts; unknown maps stay patchable:false.",
+  "status": "unconfirmed",
+  "manufacturer": "Quasar Science",
+  "models": {
+    "Rainbow 2 / RR": {
+      "kind": "full colour tube",
+      "types": [
+        "quasar_rgbw5",
+        "quasar_cct_rgbw"
+      ]
+    },
+    "Q-LED T8 Bi": {
+      "kind": "bicolour tube",
+      "types": [
+        "quasar_bi2"
+      ]
+    }
+  },
+  "sources": [
+    "Quasar Science Rainbow / Q-LED common console personalities (RGBW + CCT crossfade families); confirm against current firmware chart"
+  ],
+  "types": {
+    "quasar_rgbw5": {
+      "model": "Quasar Science tube, RGBW 8-bit (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ]
+      ],
+      "source": "Common Quasar Rainbow RGBW personality",
+      "_note": "Widely used RGBW map; verify channel order on the tube menu / GDTF."
+    },
+    "quasar_cct_rgbw": {
+      "model": "Quasar Science tube, CCT & RGBW 8-bit (8 ch)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 1700,
+        "max": 10000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "source": "Common Quasar CCT\u2194RGBW personality",
+      "_note": "Crossfade 0 = CCT. Tint bands assumed Aputure-like until Quasar chart verified."
+    },
+    "quasar_bi2": {
+      "model": "Quasar Science Q-LED Bi, intensity + CCT (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2000,
+        "max": 6000
+      },
+      "source": "Common Q-LED bi-color 2-channel personality"
+    }
+  }
+}

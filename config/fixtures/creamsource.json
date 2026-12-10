@@ -1,0 +1,306 @@
+{
+  "_about": "Creamsource Vortex studio LED profiles from Creamsource Vortex DMX Tables V3.0. Unconfirmed until checked on a light.",
+  "status": "unconfirmed",
+  "manufacturer": "Creamsource",
+  "models": {
+    "Vortex4 / Vortex8": {
+      "kind": "full colour panel",
+      "types": [
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7",
+        "creamsource_vortex_hsi5"
+      ]
+    },
+    "Vortex24": {
+      "kind": "full colour panel",
+      "types": [
+        "creamsource_vortex_cct5",
+        "creamsource_vortex_ccthsi8",
+        "creamsource_vortex_rgbw7"
+      ]
+    }
+  },
+  "sources": [
+    "https://knowledge.creamsource.com/hubfs/Vortex%20DMX%20Tabels%20V3.0%20RevA.pdf (Vortex DMX Tables V3.0 Rev A)"
+  ],
+  "types": {
+    "creamsource_vortex_cct5": {
+      "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "source": "Vortex DMX Tables V3.0 Mode 2 (CCT)"
+    },
+    "creamsource_vortex_ccthsi8": {
+      "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          7,
+          1,
+          5
+        ],
+        [
+          "Control",
+          8,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2200,
+        "max": 15000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              11
+            ],
+            [
+              -1,
+              133
+            ],
+            [
+              0,
+              134
+            ],
+            [
+              1,
+              135
+            ],
+            [
+              100,
+              255
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "source": "Vortex DMX Tables V3.0 Mode 3 (CCT and Hue/Saturation)"
+    },
+    "creamsource_vortex_rgbw7": {
+      "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          6,
+          1,
+          5
+        ],
+        [
+          "Control",
+          7,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "source": "Vortex DMX Tables V3.0 Mode 4 (RGBW)"
+    },
+    "creamsource_vortex_hsi5": {
+      "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          4,
+          1,
+          5
+        ],
+        [
+          "Control",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Fan": {
+          "home": 0
+        },
+        "Control": {
+          "home": 0
+        }
+      },
+      "source": "Vortex DMX Tables V3.0 Mode 5 (Hue/Saturation)"
+    }
+  }
+}

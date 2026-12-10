@@ -1,0 +1,160 @@
+{
+  "_about": "Hive Lighting WASP / BEE broadcast LED profiles. Unconfirmed.",
+  "status": "unconfirmed",
+  "manufacturer": "Hive Lighting",
+  "models": {
+    "WASP 100-C / BEE 50-C": {
+      "kind": "full colour plasma/LED hybrid family",
+      "types": [
+        "hive_cct3",
+        "hive_hsi4",
+        "hive_rgbw5"
+      ]
+    }
+  },
+  "sources": [
+    "Hive Lighting WASP/BEE common DMX personalities (CCT, HSI, RGBW); confirm against current Hive chart"
+  ],
+  "types": {
+    "hive_cct3": {
+      "model": "Hive WASP/BEE, CCT 8-bit (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        }
+      },
+      "source": "Hive CCT personality (common console map)"
+    },
+    "hive_hsi4": {
+      "model": "Hive WASP/BEE, HSI 8-bit (4 ch)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Hue",
+          2,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          3,
+          1,
+          3
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Strobe": {
+          "home": 0
+        }
+      },
+      "source": "Hive HSI personality (common console map)"
+    },
+    "hive_rgbw5": {
+      "model": "Hive WASP/BEE, RGBW 8-bit (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Red",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green",
+          3,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          4,
+          1,
+          3
+        ],
+        [
+          "White",
+          5,
+          1,
+          3
+        ]
+      ],
+      "source": "Hive RGBW personality (common console map)"
+    }
+  }
+}
