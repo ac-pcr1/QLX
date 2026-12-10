@@ -917,6 +917,1716 @@
           ]
         }
       ]
+    },
+    {
+      "id": "aputure",
+      "name": "Aputure",
+      "pack": "config/fixtures/aputure.json",
+      "models": [
+        {
+          "id": "ls-600d-pro",
+          "name": "LS 600d Pro",
+          "types": [
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-300d-ii",
+          "name": "LS 300d II",
+          "types": [
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-1200d-pro",
+          "name": "LS 1200d Pro",
+          "types": [
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-600c-pro-ii",
+          "name": "LS 600c Pro II",
+          "types": [
+            {
+              "id": "aputure_ls600c_cct8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_cct16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 16-bit (7 ch, mode 13)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 16-bit (9 ch, mode 16)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 16-bit (15 ch, mode 14)",
+              "footprint": 15,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-600c-pro",
+          "name": "LS 600c Pro",
+          "types": [
+            {
+              "id": "aputure_ls600c_cct8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_cct16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 16-bit (7 ch, mode 13)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 16-bit (9 ch, mode 16)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 16-bit (15 ch, mode 14)",
+              "footprint": 15,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "nova-p600c",
+          "name": "Nova P600c",
+          "types": [
+            {
+              "id": "aputure_novap600c_cct8",
+              "model": "Aputure Nova P600c, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap600c_cct16",
+              "model": "Aputure Nova P600c, CCT 16-bit (7 ch, mode 16)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap600c_hsi8",
+              "model": "Aputure Nova P600c, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap600c_hsi16",
+              "model": "Aputure Nova P600c, HSI 16-bit (9 ch, mode 19)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap600c_ccthsi8",
+              "model": "Aputure Nova P600c, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap600c_ccthsi16",
+              "model": "Aputure Nova P600c, CCT & HSI 16-bit (15 ch, mode 17)",
+              "footprint": 15,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "nova-p300c",
+          "name": "Nova P300c",
+          "types": [
+            {
+              "id": "aputure_novap300c_cct8",
+              "model": "Aputure Nova P300c, CCT 8-bit (3 ch, mode 2)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap300c_hsi8",
+              "model": "Aputure Nova P300c, HSI 8-bit (3 ch, mode 5)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_novap300c_ccthsi8",
+              "model": "Aputure Nova P300c, CCT & HSI 8-bit (6 ch, mode 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "nova-ii-2x1",
+          "name": "NOVA II 2x1",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "nova-ii-1x1",
+          "name": "NOVA II 1x1",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-cs32",
+          "name": "STORM CS32",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-700x",
+          "name": "STORM 700x",
+          "types": [
+            {
+              "id": "aputure_stormx_cctplus8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus16",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 16-bit (6 ch, profile 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus_control8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ & Control 8-bit (6 ch, profile 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-400x",
+          "name": "STORM 400x",
+          "types": [
+            {
+              "id": "aputure_stormx_cctplus8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus16",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 16-bit (6 ch, profile 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus_control8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ & Control 8-bit (6 ch, profile 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-1200x",
+          "name": "STORM 1200x",
+          "types": [
+            {
+              "id": "aputure_stormx_cctplus8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus16",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 16-bit (6 ch, profile 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus_control8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ & Control 8-bit (6 ch, profile 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-xt52",
+          "name": "STORM XT52",
+          "types": [
+            {
+              "id": "aputure_stormx_cctplus8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus16",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ 16-bit (6 ch, profile 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_stormx_cctplus_control8",
+              "model": "Aputure STORM 700x / 400x / 1200x, STORM XT52, CCT+ & Control 8-bit (6 ch, profile 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-1000c",
+          "name": "STORM 1000c",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-80c",
+          "name": "STORM 80c",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-600d",
+          "name": "LS 600d",
+          "types": [
+            {
+              "id": "aputure_ls600d_1ch",
+              "model": "Aputure LS 600d, Lighting (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-300x",
+          "name": "LS 300x",
+          "types": [
+            {
+              "id": "aputure_ls300x_6ch",
+              "model": "Aputure LS 300x, DMX (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "infinibar-pb3-pb6-pb12",
+          "name": "INFINIBAR PB3 / PB6 / PB12",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "mt-pro",
+          "name": "MT Pro",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "mc-pro",
+          "name": "MC Pro",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_mcpro_cct16",
+              "model": "Aputure MC Pro, CCT 16-bit (7 ch, mode 14)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_mcpro_hsic16",
+              "model": "Aputure MC Pro, HSIC 16-bit (9 ch, mode 17)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_mcpro_ccthsi16",
+              "model": "Aputure MC Pro, CCT & HSI 16-bit (13 ch, mode 15)",
+              "footprint": 13,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "infinimat",
+          "name": "INFINIMAT",
+          "types": [
+            {
+              "id": "aputure_infinimat_cct8",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT 8-bit (6 ch, mode 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_infinimat_ccthsi8",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT & HSI 8-bit (9 ch, mode 3)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_infinimat_advhsi8",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, Adv. HSI 8-bit (7 ch, mode 5)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_infinimat_cct16",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT 16-bit (15 ch, mode 16)",
+              "footprint": 15,
+              "patchable": true
+            },
+            {
+              "id": "aputure_infinimat_ccthsi16",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, CCT & HSI 16-bit (15 ch, mode 17)",
+              "footprint": 15,
+              "patchable": true
+            },
+            {
+              "id": "aputure_infinimat_advhsi16",
+              "model": "Aputure INFINIMAT 8x8 / 4x4 / 2x4 / 1x4 / 1x2, Adv. HSI 16-bit (11 ch, mode 19)",
+              "footprint": 11,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-600x-pro",
+          "name": "LS 600x Pro",
+          "types": [
+            {
+              "id": "aputure_ls600x_2ch",
+              "model": "Aputure LS 600x Pro, Lighting 8-bit (2 ch, mode 1)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600x_6ch",
+              "model": "Aputure LS 600x Pro, Lighting & Effects 8-bit (6 ch, mode 3)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-300x-ii",
+          "name": "LS 300x II",
+          "types": [
+            {
+              "id": "aputure_ls300x_6ch",
+              "model": "Aputure LS 300x, DMX (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600x_2ch",
+              "model": "Aputure LS 600x Pro, Lighting 8-bit (2 ch, mode 1)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "electro-storm-cs15",
+          "name": "Electro Storm CS15",
+          "types": [
+            {
+              "id": "aputure_cs15_cct8",
+              "model": "Aputure Electro Storm CS15, CCT 8-bit base (4 ch, mode 2 without motorized accessories)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_cs15_cctrgb8",
+              "model": "Aputure Electro Storm CS15, CCT & RGB 8-bit base (8 ch, mode 1 without motorized accessories)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "aputure_cs15_advhsi8",
+              "model": "Aputure Electro Storm CS15, Adv.HSI 8-bit base (5 ch, mode 5 without motorized accessories)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "electro-storm-xt26",
+          "name": "Electro Storm XT26",
+          "types": [
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "storm-250c",
+          "name": "STORM 250c",
+          "types": [
+            {
+              "id": "aputure_blaircg_cctplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 8-bit (3 ch, profile 27)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_cctplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, CCT+ 16-bit (6 ch, profile 28)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 8-bit (3 ch, profile 9)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsi16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSI 16-bit (6 ch, profile 10)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus8",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 8-bit (5 ch, profile 11)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_blaircg_hsicplus16",
+              "model": "Aputure NOVA II 2x1 / 1x1, STORM CS32, STORM 1000c / 80c, HSIC+ 16-bit (10 ch, profile 12)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "infinibar-pb3",
+          "name": "INFINIBAR PB3",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "infinibar-pb6",
+          "name": "INFINIBAR PB6",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "infinibar-pb12",
+          "name": "INFINIBAR PB12",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_ccthsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT & HSI 8-bit (7 ch, mode 3)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "mc",
+          "name": "MC",
+          "types": [
+            {
+              "id": "aputure_pixel_cct8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_pixel_hsi8",
+              "model": "Aputure INFINIBAR PB3 / PB6 / PB12, MT Pro, MC Pro, HSI 8-bit (5 ch, mode 5; MC Pro calls it HSIC)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "spotlight-max",
+          "name": "Spotlight Max",
+          "types": [
+            {
+              "id": "aputure_spotlight_mount",
+              "model": "Aputure Spotlight Max / Fresnel / Bowens optical mounts (no DMX)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "fresnel-f10",
+          "name": "Fresnel F10",
+          "types": [
+            {
+              "id": "aputure_spotlight_mount",
+              "model": "Aputure Spotlight Max / Fresnel / Bowens optical mounts (no DMX)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "ls-60d",
+          "name": "LS 60d",
+          "types": [
+            {
+              "id": "aputure_ls600d_1ch",
+              "model": "Aputure LS 600d, Lighting (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls_d_5ch",
+              "model": "Aputure LS 600d Pro / LS 300d II / LS 1200d Pro, Lighting & Effect 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ls-1200c-pro",
+          "name": "LS 1200c Pro",
+          "types": [
+            {
+              "id": "aputure_ls600c_cct8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 8-bit (4 ch, mode 2)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_cct16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT 16-bit (7 ch, mode 13)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_hsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, HSI 16-bit (9 ch, mode 16)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi8",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "aputure_ls600c_ccthsi16",
+              "model": "Aputure LS 600c Pro / LS 600c Pro II, CCT & HSI 16-bit (15 ch, mode 14)",
+              "footprint": 15,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "amaran",
+      "name": "Amaran",
+      "pack": "config/fixtures/amaran.json",
+      "models": [
+        {
+          "id": "f21c-f22c",
+          "name": "F21c / F22c",
+          "types": [
+            {
+              "id": "amaran_f_cct8",
+              "model": "Amaran F21c / F22c, CCT 8-bit (6 ch, mode 2)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "amaran_f_ccthsi8",
+              "model": "Amaran F21c / F22c, CCT & HSI 8-bit (9 ch, mode 3)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "amaran_f_cctrgb8",
+              "model": "Amaran F21c / F22c, CCT & RGB 8-bit (10 ch, mode 1)",
+              "footprint": 10,
+              "patchable": true
+            },
+            {
+              "id": "amaran_f_hsi8",
+              "model": "Amaran F21c / F22c, HSI 8-bit (6 ch, mode 5)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "amaran_f_rgb8",
+              "model": "Amaran F21c / F22c, RGB 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "t2c-t4c",
+          "name": "T2c / T4c",
+          "types": [
+            {
+              "id": "amaran_t_cct8",
+              "model": "Amaran T2c / T4c, CCT 8-bit (6 ch, mode 1)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "amaran_t_ccthsi8",
+              "model": "Amaran T2c / T4c, CCT & HSI 8-bit (9 ch, mode 7)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "amaran_t_cctrgb8",
+              "model": "Amaran T2c / T4c, CCT & RGB 8-bit (10 ch, mode 6)",
+              "footprint": 10,
+              "patchable": true
+            },
+            {
+              "id": "amaran_t_hsi8",
+              "model": "Amaran T2c / T4c, HSI 8-bit (6 ch, mode 3)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "amaran_t_rgb8",
+              "model": "Amaran T2c / T4c, RGB 8-bit (7 ch, mode 2)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "halo-60x-100x-200x-300x-600x",
+          "name": "Halo 60x / 100x / 200x / 300x / 600x",
+          "types": [
+            {
+              "id": "amaran_halo_cctuni3",
+              "model": "Amaran Halo / Ray, CCT Universal 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_cct5",
+              "model": "Amaran Halo / Ray, CCT 8-bit (5 ch, profile 2)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_rgb5",
+              "model": "Amaran Halo / Ray, RGB 8-bit (5 ch, profile 3)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_cctrgb9",
+              "model": "Amaran Halo / Ray, CCT & RGB 8-bit (9 ch, profile 4)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_hsi4",
+              "model": "Amaran Halo / Ray, HSI 8-bit (4 ch, profile 5)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_hsic7",
+              "model": "Amaran Halo / Ray, HSIC+ 8-bit (7 ch, profile 6)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "ray-360c-660c",
+          "name": "Ray 360c / 660c",
+          "types": [
+            {
+              "id": "amaran_halo_cctuni3",
+              "model": "Amaran Halo / Ray, CCT Universal 8-bit (3 ch, profile 1)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_cct5",
+              "model": "Amaran Halo / Ray, CCT 8-bit (5 ch, profile 2)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_rgb5",
+              "model": "Amaran Halo / Ray, RGB 8-bit (5 ch, profile 3)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_cctrgb9",
+              "model": "Amaran Halo / Ray, CCT & RGB 8-bit (9 ch, profile 4)",
+              "footprint": 9,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_hsi4",
+              "model": "Amaran Halo / Ray, HSI 8-bit (4 ch, profile 5)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "amaran_halo_hsic7",
+              "model": "Amaran Halo / Ray, HSIC+ 8-bit (7 ch, profile 6)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "150c-300c",
+          "name": "150c / 300c",
+          "types": [
+            {
+              "id": "amaran_sidus_only",
+              "model": "Amaran fixture without native DMX (Sidus Link / bridge only)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "60d-100d-200d",
+          "name": "60d / 100d / 200d",
+          "types": [
+            {
+              "id": "amaran_sidus_only",
+              "model": "Amaran fixture without native DMX (Sidus Link / bridge only)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nanlite",
+      "name": "Nanlite",
+      "pack": "config/fixtures/nanlite.json",
+      "models": [
+        {
+          "id": "forza-60b-ii",
+          "name": "Forza 60B II",
+          "types": [
+            {
+              "id": "nanlite_forza_b_cct6",
+              "model": "Nanlite Forza / FS bicolour, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "forza-300b-ii-500b-ii-720b",
+          "name": "Forza 300B II / 500B II / 720B",
+          "types": [
+            {
+              "id": "nanlite_forza_b_cct6",
+              "model": "Nanlite Forza / FS bicolour, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "forza-60c-150c-300c",
+          "name": "Forza 60C / 150C / 300C",
+          "types": [
+            {
+              "id": "nanlite_pavotube_cctrgbw8",
+              "model": "Nanlite PavoTube II, CCT & RGBW 8-bit (8 ch, reduced strobe off)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "nanlite_pavotube_ccthsi",
+              "model": "Nanlite PavoTube II, CCT & HSI 8-bit (7 ch core)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "pavotube-ii-15x-30x-60x",
+          "name": "PavoTube II 15X / 30X / 60X",
+          "types": [
+            {
+              "id": "nanlite_pavotube_cctrgbw8",
+              "model": "Nanlite PavoTube II, CCT & RGBW 8-bit (8 ch, reduced strobe off)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "nanlite_pavotube_ccthsi",
+              "model": "Nanlite PavoTube II, CCT & HSI 8-bit (7 ch core)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "nanlite_pavotube_cct3",
+              "model": "Nanlite PavoTube / PavoBulb style CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "pavobulb-10c",
+          "name": "PavoBulb 10C",
+          "types": [
+            {
+              "id": "nanlite_pavotube_cct3",
+              "model": "Nanlite PavoTube / PavoBulb style CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "fs-300b-fs-200b",
+          "name": "FS-300B / FS-200B",
+          "types": [
+            {
+              "id": "nanlite_forza_b_cct6",
+              "model": "Nanlite Forza / FS bicolour, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nanlux",
+      "name": "Nanlux",
+      "pack": "config/fixtures/nanlux.json",
+      "models": [
+        {
+          "id": "evoke-1200b",
+          "name": "Evoke 1200B",
+          "types": [
+            {
+              "id": "nanlux_evoke_cct6",
+              "model": "Nanlux Evoke 1200B, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "nanlux_evoke_cct16",
+              "model": "Nanlux Evoke 1200B, CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "evoke-900c-2400b",
+          "name": "Evoke 900C / 2400B",
+          "types": [
+            {
+              "id": "nanlux_evoke_cct6",
+              "model": "Nanlux Evoke 1200B, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "nanlux_evoke_cct16",
+              "model": "Nanlux Evoke 1200B, CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "dyno-650c-1200c",
+          "name": "Dyno 650C / 1200C",
+          "types": [
+            {
+              "id": "nanlux_dyno_cctrgbw8",
+              "model": "Nanlux Dyno-style CCT & RGBW 8-bit (8 ch)",
+              "footprint": 8,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "godox",
+      "name": "Godox",
+      "pack": "config/fixtures/godox.json",
+      "models": [
+        {
+          "id": "knowled-mg1200bi",
+          "name": "KNOWLED MG1200Bi",
+          "types": [
+            {
+              "id": "godox_mg_cct8",
+              "model": "Godox KNOWLED MG1200Bi, CCT 8-bit (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "godox_mg_cct16",
+              "model": "Godox KNOWLED MG1200Bi, CCT 16-bit (4 ch)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "godox_mg_fx8",
+              "model": "Godox KNOWLED MG1200Bi, FX 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "knowled-mg6k-mg12k-bi",
+          "name": "KNOWLED MG6K / MG12K Bi",
+          "types": [
+            {
+              "id": "godox_mg_cct8",
+              "model": "Godox KNOWLED MG1200Bi, CCT 8-bit (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "godox_mg_cct16",
+              "model": "Godox KNOWLED MG1200Bi, CCT 16-bit (4 ch)",
+              "footprint": 4,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sl60w-sl100d-sl150w",
+          "name": "SL60W / SL100D / SL150W",
+          "types": [
+            {
+              "id": "godox_no_dmx",
+              "model": "Godox consumer COB without native DMX",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "vl150-vl200-vl300",
+          "name": "VL150 / VL200 / VL300",
+          "types": [
+            {
+              "id": "godox_no_dmx",
+              "model": "Godox consumer COB without native DMX",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "ul150-ul60",
+          "name": "UL150 / UL60",
+          "types": [
+            {
+              "id": "godox_mg_cct8",
+              "model": "Godox KNOWLED MG1200Bi, CCT 8-bit (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "litepanels",
+      "name": "Litepanels",
+      "pack": "config/fixtures/litepanels.json",
+      "models": [
+        {
+          "id": "gemini-1x1-soft-hard",
+          "name": "Gemini 1x1 Soft / Hard",
+          "types": [
+            {
+              "id": "litepanels_gemini_cct6",
+              "model": "Litepanels Gemini, CCT 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "litepanels_gemini_hsi6",
+              "model": "Litepanels Gemini, HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true
+            },
+            {
+              "id": "litepanels_gemini_rgbw8",
+              "model": "Litepanels Gemini, RGBW 8-bit (8 ch)",
+              "footprint": 8,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-6x-bi-color",
+          "name": "Astra 6X Bi-Color",
+          "types": [
+            {
+              "id": "litepanels_astra_bi3",
+              "model": "Litepanels Astra 6X Bi-Color (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "astra-6x-daylight",
+          "name": "Astra 6X Daylight",
+          "types": [
+            {
+              "id": "litepanels_astra_day1",
+              "model": "Litepanels Astra Daylight (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "sola-6",
+          "name": "Sola 6",
+          "types": [
+            {
+              "id": "litepanels_sola6_2ch",
+              "model": "Litepanels Sola 6 (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "creamsource",
+      "name": "Creamsource",
+      "pack": "config/fixtures/creamsource.json",
+      "models": [
+        {
+          "id": "vortex4-vortex8",
+          "name": "Vortex4 / Vortex8",
+          "types": [
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "creamsource_vortex_hsi5",
+              "model": "Creamsource Vortex, HSI 8-bit (5 ch, mode 5)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "vortex24",
+          "name": "Vortex24",
+          "types": [
+            {
+              "id": "creamsource_vortex_cct5",
+              "model": "Creamsource Vortex, CCT 8-bit (5 ch, mode 2)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "creamsource_vortex_ccthsi8",
+              "model": "Creamsource Vortex, CCT & HSI 8-bit (8 ch, mode 3)",
+              "footprint": 8,
+              "patchable": true
+            },
+            {
+              "id": "creamsource_vortex_rgbw7",
+              "model": "Creamsource Vortex, RGBW 8-bit (7 ch, mode 4)",
+              "footprint": 7,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quasar",
+      "name": "Quasar Science",
+      "pack": "config/fixtures/quasar.json",
+      "models": [
+        {
+          "id": "rainbow-2-rr",
+          "name": "Rainbow 2 / RR",
+          "types": [
+            {
+              "id": "quasar_rgbw5",
+              "model": "Quasar Science tube, RGBW 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            },
+            {
+              "id": "quasar_cct_rgbw",
+              "model": "Quasar Science tube, CCT & RGBW 8-bit (8 ch)",
+              "footprint": 8,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "q-led-t8-bi",
+          "name": "Q-LED T8 Bi",
+          "types": [
+            {
+              "id": "quasar_bi2",
+              "model": "Quasar Science Q-LED Bi, intensity + CCT (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aladdin",
+      "name": "Aladdin",
+      "pack": "config/fixtures/aladdin.json",
+      "models": [
+        {
+          "id": "fabric-lite-base-lite-bi-color",
+          "name": "FABRIC-LITE / BASE-LITE bi-color",
+          "types": [
+            {
+              "id": "aladdin_bi2",
+              "model": "Aladdin bi-color, intensity + CCT (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "fabric-lite-rgbww",
+          "name": "FABRIC-LITE RGBWW",
+          "types": [
+            {
+              "id": "aladdin_rgbww7",
+              "model": "Aladdin RGBWW, CCT & RGBW 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true
+            },
+            {
+              "id": "aladdin_cct3",
+              "model": "Aladdin RGBWW, CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hive",
+      "name": "Hive Lighting",
+      "pack": "config/fixtures/hive.json",
+      "models": [
+        {
+          "id": "wasp-100-c-bee-50-c",
+          "name": "WASP 100-C / BEE 50-C",
+          "types": [
+            {
+              "id": "hive_cct3",
+              "model": "Hive WASP/BEE, CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "hive_hsi4",
+              "model": "Hive WASP/BEE, HSI 8-bit (4 ch)",
+              "footprint": 4,
+              "patchable": true
+            },
+            {
+              "id": "hive_rgbw5",
+              "model": "Hive WASP/BEE, RGBW 8-bit (5 ch)",
+              "footprint": 5,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rotolight",
+      "name": "Rotolight",
+      "pack": "config/fixtures/rotolight.json",
+      "models": [
+        {
+          "id": "aeos-2",
+          "name": "AEOS 2",
+          "types": [
+            {
+              "id": "rotolight_cct3",
+              "model": "Rotolight AEOS 2 / NEO 3, CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "rotolight_hsi4",
+              "model": "Rotolight AEOS 2 / NEO 3, HSI 8-bit (4 ch)",
+              "footprint": 4,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "neo-3",
+          "name": "NEO 3",
+          "types": [
+            {
+              "id": "rotolight_cct3",
+              "model": "Rotolight AEOS 2 / NEO 3, CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "rotolight_hsi4",
+              "model": "Rotolight AEOS 2 / NEO 3, HSI 8-bit (4 ch)",
+              "footprint": 4,
+              "patchable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fluotec",
+      "name": "Fluotec",
+      "pack": "config/fixtures/fluotec.json",
+      "models": [
+        {
+          "id": "studioled-450-hp",
+          "name": "StudioLED 450 HP",
+          "types": [
+            {
+              "id": "fluotec_studioled_2ch",
+              "model": "Fluotec StudioLED HP Tunable, 2CH mode (factory default)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "fluotec_studioled_1ch",
+              "model": "Fluotec StudioLED HP Tunable, UNO mode (intensity only, CCT from the fixture menu)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "fluotec_studioled_std",
+              "model": "Fluotec StudioLED HP Tunable, STDw mode (separate warm and cool)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "fluotec_vegalux_style_reduced",
+              "model": "Fluotec newer HP bicolor layout, REDUCED mode (assumed channels 1-3, draft)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "fluotec_vegalux_style_std",
+              "model": "Fluotec newer HP bicolor layout, VegaLux 300 HP STANDARD mode used as a baseline (draft)",
+              "footprint": 9,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "cinelight-c200q",
+          "name": "CineLight C200Q",
+          "types": [
+            {
+              "id": "fluotec_c200q_2ch",
+              "model": "Fluotec CineLight C200Q, 2-channel mode (white only)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "fluotec_c200q_ext",
+              "model": "Fluotec CineLight C200Q, extended mode (full colour)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        }
+      ]
     }
   ]
 }

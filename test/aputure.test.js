@@ -18,7 +18,8 @@ const out = (id, values) => { const m = mode(id); const d = new Uint8Array(512);
 const w16 = (b, ch) => (b[ch - 1] << 8) | b[ch];
 
 test('every Aputure mode is offered on the Patch screen, unconfirmed, with a source', () => {
-  assert.equal(aputure.length, Object.keys(doc.types).length);
+  const patchable = Object.entries(doc.types).filter(([, t]) => t.patchable !== false && t.footprint > 0 && Array.isArray(t.params) && t.params.length);
+  assert.equal(aputure.length, patchable.length);
   assert.ok(aputure.length >= 20);
   for (const id of aputure) {
     const t = library[id];
@@ -32,8 +33,15 @@ test('every Aputure mode is offered on the Patch screen, unconfirmed, with a sou
     assert.equal(new Set(used).size, used.length, `${id} has no channel twice`);
     assert.ok(t.params.some(p => p[3] === 1), `${id} has an intensity channel`);
   }
-  for (const [name, mdl] of Object.entries(doc.models)) for (const id of mdl.types) assert.ok(library[id], `${name}: ${id}`);
+  for (const [name, mdl] of Object.entries(doc.models)) {
+    for (const id of mdl.types) {
+      if (doc.types[id]?.patchable === false) continue;
+      assert.ok(library[id], `${name}: ${id}`);
+    }
+  }
   assert.ok(doc.models['LS 600d Pro'].types.includes('aputure_ls_d_5ch'));
+  assert.ok(doc.models['LS 600x Pro']?.types.includes('aputure_ls600x_2ch'));
+  assert.ok(doc.models['Electro Storm CS15']?.types.includes('aputure_cs15_cct8'));
 });
 
 test('LS 600d Pro: intensity dims, everything else rests at normal lighting mode', () => {
