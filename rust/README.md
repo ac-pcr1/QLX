@@ -57,15 +57,15 @@ Differs: the binary prints "(Rust)" after the version on start-up. Everything a 
 
 ## Look engine (Rust slice)
 
-`src/look/` is a Rust port of the Node look engine in `../src/look/` (params, profiles → DMX, show
-compile, resolve stack, and playback: fire / overlay / release / back / panic / GM / blackout). It
-loads `examples/sample-show.qlx.json` and matches the Node golden Day frame plus the core fade and
-preset tests. Still Node-only for now: FX (wave / chase / random), CIE xy gamut mapping, look HTTP
-server / OSC, and show-edit commands (record / undo).
+`src/look/` is a Rust port of the Node look engine in `../src/look/` (params, profiles → DMX, CIE xy
+gamut, show compile including FX, resolve stack with FX, playback including `fx` / `fxrate`, and a
+look HTTP server for the engine API surface). It loads `examples/sample-show.qlx.json` and matches
+the Node golden Day frame plus FX / colour / HTTP parity tests. Still Node-only for now: OSC,
+show-edit commands (record / undo), and the full panel static-asset surface.
 
 ```
 cd rust
-cargo test look
+cargo test --lib look::
 ```
 
 ## Tests

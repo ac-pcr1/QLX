@@ -1,9 +1,10 @@
-//! Fixture profiles → DMX (port of `src/look/profile.js`). CIE xy gamut path is stubbed.
+//! Fixture profiles → DMX (port of `src/look/profile.js`).
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+use super::colour::{gamut_of, xy_for};
 use super::params::{clamp, home_default, range_of, EMITTERS};
 
 #[derive(Debug, Clone)]
@@ -310,7 +311,16 @@ pub fn mode_params(mode: &Mode) -> HashSet<String> {
             ps.insert(p.into());
         }
     }
+    if gamut_of(Some(mode)).kind.is_some() {
+        ps.insert("x".into());
+        ps.insert("y".into());
+    }
     ps
+}
+
+/// Cached gamut for a mode (Node `profile.js` `gamut`).
+pub fn gamut(mode: &Mode) -> super::colour::Gamut {
+    gamut_of(Some(mode))
 }
 
 pub fn slot_home(mode: &Mode, p: &str) -> f64 {
@@ -502,6 +512,23 @@ fn emitters_from(mode: &Mode, v: &RenderValues) -> HashMap<String, f64> {
 
 /// Write one fixture into a 512-slot universe buffer at a 1-based address.
 pub fn render_fixture(mode: &Mode, values: &RenderValues, data: &mut [u8], address: u16) {
+    // A colour held as xy becomes this unit's own hue/sat or CCT/tint.
+    let mut owned: Option<RenderValues> = None;
+    let values = if values.cm.as_deref() == Some("xy") {
+        if let (Some(x), Some(y)) = (values.get("x"), values.get("y")) {
+            if let Some(c) = xy_for(&gamut(mode), x, y) {
+                let mut merged = values.clone();
+                for (k, v) in c.values {
+                    merged.values.insert(k, v);
+                }
+                merged.cm = Some(c.cm.to_string());
+                owned = Some(merged);
+            }
+        }
+        owned.as_ref().unwrap_or(values)
+    } else {
+        values
+    };
     let base = address as usize - 1;
     let i = clamp(values.get("intensity").unwrap_or(0.0), 0.0, 100.0);
     let has_i = mode.slots.iter().any(|s| s.param == "intensity");

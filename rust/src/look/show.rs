@@ -7,7 +7,8 @@ use std::path::Path;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use super::params::{range_of, Timing, TimingVal};
+use super::fx::{compile_fx, FxDef};
+use super::params::{range_of, Timing, TimingVal, PARAMS};
 use super::profile::{mode_params, norm_mode, Mode};
 
 #[derive(Debug, Clone)]
@@ -131,6 +132,7 @@ pub struct Show {
     pub presets: IndexMap<String, Preset>,
     pub looks: IndexMap<String, Look>,
     pub overlays: IndexMap<String, Overlay>,
+    pub fx: IndexMap<String, FxDef>,
 }
 
 pub struct ShowLoad {
@@ -280,6 +282,7 @@ pub fn load_show(raw: Value) -> ShowLoad {
         presets: IndexMap::new(),
         looks: IndexMap::new(),
         overlays: IndexMap::new(),
+        fx: IndexMap::new(),
     };
 
     let mut uni_owner: HashMap<u16, String> = HashMap::new();
@@ -879,6 +882,60 @@ pub fn load_show(raw: Value) -> ShowLoad {
                 entries,
             },
         );
+    }
+
+    // FX section
+    let fx_items: Vec<(String, Value)> = section_items(&raw, "fx", &mut errors)
+        .into_iter()
+        .map(|(id, v)| (id.to_string(), Value::Object(v.clone())))
+        .collect();
+    for (id, X) in &fx_items {
+        let tf = |t: &str, where_: &str, errors: &mut Vec<String>| -> Option<Vec<String>> {
+            if show.fixtures.contains_key(t) {
+                return Some(vec![t.to_string()]);
+            }
+            if let Some(g) = show.groups.get(t) {
+                return Some(g.members.clone());
+            }
+            errors.push(format!("{where_}: no fixture or group \"{t}\""));
+            None
+        };
+        let cs = |set: &Value,
+                  space_id: &str,
+                  where_: &str,
+                  errors: &mut Vec<String>,
+                  warnings: &mut Vec<String>|
+         -> Vec<Entry> {
+            compile_set(set, space_id, where_, None, &show, errors, warnings)
+        };
+        let cv = |where_: &str, param: &str, v: f64, errors: &mut Vec<String>| {
+            let ok_name = PARAMS.contains(&param)
+                || (param.starts_with(|c: char| c.is_ascii_lowercase())
+                    && param
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'));
+            if !ok_name {
+                errors.push(format!("{where_}: \"{param}\" is not a parameter name"));
+            }
+            let (lo, hi) = range_of(param);
+            let _ = (v, lo, hi); // out-of-range is a warning in Node; omitted here (non-fatal)
+        };
+        let mut fx = compile_fx(
+            id,
+            X,
+            &show,
+            &tf,
+            &cs,
+            &cv,
+            &mut errors,
+            &mut warnings,
+        );
+        if let Some(ref mut fx) = fx {
+            fx.number = X.get("number").and_then(|v| v.as_f64()).or_else(|| {
+                Some((show.fx.len() + 1) as f64)
+            });
+            show.fx.insert(id.clone(), fx.clone());
+        }
     }
 
     ShowLoad {

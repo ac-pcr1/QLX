@@ -1,8 +1,10 @@
-//! Resolver: home → base → overlays → manual/programmer → GM → safe (port of `src/look/resolve.js`).
-//! FX layer is skipped in this slice.
+//! Resolver: home → base → overlays → FX → manual/programmer → GM → safe
+//! (port of `src/look/resolve.js`).
 
 use std::collections::HashMap;
 
+use super::colour::native_xy;
+use super::fx::{apply_fx, FxInst};
 use super::params::{
     class_of, class_time, cm_of, delay_of, is_strobe, lerp_param, progress, ParamClass,
 };
@@ -52,6 +54,7 @@ pub struct SpaceRuntime {
     pub base: Option<BaseRec>,
     pub prev: Option<Option<String>>,
     pub overlays: Vec<OverlayInst>,
+    pub fx: Vec<FxInst>,
     pub manual: Vec<LayerEntry>,
     pub programmer: Vec<LayerEntry>,
     pub on_air: bool,
@@ -119,7 +122,7 @@ fn apply_entries(show: &Show, state: &mut SpaceState, entries: &[Entry]) {
     }
 }
 
-fn cm_tag(cm: &str) -> f64 {
+pub fn cm_tag(cm: &str) -> f64 {
     match cm {
         "xy" => 1.0,
         "hs" => 2.0,
@@ -217,7 +220,20 @@ pub fn base_state(show: &Show, S: &Space, base: Option<&BaseRec>, now: f64) -> S
             if p == "_cm" {
                 continue;
             }
-            let a = fv.and_then(|m| m.get(p)).copied().unwrap_or(b);
+            let mut a = fv.and_then(|m| m.get(p)).copied().unwrap_or(b);
+            // Into an xy colour from CCT or hue/sat: start from the xy the fixture showed.
+            if fv.and_then(|m| m.get(p)).is_none() && (p == "x" || p == "y") {
+                if let Some(fv_map) = fv {
+                    let cm = fv_map
+                        .get("_cm")
+                        .and_then(|n| cm_from_tag(*n));
+                    let mut vals = fv_map.clone();
+                    vals.remove("_cm");
+                    if let Some(n) = native_xy(cm, &vals) {
+                        a = if p == "x" { n[0] } else { n[1] };
+                    }
+                }
+            }
             let t = class_time(timing, Some(&S.fade), class_of(p), b > a);
             let k = progress(now, base.at, t, delay);
             if k > 0.0 {
@@ -367,6 +383,9 @@ pub fn resolve_space(
 ) -> SpaceState {
     let mut st = copy_state(&base_state(show, S, rt.base.as_ref(), now));
     apply_overlays(show, &mut st, &rt.overlays, now);
+    if opts.fx && !rt.fx.is_empty() {
+        apply_fx(show, &mut st, &rt.fx, now);
+    }
     if !rt.manual.is_empty() {
         apply_layer(show, &mut st, &rt.manual, now);
     }
