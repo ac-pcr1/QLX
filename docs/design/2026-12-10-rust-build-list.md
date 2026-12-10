@@ -1,9 +1,9 @@
 # Rust look-runtime build list
 
 Status: PRIORITY QUEUE. Design only — does not start new Rust feature work by itself.
-Companion SPECs: `2026-12-10-rust-cue-stack.md`, `2026-12-10-soft-patch.md`, `2026-12-10-live-effects-bus.md`, `2026-12-10-hybrid-universe-refresh.md`, look-engine milestones, `tracking-spec.md`.
+Companion SPECs: `2026-12-10-rust-cue-stack.md`, `2026-12-10-soft-patch.md`, `2026-12-10-live-effects-bus.md`, `2026-12-10-look-compares.md`, `2026-12-10-hybrid-universe-refresh.md`, look-engine milestones, `tracking-spec.md`.
 
-## Current in-flight (finish before cue stack / soft-patch / effects bus)
+## Current in-flight (finish before cue stack / soft-patch / effects bus / look compares)
 
 These are already underway or partially landed; keep them ahead of the next-feature block so the look runtime’s output and FX/colour/HTTP surfaces stay coherent:
 
@@ -19,7 +19,7 @@ Do not reorder these against each other here; this list only pins **what comes a
 
 ## Next implementation priority (after the block above)
 
-Keep these three as the next product features for the look runtime (order among them can flex when AC starts a job; do not drop any):
+Keep these as the next product features for the look runtime (order among them can flex when AC starts a job; do not drop any):
 
 8. **Native Rust cue stack** — CUE ONLY + timing + crossfade curves as a **list layer above** the non-tracking look engine.  
    SPEC + reconciliation: `2026-12-10-rust-cue-stack.md`.  
@@ -33,22 +33,26 @@ Keep these three as the next product features for the look runtime (order among 
     SPEC: `2026-12-10-live-effects-bus.md`.  
     **Not started.** Separate lane from show FX; merges after cue/look resolve; soft-patch still post-resolve.
 
+11. **Look compares** — diff **two saved looks** side by side (logical param deltas: what moved and by how much) to catch a bad merge before it hits the rig.  
+    SPEC: `2026-12-10-look-compares.md`.  
+    **Not started.** Re-queued by product call (was previously dropped with sACN snapshot tooling). This is **look-vs-look** in the show file, not live sACN multi-world compare.
+
 ## Explicitly out of product consideration (do not schedule)
 
-- Snapshot / multi-world sACN compare tooling  
+- Live / multi-world **sACN snapshot compare** tooling (listen-only universe diffs)  
 - Network topology maps / discovery UIs as a product feature  
 
-(These were considered and rejected for the near-term queue.)
+(Look-vs-look compare is **not** in this reject list — see item 11.)
 
-## Parked after cue-stack / soft-patch / effects-bus v1 (not scheduled by this note)
+## Parked after cue-stack / soft-patch / effects-bus / look-compares v1 (not scheduled by this note)
 
 - Fader capture → preset (`2026-12-10-fader-capture-preset.md`)
-- Hybrid universe refresh implementation (`2026-12-10-hybrid-universe-refresh.md`) — may interleave with Art-Net/USB when convenient; not a gate that delays listing cue stack / soft-patch / effects bus as next *feature* priorities after the in-flight block
-- Patch/RDM wizard (`2026-12-10-patch-profile-wizard.md`, `2026-12-10-rdm-in-patch-wizard.md`) — UI/SPEC tracks; not cue / soft-patch / effects-bus coding
+- Hybrid universe refresh implementation (`2026-12-10-hybrid-universe-refresh.md`) — may interleave with Art-Net/USB when convenient; not a gate that delays listing the next-feature block after the in-flight block
+- Patch/RDM wizard (`2026-12-10-patch-profile-wizard.md`, `2026-12-10-rdm-in-patch-wizard.md`) — UI/SPEC tracks; not cue / soft-patch / effects-bus / look-compare coding
 - Cue-list TRACK mode / full tracking-spec Phase-2
 
 ## Rules
 
 - Design docs and this queue only until AC starts a job from the next-priority block.
-- Do not fold cue-stack, soft-patch, or live-effects-bus coding into Art-Net, USB DMX, show FX, CIE, HTTP, fixture-library, show-wizard, or RDM-spec workstreams.
-- Do not reopen snapshot-compare or network-topology as build-list items without an explicit product call.
+- Do not fold cue-stack, soft-patch, live-effects-bus, or look-compares coding into Art-Net, USB DMX, show FX, CIE, HTTP, fixture-library, show-wizard, or RDM-spec workstreams.
+- Do not reopen live sACN snapshot-compare or network-topology as build-list items without an explicit product call.
