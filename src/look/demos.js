@@ -34,11 +34,21 @@ export function listDemos(dir = EXAMPLES) {
   for (const e of files) {
     const doc = readJson(e.file);
     if (!doc || typeof doc !== 'object') continue;
+    const spaceList = Object.entries(doc.spaces || {}).filter(([id]) => !id.startsWith('_')).map(([id, s]) => {
+      const unis = Array.isArray(s.universes) ? s.universes.map(Number) : Object.keys(s.universes || {}).map(Number);
+      return { id, name: s.name || id, universes: unis.filter(n => Number.isInteger(n)).sort((a, b) => a - b) };
+    });
+    const presetList = Object.entries(doc.presets || {}).filter(([id]) => !id.startsWith('_')).slice(0, 16).map(([id, p]) => ({
+      id, name: p.name || id, palette: p.palette || 'all', number: p.number ?? null,
+    }));
     out.push({
       id: idOf(e.file), file: e.file,
       name: String(e.name || doc.name || idOf(e.file)).replace(/^demo:\s*/i, ''),
       description: String(e.description || describe(doc)),
+      showKind: String(e.showKind || doc.showKind || ''),
       spaces: count(doc.spaces), fixtures: count(doc.fixtures), looks: count(doc.looks),
+      presets: count(doc.presets),
+      spaceList, presetList,
     });
   }
   return out;
@@ -56,18 +66,100 @@ export function readDemo(id, dir = EXAMPLES) {
 // What a show without fixtures and looks is: nothing in it to lose.
 export const isEmptyShow = doc => !count(doc?.fixtures) && !count(doc?.looks);
 
+// Show kinds offered on SETUP > SHOW and the show wizard (ids match demos where possible).
+export const SHOW_KINDS = [
+  { id: 'tv-studio', label: 'TV studio', blurb: 'Broadcast studio: dayparts, hits, talent looks.', demoId: 'studio',
+    spaces: [{ name: 'Studio 1', from: 1, to: 3 }, { name: 'Flash 1', from: 8, to: 8 }] },
+  { id: 'film', label: 'Film set', blurb: 'One stage, day / golden hour / night looks and FX.', demoId: 'film',
+    spaces: [{ name: 'Stage', from: 1, to: 1 }] },
+  { id: 'remote', label: 'Small remote', blurb: 'Kit show: panels, fresnels, tubes on one universe.', demoId: 'remote',
+    spaces: [{ name: 'Remote', from: 1, to: 1 }] },
+  { id: 'corporate', label: 'Corporate install', blurb: 'Lobby / boardroom: downlights, table, brand wall.', demoId: 'corporate',
+    spaces: [{ name: 'Floor', from: 1, to: 1 }] },
+  { id: 'other', label: 'Other', blurb: 'Blank shape: name the format yourself in ABOUT.', demoId: null,
+    spaces: [{ name: 'Space 1', from: 1, to: 1 }] },
+];
+
+export const spaceIdFromName = name => String(name || 'space').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space';
+
+// Build universes { "1": { priority }, ... } for a contiguous range (inclusive). One universe → one space.
+export function universesFromRange(from, to, priority = 100) {
+  const a = Number(from), b = Number(to);
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < 1 || a > 63999 || b > 63999 || b < a) return null;
+  if (b - a > 64) return null; // wizard cap: a space shouldn't silently take dozens of universes
+  const unis = {};
+  for (let u = a; u <= b; u++) unis[u] = { priority };
+  return unis;
+}
+
+// Validate wizard space rows: each needs a name and a universe range; no overlapping universes.
+export function wizardSpacesProblem(rows) {
+  if (!Array.isArray(rows) || !rows.length) return 'NAME AT LEAST ONE SPACE AND ITS UNIVERSES';
+  const owner = new Map();
+  for (const row of rows) {
+    const name = String(row?.name || '').trim();
+    if (!name) return 'EVERY SPACE NEEDS A NAME';
+    const unis = universesFromRange(row.from, row.to);
+    if (!unis) return `BAD UNIVERSE RANGE FOR ${name.toUpperCase()} (USE 1..63999, TO ≥ FROM, ≤ 64 UNIVERSES)`;
+    for (const u of Object.keys(unis)) {
+      if (owner.has(u)) return `UNIVERSE ${u} IS ON BOTH ${owner.get(u)} AND ${name.toUpperCase()}`;
+      owner.set(u, name.toUpperCase());
+    }
+  }
+  return null;
+}
+
 // A new empty show with one space of that name on universe 1. firstStart: the placeholder QLX starts on when it was
 // given no show (a show needs a space); the web UI offers the demos or a named empty show in its place.
-export function emptyShow({ showName = 'New show', spaceName = '', firstStart = false } = {}) {
+// spaces: optional [{ name, from, to }] for the show wizard's universe allocation.
+export function emptyShow({ showName = 'New show', spaceName = '', firstStart = false, showKind = '', location = null, spaces = null } = {}) {
   const doc = { qlx: 1, name: String(showName || 'New show').trim() || 'New show', output: { rateHz: 40, sourceName: 'QLX', priority: 100 },
     spaces: {}, profiles: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+  const kind = String(showKind || '').trim();
+  if (kind) doc.showKind = kind;
+  if (location != null && location !== '') doc.location = typeof location === 'string' ? location : { ...location };
   if (firstStart) { doc._firstStart = true; doc._about = 'Made on first start. Open a demo, or start a new show, from SETUP > SHOW.'; }
-  const name = String(spaceName || '').trim() || (firstStart ? 'Space 1' : '');
-  if (name) {
-    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space';
-    doc.spaces[id] = { name, universes: { 1: { priority: 100 } } };
+  if (Array.isArray(spaces) && spaces.length) {
+    for (const row of spaces) {
+      const name = String(row.name || '').trim();
+      const unis = universesFromRange(row.from, row.to);
+      if (!name || !unis) continue;
+      const id = spaceIdFromName(name);
+      let sid = id, n = 2;
+      while (doc.spaces[sid]) sid = `${id}-${n++}`;
+      doc.spaces[sid] = { name, universes: unis };
+    }
+  } else {
+    const name = String(spaceName || '').trim() || (firstStart ? 'Space 1' : '');
+    if (name) doc.spaces[spaceIdFromName(name)] = { name, universes: { 1: { priority: 100 } } };
   }
   return doc;
+}
+
+// Show wizard: build a show document from guided choices (demo template or empty skeleton + universe rows).
+export function wizardShow({ name, showKind = '', location = null, fromDemo = null, spaces = null, dir = EXAMPLES } = {}) {
+  const showName = String(name || '').trim() || 'New show';
+  const kind = String(showKind || '').trim();
+  const loc = location && typeof location === 'object'
+    ? Object.fromEntries(['venue', 'site', 'note'].filter(k => location[k]).map(k => [k, String(location[k]).trim().slice(0, k === 'note' ? 200 : 80)]))
+    : (typeof location === 'string' && location.trim() ? location.trim().slice(0, 120) : null);
+  if (fromDemo) {
+    const r = readDemo(fromDemo, dir);
+    if (!r) return { ok: false, message: 'NO SUCH DEMO' };
+    const doc = structuredClone(r.doc);
+    delete doc._firstStart;
+    doc.name = showName;
+    if (kind) doc.showKind = kind;
+    else if (!doc.showKind && r.demo.showKind) doc.showKind = r.demo.showKind;
+    if (loc && Object.keys(loc).length) doc.location = loc;
+    doc._about = doc._about || `Opened from demo ${r.demo.name} via the show wizard.`;
+    return { ok: true, doc, fromDemo: r.demo };
+  }
+  const problem = wizardSpacesProblem(spaces);
+  if (problem) return { ok: false, message: problem };
+  const doc = emptyShow({ showName, showKind: kind, location: loc && Object.keys(loc).length ? loc : null, spaces });
+  doc._about = `Made with the show wizard${kind ? ` (${kind})` : ''}. Patch fixtures, then record presets and looks.`;
+  return { ok: true, doc, fromDemo: null };
 }
 
 // --show=demo:<name>: copy the demo to <into>/demo-<name>.qlx.json and run that. A copy left from an earlier start

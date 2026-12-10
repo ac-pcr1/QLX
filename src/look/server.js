@@ -54,7 +54,7 @@ import { VERSION, buildInfo, updateWatcher } from '../version.js';
 import { rawValues } from './program.js';
 import { PARAMS, classOf, rangeOf } from './params.js';
 import { entryValue } from './resolve.js';
-import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow } from './demos.js';
+import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -348,6 +348,8 @@ export async function startLookServer(opts = {}) {
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, number: O.number, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, number: X.number, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
       talent: pick(s.talent || {}, P => ({ name: P.name, short: P.short, tags: P.tags || [], archived: !!P.archived, rundown: P.rundown, cct: P.cct, trims: P.trims || {}, overrides: P.overrides || {}, more: P.more })),
+      // Lightweight deck list so RUN can offer a multi-deck selector without a full show-doc fetch.
+      decks: pick(s.decks || {}, D => ({ name: D.name, model: D.model, pages: (D.pages || []).length })),
       triggers: s.triggers,
       // What colour each fixture type can make (profile -> { kind: hs|cct|rgb|null, cct: [lo, hi], tint }): the colour picker.
       gamuts: Object.fromEntries(Object.values(s.fixtures).map(F => [F.profile, F.mode]).filter(([, m]) => m).map(([p, m]) => [p, { ...gamut(m), name: engine.doc?.profiles?.[p]?.name || p }])),
@@ -652,7 +654,7 @@ export async function startLookServer(opts = {}) {
     'GET /api/show/copy': q => { const f = histFile(q.get('file')); return f ? { download: { name: f, body: fs.readFileSync(path.join(histDir, f), 'utf8') } } : { ok: false, message: 'NO SUCH COPY' }; },
     // ---- demos (examples/), and a new empty show. Opening one replaces the show with a copy; the current show goes
     // to HISTORY first. The Setup PIN is asked as for OPEN SHOW, except on a first start (nothing there to lose).
-    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
+    'GET /api/demos': () => ({ ok: true, firstStart: firstStart(), kinds: SHOW_KINDS, items: listDemos(opts.examples).map(({ file, ...d }) => d) }),
     'POST /api/show/demo': (q, b, req) => {
       if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const r0 = readDemo(b.id, opts.examples); if (!r0) return { ok: false, message: 'NO SUCH DEMO' };
@@ -664,9 +666,34 @@ export async function startLookServer(opts = {}) {
       if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
       const space = String(b.space || '').trim().slice(0, 40), name = String(b.name || '').trim().slice(0, 80);
       if (!space) return { ok: false, message: 'NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)' };
+      const showKind = String(b.showKind || '').trim().slice(0, 40);
+      const location = b.location && typeof b.location === 'object' ? b.location : null;
       const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before new show');
-      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space }), 'NEW SHOW');
+      const r = engine.replaceDoc(emptyShow({ showName: name || 'New show', spaceName: space, showKind, location }), 'NEW SHOW');
       return r.ok ? { ...r, kept } : r;
+    },
+    // Show wizard: guided new show (kind, location, universe allocation, optional demo presets).
+    'POST /api/show/wizard': (q, b, req) => {
+      if (!firstStart() && !isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const name = String(b.name || '').trim().slice(0, 80);
+      const showKind = String(b.showKind || '').trim().slice(0, 40);
+      const location = b.location && typeof b.location === 'object' ? {
+        venue: String(b.location.venue || '').trim().slice(0, 80) || undefined,
+        site: String(b.location.site || '').trim().slice(0, 80) || undefined,
+        note: String(b.location.note || '').trim().slice(0, 200) || undefined,
+      } : null;
+      if (location) for (const k of Object.keys(location)) if (location[k] == null) delete location[k];
+      const fromDemo = b.fromDemo ? String(b.fromDemo).trim().slice(0, 80) : null;
+      const spaces = Array.isArray(b.spaces) ? b.spaces.map(s => ({
+        name: String(s?.name || '').trim().slice(0, 60),
+        from: Math.max(1, Math.min(63999, Number(s?.from) || 1)),
+        to: Math.max(1, Math.min(63999, Number(s?.to) || Number(s?.from) || 1)),
+      })).filter(s => s.name) : null;
+      const built = wizardShow({ name, showKind, location, fromDemo, spaces: fromDemo ? null : spaces, dir: opts.examples });
+      if (!built.ok) return built;
+      const kept = isEmptyShow(engine.doc) ? null : snapshot(engine.doc, 'before wizard');
+      const r = engine.replaceDoc(built.doc, built.message || 'NEW SHOW');
+      return r.ok ? { ...r, kept, message: built.message || r.message } : r;
     },
     'POST /api/show/restore': (q, b, req) => {
       if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };

@@ -75,6 +75,47 @@
     if (!q) return page;
     return page.filter(s => s.toUpperCase().startsWith(q));
   };
+  // Name/look completions for the command bar: finish TAKE LOOK da → TAKE LOOK DAY, SPACE gre → SPACE GREENSCREEN.
+  Q.nameHints = line => {
+    const show = Q.show; if (!show) return [];
+    const raw = String(line || '');
+    const m = raw.match(/^(.*?)([^\s]*)$/);
+    if (!m) return [];
+    const prefix = m[1], frag = m[2];
+    if (!frag && !prefix.trim()) return [];
+    const up = frag.toUpperCase();
+    const space = Q.space || show.spaces?.[0]?.id;
+    const out = [];
+    const push = full => { if (full.toUpperCase() !== raw.trim().toUpperCase()) out.push(full); };
+    const names = (bag, sp) => Object.entries(bag || {})
+      .filter(([, o]) => !sp || o.space === sp)
+      .map(([, o]) => o.name || o.id)
+      .filter(Boolean);
+    const head = prefix.trimEnd().toUpperCase();
+    const last = head.split(/\s+/).filter(Boolean).at(-1) || '';
+    const fillAfter = list => {
+      for (const name of list) {
+        if (up && !String(name).toUpperCase().startsWith(up)) continue;
+        push(`${prefix}${name}`);
+        if (out.length >= 8) break;
+      }
+    };
+    if (/^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK' || last === 'TAKE') fillAfter(names(show.looks, space));
+    else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
+    else if (last === 'FX') fillAfter(names(show.fx, space));
+    else if (last === 'GROUP') fillAfter(names(show.groups));
+    else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
+    else if (/^(RECORD|LABEL|COPY|MOVE|DELETE)\s+LOOK$/i.test(head)) fillAfter(names(show.looks, space));
+    else if (!head && up) {
+      // Bare look name on RUN: offer matching looks in the home space.
+      for (const name of names(show.looks, space)) {
+        if (!String(name).toUpperCase().startsWith(up)) continue;
+        push(`TAKE LOOK ${name}`);
+        if (out.length >= 8) break;
+      }
+    }
+    return out;
+  };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
     edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
@@ -168,17 +209,31 @@
   }, true);
   // Run a typed line on this tab's command line (EDIT pages type into the PROGRAMMER, RUN pages into MANUAL).
   let barQueue = Promise.resolve();
+  // Build the body when the queued request runs so a later room change is not overwritten by a stale space.
   const barRequest = (fields = {}, shouldSend = () => true) => {
-    const body = { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...fields };
-    const request = barQueue.then(() => shouldSend() ? Q.call('POST', '/api/cmd', body) : null);
+    const wantSpace = () => ('space' in fields ? fields.space : Q.space) || undefined;
+    const request = barQueue.then(() => {
+      if (!shouldSend()) return null;
+      const body = { client, mode: Q.mode === 'run' ? 'run' : 'edit', space: Q.space || undefined, ...fields };
+      return Q.call('POST', '/api/cmd', body).then(r => ({ r, sentSpace: body.space, want: wantSpace() }));
+    });
     barQueue = request.catch(() => {});
     return request;
   };
+  const applyBar = (r, sentSpace) => {
+    if (!r?.bar) return;
+    // Ignore a response that still names an older home space after the selector moved on.
+    if (sentSpace && Q.space && sentSpace !== Q.space && r.bar.space === sentSpace) return;
+    Q.bar = r.bar;
+  };
   Q.line = async (line, extra = {}, { quiet = false, shouldSend } = {}) => {
     const space = Q.space;
-    const r = await barRequest({ line, ...extra }, shouldSend);
-    if (!r) return null;
-    if (r.bar) Q.bar = r.bar;
+    // Pin the home space at Enter so a later room change does not retarget this line, and a late
+    // response cannot drag the selector back.
+    const packed = await barRequest({ space, line, ...extra }, shouldSend);
+    if (!packed) return null;
+    const { r, sentSpace } = packed;
+    applyBar(r, sentSpace);
     if (r.recall != null) { const i = $('#cmd input'); if (i) { i.value = r.recall; i.dispatchEvent(new Event('input')); i.focus(); } return r; }
     if (r.help) Q.help?.(r.topic || '');
     if (!quiet || r.ok === false) Q.showResult(r.echo ?? line, r.help ? { ...r, message: 'HELP' } : r);
@@ -189,7 +244,13 @@
     return r;
   };
   Q.parse = (line, opts = {}) => Q.call('POST', '/api/parse', { line, space: Q.space, ...opts });
-  Q.syncBar = async fields => { const r = await barRequest(fields); if (r.bar) { Q.bar = r.bar; Q.render(); } return r; };
+  Q.syncBar = async fields => {
+    const packed = await barRequest(fields);
+    if (!packed) return null;
+    applyBar(packed.r, packed.sentSpace);
+    if (packed.r?.bar && !(packed.sentSpace && Q.space && packed.sentSpace !== Q.space)) Q.render();
+    return packed.r;
+  };
   let latestLibrarySelection;
   Q.syncLibrarySelection = async (librarySelection, { expectedOpen, expectedShow, isCurrent }) => {
     const token = latestLibrarySelection = {};
@@ -200,9 +261,11 @@
       input.dispatchEvent(new Event('input'));
     }
     try {
-      const r = await barRequest({ mode: undefined, space: undefined, librarySelection, expectedOpen, expectedShow }, current);
-      if (!r || !current()) return;
-      if (r.bar) { Q.bar = r.bar; Q.render(); }
+      const packed = await barRequest({ mode: undefined, space: undefined, librarySelection, expectedOpen, expectedShow }, current);
+      if (!packed || !current()) return;
+      const { r, sentSpace } = packed;
+      applyBar(r, sentSpace);
+      if (r.bar) Q.render();
       if (r.ok) Q.feedback(`LIBRARY SELECTION · ${r.bar?.selection || 'CLEARED'}`);
       else { Q.actionResult('LIBRARY SELECTION', r); Q.toast(r.message || 'COULD NOT SELECT CHANNELS', true); }
     } catch {
@@ -213,9 +276,22 @@
     }
   };
   Q.setSpace = (id, sync = true, announce = sync) => {
-    const changed = Q.space !== id;
-    Q.space = id; store.set('qlx.space', id); if (sync) Q.syncBar(); Q.render(true);
-    if (announce && changed) Q.feedback(`HOME SPACE · ${Q.spaceOf()?.name || id}`);
+    const next = String(id || '');
+    if (!next || (Q.show && !Q.show.spaces.some(S => S.id === next))) return;
+    const changed = Q.space !== next;
+    Q.space = next; store.set('qlx.space', next);
+    const sel = $('#cmdspace');
+    if (sel && !sel.hidden) {
+      if (sel.value !== next) sel.value = next;
+      for (const opt of sel.options) opt.selected = opt.value === next;
+      // Leave the control so a live tick can redraw the page for the new room.
+      if (document.activeElement === sel) sel.blur();
+    }
+    const ph = $('#phspace');
+    if (ph && ph.value !== next) ph.value = next;
+    if (sync) Q.syncBar({ space: next });
+    Q.render(true);
+    if (announce && changed) Q.feedback(`HOME SPACE · ${Q.spaceOf()?.name || next}`);
   };
   Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
   Q.toast = (msg, err = false) => {
@@ -399,12 +475,13 @@
     const d = h('dialog', { class: 'demos' },
       h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
       h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
-        h('td', {}, h('b', {}, x.name.toUpperCase()), h('div', { class: 'dim' }, x.description || '')),
-        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.looks} LK`),
+        h('td', {}, h('b', {}, x.name.toUpperCase()), x.showKind ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, String(x.showKind).toUpperCase()) : null, h('div', { class: 'dim' }, x.description || '')),
+        h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.presets || 0} PRE · ${x.looks} LK`),
         h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
         r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
       first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
-        h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE')) : null,
+        h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE'),
+        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(() => { Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
@@ -691,6 +768,7 @@
           h('nav', { id: 'nav', class: 'view-links' },
             nav.map(([id, l]) => h('button', { 'data-p': id, 'data-full': '1', onclick: () => Q.go(id) }, l)),
             quick.map(([id, l]) => h('button', { 'data-p': id, 'data-quick': '1', onclick: () => Q.go(id) }, l))),
+          h('div', { id: 'decksel', class: 'decksel', hidden: true, 'aria-label': 'Stream Decks' }),
           h('div', { class: 'view-tools' },
             h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', title: 'All views for this mode', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'),
             h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Save, Redundancy, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS')))),
@@ -746,6 +824,27 @@
       crumb.textContent = `${loc} / ${view}`;
     }
     for (const b of document.querySelectorAll('#nav button[data-p]')) b.classList.toggle('sel', b.dataset.p === Q.page);
+    // RUN multi-deck selector: visible on any RUN page when the show has more than one Stream Deck.
+    const deckSel = $('#decksel');
+    if (deckSel) {
+      const decks = Object.entries(Q.show?.decks || {});
+      const showDecks = Q.mode === 'run' && !Q.phone && decks.length > 1;
+      deckSel.hidden = !showDecks;
+      if (showDecks) {
+        const active = Q.runDeckId?.() || Q.store.get('qlx.deck') || decks[0][0];
+        const key = decks.map(([id]) => id).join(',') + '|' + active + '|' + Q.page;
+        if (deckSel.dataset.key !== key) {
+          deckSel.dataset.key = key;
+          deckSel.replaceChildren(
+            h('span', { class: 'k' }, 'DECK'),
+            h('div', { class: 'seg' }, decks.map(([id, d]) => h('button', {
+              class: id === active ? 'sel' : '',
+              title: `Open ${d.name || id} on RUN > DECK`,
+              onclick: () => Q.setRunDeck?.(id),
+            }, String(d.name || id).toUpperCase()))));
+        }
+      }
+    }
   }
   let pending = false, force = false;
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
@@ -895,10 +994,11 @@
     if (sel && Q.show && !wholeShow) {
       const key = Q.show.spaces.map(S => S.id).join(',');
       if (sel.dataset.spaces !== key) {
-        sel.replaceChildren(...Q.show.spaces.map(S => h('option', { value: S.id }, S.name.toUpperCase())));
+        sel.replaceChildren(...Q.show.spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase())));
         sel.dataset.spaces = key;
       }
       if (Q.space && sel.value !== Q.space) sel.value = Q.space;
+      for (const opt of sel.options) opt.selected = opt.value === Q.space;
     }
     showSelection();
   }

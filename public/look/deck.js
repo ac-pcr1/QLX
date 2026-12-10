@@ -26,6 +26,16 @@
 
   // ---------- RUN > DECK ----------
   let runDeck = Q.store.get('qlx.deck') || null, runPage = 0, dialText = {};
+  Q.runDeckId = () => runDeck;
+  Q.setRunDeck = (id, { go = true } = {}) => {
+    if (!id) return;
+    if (runDeck !== id) { runDeck = id; runPage = 0; Q.store.set('qlx.deck', id); }
+    if (go) {
+      if (Q.mode !== 'run') Q.setMode('run').then(() => Q.go('deck'));
+      else Q.go('deck');
+    }
+    Q.render(true);
+  };
   const press = async (id, page, key, pages) => {
     const r = await Q.call('GET', `/api/deck/press?deck=${encodeURIComponent(id)}&page=${page}&key=${key}&by=panel&space=${encodeURIComponent(Q.space)}`);
     if (r.page != null) {
