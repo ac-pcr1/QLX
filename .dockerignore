@@ -2,6 +2,7 @@
 node_modules
 rust/target
 rust/tests
+native/target
 dist
 data
 docs
