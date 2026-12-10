@@ -8,7 +8,7 @@ Does not change the show creation wizard, hybrid refresh, or the other parked id
 
 ## 1. Goal
 
-Let SETUP → PATCH’s **patch & profile wizard** discover fixtures on a **local DMX segment**, read manufacturer / model / personality / start address (and parameter descriptions when offered), and propose look-engine `profiles` + `fixtures` entries—so operators are not typing channel maps from a PDF when the fixture can speak for itself.
+Let SETUP → PATCH’s **patch & profile wizard** discover fixtures on a **local DMX segment**, read manufacturer / model / personality / start address (and parameter descriptions when offered), **look up known-good profiles in manufacturer libraries** (local + optional online OFL / RDM databases), and propose look-engine `profiles` + `fixtures` entries—so operators reuse curated channel maps when possible, and only fall back to RDM synthesis or hand entry when libraries miss.
 
 ---
 
@@ -99,14 +99,15 @@ Chrome matches the patch/profile wizard (pills, BACK/NEXT, CLOSE). Setup PIN req
 
 ### Step C — Bind to profile (personality → look mode)
 
-For the selected device:
+For the selected device, resolve in this **priority order** (operator can override any step):
 
-1. **Fingerprint:** `(manufacturer_id, device_model_id, personality_index)` plus optional model string.
-2. **Match existing** `doc.profiles` entry that already stores that fingerprint (or name heuristic).
-3. Else **build proposal** from RDM parameter packets (§4).
-4. Else **manual MODE/MAP** with manufacturer/model prefilled (same editors as patch wizard steps PROFILE / MODE).
+1. **Fingerprint:** `(manufacturer_id, device_model_id, personality_index)` plus `DEVICE_MODEL_DESCRIPTION` / manufacturer name strings.
+2. **Show profiles** — `doc.profiles` already carrying that fingerprint (or strong name match).
+3. **Manufacturer library lookup** (§4A) — local cache first, then optional online sources (Open Fixture Library, curated RDM/personality databases, vendor packs). Search by manufacturer name + model; refine by RDM manufacturer id / model id / personality when present.
+4. **Synthesize from RDM** parameter/slot packets (§4) when library miss but RDM is rich enough.
+5. **Manual MODE/MAP** with manufacturer/model prefilled (patch wizard PROFILE / MODE editors).
 
-UI: show “Matched profile X / mode Y”, or “Proposed new profile…”, or “Insufficient slot data — continue to manual map.” Operator can override match.
+UI shows stacked candidates: “In this show”, “Library: …”, “From RDM”, “Manual…”, each with footprint and mode label. Default selection = highest-priority **clean** match (§4A.3). Operator can open **SEARCH LIBRARY** even when RDM matched, to force a known-good map.
 
 ### Step D — PLACE
 
@@ -167,26 +168,101 @@ Bicolour: if warm+cool emitters and CCT control is logical-only, set `bicolour: 
 
 ### 4.2 When RDM only gives personality index + footprint
 
-Many fixtures report **personality N of M** and footprint but **not** a full slot name list.
-
-Then:
-
-1. Look up an internal/library fingerprint table (ship curated maps, or OFL/GDTF match by manuf/model/personality).
-2. If library hit → clone that mode into `profiles` (same as import).
-3. If miss → wizard opens **MODE/MAP** with footprint pre-sized empty/generic dimmer slots and a warning: “Personality reported; slot names unknown—edit or import GDTF.”
+Many fixtures report **personality N of M** and footprint but **not** a full slot name list. Prefer **manufacturer library lookup (§4A)** before stub modes. If library miss → MODE/MAP with footprint pre-sized and warning: “Personality reported; slot names unknown—search library or import GDTF.”
 
 ### 4.3 Stored fingerprint
 
-On APPLY, store on the profile (ignored by render if unknown keys are stripped—prefer a dedicated `rdm: { manufacturerId, modelId, personality, uid? }` object agreed at implement time so `loadShow` preserves it):
+On APPLY, store on the profile (prefer a dedicated object preserved by `loadShow`):
 
-- Enables Step C rematch next time.
-- UID on the **fixture** record (optional `rdmUid`) ties channel 101 to that metal for compare/identify later.
+```text
+rdm: { manufacturerId, modelId, personality, uid? }
+library: { source, key, version?, modeKey? }   // when cloned/merged from a library hit
+```
+
+- Rematch next session; audit where the channel map came from.
+- Optional `rdmUid` on the **fixture** ties channel 101 to that metal for compare/identify.
 
 ### 4.4 Not inferred from RDM alone
 
 - Look **presets**, trim curves, map x/y, groups—still operator/import.
 - Soft-patch remaps—separate design.
-- Colour gamut triangles—keep profile/library defaults.
+- Colour gamut / wheel files—prefer library profile defaults over sparse RDM.
+
+---
+
+## 4A. Manufacturer profile lookup (local + online)
+
+Goal: **reuse known-good channel maps** (OFL, GDTF packs, vendor JSON, curated RDM personality tables) instead of hand-building or trusting sparse RDM slot names. Works from RDM Step C and as a standalone **SEARCH LIBRARY** action in the patch/profile wizard SOURCE (no RDM required).
+
+### 4A.1 Sources (search order)
+
+| Priority | Source | Notes |
+| --- | --- | --- |
+| 1 | **This show** | `doc.profiles` (+ stored `rdm` / `library` keys) |
+| 2 | **Local library** | On-disk tree under the data/station dir (e.g. `library/fixtures/**`: QLX profile JSON, imported GDTF/OFL extracts, vendor packs). Always available offline. |
+| 3 | **Ship curated index** | Small fingerprint → mode map QLX maintains for common broadcast panels (optional submodule). |
+| 4 | **Online — Open Fixture Library** | Query by manufacturer + model (and mode name); fetch fixture definition; convert through existing OFL/GDTF-style import path into native `modes`. Requires network egress; cache result into local library on success. |
+| 5 | **Online — RDM / personality databases** | Public or licensed tables keyed by E1.20 manufacturer id + model id + personality index (community RDM DBs, manufacturer RDM docs indexes). Use when OFL string match is weak but RDM ids are strong. Cache hits locally. |
+| 6 | **Online — manufacturer packs** | Optional URLs or logged-in vendor portals (future); same cache rules. |
+
+**Offline policy:** Steps 1–3 always work. Online sources are opt-in per session (“Include online libraries”) or Setup preference; failures fall back without blocking manual/RDM paths. Never APPLY a half-downloaded definition.
+
+**Trust:** Local and ship-curated > OFL > crowd RDM DB > raw RDM synthesis. UI shows source badge on each candidate.
+
+### 4A.2 Search UI
+
+- Fields: **Manufacturer**, **Model** (typeahead from local index); optional personality / mode name; optional E1.20 manuf/model ids (prefilled from RDM).
+- Results list: name, brand, modes (footprint each), source badge, “last fetched” for cached online rows.
+- Actions: **Preview mode slots** (read-only slot table), **Use this mode**, **Fetch updates** (online refresh into local cache).
+- From RDM: fields prefilled from DEVICE_MODEL_DESCRIPTION + manufacturer name table; results auto-filtered to footprint === reported footprint when known.
+
+Reuse importer converters already used for GDTF/OFL on SETUP → SHOW import so library → `normMode` is one pipeline.
+
+### 4A.3 Matching RDM discovery to library profiles
+
+Score candidates (highest wins; ties → show all for operator pick):
+
+| Signal | Weight |
+| --- | --- |
+| E1.20 manufacturer id + device model id + personality index exact | Strongest |
+| Manufacturer id + model id, personality by footprint + mode name fuzzy | Strong |
+| String manuf + model (OFL slug) + mode footprint = RDM footprint | Good |
+| String manuf + model only (multiple modes) | Weak — operator must pick mode |
+| Footprint-only | Insufficient alone |
+
+**Auto-select** only on Strongest/Strong with a single survivor and `normMode` clean. Otherwise present ranked list.
+
+### 4A.4 Merge rules (RDM ∩ library)
+
+Library profiles are the **channel-map authority** when matched; RDM is the **instance authority** (UID, label, start address, live personality index).
+
+| Field | Winner | Notes |
+| --- | --- | --- |
+| Slot names, bits, fine, ranges, points, bicolour, gamut | **Library** | Known-good map |
+| Footprint | Must **agree**; else mismatch UI (§5.3 / below) | |
+| Live personality index | **RDM** | Stored in `rdm.personality`; selects which library **mode** |
+| Start address, DEVICE_LABEL | **RDM** → fixture patch defaults | |
+| Profile display name | Library name; RDM model string as subtitle | |
+| Unknown RDM control channels not in library mode | Do **not** silently append; flag “RDM reports extra slots” → operator edit or ignore | |
+| Library mode has slots RDM footprint says are absent | Refuse auto-merge; pick another mode or edit | |
+
+**Merge modes (operator choice on REVIEW):**
+
+1. **Clone library mode into show** (default) — copy slots; attach `rdm` + `library` provenance; patch fixture. Show profile becomes independent (later library updates do not mutate show until “Refresh from library”).
+2. **Link reference** (optional later) — show profile points at library key; advanced; v1 can ship clone-only.
+3. **RDM-prefer synthesis** — only if operator opts in when library missing or rejected; build from §4.1.
+4. **Side-by-side diff** — when library and RDM-synthesized maps both exist: slot table with match/differ/missing; one-click “take library”, “take RDM slot names”, or “manual”.
+
+**Personality drift:** Fixture reports personality B, library match was for A → do not merge slots from A; re-query library for B; if none, keep A only with hard warning (§5.3).
+
+**Cache updates:** “Refresh from OFL” on an existing show profile with `library` provenance offers diff + UPDATE profile (fixtures keep id; footprint change triggers clash check).
+
+### 4A.5 Failure / empty library results
+
+- No local hits, online off → prompt enable online or import GDTF file / manual map.
+- Online error / timeout → toast; keep local results; do not clear RDM bind step.
+- Ambiguous OFL manufacturers (same brand string) → disambiguate with RDM manufacturer id when available.
+- Converted library mode fails `normMode` → show converter errors; cannot NEXT until fixed or another candidate chosen.
 
 ---
 
@@ -238,7 +314,9 @@ Cases:
 | Local RDM safety UX | Checklist, Setup PIN, off air (`2026-12-05-local-rdm.md`) |
 | Patch/profile wizard | SOURCE/PLACE/PATCH/APPLY shell (`2026-12-10-patch-profile-wizard.md`) |
 | `normMode` / Rust `norm_mode` | Validation of proposed modes before APPLY |
-| Optional GDTF/OFL/library fingerprint table | Fills slot names when RDM personality is index-only |
+| Local fixture library + OFL/RDM online lookup (§4A) | Known-good modes; match/merge with RDM fingerprints |
+| Existing GDTF/OFL importers | Convert library hits → native profiles |
+| Optional ship-curated fingerprint table | Offline personality → mode for common panels |
 
 ---
 
@@ -250,6 +328,7 @@ Cases:
 - Auto SET start address without a dedicated confirm.
 - iPad / Companion / Run-mode RDM.
 - Sidus Bluetooth.
+- Mutating vendor online databases from QLX (read/cache only).
 - Implementing this SPEC now (design only).
 
 ---
@@ -258,8 +337,9 @@ Cases:
 
 1. Pro RDM session module beside USB DMX output (exclusive lock with show USB sender).
 2. Wizard SOURCE branch + steps A–F in PATCH UI only.
-3. Fingerprint table + proposal builder → `normMode` gate.
-4. Tests: mock Pro RDM fixtures; refuse Open DMX; clash/personality mismatch matrix; show file round-trip with `rdm` metadata.
+3. Library index service: local scan + optional OFL/RDM HTTP clients + cache; search API for wizard.
+4. Match/score + merge REVIEW (§4A.3–4); proposal builder → `normMode` gate.
+5. Tests: mock Pro RDM fixtures; refuse Open DMX; clash/personality mismatch; library hit clones slots while RDM wins address; offline vs online fallback; show file round-trip with `rdm` + `library` metadata.
 
 ## 9. Success
 
