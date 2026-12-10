@@ -36,12 +36,21 @@
       <span class="k">ADDRESS</span><span class="v" data-k="address">—</span>
       <span class="k">LEVEL</span><span class="v" data-k="level">—</span>
       <span class="k">SOURCE</span><span class="v" data-k="source">HOVER AN ADDRESS</span>
+      <span class="k">FIXTURE</span><span class="v" data-k="fixture">—</span>
     </div>
     <div id="grid" role="grid" aria-label="Universe slots"></div>
+    <div class="hd" style="margin-top:12px">FEEDBACK TABLE</div>
+    <div id="fbtwrap" class="tblwrap" aria-label="Live non-zero slots">
+      <table class="t" id="fbtab"></table>
+    </div>
     <div class="hd" style="margin-top:12px">SOURCES ON UNIVERSE</div>
-    <table class="t" id="usrc"></table>
+    <div id="usrcwrap" class="tblwrap" aria-label="Sources on selected universe">
+      <table class="t" id="usrc"></table>
+    </div>
     <div class="hd" style="margin-top:16px">ALL SOURCES</div>
-    <table class="t" id="src"></table>
+    <div id="srcwrap" class="tblwrap" aria-label="All sACN sources">
+      <table class="t" id="src"></table>
+    </div>
   </main>
 </div>
 <script src="/sacn/sacn.js"></script>

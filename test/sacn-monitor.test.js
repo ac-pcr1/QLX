@@ -166,6 +166,17 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     const embed = await fetch(base + '/sacn?embed=1');
     assert.equal(embed.status, 200);
     assert.match(await embed.text(), /id="grid" role="grid"/);
+    const sacnHtml = await (await fetch(base + '/sacn')).text();
+    assert.match(sacnHtml, /FEEDBACK TABLE/);
+    assert.match(sacnHtml, /id="fbtab"/);
+    assert.match(sacnHtml, /data-k="fixture"/);
+    const sacnJs = await (await fetch(base + '/sacn/sacn.js')).text();
+    assert.match(sacnJs, /function feedbackTable/);
+    assert.match(sacnJs, /const el = \$\('#fbtab'\)/);
+    assert.match(sacnJs, /liveTable\(el, 'fb'/);
+    const sacnCss = await (await fetch(base + '/sacn/sacn.css')).text();
+    assert.match(sacnCss, /#fbtwrap\{min-height:176px\}/);
+    assert.match(sacnCss, /\.tblwrap\{min-height:132px/);
   } finally { await s.close(); }
 });
 
