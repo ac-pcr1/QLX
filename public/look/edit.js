@@ -1,7 +1,7 @@
 // QLX web UI: EDIT pages. Everything here is a typed line on this tab's command line (the bar shows it and the
 // trigger log records it), so a button teaches the line and the line does what the button does.
 //   PROGRAMMER: select groups and fixtures, set levels, colour and palettes, record and update looks and overlays.
-//   LIBRARY: the space's looks, overlays and FX: open, take, update, copy, label, delete, and their fields.
+//   EDIT PLAYBACK: stored looks, overlays and FX, with a staged channel draft for the selected look or overlay.
 //   GROUPS and PALETTES: select or apply, record from the selection, label, delete. No Setup PIN (AC, Dec 6).
 (() => {
   const Q = window.QLX, { h, $ } = Q;
@@ -11,6 +11,7 @@
   const palRef = id => { const P = Q.show.presets[id]; const k = { color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette ?? 'all']; return P && P.number != null ? `${k} ${P.number}` : `PALETTE ${id}`; };
   const palLabel = id => { const P = Q.show.presets[id]; return P?.number != null && (P.palette ?? 'all') === 'all' ? `PRESET ${P.number}` : P?.number != null ? palRef(id) : U(P?.name ?? id); };
   const groupsOf = S => Object.entries(Q.show.groups).filter(([, G]) => G.members.some(f => Q.show.fixtures[f]?.space === S.id));
+  const programName = state => U([Q.name('look', state.look), ...new Set((state.overlays || []).map(o => Q.name('overlay', o.overlay)))].join(' + '));
   const ask = async (text, line, value = '') => { const v = await Q.prompt(text, value); if (v) Q.line(line(v)); };
   // The bar's selection as fixture ids (groups expanded, "-" items taken out), to light what's selected.
   const selectedFixtures = () => {
@@ -27,11 +28,14 @@
   };
 
   // ---------- PROGRAMMER ----------
-  let layers = null, layersSeq = -1;
-  async function loadLayers() {
-    const S = Q.spaceOf(); if (!S) return;
-    layers = await Q.call('GET', `/api/layers?space=${encodeURIComponent(S.id)}`);
+  let layers = null, layersKey = '', layersRequest = 0, programmerGrid;
+  async function loadLayers(space) {
+    const request = ++layersRequest, grid = programmerGrid;
+    const result = await Q.call('GET', `/api/layers?space=${encodeURIComponent(space)}`).catch(() => null);
+    if (request !== layersRequest || Q.spaceOf()?.id !== space || !grid?.root.isConnected) return;
+    if (result?.ok) layers = result;
     const t = $('#ltab'); if (t) drawLayers(t);
+    paintChannels();
   }
   function drawLayers(t) {
     const rows = [...(layers?.programmer || []).map(e => ['PROG', e]), ...(layers?.manual || []).map(e => ['MANUAL', e])];
@@ -39,9 +43,7 @@
       ...(rows.length ? rows.map(([l, e]) => h('tr', {}, h('td', { class: l === 'MANUAL' ? 'manual' : '' }, l), h('td', {}, `${Q.chNo(e.f)} ${Q.show.fixtures[e.f]?.label || ''}`.trim()), h('td', {}, U(e.p)), h('td', {}, String(e.v)), h('td', { class: 'dim' }, e.preset ? palRef(e.preset) : '')))
         : [h('tr', {}, h('td', { colspan: 5, class: 'dim' }, 'EMPTY: SELECT, THEN AT 70 OR A PALETTE'))]));
   }
-  // Channel tiles separate identity, on-stage level, and layer/selection state.
-  // The selection posts to the command line, ready for AT 50.
-  let chView = Q.store.get('qlx.prog.view') || 'all', chSig = '';
+  let chView = Q.store.get('qlx.prog.view') || 'all';
   const CH_VIEWS = [['all', 'ALL'], ['sel', 'SELECTED'], ['prog', 'PROGRAMMER'], ['lit', 'LIT']];
   const chOrder = ids => [...ids].sort((a, b) => {
     const na = Number(Q.chNo(a)), nb = Number(Q.chNo(b));
@@ -50,36 +52,44 @@
   });
   const progFix = () => new Set((layers?.programmer || []).map(e => e.f));
   const manFix = () => new Set((layers?.manual || []).map(e => e.f));
-  function paintChannels() {
-    const S = Q.spaceOf(), grid = $('#chgrid'); if (!S || !grid) return;
-    const sw = Q.levels[S.id]; if (!sw) return;
-    const idx = new Map(S.fixtures.map((id, k) => [id, k]));
-    for (const el of grid.children) {
-      const k = idx.get(el.dataset.id); if (k == null) continue;
-      const i = sw.i[k], hasLevel = Number.isFinite(i);
-      el.style.setProperty('--c', sw.c[k] || '#e8e8e8'); el.style.setProperty('--a', String(hasLevel ? i / 100 : 0));
-      const readout = el.querySelector('.ch-level');
-      const levelText = hasLevel ? `${Math.round(i)}%` : '—';
-      if (readout.textContent !== levelText) readout.textContent = levelText;
-      readout.classList.toggle('quiet', !hasLevel || i === 0);
-    }
+  const previewValues = space => Q.programmerLevels?.seq === Q.show.seq ? Q.programmerLevels.spaces[space] : null;
+  const attrPriority = ['cct', 'hue', 'sat', 'tint', 'zoom', 'focus'];
+  const byAttribute = (a, b) => (attrPriority.indexOf(a) + 1 || Infinity) - (attrPriority.indexOf(b) + 1 || Infinity) || a.localeCompare(b);
+  function programmerRange(fixture, param, space) {
+    if (!fixture?.params.includes(param) || param === 'x' || param === 'y') return;
+    if (isStrobeP(param) && (Q.show.strobe !== 'allow' || Q.spaceState(space).safe)) return;
+    const range = fixture.ranges?.[param] || Q.paramRange(param);
+    if (range[0] <= range[1]) return range;
   }
-  function channelTile(fixture, id, shown, { selected, programmed, manual }) {
-    const number = Q.chNo(id);
-    return h('button', {
-      class: 'ch' + (selected ? ' sel' : ''), 'data-id': id,
-      'aria-pressed': String(selected),
-      title: `${number} ${fixture.label} · ${fixture.universe}/${fixture.address}${programmed ? ' · in the programmer' : ''}${manual ? ' · MANUAL' : ''}. Click selects. Ctrl toggles. Shift selects through.`,
-      onclick: e => Q.pick(e, id, shown),
-    },
-    h('span', { class: 'ch-top' }, h('b', { class: 'ch-number' }, number),
-      h('span', { class: 'ch-state', 'aria-hidden': 'true' },
-        programmed ? h('span', { class: 'ch-layer' }, 'P') : null,
-        manual ? h('span', { class: 'ch-layer' }, 'M') : null,
-        selected ? h('span', { class: 'ch-check' }, '✓') : null)),
-    h('span', { class: 'ch-level quiet' }, '—'),
-    h('span', { class: 'ch-name' }, fixture.label),
-    h('span', { class: 'ch-swatch', 'aria-hidden': 'true' }));
+  function paintChannels() {
+    const S = Q.spaceOf(); if (!S || !programmerGrid?.root.isConnected) return;
+    const values = previewValues(S.id), selected = selectedFixtures(), programmed = progFix(), manual = manFix();
+    const entries = new Map((layers?.programmer || []).map(e => [`${e.f}:${e.p}`, e]));
+    const tiles = chOrder(S.fixtures).filter(id => chView === 'sel' ? selected.has(id)
+      : chView === 'prog' ? programmed.has(id) || manual.has(id) : chView === 'lit' ? values?.[id]?.intensity > 0 : true).map(id => {
+      const fixture = Q.show.fixtures[id], shown = values?.[id];
+      const fields = [...fixture.params].sort((a, b) => Number(shown?.[b] != null) - Number(shown?.[a] != null) || byAttribute(a, b)).map(param => {
+        const entry = entries.get(`${id}:${param}`);
+        return { param, value: shown?.[param] ?? null, ref: entry?.preset && palLabel(entry.preset), range: programmerRange(fixture, param, S.id) };
+      });
+      return { id, number: Q.chNo(id), label: fixture.label, fields, selected: selected.has(id),
+        mark: [programmed.has(id) && 'P', manual.has(id) && 'M'].filter(Boolean).join(' '),
+        source: programmed.has(id) ? 'Programmer + preview context' : 'Preview context' };
+    });
+    programmerGrid.set({
+      key: S.id, tiles, total: S.fixtures.length, localSelection: false,
+      editHint: 'Enter applies to Programmer · Esc cancels',
+      onSelect: (event, id, order) => Q.pick(event, id, order),
+      onEdit: async (id, param, value) => {
+        const fixture = Q.show.fixtures[id], range = programmerRange(fixture, param, S.id);
+        if (Q.spaceOf()?.id !== S.id || fixture?.space !== S.id || !range || value < range[0] || value > range[1]) {
+          return { ok: false, message: 'Fixture or edit permissions changed' };
+        }
+        const result = await Q.send({ op: 'set', space: S.id, layer: 'programmer', targets: [`fix:${id}`], values: { [param]: value } });
+        if (result.ok) await loadLayers(S.id);
+        return result;
+      },
+    });
   }
   // RECORD actions: first in the side column, so they're in view without scrolling.
   const recordBar = () => h('div', { class: 'precord' },
@@ -95,8 +105,8 @@
   const wStep = () => (Q.store.get('qlx.prog.fine') === '1' ? 1 : 5);
   const hasSel = () => (Q.bar?.targets || []).length > 0;
   const selLevel = () => {
-    const S = Q.spaceOf(), sw = S && Q.levels[S.id]; if (!sw) return null;
-    const idx = new Map(S.fixtures.map((id, k) => [id, k])), v = [...selectedFixtures()].map(id => sw.i[idx.get(id)]).filter(x => x != null);
+    const S = Q.spaceOf(), values = S && previewValues(S.id); if (!values) return null;
+    const v = [...selectedFixtures()].map(id => values[id]?.intensity).filter(x => x != null);
     return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : null;
   };
   function wheelReadout() {
@@ -173,11 +183,12 @@
   }
   Q.addPage('programmer', {
     mount(root) {
+      programmerGrid = Q.channelGrid({ title: 'CHANNELS', note: 'P Programmer · M Manual (separate) · Untouched values from preview' });
       root.append(h('div', { class: 'prog2' },
         h('div', { class: 'pstrips', id: 'pstrips' }),
         h('div', { class: 'col chcol' },
-          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' }), h('span', { class: 'dim m', id: 'chcount' })),
-          h('div', { class: 'chgrid', id: 'chgrid' })),
+          h('div', { class: 'row findrow' }, h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' })),
+          programmerGrid.root),
         h('div', { class: 'col pside' },
           recordBar(),
           levelBox(),
@@ -188,21 +199,22 @@
             h('div', { class: 'row findrow' }, Q.findBox('pgq', 'FIND A GROUP')),
             h('div', { class: 'glist', id: 'pglist' })),
           h('details', { class: 'pvals' }, h('summary', { class: 'hd' }, 'PROGRAMMER AND MANUAL VALUES', h('span', { class: 'r', id: 'pstage' })), h('table', { class: 't', id: 'ltab' })))));
-      layersSeq = -1; chSig = ''; palSig = ''; otherSig = '';
+      layers = null; layersKey = ''; palSig = ''; otherSig = '';
     },
     onLevels() { paintChannels(); wheelReadout(); },
     render() {
       const S = Q.spaceOf(); if (!S) return;
       const st = Q.spaceState(S.id);
-      const changed = progFix();
       const strips = $('#pstrips');
       if (strips) strips.replaceChildren(
-        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', {}, Q.name('look', st.look).toUpperCase()), h('span', { class: 'tag air' + (st.onAir ? '' : ' ghost') }, 'ON AIR')),
-        h('div', { class: 'pstrip preview' }, h('span', { class: 'k next' }, 'PREVIEW'), h('b', {}, changed.size ? `${changed.size} CH` : '—'), h('span', { class: 'chg' }, changed.size ? `${changed.size} CH CHANGED` : '')));
-      Q.wantLevels([S.id], true);
-      if (Q.state.seq !== layersSeq) { layersSeq = Q.state.seq; loadLayers().then(() => { chSig = ''; Q.render(); }); }
+        h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', { title: programName(st) }, programName(st)), h('span', { class: 'tag air' + (st.onAir ? '' : ' ghost') }, 'ON AIR')),
+        h('div', { class: 'pstrip edit-source' }, h('span', { class: 'k' }, 'EDIT SOURCE'), h('b', {}, `PROGRAMMER · ${U(S.name)}`),
+          h('span', { class: 'chg' }, st.onAir ? 'HELD OFF STAGE' : 'CAN REACH STAGE')));
+      Q.wantLevels([S.id], false, true);
+      const layerKey = `${S.id}:${Q.state.seq}`;
+      if (layerKey !== layersKey) { layersKey = layerKey; loadLayers(S.id); }
       $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';
-      const sel = selectedFixtures(), targets = Q.bar?.targets || [];
+      const targets = Q.bar?.targets || [];
       // Groups: numbered list, sorted by number, filtered by the find box.
       const pickedGroups = new Set(targets.filter(t => t.startsWith('group:')).map(t => t.slice(6)));
       const gq = Q.findText('pgq');
@@ -215,30 +227,10 @@
       // Channels: rebuilt only when what they show changes; levels paint in place.
       $('#chview').replaceChildren(...CH_VIEWS.map(([v, l]) => h('button', {
         class: chView === v ? 'sel' : '', 'aria-pressed': String(chView === v),
-        onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); chSig = ''; Q.render(); },
+        onclick: () => { chView = v; Q.store.set('qlx.prog.view', v); Q.render(); },
       }, l)));
       const mode = $('#selmode'); if (mode) mode.replaceChildren(Q.selModes());
-      const q = Q.findText('chq'), rng = q.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
-      const prog = progFix(), man = manFix(), sw = Q.levels[S.id], idx = new Map(S.fixtures.map((id, k) => [id, k]));
-      const sig = [S.id, Q.show.seq, chView, q, [...sel].join(','), [...prog].join(','), [...man].join(','), chView === 'lit' ? (sw?.i || []).map(v => (v > 0 ? 1 : 0)).join('') : ''].join('|');
-      if (sig !== chSig) {
-        chSig = sig;
-        const F = Q.show.fixtures;
-        const shown = chOrder(S.fixtures).filter(id => {
-          if (chView === 'sel' && !sel.has(id)) return false;
-          if (chView === 'prog' && !prog.has(id) && !man.has(id)) return false;
-          if (chView === 'lit' && !(sw?.i[idx.get(id)] > 0)) return false;
-          if (!q) return true;
-          const number = Q.chNo(id);
-          if (rng) { const n = Number(number); return Number.isFinite(n) && n >= Math.min(+rng[1], +rng[2]) && n <= Math.max(+rng[1], +rng[2]); }
-          return number.toLowerCase().startsWith(q) || id.toLowerCase().startsWith(q) || (F[id].label || '').toLowerCase().includes(q);
-        });
-        $('#chcount').textContent = `${shown.length} OF ${S.fixtures.length} · ${sel.size} SELECTED`;
-        $('#chgrid').replaceChildren(...shown.map(id => channelTile(F[id], id, shown, {
-          selected: sel.has(id), programmed: prog.has(id), manual: man.has(id),
-        })));
-        paintChannels();
-      }
+      paintChannels();
       // Palettes: one dropdown, rebuilt only when the show changes.
       if (String(Q.show.seq) !== palSig) {
         palSig = String(Q.show.seq);
@@ -294,11 +286,12 @@
   };
   const factRows = pairs => {
     const rows = pairs.filter(([, v]) => v != null && v !== '');
-    return rows.length ? h('div', { class: 'libfacts' }, ...rows.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', {}, v)])) : null;
+    return h('div', { class: 'libfacts', tabindex: rows.length ? '0' : null, 'aria-label': 'Stored settings', role: 'region' },
+      ...rows.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', { title: v }, v)]));
   };
   // Show stored settings alongside the fixture-level channel editor.
   function libraryFacts(kind, raw) {
-    if (!raw) return null;
+    if (!raw) return factRows([]);
     const rate = raw.bpm != null ? `${sayNum(raw.bpm)} BPM` : raw.period != null ? `${sayNum(raw.period)}s` : raw.rate != null ? `${sayNum(raw.rate)} HZ` : null;
     return kind === 'fx'
       ? factRows([
@@ -346,52 +339,99 @@
   const channelTitle = fixture => Q.show.fixtures[fixture]?.label || fixture;
   const channelNumber = (label, value, attrs = {}) => h('input', { class: 'm', type: 'number', step: 'any', required: true,
     'aria-label': label, value, ...attrs });
-  const attributeText = param => `${U(param.name)} ${param.value ?? '—'}${param.palette ? ` · ${param.palette}` : ''}`;
+  const libraryDrafts = new Map();
+  const storedParams = params => params.map(p => ({ param: p.name, value: p.value, ref: p.palette }));
+  const asTile = (id, fields, info = {}) => ({ id, number: Q.chNo(id), label: channelTitle(id), fields, ...info });
 
-  function libraryChannels(channels, space, saveChannel) {
-    const editable = !!saveChannel;
-    const programmed = new Set(channels.map(channel => channel.fixture));
-    const available = editable ? space.fixtures.filter(fixture => !programmed.has(fixture) && Q.show.fixtures[fixture].params.includes('intensity')) : [];
-    const run = (event, fixture, input) => {
-      event.preventDefault();
-      if (fixture && (!input || input.reportValidity())) saveChannel(fixture, input ? input.valueAsNumber : null);
+  function storedChannels(detail, S, target, isCurrent, onAir, reload) {
+    const stored = new Map(detail.channels.map(({ fixture, params }) => [fixture, storedParams(params)]));
+    const { id, kind, name, reference } = target;
+    const key = JSON.stringify([S.id, kind, id]);
+    const focus = { id: null };
+    const grid = Q.channelGrid({ title: 'CHANNELS', note: '◆ Draft · — Not stored · 0% Stored zero' });
+    const changesCount = h('span', { class: 'm', role: 'status' });
+    const status = h('p', { class: 'lib-draft-status m dim', role: 'status' });
+    const editHint = 'Enter stages in the selected target · Esc cancels';
+    const savedLevel = id => stored.get(id)?.find(f => f.param === 'intensity')?.value ?? null;
+    const drafts = () => libraryDrafts.get(key);
+    const gridArea = h('div', { class: 'lib-grid-area' });
+    const stage = (fixture, level) => {
+      if (!gridArea.isConnected || !isCurrent() || drafts()?.busy) return { ok: false, message: 'Target changed or is saving' };
+      const current = drafts() || { values: new Map(), revision: detail.revision };
+      if (!current.values.size) current.revision = detail.revision;
+      if (level !== null && level === savedLevel(fixture)) current.values.delete(fixture);
+      else current.values.set(fixture, level);
+      current.message = '';
+      libraryDrafts.set(key, current);
+      draw();
+      return { ok: true, message: current.values.has(fixture) ? 'Draft staged · nothing saved' : 'Back to stored value' };
     };
-    const addLevel = channelNumber('New channel intensity (%)', '', { min: 0, max: 100, placeholder: '%' });
-    const picker = h('select', { required: true, 'aria-label': 'Channel to add' },
-      h('option', { value: '' }, 'Choose a channel'), available.map(fixture => h('option', { value: fixture }, `${fixture} · ${channelTitle(fixture)}`)));
-    const add = editable && available.length ? h('form', { class: 'lib-add', onsubmit: e => run(e, picker.value, addLevel) },
-      picker, addLevel, h('button', { type: 'submit', class: 'on' }, 'ADD CHANNEL')) : null;
-    const count = h('span', { class: 'dim m' }, `${channels.length} CHANNEL${channels.length === 1 ? '' : 'S'}`);
-    const filter = h('input', { type: 'search', class: 'm', placeholder: 'Find channel or fixture', 'aria-label': 'Find programmed channels', oninput: e => {
-      const query = e.target.value.trim().toLowerCase();
-      let matches = 0;
-      for (const row of e.target.closest('section').querySelectorAll('tbody tr')) {
-        row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
-        if (!row.hidden) matches++;
-      }
-      count.textContent = query ? `${matches} OF ${channels.length}` : `${channels.length} CHANNEL${channels.length === 1 ? '' : 'S'}`;
-    } });
-    return h('section', { class: 'lib-channels', 'aria-label': 'Programmed channels' },
-      h('div', { class: 'lib-section-head' }, h('h3', {}, 'PROGRAMMED CHANNELS'), channels.length ? filter : null, count),
-      add,
-      channels.length ? h('div', { class: 'lib-channel-scroll' }, h('table', { class: 't lib-channel-table' },
-        h('thead', {}, h('tr', {}, ['CHANNEL', 'INTENSITY', 'OTHER ATTRIBUTES', ...(editable ? ['ACTIONS'] : [])].map(label => h('th', { scope: 'col' }, label)))),
-        h('tbody', {}, channels.map(({ fixture, params }) => {
-          const intensity = params.find(p => p.name === 'intensity');
-          const input = channelNumber(`Channel ${fixture} intensity (%)`, intensity?.value ?? '', { min: 0, max: 100, placeholder: '—' });
-          const canSet = editable && Q.show.fixtures[fixture]?.params.includes('intensity');
-          return h('tr', {},
-            h('td', {}, h('strong', { class: 'm' }, fixture), h('span', { class: 'lib-fixture dim' }, channelTitle(fixture))),
-            h('td', {}, canSet ? h('form', { class: 'lib-level', onsubmit: e => run(e, fixture, input) },
-              input, h('span', { class: 'dim', 'aria-hidden': 'true' }, '%'),
-              h('button', { type: 'submit', 'aria-label': `Set channel ${fixture} intensity` }, 'SET')) : intensity?.value != null ? `${intensity.value}%` : '—',
-              intensity?.palette ? h('small', { class: 'lib-fixture dim' }, `Palette · ${intensity.palette}`) : null),
-            h('td', {}, h('div', { class: 'lib-attributes' }, params.filter(p => p.name !== 'intensity').map(p => h('span', { class: 'tag' }, attributeText(p))))),
-            editable ? h('td', {}, h('button', { class: 'lib-remove', 'aria-label': `Remove channel ${fixture}`, onclick: e => run(e, fixture) }, 'REMOVE')) : null);
-        })))) : h('p', { class: 'dim m lib-empty' }, 'NO PROGRAMMED CHANNELS'));
+    const remove = h('button', { type: 'button', onclick: () => { if (focus.id && stored.has(focus.id)) stage(focus.id, null); } }, 'STAGE CHANNEL REMOVAL');
+    const unstage = h('button', { type: 'button', onclick: () => { drafts()?.values.delete(focus.id); draw(); } }, 'UNSTAGE CHANNEL');
+    const discard = h('button', { type: 'button', onclick: async () => {
+      const current = drafts();
+      if (!current?.values.size || !await Q.confirm(`Discard the channel draft for ${name}? The stored target stays unchanged.`, 'DISCARD')) return;
+      if (drafts() !== current || current.busy) return;
+      libraryDrafts.delete(key); draw();
+    } }, 'DISCARD');
+    const review = h('button', { class: 'on', type: 'button', onclick: () => {
+      const current = drafts();
+      if (!current?.values.size || current.busy || !isCurrent()) return;
+      const stale = current.revision !== detail.revision;
+      const air = onAir() || current.confirmOnAir === true;
+      const changes = [...current.values].map(([fixture, level]) => ({ fixture, level }));
+      const dialog = h('dialog', { class: 'lib-review', 'aria-label': `Review re-record for ${name}` },
+        h('h2', {}, `Re-record ${reference} · ${name}?`),
+        stale ? h('p', {}, 'The show changed since this draft was started. Compare the draft with the current stored values below before confirming.') : null,
+        h('p', {}, air ? 'This target is active on air. Re-recording can affect output.' : 'Only this stored target changes. No TAKE or Programmer write.'),
+        h('ul', {}, changes.map(({ fixture, level }) => h('li', {}, `CH ${Q.chNo(fixture)} · ${channelTitle(fixture)} · ${Q.channelValue('intensity', savedLevel(fixture))} → ${level === null ? 'remove entire channel' : Q.channelValue('intensity', level)}`))),
+        h('menu', {},
+          h('button', { type: 'button', autofocus: true, onclick: () => dialog.close() }, 'CANCEL'),
+          h('button', { type: 'button', class: 'on', onclick: async () => {
+            dialog.close();
+            if (!isCurrent() || drafts() !== current || current.busy) return;
+            current.busy = true; current.message = 'RE-RECORDING…'; draw();
+            let result;
+            try {
+              result = await Q.send({ op: 'lookchannel', kind, id, space: S.id, changes, revision: detail.revision, confirmedOnAir: air });
+            } catch { result = { ok: false, message: 'Not acknowledged · review current stored values before retrying', conflict: 'revision' }; }
+            current.busy = false;
+            current.confirmOnAir = result.conflict === 'onAir';
+            if (result.ok) { current.values.clear(); current.revision = null; }
+            current.message = result.message;
+            if (result.ok || result.conflict) reload();
+            else draw();
+          } }, air ? 'RE-RECORD ON AIR' : 'CONFIRM RE-RECORD')));
+      dialog.onclose = () => dialog.remove();
+      document.body.append(dialog);
+      dialog.showModal();
+    } }, 'RE-RECORD…');
+    function draw() {
+      const draft = drafts(), values = draft?.values || new Map();
+      const tiles = chOrder(S.fixtures).map(fixture => {
+        const F = Q.show.fixtures[fixture], before = savedLevel(fixture), dirty = values.has(fixture);
+        const level = dirty ? values.get(fixture) : before;
+        const fields = dirty && level === null ? [] : (stored.get(fixture) || []).filter(f => f.param !== 'intensity');
+        fields.unshift({ param: 'intensity', value: level, ref: !dirty && stored.get(fixture)?.find(f => f.param === 'intensity')?.ref,
+          range: F.params.includes('intensity') ? [0, 100] : undefined });
+        return asTile(fixture, fields, { mark: dirty ? '◆ DRAFT' : '', dirty,
+          source: dirty ? `Draft · stored ${Q.channelValue('intensity', before)}${level === null ? ' · channel removal' : ''}` : 'Selected target · stored' });
+      });
+      changesCount.textContent = values.size ? `${values.size} STAGED` : 'NO DRAFT';
+      status.textContent = draft?.message || (values.size && draft.revision !== detail.revision ? 'SHOW CHANGED · REVIEW AGAINST CURRENT STORED VALUES' : '');
+      review.disabled = discard.disabled = !values.size || !!draft?.busy;
+      grid.set({ key, tiles, editHint, onEdit: (fixture, param, value) => stage(fixture, value), onInspect: () => {
+        focus.id = grid.inspected;
+        remove.disabled = !stored.has(focus.id) || values.get(focus.id) === null || !!draft?.busy;
+        unstage.disabled = !values.has(focus.id) || !!draft?.busy;
+      } });
+    }
+    gridArea.append(h('div', { class: 'lib-draft-actions' }, changesCount, review, discard), status, grid.root, h('div', { class: 'lib-channel-actions' }, remove, unstage));
+    draw();
+    return gridArea;
   }
 
-  function libraryEffect(detail, space, raw) {
+  function libraryEffect(detail, raw) {
     if (detail.steps) {
       const step = h('select', { 'aria-label': 'Chase step' }, detail.steps.map((_, i) => h('option', { value: i }, `Step ${i + 1}`)));
       const channels = h('div');
@@ -399,7 +439,9 @@
         const index = Number(step.value), stored = raw?.steps?.[index];
         const settings = stored && [sayParams(stored), stored.weight != null && stored.weight !== 1 ? `WEIGHT ${sayNum(stored.weight)}` : null,
           stored.fade != null ? `FADE ${sayNum(stored.fade)}%` : null].filter(Boolean).join(' · ');
-        channels.replaceChildren(libraryChannels(detail.steps[index] || [], space));
+        const grid = Q.channelGrid({ title: 'CHASE STEP CHANNELS', note: 'Read only · stored step' });
+        grid.set({ key: index, tiles: (detail.steps[index] || []).map(({ fixture, params }) => asTile(fixture, storedParams(params))) });
+        channels.replaceChildren(grid.root);
         if (settings) channels.prepend(h('p', { class: 'dim m' }, settings));
       };
       renderStep();
@@ -424,6 +466,7 @@
     mount(root) {
       const tabs = h('div', { class: 'seg', id: 'libtabs' }, Object.entries(KIND).map(([k, [, w]]) => h('button', { 'data-k': k, onclick: () => { tab = k; open = null; Q.store.set('qlx.lib.tab', k); Q.render(); } }, `${w}S`.replace('FXS', 'FX'))));
       root.append(h('div', { class: 'pad' },
+        h('div', { class: 'pstrips lib-strips', id: 'libstrips' }),
         Q.toolbar('libtitle', Q.findBox('libq', 'FIND: NUMBER, NAME, ID OR TAG'), 'libqcount',
           h('button', { class: 'act', title: 'Record programmer as new item', onclick: () => { const w = KIND[tab][1]; ask(`Record programmer as ${w.toLowerCase()}. Name:`, v => `RECORD ${w} ${v}`); } }, 'RECORD…'), tabs),
         h('div', { class: 'lib' }, h('div', { id: 'liblist' }), h('section', { id: 'libobj', class: 'panel', 'aria-label': 'Library item editor' }))));
@@ -432,7 +475,7 @@
       const S = Q.spaceOf(); if (!S) return;
       const [sect, word] = KIND[tab];
       const st = Q.spaceState(S.id);
-      $('#libtitle').textContent = `LIBRARY · ${U(S.name)}`;
+      $('#libtitle').textContent = `EDIT PLAYBACK · ${U(S.name)}`;
       for (const b of document.querySelectorAll('#libtabs button')) b.classList.toggle('sel', b.dataset.k === tab);
       const all = Object.entries(Q.show[sect]).filter(([, o]) => o.space === S.id);
       const live = (id, state = st, kind = tab) => kind === 'look' ? state.look === id : kind === 'overlay' ? state.overlays?.some(o => o.overlay === id) : state.fx?.some(o => o.fx === id);
@@ -470,6 +513,16 @@
       const kind = tab, id = open, o = Q.show[sect][id];
       const selected = o?.space === S.id;
       const key = JSON.stringify([Q.show.seq, S.id, kind, id]);
+      const strip = $('#libstrips');
+      const buses = [programName(st), st.onAir, selected ? ref(o) : '', selected ? o.name : '', selected && !!live(id)];
+      const busKey = JSON.stringify(buses);
+      if (strip.dataset.key !== busKey) {
+        strip.dataset.key = busKey;
+        strip.replaceChildren(
+          h('div', { class: 'pstrip program' }, h('span', { class: 'k live' }, 'PROGRAM'), h('b', { title: buses[0] }, buses[0]), h('span', { class: 'tag air' + (st.onAir ? '' : ' ghost') }, 'ON AIR')),
+          h('div', { class: 'pstrip edit-source' }, h('span', { class: 'k' }, 'SELECTED TARGET'), h('b', {}, selected ? `${ref(o)} · ${U(o.name)}` : '—'),
+            h('span', { class: 'chg' }, buses[4] ? 'STORED · ACTIVE' : 'STORED')));
+      }
       const liveLabel = $('.lib-live', box);
       if (liveLabel) liveLabel.hidden = !live(id);
       if (box.dataset.key === key) return;
@@ -504,10 +557,14 @@
         } catch { message.textContent = 'COULD NOT SAVE — CHECK CONNECTION'; }
         finally { busy = false; }
       };
-      const saveChannel = async (fixture, level) => {
+      const isCurrent = () => box.isConnected && box.dataset.key === key && tab === kind && open === id && Q.page === 'library' && Q.spaceOf()?.id === S.id && Q.show.seq === seq;
+      const onAir = () => {
         const state = Q.spaceState(S.id);
-        if (state.onAir && live(id, state, kind) && !await Q.confirm(`${o.name} is on air. Save this change to channel ${fixture}?`, 'SAVE ON AIR')) return;
-        if (box.isConnected && box.dataset.key === key) send({ op: 'lookchannel', kind, id, space: S.id, fixture, level });
+        return !!(state.onAir && live(id, state, kind));
+      };
+      const reload = () => {
+        const currentBox = $('#libobj');
+        if (currentBox && tab === kind && open === id && Q.spaceOf()?.id === S.id) { delete currentBox.dataset.key; Q.render(); }
       };
       const renumber = event => {
         event.preventDefault();
@@ -522,7 +579,7 @@
           Q.more(o.name, actions)),
         h('p', { class: 'lib-live m', hidden: !live(id) }, 'UP · SAVING CHANGES CAN AFFECT OUTPUT'),
         libraryFacts(kind, raw),
-        kind === 'fx' ? libraryEffect(detail, S, raw) : libraryChannels(detail.channels, S, saveChannel),
+        kind === 'fx' ? libraryEffect(detail, raw) : storedChannels(detail, S, { kind, id, name: o.name, reference: itemRef }, isCurrent, onAir, reload),
         message,
         h('details', { class: 'lib-fields' }, h('summary', { class: 'm dim' }, 'MORE FIELDS'),
           h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (fields.value.trim()) { Q.line(`${itemRef} ${fields.value}`); fields.value = ''; } } },

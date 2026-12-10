@@ -75,11 +75,12 @@
   };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'PLAYBACK'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   // Only mode pages are remembered. About and Diagnostics are side trips.
-  const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
+  const phoneEditNav = NAV.edit.slice(0, 2);
+  const isModePage = (mode, id) => (Q.phone && mode === 'edit' ? phoneEditNav : NAV[mode]).some(([page]) => page === id);
   const pageFor = mode => {
     const id = session.get(`qlx.page.${mode}`);
     return isModePage(mode, id) ? id : NAV[mode][0][0];
@@ -368,21 +369,29 @@
 
   // ---------- live feed ----------
   let ws, wantLevels = null;
-  Q.wantLevels = (spaces, stage = false) => {
-    wantLevels = spaces?.length ? { spaces, stage } : null;
+  Q.wantLevels = (spaces, stage = false, programmer = false) => {
+    if (JSON.stringify(wantLevels) === JSON.stringify(spaces?.length ? { spaces, stage, programmer } : null)) return;
+    wantLevels = spaces?.length ? { spaces, stage, programmer } : null;
     Q.levelsStage = stage;
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage }));
+    subscribeLevels();
+  };
+  const subscribeLevels = () => {
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: [], ...wantLevels }));
   };
   const connect = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { Q.connected = true; if (wantLevels) Q.wantLevels(wantLevels.spaces, wantLevels.stage); load(); };
+    ws.onopen = () => { Q.connected = true; if (wantLevels) subscribeLevels(); load(); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { Q.show = m.show; Q.doc = null; Q.render(true); }
       else if (m.type === 'levels') { Q.levels = m.spaces; Q.pages[Q.page]?.onLevels?.(); }
+      else if (m.type === 'programmerLevels' && m.seq === Q.show?.seq && wantLevels?.programmer) {
+        Q.programmerLevels = m;
+        if (Q.page === 'programmer') Q.pages.programmer.onLevels();
+      }
     };
-    ws.onclose = () => { Q.connected = false; renderStat(); setTimeout(connect, 1500); };
+    ws.onclose = () => { Q.connected = false; Q.programmerLevels = null; renderStat(); setTimeout(connect, 1500); };
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
@@ -513,18 +522,22 @@
   };
   function build() {
     document.title = `QLX · ${Q.show.name}`;
+    const phoneEdit = Q.phone && Q.mode === 'edit';
     document.body.classList.toggle('phone', Q.phone);
+    document.body.classList.toggle('phone-edit', phoneEdit);
     if (Q.phone && Q.pages.phone) {
       // Phone: no modes, no page list, no command line. Space picker, link light and a way to the full panel.
       const spaces = Q.show.spaces;
       document.body.replaceChildren(
-        h('div', { id: 'top' },
+        h('div', { id: 'top', 'data-mode': phoneEdit ? 'edit' : 'run' },
           h('span', { class: 'appmark' }, 'QLX'),
           spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
             spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+          h('button', { class: 'phone-mode', onclick: () => Q.setMode(phoneEdit ? 'run' : 'edit') }, phoneEdit ? 'RUN' : 'EDIT'),
           h('div', { id: 'stat' }),
           diagnosticsButton()),
-        h('div', { id: 'page' }));
+        phoneEdit ? h('nav', { id: 'nav', 'aria-label': 'Edit pages' }, phoneEditNav.map(([id, label]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, label))) : null,
+        h('div', { id: 'page' }), phoneEdit ? cmdBar() : null);
       built = true;
       return;
     }
@@ -600,7 +613,7 @@
     const view = $('#viewicon'); if (view) view.hidden = Q.about?.viewer !== true;
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.mode !== 'edit' && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();

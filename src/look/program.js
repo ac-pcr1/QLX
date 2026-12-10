@@ -220,21 +220,29 @@ function recordObject(show, doc, rt, cmd, now) {
 export function lookChannel(show, doc, cmd) {
   const sect = SECTION[cmd.kind];
   const next = structuredClone(doc);
-  const object = next[sect][cmd.id], { fixture, level } = cmd;
+  const object = next[sect][cmd.id];
   const name = label(cmd.kind, cmd.id, show);
   const set = object.set ||= {};
-  if (level === null) {
-    if (!show[sect][cmd.id].entries.some(e => e.f === fixture)) return fail(`${name}: CHANNEL ${up(fixture)} IS NOT PROGRAMMED`);
-    delete set[fixture];
-    if (Object.keys(set).some(target => show.groups[target]?.members.includes(fixture))) {
-      object.excludedChannels = [...new Set([...(object.excludedChannels || []), fixture])];
+  const changes = cmd.changes ?? [cmd];
+  const programmed = changes.some(c => c.level === null) ? new Set(show[sect][cmd.id].entries.map(e => e.f)) : null;
+  const excluded = new Set(object.excludedChannels);
+  for (const { fixture, level } of changes) {
+    if (level === null) {
+      if (!programmed.has(fixture)) return fail(`${name}: CHANNEL ${up(fixture)} IS NOT PROGRAMMED`);
+      delete set[fixture];
+      if (Object.keys(set).some(target => show.groups[target]?.members.includes(fixture))) {
+        excluded.add(fixture);
+        object.excludedChannels = [...excluded];
+      }
+    } else {
+      const raw = Object.hasOwn(set, fixture) ? set[fixture] : {};
+      // Expand a whole-palette shorthand only for this fixture; keep the individual palette references.
+      const block = raw.preset ? Object.fromEntries(Object.keys(show.presets[raw.preset].values[fixture] || {}).map(p => [p, { preset: raw.preset }])) : raw;
+      set[fixture] = { ...block, intensity: level };
     }
-  } else {
-    const raw = Object.hasOwn(set, fixture) ? set[fixture] : {};
-    // Expand a whole-palette shorthand only for this fixture; keep the individual palette references.
-    const block = raw.preset ? Object.fromEntries(Object.keys(show.presets[raw.preset].values[fixture] || {}).map(p => [p, { preset: raw.preset }])) : raw;
-    set[fixture] = { ...block, intensity: level };
   }
+  if (cmd.changes) return { ok: true, doc: next, message: `RE-RECORDED ${name} · ${changes.length} CH` };
+  const { fixture, level } = cmd;
   return { ok: true, doc: next, message: `${name} · CH ${up(fixture)} ${level === null ? 'REMOVED' : `AT ${level}%`}` };
 }
 

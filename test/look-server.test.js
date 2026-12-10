@@ -107,13 +107,13 @@ test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in 
   assert.match(css, /\.precord\{[^}]*position:sticky/);
 });
 
-test('PROGRAMMER channel tiles distinguish selection from layer ownership and live level', async () => {
-  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
-  assert.match(edit, /'aria-pressed': String\(selected\)/);
-  assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-state'[\s\S]*?class: 'ch-level quiet'[\s\S]*?class: 'ch-name'/);
-  assert.match(css, /\.ch-level\{[^}]*font:700 21px\/22px/);
-  assert.match(edit, /programmed \? h\('span', \{ class: 'ch-layer' \}, 'P'\)[\s\S]*?manual \? h\('span', \{ class: 'ch-layer' \}, 'M'\)[\s\S]*?selected \? h\('span', \{ class: 'ch-check' \}, '✓'\)/);
-  assert.match(css, /\.chgrid \.ch\.sel\{box-shadow:inset 3px 0 var\(--sel\)/);
+test('Programmer and Edit Playback mount the shared channel grid', async () => {
+  const html = (await get('/')).body, edit = (await get('/look/edit.js')).body, grid = await get('/look/channel-grid.js');
+  assert.equal(grid.status, 200);
+  assert.ok(html.indexOf('/look/channel-grid.js') < html.indexOf('/look/edit.js'));
+  assert.match(edit, /programmerGrid = Q\.channelGrid/);
+  assert.match(edit, /function storedChannels[\s\S]*const grid = Q\.channelGrid/);
+  assert.doesNotMatch(edit, /lib-channel-table/);
 });
 
 test('command line: one faint example per page, no running suggestions while typing', async () => {
