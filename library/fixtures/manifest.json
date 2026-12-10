@@ -2627,6 +2627,440 @@
           ]
         }
       ]
+    },
+    {
+      "id": "desisti",
+      "name": "De Sisti",
+      "rdmManufacturerId": 459,
+      "pack": "config/fixtures/desisti.json",
+      "models": [
+        {
+          "id": "soft-led-1",
+          "name": "Soft LED 1",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-2",
+          "name": "Soft LED 2",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-8",
+          "name": "Soft LED 8",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-1-vw",
+          "name": "Soft LED 1 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-2-vw",
+          "name": "Soft LED 2 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-4-vw",
+          "name": "Soft LED 4 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-8-vw",
+          "name": "Soft LED 8 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "soft-led-4-vwplusc",
+          "name": "Soft LED 4 VW+C",
+          "types": [
+            {
+              "id": "desisti_vwc_unknown",
+              "model": "De Sisti Soft LED VW+C (channel layout not patchable yet)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "soft-led-8-vwplusc",
+          "name": "Soft LED 8 VW+C",
+          "types": [
+            {
+              "id": "desisti_vwc_unknown",
+              "model": "De Sisti Soft LED VW+C (channel layout not patchable yet)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "soft-led-12-vwplusc",
+          "name": "Soft LED 12 VW+C",
+          "types": [
+            {
+              "id": "desisti_vwc_unknown",
+              "model": "De Sisti Soft LED VW+C (channel layout not patchable yet)",
+              "footprint": null,
+              "patchable": false
+            },
+            {
+              "id": "desisti_vwc_simple_unknown",
+              "model": "De Sisti Soft LED VW+C / Soft LED 12 VW+C, Simple mode (12 ch stated; map unknown)",
+              "footprint": null,
+              "patchable": false
+            },
+            {
+              "id": "desisti_vwc_extended_unknown",
+              "model": "De Sisti Soft LED VW+C / Soft LED 12 VW+C, Extended mode (39/40 ch; map unknown)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "super-led-f4.7",
+          "name": "Super LED F4.7",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f6",
+          "name": "Super LED F6",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f7",
+          "name": "Super LED F7",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f10",
+          "name": "Super LED F10",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f10hp",
+          "name": "Super LED F10HP",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f14",
+          "name": "Super LED F14",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f14hp",
+          "name": "Super LED F14HP",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            },
+            {
+              "id": "desisti_fixed_16",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+              "footprint": 2,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f4.7-vw",
+          "name": "Super LED F4.7 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f7-vw",
+          "name": "Super LED F7 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f10-vw",
+          "name": "Super LED F10 VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "super-led-f10hp-vw",
+          "name": "Super LED F10HP VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "piccoletto-f",
+          "name": "Piccoletto F",
+          "types": [
+            {
+              "id": "desisti_fixed_8",
+              "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "piccoletto-vw",
+          "name": "Piccoletto VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "piccoletto-color",
+          "name": "Piccoletto Color",
+          "types": [
+            {
+              "id": "desisti_piccoletto_color_unknown",
+              "model": "De Sisti Piccoletto Color (4 ch stated; 4th channel unnamed)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "giotto-linear-vw",
+          "name": "Giotto Linear VW",
+          "types": [
+            {
+              "id": "desisti_giotto_vw_8",
+              "model": "De Sisti Giotto Linear VW, 8-bit Dimmer + CCT (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "desisti_giotto_vw_16",
+              "model": "De Sisti Giotto Linear VW, 16-bit Dimmer + CCT (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "giotto-linear-vwplusc",
+          "name": "Giotto Linear VW+C",
+          "types": [
+            {
+              "id": "desisti_giotto_vwc_unknown",
+              "model": "De Sisti Giotto Linear / LED VW+C (9ch functions listed; order not verified for patch)",
+              "footprint": null,
+              "patchable": false
+            }
+          ]
+        },
+        {
+          "id": "spacelight-vw",
+          "name": "Spacelight VW",
+          "types": [
+            {
+              "id": "desisti_vw_3ch",
+              "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+              "footprint": 3,
+              "patchable": true
+            }
+          ]
+        },
+        {
+          "id": "clio",
+          "name": "Clio",
+          "types": [
+            {
+              "id": "desisti_clio_8",
+              "model": "De Sisti Clio (Muses of Light), De Sisti mode 8-bit Dimmer + CCT (2 ch)",
+              "footprint": 2,
+              "patchable": true
+            },
+            {
+              "id": "desisti_clio_16",
+              "model": "De Sisti Clio (Muses of Light), De Sisti mode 16-bit Dimmer + CCT (3 ch)",
+              "footprint": 3,
+              "patchable": true
+            },
+            {
+              "id": "desisti_clio_storaro_1ch",
+              "model": "De Sisti Clio (Muses of Light), Storaro mode dimmer-only DMX (1 ch)",
+              "footprint": 1,
+              "patchable": true
+            }
+          ]
+        }
+      ]
     }
   ]
 }
