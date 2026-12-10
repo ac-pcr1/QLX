@@ -4,6 +4,8 @@ Status: SPEC. Not built. Extends `2026-12-10-patch-profile-wizard.md` and `2026-
 
 Does not change the show creation wizard, hybrid refresh, or the other parked idea notes (Rust cue stack, soft-patch, fader capture).
 
+**BB&S (Brother, Brother & Sons):** RDM is the **only** addressing path for these fixtures — not an optional assist. See `2026-12-10-bbs-rdm-only-library.md` (historical pain point; turnkey discover → RDM SET → library bind → APPLY).
+
 ---
 
 ## 1. Goal
@@ -117,17 +119,20 @@ UI shows stacked candidates: “In this show”, “Library: …”, “From RDM
 ### Step E — PATCH proposal
 
 - Channel **id** / label (operator); default label from DEVICE_LABEL.
-- **Universe** = Step A universe; **address** = reported DMX_START_ADDRESS.
+- **Universe** = Step A universe; **address** = reported DMX_START_ADDRESS (or proposed free address).
 - Compare line: `RDM says U/A · patch will use …`  
   If soft-patch exists later, clarify **wire** vs **logical**; v1 = wire address into `fixtures.address`.
 - Clash / footprint vs 512 — same checks as range patch.
-- Optional: **Write address on fixture** (RDM SET) as a **separate** checkbox—default off; never implied by APPLY to show file (`2026-12-05-local-rdm.md`).
+- **RDM SET start address:**
+  - **Default (generic fixtures):** optional checkbox — default off; never silently implied by APPLY (`2026-12-05-local-rdm.md`).
+  - **`addressing: "rdm-only"` (e.g. BB&S):** SET is **mandatory** in the turnkey path; checkbox locked on; cannot skip. See `2026-12-10-bbs-rdm-only-library.md`.
 
 ### Step F — REVIEW → APPLY
 
 - Diff: new/updated `profiles[id]`, new/updated `fixtures[id]`, fingerprint metadata.
-- APPLY → existing `config` saves for profiles then fixtures; toast; return to PATCH grid with fixture selected.
-- RDM SET address only if explicitly checked and confirmed after show APPLY (or as a clearly ordered two-step confirm).
+- Order for rdm-only manufacturers: **RDM SET (+ verify GET) → then** `config` saves for profiles/fixtures so the show file matches metal.
+- Generic fixtures: APPLY show file; RDM SET only if explicitly checked (ordered two-step confirm).
+- Toast; return to PATCH grid with fixture selected.
 
 Multi-select discover → queue “next device” after APPLY without redoing safety checklist in the same session.
 
