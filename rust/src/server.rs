@@ -4,7 +4,9 @@ use crate::config::from_value;
 use crate::engine::Engine;
 use crate::http::{post_json, read_request, write_response, Request};
 use crate::peer::{Peer, Settings, Submit};
+use crate::artnet::ArtNetSender;
 use crate::sacn::{SacnReceiver, SacnSender};
+use crate::usb_dmx::{UsbDmxProtocol, UsbDmxSender};
 use crate::station::{default_hit_space, simulation_start};
 use crate::util::{b64_encode, iso, now_ms, num, truthy};
 use crate::ws::{self, Hub};
@@ -44,6 +46,8 @@ pub struct Server {
     peer_url: Option<String>,
     token: Option<String>,
     sender: Mutex<Option<SacnSender>>,
+    artnet: Mutex<Option<ArtNetSender>>,
+    usb_dmx: Mutex<Option<UsbDmxSender>>,
     /// sACN out on this machine: mode and NICs (sacn-out.json in the data folder), never sent to the peer.
     sacn_out: Mutex<crate::sacn::OutCfg>,
     nics: Mutex<Vec<crate::sacn::Nic>>,
@@ -211,6 +215,32 @@ pub fn run(argv: Vec<String>) -> i32 {
         }
     };
 
+
+    // ---------- Art-Net (optional network backend, same frames as sACN) ----------
+    let artnet = {
+        let on = flag("artnet") || args.contains_key("artnet-unicast") || args.contains_key("artnet-broadcast");
+        if !on { None } else {
+            let dest = arg("artnet-unicast").or_else(|| arg("artnet-broadcast"))
+                .and_then(|a| a.parse::<Ipv4Addr>().ok())
+                .unwrap_or(Ipv4Addr::BROADCAST);
+            let base = ctl.sacn.source_name.clone().unwrap_or_else(|| engine.product["name"].as_str().unwrap_or("LX").to_string());
+            match ArtNetSender::new(&format!("{}-{}", base, node), dest) {
+                Ok(s) => { eprintln!("Art-Net out to {}:{}", dest, crate::artnet::ARTNET_PORT); Some(s) }
+                Err(e) => { eprintln!("Art-Net output could not start: {}", e); None }
+            }
+        }
+    };
+
+    // ---------- USB DMX (optional single-universe serial) ----------
+    let usb_dmx = if let Some(path) = arg("usb-dmx") {
+        let uni: u16 = arg("usb-dmx-universe").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let proto = arg("usb-dmx-protocol").as_deref().and_then(UsbDmxProtocol::parse).unwrap_or(UsbDmxProtocol::Pro);
+        match UsbDmxSender::open(&path, uni, proto) {
+            Ok(s) => { eprintln!("USB DMX {} universe {} ({:?})", path, uni, proto); Some(s) }
+            Err(e) => { eprintln!("USB DMX could not start: {}", e); None }
+        }
+    } else { None };
+
     let mut health = Map::new();
     health.insert("started".into(), num(now_ms().floor()));
     let log = OpenOptions::new().create(true).append(true).open(&log_path).ok();
@@ -218,7 +248,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     let server = Arc::new(Server {
         core: Mutex::new(Core { e: engine, p: peer, recent: VecDeque::new(), health, state_dirty: true, log }),
         hub: Hub::new(), root: root.clone(), raw: raw.clone(), logo_file: logo_file.clone(), station_id: station_id.clone(), node: node.clone(),
-        peer_url: peer_url.clone(), token, sender: Mutex::new(sender), sacn_out: Mutex::new(sacn_out), nics: Mutex::new(nics_now), sacn_out_file, sacn_on, receiver, universes: universes.clone(),
+        peer_url: peer_url.clone(), token, sender: Mutex::new(sender), artnet: Mutex::new(artnet), usb_dmx: Mutex::new(usb_dmx), sacn_out: Mutex::new(sacn_out), nics: Mutex::new(nics_now), sacn_out_file, sacn_on, receiver, universes: universes.clone(),
         hit_space: default_hit_space(&raw), settings, started: now_ms(), level_seq: AtomicU64::new(0), looks_file, rig_file, lists_file, state_file, sessions: Mutex::new(HashMap::new()), prog_timeout_ms, bad_pins: Mutex::new(HashMap::new()), dials: Mutex::new(HashMap::new()),
         tsl: Mutex::new(if flag("no-tsl") { None } else { Some(crate::tsl::TslOut::new()) }), tsl_on: !flag("no-tsl"),
     });
@@ -613,11 +643,17 @@ impl Server {
                 (c.e.outputs(), events, levels, state, looks, rig_msgs, tsl)
             };
             let off = self.sacn_out.lock().unwrap_or_else(|e| e.into_inner()).mode == "off";
+            let force = now - last_force > 1000.0;
             if let Some(s) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|_| !off) {
-                let force = now - last_force > 1000.0;
                 s.send(&outputs, force);
-                if force { last_force = now; }
             }
+            if let Some(s) = self.artnet.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                s.send(&outputs, force);
+            }
+            if let Some(s) = self.usb_dmx.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                s.send(&outputs, force);
+            }
+            if force { last_force = now; }
             if let Some(t) = tsl {
                 let force = now - last_tsl_force > 2000.0;
                 if force { last_tsl_force = now; }

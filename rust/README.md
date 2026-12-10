@@ -34,6 +34,11 @@ The options are the Node build's: `--station`, `--config`, `--data`, `--port`, `
 `--no-rosstalk`, `--no-closures`, `--no-tsl`, `--programmer-pin`, `--clear-programmer-pin`, `--programmer-timeout`.
 One extra: `--root` (or `LX_ROOT`) for the project folder.
 
+Optional DMX backends (same engine frames as sACN; can run with `--no-sacn`):
+
+- `--artnet` / `--artnet-unicast=<ip>` / `--artnet-broadcast=<ip>` — Art-Net ArtDmx on UDP 6454 (E1.31 universe *N* → Port-Address *N−1*).
+- `--usb-dmx=<path>` — single-universe serial DMX (`--usb-dmx-universe=N`, default 1; `--usb-dmx-protocol=pro|open`, default `pro` for Enttec Pro / ultraDMX; `open` = break + 250 kbaud).
+
 Each station keeps its own data in `stations/<id>/data/` (looks.json, rig.json, events.log, state.json), the same files the
 Node build uses, so you can switch builds without losing saved looks.
 

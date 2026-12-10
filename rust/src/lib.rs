@@ -13,6 +13,8 @@ pub mod triggers;
 pub mod commands;
 pub mod peer;
 pub mod sacn;
+pub mod artnet;
+pub mod usb_dmx;
 pub mod ws;
 pub mod http;
 pub mod server;

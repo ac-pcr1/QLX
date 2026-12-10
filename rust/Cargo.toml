@@ -21,6 +21,7 @@ indexmap = { version = "2", features = ["serde"] }
 sha1_smol = "1"
 socket2 = "0.5"
 if-addrs = "0.15.0"
+serialport = { version = "4", default-features = false }
 
 [profile.release]
 opt-level = 3
