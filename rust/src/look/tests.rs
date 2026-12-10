@@ -199,9 +199,9 @@ fn fades_class_time_cct_mireds_refire() {
     let expect = lerp_param("cct", 5600.0, 3600.0, 0.5);
     assert!((cct - expect).abs() < 0.01);
     clock.at(13_000.0);
-    let before = format!("{:?}", all_frames(&e.show, &e.resolved(None)));
+    let before = dmx(&e, "interview", 6);
     e.exec(&json!({ "op": "fire", "look": "day" }));
-    let after = format!("{:?}", all_frames(&e.show, &e.resolved(None)));
+    let after = dmx(&e, "interview", 6);
     assert_eq!(before, after, "re-fire mid-fade must not jump");
 }
 
