@@ -55,6 +55,7 @@ import { rawValues } from './program.js';
 import { PARAMS, classOf, rangeOf } from './params.js';
 import { entryValue } from './resolve.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
+import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from './qlx-profile.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -713,6 +714,28 @@ export async function startLookServer(opts = {}) {
     'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
     // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
     'GET /api/about': () => ({ ok: true, ...about() }),
+    // Native qlx-profile (read-only fixture-mode inspection). No show mutation, no Patch apply, no sACN write.
+    'GET /api/native/profile': (q) => {
+      const bin = resolveQlxProfileBin({ bin: opts.qlxProfile });
+      const profiles = profileCatalog(engine.doc);
+      return {
+        ok: true,
+        available: !!bin,
+        bin,
+        showFile: showPath ? path.relative(ROOT, path.resolve(showPath)) : null,
+        profiles,
+        readOnly: true,
+      };
+    },
+    'GET /api/native/profile/inspect': async (q) => {
+      const profile = q.get('profile'), mode = q.get('mode');
+      if (!profile || !mode) return { ok: false, message: 'PROFILE AND MODE REQUIRED' };
+      const catalog = profileCatalog(engine.doc);
+      const entry = catalog.find(p => p.id === profile);
+      if (!entry) return { ok: false, message: `NO PROFILE ${String(profile).toUpperCase()}` };
+      if (!entry.modes.includes(mode)) return { ok: false, message: `NO MODE ${String(profile).toUpperCase()}/${String(mode).toUpperCase()}` };
+      return inspectShowMode({ showPath, profileId: profile, modeId: mode, bin: opts.qlxProfile });
+    },
     // sACN monitor: sources, universes, sync, and one universe's merged slots (?universe=n). Read-only, no PIN.
     'GET /api/sacn': q => (mon ? { ok: true, ...mon.snapshot({ universe: q.get('universe') ? +q.get('universe') : null }) } : { ok: false, message: 'SACN MONITOR OFF' }),
     'POST /api/sacn/watch': (q, b) => {
