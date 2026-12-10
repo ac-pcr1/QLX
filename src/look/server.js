@@ -338,7 +338,8 @@ export async function startLookServer(opts = {}) {
     return {
       name: s.name, seq: showSeq, warnings, firstStart: firstStart(), strobe: s.output.strobe,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
-        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0 })),
+        manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
+        ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
         profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
@@ -346,6 +347,7 @@ export async function startLookServer(opts = {}) {
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number })),
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, number: O.number, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, number: X.number, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
+      talent: pick(s.talent || {}, P => ({ name: P.name, short: P.short, tags: P.tags || [], archived: !!P.archived, rundown: P.rundown, cct: P.cct, trims: P.trims || {}, overrides: P.overrides || {}, more: P.more })),
       triggers: s.triggers,
       // What colour each fixture type can make (profile -> { kind: hs|cct|rgb|null, cct: [lo, hi], tint }): the colour picker.
       gamuts: Object.fromEntries(Object.values(s.fixtures).map(F => [F.profile, F.mode]).filter(([, m]) => m).map(([p, m]) => [p, { ...gamut(m), name: engine.doc?.profiles?.[p]?.name || p }])),

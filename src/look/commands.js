@@ -37,7 +37,7 @@ import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 import { libraryNumberOk, LIBRARY_SECTIONS } from './library-numbers.js';
 
-export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
+export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair', 'talent']);
 export const LAYER_OPS = new Set(['set', 'clear']);
 export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'lookchannels', 'config', 'home', 'palvalue', 'undo', 'redo']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
@@ -50,7 +50,7 @@ export const FIELD_KINDS = ['look', 'overlay', 'fx'];
 // Palette kinds: which parameters a palette records (AC: intensity, colour and presets; no beam/focus yet).
 export const PALETTE_KINDS = ['intensity', 'color', 'all'];
 // Show-file sections the Setup pages edit with { op: 'config' }.
-export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output', 'kiosks', 'decks'];
+export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output', 'kiosks', 'decks', 'talent'];
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -110,6 +110,13 @@ export function checkCommand(show, cmd) {
     }
     case 'back': return checkSpace(show, sp) || (cmd.fade == null || (num(cmd.fade) && cmd.fade >= 0) ? null : 'fade must be seconds, 0 or more');
     case 'onair': return checkSpace(show, sp) || (typeof cmd.on === 'boolean' ? null : 'onair needs on: true or false');
+    case 'talent': {
+      const e = checkSpace(show, sp, false);
+      if (e) return e;
+      if (typeof cmd.position !== 'string' || !cmd.position.trim()) return 'talent needs a position';
+      if (cmd.person != null && typeof cmd.person !== 'string') return 'talent person must be a name or NONE';
+      return null;
+    }
     case 'gm':
       return checkSpace(show, sp) || (num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'gm level must be 0..100')
         || (cmd.time == null || (num(cmd.time) && cmd.time >= 0) ? null : 'time must be seconds');
@@ -269,4 +276,5 @@ export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
 // Setup (the shared PIN) guards the config pages only (AC, Dec 6): config, triggers, TSL, universes and patch
 // (op 'config'). Groups and palettes need no PIN either (AC, Dec 6, 12:04). Recording and editing looks, overlays,
 // FX, groups and palettes, playback and typing levels never need it.
-export const needsSetup = cmd => cmd?.op === 'config';
+// Talent people-library edits are EDIT content (KD-15), not Setup config — no PIN.
+export const needsSetup = cmd => cmd?.op === 'config' && cmd.section !== 'talent';

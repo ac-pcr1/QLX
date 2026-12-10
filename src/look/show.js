@@ -36,6 +36,7 @@ import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
 import { deckProblems } from './deck.js';
 import { fillLibraryNumbers, libraryNumberOk } from './library-numbers.js';
+import { compileTalent, compileTalentPositions } from './talent.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -100,7 +101,7 @@ export function compileShow(raw) {
   const errors = [], warnings = [];
   const err = m => errors.push(m), warn = m => warnings.push(m);
   const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
-    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} }, talent: {} };
   if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
 
@@ -138,9 +139,11 @@ export function compileShow(raw) {
     if (tsl) err(`Space ${id}: tsl ${tsl}`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
       backFade: num(s.backFade) && s.backFade >= 0 ? s.backFade : 2, manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
-      _rawHome: s.home || {}, _rawSafe: s.safe || {} };
+      _rawHome: s.home || {}, _rawSafe: s.safe || {}, talentPositions: compileTalentPositions(s, err, id) };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
+
+  show.talent = compileTalent(raw, err);
 
   // Profiles
   const modes = {};

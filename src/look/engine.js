@@ -14,6 +14,7 @@ import { rangeOf, clamp } from './params.js';
 import { record, housekeeping, paletteValue, lookChannel } from './program.js';
 import { configEdit, homeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
+import { findTalent, findPosition } from './talent.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
 const releaseInst = (O, i, now) => { if (i.rel == null) i.rel = Math.min(now, (O && overlayReleaseAt(O, i)) ?? now); };
@@ -31,7 +32,7 @@ const releaseFx = (X, i, now) => { if (i.rel == null) i.rel = Math.min(now, (X &
 
 // prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
 // fx: running FX instances { fx, at, p0, rel, anchor: { at, cycles, hz }, rate? } (see fx.js).
-const blankSpace = () => ({ base: null, prev: null, overlays: [], fx: [], manual: [], programmer: [], onAir: false, gm: null, blackout: false, safe: false });
+const blankSpace = () => ({ base: null, prev: null, overlays: [], fx: [], manual: [], programmer: [], talentAssign: {}, talentRecent: {}, onAir: false, gm: null, blackout: false, safe: false });
 const fail = message => ({ ok: false, message });
 const up = s => String(s).toUpperCase();
 
@@ -120,6 +121,7 @@ export class LookEngine {
         ...opt('fade', rt.base && running(rt.base.at, baseDuration(this.show, this.show.spaces[id], rt.base) * 1000, now, { look: rt.base.look ?? null, via: rt.base.via || 'take' })),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
         manual: rt.manual.length, programmer: rt.programmer.length, programmerFixtures: new Set(rt.programmer.map(e => e.f)).size, onStage: programmerOnStage(rt),
+        talentAssign: { ...(rt.talentAssign || {}) }, talentRecent: { ...(rt.talentRecent || {}) },
       };
     }
     return out;
@@ -164,6 +166,7 @@ export class LookEngine {
         return { ok: true, message: `GM ${cmd.level} ${String(cmd.space).toUpperCase()}` };
       case 'blackout': for (const s of this._spaces(cmd.space)) this.rt(s).blackout = cmd.on !== false; return { ok: true, message: `BLACKOUT ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
+      case 'talent': return this._talent(cmd);
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd);
       case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': return this._edit(cmd, now);
@@ -444,6 +447,28 @@ export class LookEngine {
     // A hit still fading in releases from where it got to, not from full.
     for (const i of live) releaseInst(O, i, now);
     return { ok: true, message: `OVERLAY ${O.name.toUpperCase()} OUT` };
+  }
+
+  // Assign or clear a talent person on a named position (KD-15). person null/NONE clears.
+  _talent(cmd) {
+    const S = this.show.spaces[cmd.space];
+    if (!S) return fail(`NO SPACE ${up(cmd.space)}`);
+    const pos = findPosition(S, cmd.position);
+    if (!pos) return fail(`NO POSITION ${up(cmd.position)}`);
+    const rt = this.rt(cmd.space);
+    rt.talentAssign ||= {};
+    rt.talentRecent ||= {};
+    const who = cmd.person == null || up(cmd.person) === 'NONE' || cmd.person === '' ? null : findTalent(this.show, cmd.person);
+    if (cmd.person && up(cmd.person) !== 'NONE' && cmd.person !== '' && !who) return fail(`NO TALENT ${up(cmd.person)}`);
+    if (!who) {
+      delete rt.talentAssign[pos.id];
+      return { ok: true, message: `TALENT ${up(pos.name)} NONE` };
+    }
+    rt.talentAssign[pos.id] = who.id;
+    const recent = (rt.talentRecent[pos.id] || []).filter(id => id !== who.id);
+    recent.unshift(who.id);
+    rt.talentRecent[pos.id] = recent.slice(0, 8);
+    return { ok: true, message: `TALENT ${up(pos.name)} ${up(who.person.name || who.id)}` };
   }
 
   // Preview before TAKE (the stage map): what the space would show with this look taken and its fade done, over

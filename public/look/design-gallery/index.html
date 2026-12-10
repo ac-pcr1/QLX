@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>QLX Design Board Gallery</title>
+<style>
+  :root{color-scheme:dark;--base:#101517;--panel:#161e21;--recess:#0c1113;--line:#344247;--muted:#a9b8bb;--text:#eef2ee;--accent:#f0bb72;--selected:#30291f;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+  [hidden]{display:none!important}
+  .tile-withheld{height:43px;display:grid;place-items:center;font-size:10px;color:var(--muted);background:var(--recess)}
+  #preview-unavailable{font-size:14px;color:var(--muted);padding:14px}
+  .preview-button:disabled{opacity:1}.preview-button:disabled .zoom{display:none}
+  .toolbar .pager{grid-column:3}
+  .dialog-image img{max-width:none}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--base);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+  a{color:inherit;text-underline-offset:.2em}
+  button,select{font:inherit;color:inherit}
+  button,select,.button{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+  button,select,.button{min-height:44px}
+  button:not(:disabled),select,.button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  button:disabled{opacity:.42}
+  .wrap{width:min(100%,1520px);margin:auto;padding:0 clamp(14px,3vw,44px)}
+  .mast{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0;border-bottom:1px solid var(--line)}
+  .mark,.micro{font-family:var(--mono);letter-spacing:.11em;text-transform:uppercase;font-size:11px;font-weight:650}
+  .mark b{color:var(--accent);font-size:15px;letter-spacing:.03em}
+  .micro{color:var(--muted)}
+  .hero{padding:21px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:16px}
+  h1,h2,h3,p,figure{margin:0}
+  h1{font-size:clamp(29px,4vw,47px);line-height:1.04;letter-spacing:-.05em;font-weight:700;margin-bottom:8px}
+  .hero p,.notes,.foot{color:var(--muted)}
+  .hero .count{text-align:right;white-space:nowrap;line-height:1.2}
+  .count strong{display:block;color:var(--accent);font:700 29px/1.1 var(--mono);letter-spacing:-.06em}
+  .filters{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0 15px}
+  .filters button{padding:0 12px;font-size:13px;font-weight:620;white-space:nowrap}
+  [aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
+  .filters button[aria-pressed=true]{color:var(--accent)}
+  .workspace{display:grid;grid-template-columns:minmax(292px,340px) minmax(0,1fr);gap:14px;align-items:start}
+  .rail,.inspection{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .rail{padding:13px}
+  .rail-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 1px 5px}
+  .rail h2{font-size:15px}
+  .rail-content{height:660px;overflow:auto;scrollbar-color:var(--line) transparent;padding:4px 3px 4px 2px}
+  .group{margin-top:7px}
+  .group+.group{margin-top:12px}
+  .group h3{margin:0 0 5px;line-height:1.4}
+  .group h3 span{color:var(--accent);margin-right:7px}
+  .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .tile{min-width:0;padding:3px;text-align:left;background:var(--recess);overflow:hidden}
+  .tile[aria-pressed=true]{background:var(--selected);color:var(--accent)}
+  .tile img{display:block;width:100%;height:43px;object-fit:contain;background:var(--recess);border-radius:4px}
+  .tile-title{display:block;font-size:11px;font-weight:670;line-height:1.25;padding:4px 4px 2px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .inspection{padding:13px 15px 12px}
+  .select-wrap{display:none}
+  .viewer-head{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;min-height:58px}
+  .viewer-head h2{font-size:clamp(21px,2.4vw,29px);line-height:1.13;letter-spacing:-.036em}
+  .review-status{border:1px solid var(--line);border-radius:5px;padding:3px 7px;font:650 11px/1.25 var(--mono);max-width:45%;text-align:right}
+  .review-status[data-implementation=true]{border-color:var(--accent);color:var(--accent)}
+  .preview-button{display:grid;place-items:center;position:relative;width:100%;height:clamp(300px,38vw,460px);min-width:0;background:var(--recess);padding:0;overflow:hidden}
+  .preview-button img{height:100%;width:100%;display:block;position:absolute;inset:0;object-fit:contain}
+  .preview-button .zoom{position:absolute;bottom:10px;right:10px;border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:5px 8px;font-size:12px;font-weight:650}
+  .preview-button:hover .zoom,.preview-button:focus-visible .zoom{color:var(--accent)}
+  .preview-caption{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:26px}
+  .view-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:44px}
+  .view-picker button{background:var(--recess);padding:2px 6px;font-size:12px;font-weight:650}
+  .view-picker button[aria-pressed=true]{background:var(--selected);color:var(--accent)}
+  .notes{margin:6px 0 7px;height:66px;overflow:auto;padding-right:3px}
+  .toolbar{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+  .toolbar button{min-width:44px;padding:0 9px;font-weight:650}
+  .button{display:flex;align-items:center;justify-content:center;text-align:center;padding:5px 8px;font-weight:650;text-decoration:none}
+  .button:hover,.toolbar button:not(:disabled):hover,.tile:hover{border-color:var(--accent)}
+  .pager{display:flex;gap:5px}
+  .foot{font-size:13px;display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:18px;row-gap:4px;padding:14px 0 23px}
+  .foot a{white-space:nowrap}
+  dialog{width:min(1150px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;border:1px solid var(--line);border-radius:12px;background:var(--recess);color:var(--text)}
+  dialog::backdrop{background:#080b0de6}
+  .dialog-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .dialog-bar h2{font-size:16px}
+  .dialog-actions{display:flex;gap:6px;flex-shrink:0}
+  .dialog-actions button{min-width:44px}
+  .dialog-image{overflow:auto;max-height:calc(100svh - 92px);text-align:center;overscroll-behavior:contain}
+  .dialog-image img{display:block;height:auto;margin:0 auto}
+  @media(max-width:940px){
+    .workspace{display:flex;flex-direction:column;align-items:stretch}
+    .rail{order:2}
+    .rail-content{height:auto;max-height:330px}
+    .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .tile img{height:70px}
+    .tile-title{font-size:12px}
+    .select-wrap{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+    .select-wrap select{width:100%;min-width:0;padding:0 8px}
+    .preview-button{height:clamp(230px,55vw,460px)}
+  }
+  @media(max-width:500px){
+    .hero{gap:7px;padding-top:16px}
+    .hero p{font-size:13px}
+    .hero .count strong{font-size:24px}
+    .hero .count{font-size:9px}
+    .mast{padding:11px 0}
+    .mark,.micro{letter-spacing:.075em}
+    .filters{gap:5px;padding-bottom:11px}
+    .filters button{font-size:12px;padding:0 8px}
+    .workspace{gap:9px}
+    .inspection{padding:9px}
+    .viewer-head{min-height:64px}
+    .viewer-head h2{font-size:21px}
+    .review-status{font-size:10px;max-width:42%}
+    .notes{height:133px;font-size:14px}
+    .button,.toolbar button{font-size:12px}
+    .preview-caption{gap:4px}
+    .preview-caption .micro{font-size:9px}
+    .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .rail-content{max-height:400px}
+    .dialog-actions{font-size:12px}
+  }
+  @media(max-width:360px){
+    .viewer-head{min-height:88px}
+    .toolbar{min-height:48px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="mast">
+    <span class="mark"><b>QLX</b> / DESIGN REVIEW</span>
+    <span class="micro">QLX release review</span>
+  </div>
+  <header class="hero">
+    <div><h1>Design Board Gallery</h1><p>Browse the released QLX design boards and illustrative review excerpts.</p></div>
+    <div class="count micro"><strong id="board-count"></strong>review entries</div>
+  </header>
+  <nav class="filters" id="filters" aria-label="Filter by review group"></nav>
+  <div class="workspace">
+    <aside class="rail" aria-label="Visual board index">
+      <div class="rail-heading"><h2>Board index</h2><span class="micro" id="rail-count"></span></div>
+      <div class="rail-content" id="rail-content"></div>
+    </aside>
+    <section class="inspection" aria-label="Selected board">
+      <div class="select-wrap"><label class="micro" for="entry-select">Board</label><select id="entry-select"></select></div>
+      <div class="viewer-head" aria-live="polite">
+        <div><p class="micro" id="entry-group"></p><h2 id="entry-title"></h2></div>
+        <span class="review-status" id="entry-status"></span>
+      </div>
+      <figure>
+        <button class="preview-button" id="open-preview" type="button" aria-label="Enlarge selected preview">
+          <img id="preview" alt=""><span id="preview-unavailable" hidden>Separate KGO 3D evidence not distributed</span><span class="zoom" aria-hidden="true">Enlarge ↗</span>
+        </button>
+        <figcaption class="preview-caption"><span class="micro" id="view-evidence"></span><span class="micro" id="view-scale"></span></figcaption>
+      </figure>
+      <div class="view-picker" id="view-picker" role="group" aria-label="Preview variants"></div>
+      <p class="notes" id="entry-note"></p>
+      <div class="toolbar">
+        <a id="open-source" class="button" target="_blank" rel="noopener"></a>
+        <a id="open-image" class="button" target="_blank" rel="noopener">Full PNG ↗</a>
+        <div class="pager" aria-label="Browse boards">
+          <button type="button" id="prev" aria-label="Previous board">←</button>
+          <button type="button" id="next" aria-label="Next board">→</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer class="foot">
+    <span>Design review only. These boards are not production functionality.</span>
+
+  </footer>
+</main>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dialog-bar">
+    <h2 id="detail-title"></h2>
+    <div class="dialog-actions">
+      <a id="detail-original" class="button" target="_blank" rel="noopener">Full PNG ↗</a>
+      <button type="button" id="close" aria-label="Close enlarged preview" autofocus>×</button>
+    </div>
+  </div>
+  <div class="dialog-image" id="detail-scroll" tabindex="0" aria-label="Scrollable enlarged preview"><img id="detail-image" alt=""></div>
+</dialog>
+<script type="application/json" id="gallery-data">{"groups":[{"id":"foundation","label":"Editor & shell","index":"01"},{"id":"program","label":"Programming","index":"02"},{"id":"system","label":"Setup & systems","index":"03"},{"id":"kgo","label":"KGO 3D viewer","index":"04"}],"boards":[{"id":"talent","group":"foundation","title":"Talent editor responsive","task":"KD-15","status":"Release proposal","note":"Review roster, trims and assignment layouts across widths. The sample roster uses generic labels; the overflow menu is a proposal only.","source":"qlx-talent-editor-responsive-board.html","views":[{"label":"Release view","evidence":"Release proposal","file":"previews/talent.png","alt":"Rendered release edition of Talent editor responsive"}]},{"id":"delta","group":"foundation","title":"Design Book delta readout","task":"KD-16","status":"Release proposal","note":"Compare monitor, tablet and phone layouts. The before/after example preserves fixed slots and shows negative, positive and zero explicitly.","source":"qlx-design-book-delta-board.html","views":[{"label":"Release view","evidence":"Release proposal","file":"previews/delta.png","alt":"Rendered release edition of Design Book delta readout"}]},{"id":"chrome","group":"foundation","title":"QLX app chrome","task":"KD-19","status":"Release proposal","note":"Try the local shell mockup and its reserved status and command slots. No captured Diagnostics data or live access controls are included.","source":"qlx-app-chrome-board.html","views":[{"label":"Release view","evidence":"Release proposal","file":"previews/chrome.png","alt":"Rendered release edition of QLX app chrome"}]},{"id":"inventory","group":"foundation","title":"Screen inventory","task":"KD-14","status":"Audit excerpt","note":"A release excerpt of the 38-screen inventory, grouped by the kind of screen. Historical screen captures and route details are omitted.","source":"qlx-remaining-screen-inventory.html","views":[{"label":"Release view","evidence":"Audit excerpt","file":"previews/inventory.png","alt":"Rendered release edition of Screen inventory"}]},{"id":"channels","group":"program","title":"Shared channel grids","task":"KD-12","status":"Proposal excerpt","note":"A safe illustrative excerpt of the shared grid: the same tile geometry, separate Programmer, Playback and monitoring intent.","source":"qlx-shared-channel-design-boards.html","views":[{"label":"Release view","evidence":"Proposal excerpt","file":"previews/channels.png","alt":"Rendered release edition of Shared channel grids"}]},{"id":"record","group":"program","title":"Programmer · Record","task":"KD-18","status":"Proposal excerpt","note":"An illustrative Record scope review. Record writes stored data; review touched channels and destination before committing.","source":"qlx-programmer-record-board.html","views":[{"label":"Release view","evidence":"Proposal excerpt","file":"previews/record.png","alt":"Rendered release edition of Programmer · Record"}]},{"id":"clear","group":"program","title":"Programmer · Clear","task":"KD-18","status":"Proposal excerpt","note":"An illustrative Clear scope review. Clear releases runtime layers; it does not delete stored looks.","source":"qlx-programmer-clear-board.html","views":[{"label":"Release view","evidence":"Proposal excerpt","file":"previews/clear.png","alt":"Rendered release edition of Programmer · Clear"}]},{"id":"triggers","group":"system","title":"Triggers","task":"KD-17","status":"Proposal excerpt","note":"An illustrative source → action → target → status table, with a compact inspector layout. No trigger commands or payloads are included.","source":"qlx-triggers-responsive-board.html","views":[{"label":"Release view","evidence":"Proposal excerpt","file":"previews/triggers.png","alt":"Rendered release edition of Triggers"}]},{"id":"patch","group":"system","title":"Patch / sACN","task":"KD-13","status":"Proposal excerpt","note":"An illustrative address strip and read-only feedback grid. Sample slots are invented; no installation patch or network diagnostics are included.","source":"qlx-sacn-patch-grid-design-boards.html","views":[{"label":"Release view","evidence":"Proposal excerpt","file":"previews/patch.png","alt":"Rendered release edition of Patch / sACN"}]},{"id":"redundancy","group":"system","title":"Server redundancy test","task":"KD-21","status":"Simulation proposal","note":"Walk through five local simulation stages and exception states. A/B labels and observations are fictional; no live handoff or network activity is performed.","source":"qlx-server-redundancy-test-board.html","views":[{"label":"Release view","evidence":"Simulation proposal","file":"previews/redundancy.png","alt":"Rendered release edition of Server redundancy test"}]},{"id":"900-front","group":"kgo","title":"900 Front controls","task":"KD-5","status":"Reference only","note":"Separate KGO 3D viewer. Implementation screenshot, site details, and restricted source links are intentionally excluded from this QLX production gallery.","source":null,"views":[{"label":"Public listing","evidence":"Capture withheld","file":null,"alt":""}]}]}</script>
+<script>
+  'use strict';
+  const { groups, boards } = JSON.parse(document.getElementById('gallery-data').textContent);
+  const element = id => document.getElementById(id);
+  const filters = element('filters'), rail = element('rail-content'), select = element('entry-select');
+  const preview = element('preview'), picker = element('view-picker'), detail = element('detail');
+  const groupButtons = new Map(), tiles = new Map(), groupSections = new Map();
+  const boardById = new Map(boards.map(board => [board.id,board]));
+  const groupById = new Map(groups.map(group => [group.id,group]));
+  let groupId = 'all';
+  let boardId = boards[0].id;
+  let viewIndex = 0;
+  let variantButtons = [];
+  function button(label, action){
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = label;
+    control.addEventListener('click',action);
+    return control;
+  }
+  function visibleBoards(){
+    return groupId === 'all' ? boards : boards.filter(board => board.group === groupId);
+  }
+  function setGroup(nextGroup){
+    groupId = nextGroup;
+    const visible = visibleBoards();
+    if (!visible.some(board => board.id === boardId)) {
+      boardId = visible[0].id;
+      viewIndex = 0;
+    }
+    groupButtons.forEach((control,id) => control.setAttribute('aria-pressed',String(groupId === id)));
+    groupSections.forEach((section,id) => { section.hidden = groupId !== 'all' && groupId !== id; });
+    select.replaceChildren(...visible.map(board => new Option(board.title,board.id)));
+    element('rail-count').textContent = `${visible.length} / ${boards.length}`;
+    rail.scrollTop = 0;
+    renderBoard();
+  }
+  function setBoard(nextBoard){
+    if (boardId === nextBoard) return;
+    boardId = nextBoard;
+    viewIndex = 0;
+    renderBoard();
+  }
+  function renderBoard(){
+    const board = boardById.get(boardId);
+    const visible = visibleBoards();
+    const activeIndex = visible.indexOf(board);
+    select.value = board.id;
+    tiles.forEach((tile,id) => tile.setAttribute('aria-pressed',String(board.id === id)));
+    element('entry-group').textContent = `${groupById.get(board.group).label} / ${board.task}`;
+    element('entry-title').textContent = board.title;
+    element('entry-status').textContent = board.status;
+    element('entry-status').dataset.implementation = String(board.group === 'kgo');
+    element('entry-note').textContent = board.note;
+    element('entry-note').scrollTop = 0;
+    const sourceLink = element('open-source');
+    sourceLink.hidden = !board.source;
+    if (board.source) sourceLink.href = board.source;
+    else sourceLink.removeAttribute('href');
+    sourceLink.textContent = 'Open board ↗';
+    element('prev').disabled = activeIndex <= 0;
+    element('next').disabled = activeIndex >= visible.length - 1;
+    variantButtons = board.views.map((view,index) => button(view.label,() => { viewIndex = index; renderView(); }));
+    picker.replaceChildren(...variantButtons);
+    renderView();
+  }
+  function renderView(){
+    const view = boardById.get(boardId).views[viewIndex];
+    preview.hidden = !view.file;
+    if (view.file) preview.src = view.file;
+    else preview.removeAttribute('src');
+    preview.alt = view.alt;
+    element('preview-unavailable').hidden = Boolean(view.file);
+    element('open-preview').disabled = !view.file;
+    element('open-image').hidden = !view.file;
+    element('view-evidence').textContent = view.evidence;
+    element('view-scale').textContent = view.file ? 'Release render' : 'Not distributed';
+    if (view.file) element('open-image').href = view.file;
+    else element('open-image').removeAttribute('href');
+    variantButtons.forEach((control,index) => control.setAttribute('aria-pressed',String(index === viewIndex)));
+    const suffix = viewIndex === 0 ? '' : `/${viewIndex+1}`;
+    history.replaceState(null,'',`#${boardId}${suffix}`);
+  }
+  function move(delta){
+    const visible = visibleBoards();
+    const target = visible[visible.findIndex(board => board.id === boardId) + delta];
+    if (target) setBoard(target.id);
+  }
+  function selectHash(){
+    const [linkedBoard,linkedView] = location.hash.slice(1).split('/');
+    const requested = boardById.get(linkedBoard);
+    if (requested) {
+      boardId = linkedBoard;
+      viewIndex = Math.max(0,Math.min(requested.views.length - 1,(Number.parseInt(linkedView,10) || 1) - 1));
+    }
+    setGroup('all');
+  }
+  for (const group of [{id:'all',label:'All boards'},...groups]){
+    const control = button(group.label,() => setGroup(group.id));
+    filters.append(control);
+    groupButtons.set(group.id,control);
+  }
+  for (const group of groups){
+    const section = document.createElement('section');
+    section.className = 'group';
+    const heading = document.createElement('h3');
+    heading.className = 'micro';
+    const index = document.createElement('span');
+    index.textContent = group.index;
+    heading.append(index,group.label);
+    const list = document.createElement('div');
+    list.className = 'tiles';
+    for (const board of boards.filter(board => board.group === group.id)){
+      const tile = button('',() => setBoard(board.id));
+      tile.className = 'tile';
+      const image = new Image();
+      image.alt = '';
+      if (board.views[0].file) image.src = board.views[0].file;
+      else image.hidden = true;
+      const label = document.createElement('span');
+      label.className = 'tile-title';
+      label.textContent = board.title;
+      if (board.views[0].file) tile.append(image,label);
+      else tile.append(Object.assign(document.createElement('span'),{className:'tile-withheld',textContent:'Not distributed'}),label);
+      list.append(tile);
+      tiles.set(board.id,tile);
+    }
+    section.append(heading,list);
+    rail.append(section);
+    groupSections.set(group.id,section);
+  }
+  element('open-preview').addEventListener('click',() => {
+    const board = boardById.get(boardId);
+    const view = board.views[viewIndex];
+    element('detail-title').textContent = `${board.title} · ${view.label}`;
+    element('detail-original').href = view.file;
+    const image = element('detail-image');
+    if (!view.file) return;
+    image.src = view.file;
+    image.alt = view.alt;
+    detail.showModal();
+    element('detail-scroll').scrollTo(0,0);
+  });
+  element('close').addEventListener('click',() => detail.close());
+  detail.addEventListener('close',() => element('open-preview').focus({preventScroll:true}));
+  element('prev').addEventListener('click',() => move(-1));
+  element('next').addEventListener('click',() => move(1));
+  select.addEventListener('change',() => setBoard(select.value));
+  window.addEventListener('hashchange',selectHash);
+  element('board-count').textContent = boards.length;
+  selectHash();
+</script>
+</body>
+</html>

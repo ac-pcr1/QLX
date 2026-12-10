@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QLX Design Board · Design Book delta readout</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0d10;--panel:#14181d;--well:#0b0d10;--tile:#1c2229;--line:#2e3842;--text:#e6ebf0;--dim:#8b97a3;--quiet:#4a5866;--amber:#ff9f43;--blue:#2d8cff;--green:#2fd27a;--boost:#5aa8ff;--mono:ui-monospace,"JetBrains Mono",monospace;--sans:system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}body{margin:0;background:#07090b;color:var(--text);font:14px/1.45 var(--sans)}a{color:var(--blue)}h1,h2,h3,p,figure,ul,ol{margin:0}code,kbd{font-family:var(--mono);font-size:.92em}
+.nav{max-width:1440px;margin:auto;padding:14px 28px;display:flex;flex-wrap:wrap;gap:10px 22px;font:11px var(--mono);color:var(--dim)}.nav a{text-decoration:none;color:inherit}.nav a:hover{color:var(--text)}
+.board{max-width:1440px;margin:0 auto 28px;padding:28px 32px 24px;background:var(--bg);border-block:1px solid var(--line);scroll-margin-top:8px}
+.kicker{font:700 11px/1.35 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--blue)}.tag{display:inline-block;padding:3px 7px;border:1px solid var(--line);border-radius:4px;font:700 10px var(--mono);letter-spacing:.06em;color:var(--dim);white-space:nowrap}.tag.src{color:var(--green);border-color:#3d6b52}.tag.gap{color:var(--amber);border-color:#735331}.tag.shared{color:var(--blue);border-color:#466481}.tag.page{color:var(--amber)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:18px}h1{font-size:clamp(28px,3.5vw,48px);letter-spacing:-.04em;line-height:1.06;font-weight:720;margin:6px 0 8px}h2{font-size:22px;letter-spacing:-.03em;margin-bottom:6px}.lede{color:var(--dim);max-width:78ch;font-size:15px}
+.baseline{text-align:right;font:11px/1.55 var(--mono);color:var(--dim);white-space:nowrap}.baseline b{color:var(--amber)}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:7px;background:var(--panel);overflow:hidden;min-width:0}
+.card-h{padding:11px 13px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.card-b{padding:12px 13px;color:var(--dim);font-size:13px}
+.card-b ul{padding-left:18px;margin:0;display:grid;gap:6px}.card-b b{color:var(--text)}
+table{width:100%;border-collapse:collapse;font:12px/1.4 var(--mono)}th,td{border-top:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{color:var(--quiet);font-size:10px;letter-spacing:.08em;text-transform:uppercase}td b{color:var(--text)}
+.source-shot{display:block;width:100%;height:auto;border-top:1px solid var(--line);background:var(--well)}
+.mock{border:1px solid var(--line);border-radius:7px;background:var(--well);padding:10px;font-family:var(--mono);font-size:11px;min-width:0}
+.mock .bar{min-height:40px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line);margin:-10px -10px 8px;background:#07090b}
+.mock .modes{border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex}.mock .modes span{padding:4px 8px;font-weight:700}.mock .modes .edit{background:var(--amber);color:#111}
+.delta-title{font:700 10px/1.3 var(--mono);letter-spacing:.1em;color:var(--dim);margin-bottom:6px}
+.delta-row{display:grid;grid-template-columns:44px 64px minmax(0,1fr);gap:8px;align-items:center;min-height:26px}
+.delta-row .role{color:var(--dim)}.delta-row .swatch{height:18px;border-radius:3px;background:#c9ced4}.delta-row .vals{font-weight:700;font-variant-numeric:tabular-nums}
+.delta-row .vals.neg{color:var(--green)}.delta-row .vals.pos{color:var(--boost)}.delta-row .vals.zero{color:var(--text)}
+.trim-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.trim-cell{border:1px solid var(--line);border-radius:5px;padding:8px;background:var(--panel)}.trim-cell .lab{color:var(--dim);font-size:10px}.trim-cell .num{font-size:16px;font-weight:700}.trim-cell .num.neg{color:var(--green)}.trim-cell .num.pos{color:var(--boost)}
+.viewport-label{font:700 10px var(--mono);color:var(--blue);margin-bottom:6px}
+.gap-list{display:grid;gap:8px}.gap-list li{list-style:none;border-left:3px solid var(--amber);padding-left:10px}
+.foot{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font:10px/1.5 var(--mono);color:var(--quiet)}
+.mock.monitor .body{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;gap:8px;min-height:120px}
+.mock.tablet .body{grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto auto}.mock.tablet .rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.mock.phone .body{display:grid;gap:6px}.mock.phone .trim-grid{grid-template-columns:repeat(2,1fr)}
+.mock.phone .delta-row{grid-template-columns:40px 52px 1fr}
+@media(max-width:1050px){.cols3,.cols2{grid-template-columns:1fr}.baseline{white-space:normal;text-align:left;margin-top:8px}.head{align-items:flex-start}}
+</style>
+<style>
+      #viewports .cols3{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.85fr)}
+      #viewports .monitor .body{grid-template-columns:minmax(0,1fr) minmax(0,2.45fr) minmax(0,1fr)}
+      #viewports .monitor .body>*{min-width:0;overflow-wrap:anywhere}
+      #viewports .monitor .trim-cell{padding:5px 3px}
+      #viewports .monitor .bar{flex-wrap:wrap}
+      @media(max-width:1050px){#viewports .cols3{grid-template-columns:1fr}}
+      @media(max-width:600px){#viewports .monitor .body{grid-template-columns:1fr}}
+    </style><style>
+.release-note{box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;
+  margin:0;padding:10px clamp(12px,3vw,26px);border-bottom:1px solid #536167;background:#121b1f;color:#e5ecee;
+  font:500 14px/1.5 system-ui,sans-serif}
+.release-note a{color:#ffcb86;text-decoration:underline;text-underline-offset:.2em;display:inline-flex;min-height:44px;align-items:center}
+.slot-layout,.page .contrast{min-width:0}
+.release-callout{padding:10px 12px;border:1px solid #42535a;border-radius:7px;margin:12px 0;color:#d4e4e6;background:#141e22}
+@media(max-width:600px){.review-nav,.top .anchors,.nav{position:static!important}}
+</style></head>
+<body><header class="release-note"><a href="./index.html">← Design Board Gallery</a><span>Release review copy · no connection to QLX live state</span></header>
+<nav class="nav" aria-label="Sections">
+  <a href="#grounding">Grounding</a><a href="#catalog">Design Book</a><a href="#delta-spec">Delta readout</a>
+  <a href="#viewports">Monitor · tablet · phone</a><a href="#gaps">Gaps</a><a href="#shared">Shared vs page</a>
+</nav>
+
+<section class="board" id="grounding">
+  <header class="head">
+    <div>
+      <p class="kicker">QLX design review · Dec 5 language preserved</p>
+      <h1>Design Book catalog &amp; delta readout</h1>
+      <p class="lede">The Dec 5 catalog used a fixed monitor layout. This release edition illustrates the resulting signed trim rule and proposed responsive reflow with a generic talent label.</p>
+    </div>
+    
+  </header>
+  
+</section>
+
+<section class="board" id="catalog">
+  <p class="kicker">01 · Design Book</p>
+  <h2>Catalog scope (what the book covers)</h2>
+  <p class="lede" style="margin:8px 0 14px">All rows are layout boards from the Dec 5 pass. This review focuses on board <b>#13</b> and the cross-cutting chrome that repeats on every EDIT page.</p>
+  <div class="card" style="overflow:auto">
+    <table>
+      <thead><tr><th>#</th><th>Board</th><th>Shared chrome</th><th>Page-specific body</th></tr></thead>
+      <tbody>
+        <tr><td>1–2</td><td>RUN · Studio, RUN alts</td><td>RUN header, program strip, command/MANUAL</td><td>Tiles, rundown / stage variants</td></tr>
+        <tr><td>3</td><td>Header mark + version</td><td>SB·LX, show chip, mode tabs</td><td>Version states only</td></tr>
+        <tr><td>4–10,15–17</td><td>EDIT / SETUP pages</td><td>EDIT amber mode, nav tabs, COMMAND row</td><td>Per-page grids and inspectors</td></tr>
+        <tr><td>12</td><td>Stage map options</td><td>Same EDIT chrome</td><td>GROUPS / POSITIONS / PLAN</td></tr>
+        <tr><td><b>13</b></td><td><b>EDIT · Talent</b></td><td>Same EDIT chrome</td><td>People list, trim inspector, position chips, <b>delta readout</b></td></tr>
+        <tr><td>14</td><td>SETUP · Patch</td><td>SETUP mode</td><td>Address grid</td></tr>
+      </tbody>
+    </table>
+  </div><p class="release-callout">The original archived screenshot and roster are not included. The design geometry and signed examples remain below.</p>
+  
+</section>
+
+<section class="board" id="delta-spec">
+  <p class="kicker">02 · Delta readout (approved compact)</p>
+  <h2>Label · point · zero semantics</h2>
+  <p class="lede" style="margin:8px 0 14px">Relative trims use <b>signed delta</b> in the inspector; the <b>output readout</b> shows look-alone → look+t layer at a named position. Negative deltas read in green (dim), positive in blue (boost), zero in neutral text — not “empty”.</p>
+  <div class="cols2">
+    <article class="card">
+      <div class="card-h">Inspector trims (TALENT A) · fixed 4-up grid</div>
+      <div class="card-b">
+        <div class="trim-grid">
+          <div class="trim-cell"><span class="lab">KEY</span><div class="num neg">−15</div></div>
+          <div class="trim-cell"><span class="lab">FILL</span><div class="num neg">−10</div></div>
+          <div class="trim-cell"><span class="lab">BACK</span><div class="num pos">+5</div></div>
+          <div class="trim-cell"><span class="lab">SIDE</span><div class="num">0</div></div>
+        </div>
+        <p style="margin-top:10px">Role labels stay <b>3–4 characters</b> (KEY, FILL, BACK, SIDE). CCT and MORE occupy a second row; MORE text truncates with reserved height — aligns with Project preference to reserve space for changing labels.</p>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-h">Output readout · DESK A · DEMO LOOK + TALENT A</div>
+      <div class="card-b">
+        <p class="delta-title">POSITION · BASE LOOK + TALENT LAYER</p>
+        <div class="delta-row"><span class="role">KEY</span><span class="swatch"></span><span class="vals neg">85 → 70</span></div>
+        <div class="delta-row"><span class="role">FILL</span><span class="swatch"></span><span class="vals neg">55 → 45</span></div>
+        <div class="delta-row"><span class="role">BACK</span><span class="swatch"></span><span class="vals pos">70 → 75</span></div>
+        <div class="delta-row"><span class="role">SIDE</span><span class="swatch"></span><span class="vals zero">40 → 40</span></div>
+        <p style="margin-top:10px">Fixed columns: <b>44px</b> role, <b>64px</b> level bar, remainder for <code>before → after</code>. Title line uses middle dot separators; stay scannable at arm’s length on a monitor.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="board" id="viewports">
+  <p class="kicker">03 · Responsive proposal (not in source PNG)</p>
+  <h2>Monitor · tablet · phone</h2>
+  <p class="lede" style="margin:8px 0 14px">Source board is fixed 1440×820. Below: <b>proposed</b> reflow keeping the same delta row geometry and trim signs; gaps call out what the static artifact does not show.</p>
+  <div class="cols3">
+    <div>
+      <p class="viewport-label">MONITOR ≥1280 · source geometry</p>
+      <div class="mock monitor">
+        <div class="bar"><span>SB·LX</span><span class="modes"><span>RUN</span><span class="edit">EDIT</span><span>SETUP</span></span><span style="margin-left:auto;color:var(--dim)">… TALENT … ON AIR</span></div>
+        <div class="body">
+          <span style="display:block;border:1px solid var(--line);border-radius:5px;padding:6px">FIND · roster</span>
+          <div>
+            <div class="trim-grid"><div class="trim-cell"><span class="lab">KEY</span><div class="num neg">−15</div></div><div class="trim-cell"><span class="lab">FILL</span><div class="num neg">−10</div></div><div class="trim-cell"><span class="lab">BACK</span><div class="num pos">+5</div></div><div class="trim-cell"><span class="lab">SIDE</span><div class="num">0</div></div></div>
+            <div style="margin-top:8px;border:1px solid var(--line);border-radius:5px;padding:8px">
+              <div class="delta-title">DESK A · DEMO LOOK + TALENT A</div>
+              <div class="delta-row"><span class="role">KEY</span><span class="swatch"></span><span class="vals neg">85 → 70</span></div>
+              <div class="delta-row"><span class="role">FILL</span><span class="swatch"></span><span class="vals neg">55 → 45</span></div>
+            </div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:5px;padding:6px">DESK A TALENT A · DESK B picker…</div>
+        </div>
+      </div>
+      <p class="foot">Observed: full three columns + COMMAND in source PNG.</p>
+    </div>
+    <div>
+      <p class="viewport-label">TABLET ~768–1024 · proposed</p>
+      <div class="mock tablet">
+        <div class="bar"><span class="modes"><span class="edit">EDIT</span></span><span>TALENT</span></div>
+        <div class="body">
+          <div style="border:1px solid var(--line);border-radius:5px;padding:6px">Roster · collapsible</div>
+          <div>
+            <div class="trim-grid"><div class="trim-cell"><span class="lab">KEY</span><div class="num neg">−15</div></div><div class="trim-cell"><span class="lab">FILL</span><div class="num neg">−10</div></div><div class="trim-cell"><span class="lab">BACK</span><div class="num pos">+5</div></div><div class="trim-cell"><span class="lab">SIDE</span><div class="num">0</div></div></div>
+            <div style="margin-top:6px;border:1px solid var(--amber);border-radius:5px;padding:6px">
+              <div class="delta-title">DESK A · DEMO LOOK + TALENT A</div>
+              <div class="delta-row"><span class="role">KEY</span><span class="swatch"></span><span class="vals neg">85 → 70</span></div>
+              <div class="delta-row"><span class="role">SIDE</span><span class="swatch"></span><span class="vals zero">40 → 40</span></div>
+            </div>
+          </div>
+          <div class="rail"><span style="display:block;border:1px solid var(--line);border-radius:5px;padding:6px">DESK A · TALENT A</span><span style="display:block;border:1px solid var(--line);border-radius:5px;padding:6px">DESK B · —</span></div>
+        </div>
+      </div>
+      <p class="foot"><span class="tag gap">GAP</span> Source has no tablet frame; RUN chips move below inspector; delta block stays full width.</p>
+    </div>
+    <div>
+      <p class="viewport-label">PHONE ~390 · proposed</p>
+      <div class="mock phone">
+        <div class="bar"><span class="edit">EDIT</span><span>TALENT</span></div>
+        <div class="body">
+          <div style="border:1px solid var(--line);border-radius:5px;padding:6px">FIND · selected TALENT A</div>
+          <div class="trim-grid"><div class="trim-cell"><span class="lab">KEY</span><div class="num neg">−15</div></div><div class="trim-cell"><span class="lab">FILL</span><div class="num neg">−10</div></div><div class="trim-cell"><span class="lab">BACK</span><div class="num pos">+5</div></div><div class="trim-cell"><span class="lab">SIDE</span><div class="num">0</div></div></div>
+          <div style="border:1px solid var(--line);border-radius:5px;padding:6px">
+            <div class="delta-title">DESK A · DEMO LOOK + TALENT A</div>
+            <div class="delta-row"><span class="role">KEY</span><span class="swatch"></span><span class="vals neg">85→70</span></div>
+            <div class="delta-row"><span class="role">FILL</span><span class="swatch"></span><span class="vals neg">55→45</span></div>
+            <div class="delta-row"><span class="role">BACK</span><span class="swatch"></span><span class="vals pos">70→75</span></div>
+            <div class="delta-row"><span class="role">SIDE</span><span class="swatch"></span><span class="vals zero">40→40</span></div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:5px;padding:6px;height:40px">DESK A · TALENT A ▾</div>
+        </div>
+      </div>
+      <p class="foot"><span class="tag gap">GAP</span> COMMAND strip: single-line entry + status; no extra controls beyond CLEAR · SOURCE · ENTER pattern.</p>
+    </div>
+  </div>
+</section>
+
+<section class="board" id="gaps">
+  <p class="kicker">04 · Observed gaps vs proposed layout</p>
+  <h2>Delta readout &amp; Talent page</h2>
+  <ul class="gap-list card-b">
+    <li><b>Runtime page missing</b> — Cloud QLX main has no EDIT · Talent route; gap is absence of implementation, not a verified UI regression.</li>
+    <li><b>Responsive art missing in catalog</b> — Only 1440×820 boards exist; tablet/phone rows above are proposed, labeled accordingly.</li>
+    <li><b>RUN column on EDIT</b> — Source shows position chips + picker on the same board as trims; proposal keeps chips but collapses on narrow widths (not separate RUN mode page).</li>
+    <li><b>Label length</b> — Person names ellipsize; position column fixed 84px in source; preserve on proposal.</li>
+    <li><b>Scannability count</b> — At monitor width, 4 trim cells + 4 delta rows + title = <b>9</b> primary numeric scan lines without opening MORE.</li>
+    <li><b>Zero direction</b> — SIDE shows explicit <code>0</code> trim and <code>40 → 40</code> readout; do not hide zero deltas.</li>
+  </ul>
+</section>
+
+<section class="board" id="shared">
+  <p class="kicker">05 · Shared vs page-specific</p>
+  <h2>What travels with every EDIT page</h2>
+  <div class="cols2">
+    <article class="card">
+      <div class="card-h"><span class="tag shared">SHARED</span> Shell &amp; command</div>
+      <div class="card-b"><ul>
+        <li>48px header: SB·LX mark, show chip <code>DEMO SHOW</code>, EDIT/RUN/SETUP mode, space status (PROGRAM, ON AIR).</li>
+        <li>Horizontal EDIT tabs (LOOKS, FX, …) — TALENT is one tab among them on the Talent board.</li>
+        <li>56px COMMAND row: history hint, input, status text, CLEAR · SOURCE · ENTER — same footprint as other EDIT boards.</li>
+        <li>JetBrains Mono labels, charcoal panels, amber selection — Dec 5 visual language.</li>
+      </ul></div>
+    </article>
+    <article class="card">
+      <div class="card-h"><span class="tag page">PAGE-SPECIFIC</span> Talent + delta</div>
+      <div class="card-b"><ul>
+        <li>People library: FIND, filter chips, + NEW TALENT, row position hint (e.g. DESK A).</li>
+        <li>Trim inspector: 4-up KEY/FILL/BACK/SIDE, CCT, MORE overrides count.</li>
+        <li>Triggers grid (RossTalk, Companion, Rundown, Clear).</li>
+        <li><b>Delta readout panel</b>: title <code>DESK A · DEMO LOOK + TALENT A</code> + four fixed compare rows.</li>
+        <li>ON RUN position chips and anchored picker (RECENT · DESK B, MATCHES, NONE).</li>
+      </ul></div>
+    </article>
+  </div>
+  
+</section>
+
+</body></html>

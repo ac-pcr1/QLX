@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>QLX Design Board · Server redundancy test</title>
+<style>
+:root{color-scheme:dark;--base:#0d1013;--panel:#151a20;--well:#101419;--tile:#1c242c;--line:#303a45;--text:#eff4f9;--dim:#a6b5c5;--quiet:#91a2b3;--blue:#8dc4ff;--green:#78ddbc;--amber:#ffbd75;--red:#ffa298;--mono:ui-monospace,"Cascadia Mono",monospace;--sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:12px}
+body{margin:0;background:#080b0e;color:var(--text);font:14px/1.48 var(--sans)}
+a{color:inherit;text-underline-offset:3px}
+button,select,input{font:inherit;color:inherit}
+button,a,select,input,summary{touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+h1,h2,h3,p,dl,dd,ol,ul{margin:0}
+h1{font-size:clamp(34px,4vw,56px);font-weight:690;letter-spacing:-.052em;line-height:1.04}
+h2{font-size:22px;letter-spacing:-.032em;line-height:1.16}
+h3{font-size:17px;line-height:1.2}
+code{font:12px var(--mono);color:var(--blue);overflow-wrap:anywhere}
+.wrap{max-width:1440px;margin:auto;padding:0 36px}
+.top{border-bottom:1px solid var(--line);background:#0b0e12}
+.top .wrap,.hero,.section-head,.panel-head,.node-head,.head-meta,.anchors,.path-label,.actions,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top .wrap{min-height:60px}
+.brand{font:800 21px/1 var(--mono);color:var(--blue);letter-spacing:.06em}
+.head-meta{justify-content:flex-start}
+.cap,.crumb,.badge,.number,.detail,.path-label,.step-title,.meta,.mini-label{font:700 11px/1.35 var(--mono);letter-spacing:.055em;text-transform:uppercase}
+.crumb,.meta,.mini-label{color:var(--quiet)}
+.anchors{gap:4px}
+.jump,.button,button,select,input,summary{min-height:44px;min-width:44px}
+.jump,.button,button,select,input{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:5px;background:var(--tile);text-decoration:none;font-weight:650;text-align:center}
+.jump{background:none;border-color:transparent;color:var(--dim);font-size:12px;white-space:nowrap}
+.jump:hover,.button:hover,button:not(:disabled):hover{border-color:var(--blue)}
+button,select,summary{cursor:pointer}
+button[aria-disabled=true],button:disabled{color:var(--quiet);background:var(--well);border-color:#27313b;cursor:not-allowed}
+button.primary:not(:disabled){background:#193149;border-color:#587fa7;color:#c5e1ff}
+button[aria-pressed=true]{border-color:#587fa7;background:#193149;color:#c5e1ff}
+.sheet{background:var(--base);padding-bottom:22px}
+.hero{align-items:flex-end;padding:29px 0 22px}
+.hero .cap{color:var(--blue);margin-bottom:8px}
+.lede{color:var(--dim);font-size:16px;margin-top:8px}
+.hero-side{flex:0 0 282px;border-left:1px solid var(--line);padding-left:15px;color:var(--dim);font-size:13px}
+.hero-side b{color:var(--text);display:block;margin-bottom:4px}
+.badge{display:inline-flex;padding:4px 7px;border:1px solid var(--line);border-radius:4px;color:var(--dim);white-space:nowrap}
+.green{color:var(--green)}.blue{color:var(--blue)}.amber{color:var(--amber)}.red{color:var(--red)}
+.path-label{display:grid;grid-template-columns:10px minmax(0,1fr) max-content;min-height:47px;padding:9px 13px;border:1px solid var(--line);border-radius:6px;background:var(--well);justify-content:start;color:var(--amber)}
+.path-label::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.path-label span:last-child{color:var(--dim)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:13px 0}
+.steps li{min-width:0}
+.steps button{width:100%;height:100%;min-height:48px;display:grid;grid-template-columns:24px minmax(0,1fr);justify-items:start;text-align:left;background:var(--panel);padding:7px 10px}
+.steps button[aria-current=step]{background:#193149;border-color:#587fa7;color:#c5e1ff}
+.number{color:var(--blue);font-variant-numeric:tabular-nums}
+.board-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);gap:10px;align-items:stretch}
+.servers{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0}
+.node,.workflow,.matrix,.evidence,.current,.proposal{min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:7px;overflow:hidden}
+.node-head,.panel-head{padding:10px 12px;border-bottom:1px solid var(--line);min-height:57px}
+.node-head>div{display:flex;align-items:center;gap:9px}
+.node-letter{display:grid;place-items:center;min-width:31px;height:31px;border:1px solid var(--line);border-radius:5px;background:var(--well);color:var(--blue);font:800 17px var(--mono)}
+.node-head h3{white-space:nowrap}
+.node-head .mini-label{display:block;margin-top:2px}
+.node-fields>div{padding:8px 12px;border-bottom:1px solid var(--line);min-height:70px}
+.node-fields dt,.field-caption{color:var(--quiet);font:700 10px/1.3 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+.node-fields dd{font-weight:720;font-size:16px;line-height:1.24;margin-block:3px}
+.detail{display:block;color:var(--dim);letter-spacing:0;text-transform:none;font-weight:500;overflow-wrap:anywhere}
+.node-foot{display:grid;grid-template-columns:1fr;align-content:center;gap:4px;padding:9px 12px;min-height:62px;background:var(--well)}
+.workflow{display:flex;flex-direction:column}
+.work-body{display:grid;align-content:start;gap:8px;padding:12px;flex:1}
+.work-body p{color:var(--dim)}
+.work-body .task-copy{min-height:64px}
+.control-slot{min-height:61px}
+.work-body .mini-label{color:var(--blue)}
+.work-body select{width:100%;height:44px;text-align:left;text-align-last:left}
+.work-body fieldset{margin:0;padding:0;border:0;min-width:0}
+.work-body label{display:block}
+.work-body input[type=text]{width:100%;height:44px;text-align:left;font:13px var(--mono);background:var(--well)}
+.work-body .confirmation{display:flex;align-items:center;gap:7px;min-height:61px;color:var(--amber);font-size:12px;line-height:1.35}
+input[type=checkbox]{appearance:none;display:inline-grid;flex:0 0 44px;width:44px;margin:0;place-content:center;background:var(--well);cursor:pointer}
+input[type=checkbox]::before{content:"";width:15px;height:15px;border:1px solid var(--quiet);border-radius:3px}
+input[type=checkbox]:checked::before{content:"✓";border-color:var(--blue);color:var(--blue);font-size:12px;line-height:13px}
+.console{border-top:1px solid var(--line);display:grid;gap:8px;padding:10px 12px;background:var(--well)}
+.actions{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:6px}
+.actions button{width:100%;font-size:12px}
+.message{color:var(--dim);font:12px/1.4 var(--mono);min-height:3em;overflow-wrap:anywhere}
+.section-head{margin:23px 0 8px;align-items:baseline}
+.section-head p{color:var(--dim);font-size:13px}
+.signals{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:10px;align-items:stretch}
+.receipt-wrap,.current-body,.proposal-body{padding:10px 12px;display:grid;gap:8px}
+.receipt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+.receipt>div{background:var(--well);border:1px solid var(--line);border-radius:4px;padding:8px;min-height:86px}
+.receipt dt{color:var(--quiet);font:700 10px/1.4 var(--mono);text-transform:uppercase}
+.receipt dd{margin:4px 0 2px;font-weight:720;line-height:1.2}
+.note{color:var(--dim);font-size:12px}
+.note b,.copy b{color:var(--text)}
+.coverage{padding:0 12px 10px}
+.coverage table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+th,td{text-align:left;padding:6px 4px;vertical-align:middle;border-bottom:1px solid var(--line)}
+thead th{font:700 10px/1.3 var(--mono);text-transform:uppercase;color:var(--quiet)}
+.coverage th:first-child{width:44%}
+tbody th{font-weight:640}
+.coverage td{font:700 11px/1.35 var(--mono);overflow-wrap:anywhere}
+.coverage .note{padding-top:8px}
+.refs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.refs ul{padding-left:17px;color:var(--dim);font-size:13px;display:grid;gap:6px}
+.refs b{color:var(--text)}
+.ref-links{display:flex;flex-wrap:wrap;gap:5px}
+.ref-links .button{font-size:12px;color:var(--blue)}
+.foot{border-top:1px solid var(--line);padding-top:9px;margin-top:13px;align-items:flex-start;color:var(--quiet);font:11px/1.5 var(--mono)}
+[hidden]{display:none!important}
+@media(max-width:1000px){
+  .wrap{padding-inline:19px}
+  .board-grid{grid-template-columns:minmax(0,1fr)}
+  .servers{grid-column:auto}
+  .work-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start}
+  .work-body>h3,.work-body>.task-copy{grid-column:1/-1}
+  .work-body .task-copy{min-height:43px}
+  .hero-side{flex-basis:224px}
+}
+@media(max-width:620px){
+  .wrap{padding-inline:10px}
+  .top .wrap,.hero{align-items:flex-start;display:grid;gap:3px}
+  .top .wrap{padding-top:7px}
+  .anchors{justify-content:space-between;gap:0}
+  .hero{padding:16px 0}
+  .hero-side{border:0;padding:5px 0 0}
+  .hero-side b{display:inline}
+  .lede{font-size:14px}
+  .path-label{grid-template-columns:8px minmax(0,1fr);gap:4px 9px;min-height:70px;align-content:center}
+  .path-label span:last-child{grid-column:2}
+  .steps{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px 0}
+  .steps li{grid-column:span 2}.steps li:nth-child(n+4){grid-column:span 3}
+  .steps button{grid-template-columns:17px minmax(0,1fr);gap:3px;padding:5px 4px;min-height:46px}
+  .step-title{font-size:10px}
+  .board-grid,.servers,.signals,.refs{gap:6px}
+  .signals,.refs{grid-template-columns:minmax(0,1fr)}
+  .node-head,.panel-head{padding:7px 8px}
+  .node-head{display:grid;gap:4px}
+  .node-head .badge{justify-self:start}
+  .node-head>div{gap:5px}
+  .node-fields>div{padding:7px 8px;min-height:83px}
+  .node-fields dd{font-size:14px}
+  .node-foot{padding:7px 8px;min-height:80px}
+  .detail{font-size:10px}
+  .work-body{grid-template-columns:1fr;padding:8px}
+  .work-body .task-copy{min-height:64px}
+  .work-body>h3,.work-body>.task-copy{grid-column:auto}
+  .section-head{display:grid;gap:3px;margin-top:17px}
+  .foot{display:grid;gap:4px}
+}
+</style>
+<style>@media(max-width:620px){.top .wrap{grid-template-columns:minmax(0,1fr)}.anchors{flex-wrap:wrap;justify-content:flex-start}}</style><style>
+.release-note{box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;
+  margin:0;padding:10px clamp(12px,3vw,26px);border-bottom:1px solid #536167;background:#121b1f;color:#e5ecee;
+  font:500 14px/1.5 system-ui,sans-serif}
+.release-note a{color:#ffcb86;text-decoration:underline;text-underline-offset:.2em;display:inline-flex;min-height:44px;align-items:center}
+.slot-layout,.page .contrast{min-width:0}
+.release-callout{padding:10px 12px;border:1px solid #42535a;border-radius:7px;margin:12px 0;color:#d4e4e6;background:#141e22}
+@media(max-width:600px){.review-nav,.top .anchors,.nav{position:static!important}}
+</style></head>
+<body><header class="release-note"><a href="./index.html">← Design Board Gallery</a><span>Release review copy · no connection to QLX live state</span></header>
+<header class="top">
+  <div class="wrap">
+    <div class="head-meta"><b class="brand">QLX</b><span class="crumb">Setup / Redundancy</span></div>
+    <nav class="anchors" aria-label="Board sections"><a class="jump" href="#board">Simulation</a><a class="jump" href="#evidence">Mock evidence</a><a class="jump" href="#reference">Boundaries</a></nav>
+  </div>
+</header>
+<main class="sheet">
+  <div class="wrap">
+    <header class="hero" id="board">
+      <div><p class="cap">Proposed · Engineering setup / 01</p><h1>Server redundancy test</h1><p class="lede">Keep A working. Qualify B in isolation. Transfer only after the current sender is proven off.</p></div>
+      <div class="hero-side">Interactive design simulation. All readings and labels are fictional. Nothing connects to QLX, sends DMX or controls a server.</div>
+    </header>
+    <div class="path-label"><span id="path-mode">Simulated transfer · controlled window required</span><span>Break before make · interruption possible</span></div>
+    <ol class="steps" aria-label="Preview workflow stages">
+      <li><button type="button" data-step="0"><span class="number">01</span><span class="step-title">Configure B</span></button></li>
+      <li><button type="button" data-step="1"><span class="number">02</span><span class="step-title">Isolated dry run</span></button></li>
+      <li><button type="button" data-step="2"><span class="number">03</span><span class="step-title">Transfer A → B</span></button></li>
+      <li><button type="button" data-step="3"><span class="number">04</span><span class="step-title">Verify B</span></button></li>
+      <li><button type="button" data-step="4"><span class="number">05</span><span class="step-title">Return B → A</span></button></li>
+    </ol>
+    <div class="board-grid">
+      <div class="servers" id="servers" aria-label="Per-server runtime state"></div>
+      <section class="workflow" aria-labelledby="procedure-title">
+        <header class="panel-head"><h2 id="procedure-title">Test sequence</h2><span class="badge blue">Preview</span></header>
+        <div class="work-body">
+          <h3 id="task-title"></h3><p class="task-copy" id="task-copy"></p>
+          <div class="control-slot">
+            <fieldset id="config"><label for="endpoint" class="mini-label">Simulated secondary</label><input id="endpoint" type="text" value="DEMO B" spellcheck="false" autocomplete="off" readonly=""></fieldset>
+            <label class="confirmation" id="consent-label"><input id="consent" type="checkbox"><span>Confirm approved transfer window (output gap possible).</span></label>
+            <div class="note" id="fixed-note"><span class="mini-label">Execution scope</span><br>Changes apply only to this preview.</div>
+          </div>
+          <fieldset><label for="scenario" class="mini-label">Simulate an exception</label><select id="scenario"><option value="normal">None</option><option value="stale">B stale / unreachable</option><option value="blind">Observer coverage lost</option><option value="dual">Unexpected second sender</option><option value="ingress">Unverified command route</option></select></fieldset>
+        </div>
+        <div class="console"><div class="actions"><button type="button" class="primary" id="advance"></button><button type="button" id="reset">Reset</button></div><p class="message" id="message" role="status"></p></div>
+      </section>
+    </div>
+    <section id="evidence" aria-labelledby="evidence-title">
+      <div class="section-head"><h2 id="evidence-title">Diagnostics · evidence and coverage</h2><p>Read-only observation stays separate from command inputs.</p></div>
+      <div class="signals">
+        <article class="evidence" aria-labelledby="wire-title">
+          <header class="panel-head"><h3 id="wire-title">sACN sender evidence</h3><span class="badge">Illustrative</span></header>
+          <div class="receipt-wrap">
+            <dl class="receipt">
+              <div><dt>01 / Server acknowledgement</dt><dd id="ack"></dd><span class="detail">Request receipt + sender gate state. Not delivery proof.</span></div>
+              <div><dt>02 / Independent wire observer</dt><dd id="wire"></dd><span class="detail" id="wire-scope"></span></div>
+            </dl>
+            <p class="note"><b>Illustrative witness:</b> the mock observer and the sender report separately. The observer never represents real receivers or destinations.</p>
+            <p class="note"><b>Transmission off ≠ blackout:</b> normal data frames stop (a graceful stop can send termination packets first); a stream of zero levels is still a sender. Receiver hold/fade/loss behavior must be checked separately.</p>
+          </div>
+        </article>
+        <article class="matrix" aria-labelledby="ingress-title">
+          <header class="panel-head"><h3 id="ingress-title">Command ingress coverage</h3><span class="badge">Per server</span></header>
+          <div class="coverage">
+            <table aria-label="Simulated effective ingress for A and B">
+              <thead><tr><th scope="col">Route</th><th scope="col">Server A</th><th scope="col">Server B</th></tr></thead>
+              <tbody id="ingress-rows"></tbody>
+            </table>
+            <p class="note"><b>Proposed:</b> show whether illustrative inputs are allowed, unavailable or blocked. Monitoring remains separate from command input.</p>
+            <p class="note">* Monitoring is outside the command gate; stale monitor feeds are Unknown. † “Not configured” is an inventory finding in this mock, not proof that a real route is absent.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="reference" aria-labelledby="reference-title">
+      <div class="section-head"><h2 id="reference-title">Concept boundaries</h2><p>Design review, not operational documentation</p></div>
+      <div class="refs">
+        
+        <article class="proposal">
+          <header class="panel-head"><h3>Proposed · Setup and Diagnostics</h3><span class="badge blue">Design only</span></header>
+          <div class="proposal-body"><ul><li>Keep command input and output isolation independent. Unknown is not proof of isolation.</li><li>Keep read-only evidence separate from control and require fresh observation before moving the simulated role.</li></ul></div>
+        </article>
+      </div>
+    </section>
+    <footer class="foot"><span>Stable A/B order, fixed target rails, reserved value space · 1440 / 768 / 390</span><span>Production A/B, receiver behavior, routes and live telemetry not exercised.</span></footer>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const stages = [
+    { title: "Configure B without touching A", copy: "Stage a copy of A’s show on B. Match version, show revision, patch, universes and destinations before rehearsal.", steps: ["Check B configuration"] },
+    { title: "Simulate A loss in B’s sandbox", copy: "Keep A in service. Isolate B from production sACN, tally and commands; inject a mock loss into B and compare resolved frames offline.", steps: ["Inject simulated A loss", "Verify and clear dry run"] },
+    { title: "Transfer production A → B", copy: "First close A’s command ingress, then fence and verify A’s transmission off, then allow B output. Both command gates stay closed.", steps: ["Close inputs on A", "Fence output on A", "Verify A absent on wire", "Allow B output only"] },
+    { title: "Verify B before enabling commands", copy: "Match B’s CID, universes and levels at the receivers; prove A is still absent. Then restore commands to B only and check Trigger Log.", steps: ["Verify B as sole sender", "Enable inputs on B only", "Verify command routing on B"] },
+    { title: "Return production B → A", copy: "Reconcile current show/runtime from B to fenced A. Use the same break-before-make steps; don't automatically fail back.", steps: ["Check A ready to return", "Close inputs on B", "Fence output on B", "Verify B absent on wire", "Allow A output only", "Verify A as sole sender", "Enable inputs on A only", "Verify normal state"] }
+  ];
+  const sample = [
+    { output: "A", inputs: "A", role: "A", ack: "B: sender off", wire: "A only" },
+    { output: "A", inputs: "A", role: "A", ack: "B: sender off", wire: "A only" },
+    { output: "A", inputs: "A", role: "A", ack: "B: sender off", wire: "A only" },
+    { output: "B", inputs: null, role: "B", ack: "B: sender on", wire: "Awaiting independent check" },
+    { output: "B", inputs: "B", role: "B", ack: "A: sender off", wire: "B only" }
+  ];
+  const routes = ["RossTalk · TCP", "Closures · UDP", "OSC · UDP", "HTTP command / CLI", "Deck / Companion · HTTP", "Kiosk fire · HTTP", "Other mock inputs", "sACN monitor · read-only"];
+  const sameScope = "Simulated witness · sample sender set";
+  const initialMessage = "A works normally. B remains fenced. Select a stage to preview it or follow the guided sequence.";
+  let state;
+  const setText = (id, value) => { $(id).textContent = value; };
+  const stamp = (value, color) => `<span class="${color}">${value}</span>`;
+  const goesDark = () => state.stage === 2 || state.stage === 4;
+  function choose(stage) {
+    state = { ...sample[stage], stage, index: 0, dry: false, scenario: "normal", complete: false,
+      message: stage ? "Scenario loaded. All steps and readings are simulated." : initialMessage };
+    $("scenario").value = "normal";
+    $("consent").checked = false;
+    render();
+  }
+  const currentStep = () => stages[state.stage].steps[state.index];
+  const needsConsent = () => (state.stage === 2 || state.stage === 4) && state.index === 0;
+  function blockReason() {
+    if (state.complete) return "";
+    if (state.scenario === "dual") return "Hold: unexpected second sender. Keep the candidate fenced; contain the extra source and verify again.";
+    if (state.scenario === "stale") return "Hold: B’s role, sender and command gate are Unknown. Do not treat a timeout as fencing.";
+    if (state.scenario === "blind") return "Hold: fresh receiver-side scope is missing. Acknowledgement cannot replace wire evidence.";
+    if (state.scenario === "ingress") return "Hold: B has an unverified HTTP route. Inventory and recheck all ingress before release.";
+    if (needsConsent() && !$("consent").checked) return "Confirm the approved window before advancing. With one path, the break may be visible on air.";
+    return "";
+  }
+  function node(server) {
+    const stale = state.scenario === "stale" && server === "B";
+    const transmitting = state.output === server;
+    const off = state.output !== server;
+    const isDryB = state.dry && server === "B";
+    const role = isDryB ? "Simulated leader" : state.role === server ? "Active" : "Standby";
+    const ingressUnknown = state.scenario === "ingress" && server === "B";
+    const value = (text, tone) => stale ? stamp("Unknown", "amber") : stamp(text, tone);
+    const gate = ingressUnknown ? stamp("Unknown coverage", "amber") : value(state.inputs === server ? "Enabled" : "Blocked", state.inputs === server ? "green" : "blue");
+    const frame = value(transmitting ? "Transmitting" : "Transmission off", transmitting ? "green" : "blue");
+    const status = stale ? "NO REPLY · 18 s" : server === "A" ? "FRESH · 1 s" : "FRESH · 2 s";
+    const wireState = state.scenario === "dual" || state.scenario === "blind" ? "Inspect independent witness ↘" :
+      transmitting ? "Production path assigned" : "Production fence: closed";
+    return `<article class="node" aria-labelledby="server-${server}">
+      <header class="node-head"><div><span class="node-letter" aria-hidden="true">${server}</span><div><h3 id="server-${server}">Server ${server}</h3><span class="mini-label">${server === "A" ? "Primary" : "Secondary"}</span></div></div><span class="badge ${stale ? "amber" : ""}">${status}</span></header>
+      <dl class="node-fields">
+        <div><dt>Runtime role</dt><dd>${value(role, role === "Active" ? "green" : "blue")}</dd><span class="detail">${stale ? "Last report is historical" : isDryB ? "Sandbox only · A still active" : "Does not control sender gate"}</span></div>
+        <div><dt>DMX output · sACN sender</dt><dd>${frame}</dd><span class="detail">${stale ? (off ? "Independent fence: closed" : "Independent fence: open") : off ? "Production fence: closed" : "Local report · see wire evidence"}</span></div>
+        <div><dt>External command inputs</dt><dd>${gate}</dd><span class="detail">${stale || ingressUnknown ? "No blanket isolation claim" : state.inputs === server ? "Mapped routes permitted here" : "Mapped routes reject commands"}</span></div>
+      </dl><footer class="node-foot"><span class="mini-label">Sample state · no installation data</span><span class="detail">${stale ? "Historical only · do not use to release" : wireState}</span></footer>
+    </article>`;
+  }
+  function render() {
+    const card = stages[state.stage];
+    document.querySelectorAll("[data-step]").forEach((button) => {
+      if (+button.dataset.step === state.stage) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current");
+    });
+    setText("task-title", state.complete ? "Normal configuration restored" : card.title);
+    setText("task-copy", state.complete ? "A is the sole observed sender and accepts mapped command inputs. B is fenced and rejects commands; monitoring stays available." : card.copy);
+    $("config").hidden = state.stage !== 0;
+    $("consent-label").hidden = !needsConsent();
+    $("fixed-note").hidden = state.stage === 0 || needsConsent();
+    $("servers").innerHTML = ["A", "B"].map(node).join("");
+    const problem = blockReason();
+    $("advance").disabled = !!problem || state.complete;
+    setText("advance", state.complete ? "Sequence complete" : currentStep());
+    const showHandoffReceipt = needsConsent() && state.scenario === "normal" &&
+      /^(Dry run passed|Illustrative check)/.test(state.message);
+    setText("message", showHandoffReceipt ? state.message : problem || state.message);
+    setText("path-mode", state.scenario === "dual" ? "Unexpected second sender · stop transfer" :
+      state.scenario === "blind" ? "Receiver-side evidence unknown · stop transfer" :
+      state.output === null ? "Output gap · both production fences closed" :
+      "Single production path · controlled window required");
+    setText("ack", state.scenario === "stale" ? "B: Unknown · no current report" : state.ack);
+    setText("wire", state.scenario === "blind" ? "Unknown · observer unavailable" :
+      state.scenario === "dual" ? "Two CIDs · A + B seen" : state.wire);
+    $("wire").className = state.scenario === "dual" ? "red" : state.scenario === "blind" || state.wire.startsWith("Awaiting") ? "amber" : "green";
+    setText("wire-scope", state.scenario === "blind" ? "No fresh coverage · last sample is history" : sameScope);
+    $("ingress-rows").innerHTML = routes.map((route, index) => {
+      const cell = (server) => {
+        if (index === 7) return stamp("Observe only*", "blue");
+        if ((server === "B" && state.scenario === "stale") || (index === 3 && server === "B" && state.scenario === "ingress")) return stamp("Unknown", "amber");
+        if (index === 6) return stamp("Not configured†", "blue");
+        return state.inputs === server ? stamp("Allowed", "green") : stamp("Blocked", "blue");
+      };
+      return `<tr><th scope="row">${route}</th><td>${cell("A")}</td><td>${cell("B")}</td></tr>`;
+    }).join("");
+  }
+  function advance() {
+    if (blockReason() || state.complete) return;
+    if (state.stage === 0) {
+      if (!$("endpoint").value.trim()) { setText("message", "Enter B’s management address to continue the simulation."); $("endpoint").focus(); return; }
+      choose(1); state.message = "B identity, show and patch match in this sample. Its production fence and input block remain closed."; render(); return;
+    }
+    if (state.stage === 1) {
+      if (state.index === 0) { state.dry = true; state.message = "B elected inside the sandbox only. Compare mock frames; A continues serving the production path."; }
+      else { choose(2); state.message = "Dry run passed. B is back in standby; sandbox traffic never reached production."; render(); return; }
+    }
+    if (goesDark()) {
+      const outgoing = state.stage === 2 ? "A" : "B";
+      const incoming = outgoing === "A" ? "B" : "A";
+      const action = currentStep();
+      if (action.startsWith("Check")) state.message = "A’s current show/runtime and routes checked. Both output and ingress states unchanged.";
+      if (action.startsWith("Close")) { state.inputs = null; state.message = `${outgoing} command inputs blocked. ${outgoing} still sends; no queued commands will replay.`; }
+      if (action.startsWith("Fence")) { state.output = null; state.ack = `${outgoing}: sender off`; state.wire = "Awaiting independent check"; state.message = "Off acknowledged and old fence closed; keep the incoming fence closed while verifying the wire."; }
+      if (action.includes("absent")) { state.wire = "Neither A nor B observed"; state.message = "Fresh simulated witness: former CID absent and all mapped paths checked. The incoming sender may now be allowed."; }
+      if (action.startsWith("Allow")) {
+        if (incoming === "B") { choose(3); state.message = "B acknowledges sender on. A remains fenced. B command inputs stay blocked until wire verification."; render(); return; }
+        state.role = incoming; state.output = incoming; state.ack = `${incoming}: sender on`; state.wire = "Awaiting independent check";
+        state.message = `${incoming} acknowledges sender on. Command inputs still blocked on both servers.`;
+      }
+    }
+    if (state.stage >= 3) {
+      const target = state.stage === 3 ? "B" : "A";
+      const other = target === "A" ? "B" : "A";
+      if (currentStep().includes("sole sender")) { state.wire = `${target} only`; state.message = `${target} is the sole observed CID on mapped paths; receiver levels match. ${other} stays fenced.`; }
+      if (currentStep().startsWith("Enable")) { state.inputs = target; state.message = `Target ${target} only. Mapped routes reopened; ${other} remains blocked. Check both Trigger Logs.`; }
+      if (currentStep().startsWith("Verify command")) { choose(4); state.message = "Illustrative check: accepted once on B and refused on A. A stays fenced."; render(); return; }
+      if (currentStep() === "Verify normal state") { state.complete = true; state.message = "A: sole observed sender, command accepted once. B: fenced, command refused. No automatic failback."; render(); return; }
+    }
+    state.index += 1;
+    render();
+  }
+  document.querySelectorAll("[data-step]").forEach((button) => button.addEventListener("click", () => choose(+button.dataset.step)));
+  $("advance").addEventListener("click", advance);
+  $("reset").addEventListener("click", () => { $("endpoint").value = "DEMO B"; choose(0); });
+  $("consent").addEventListener("change", render);
+  $("scenario").addEventListener("change", (event) => {
+    const previous = state.scenario;
+    state.scenario = event.target.value;
+    if (state.scenario === "normal" && previous !== "normal") state.message = "Exception cleared in this mock. Recheck fresh gate and receiver evidence before continuing.";
+    const pending = currentStep();
+    const requiresFreshWire = (goesDark() && pending.startsWith("Allow")) || pending.startsWith("Enable");
+    if (!state.complete && previous !== "normal" && state.scenario === "normal" && requiresFreshWire) {
+      state.index -= 1; state.wire = "Awaiting independent check";
+    }
+    render();
+  });
+  choose(0);
+})();
+</script>
+
+
+</body></html>

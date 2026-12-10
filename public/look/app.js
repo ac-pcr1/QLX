@@ -64,7 +64,9 @@
   const PAGE_HINT = {
     playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
     programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
+    talent: 'TALENT DESK_A JANE · TALENT DESK_A NONE',
     groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
+    redundancy: 'SIMULATE A→B · BREAK BEFORE MAKE',
   };
   Q.pageHint = () => Q.page === 'library' && Q.pages.library?.channelTarget() ? 'DELETE CHANNEL …' : 'COMMAND';
   Q.hints = line => {
@@ -75,8 +77,8 @@
   };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
-    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
+    setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['redundancy', 'REDUNDANCY'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   // Only mode pages are remembered. About and Diagnostics are side trips.
   const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
@@ -956,13 +958,35 @@
   const ago = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}D ${hh}H` : hh ? `${hh}H ${m}M` : `${m}M`; };
   const kv = rows => h('div', { class: 'kv' }, ...rows.filter(r => r && r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('span', {}, k), h('b', {}, String(v))]));
   let abBusy = false;
+  // KD-16: Design Book catalog + approved compact delta readout on About (design surfaces).
+  const designBookDelta = () => {
+    const rows = [
+      { role: 'KEY', from: 85, to: 70, trim: -15 },
+      { role: 'FILL', from: 55, to: 45, trim: -10 },
+      { role: 'BACK', from: 70, to: 75, trim: 5 },
+      { role: 'SIDE', from: 40, to: 40, trim: 0 },
+    ];
+    const cls = t => (t < 0 ? 'neg' : t > 0 ? 'pos' : 'zero');
+    const fmt = t => (t === 0 ? '0' : (t > 0 ? '+' : '−') + Math.abs(t));
+    return h('div', { class: 'abdelta' },
+      h('div', { class: 'k' }, 'DESK A · NIGHT + JANE'),
+      h('div', { class: 'abtrimgrid' }, rows.map(r =>
+        h('div', { class: 'abtrim' }, h('span', { class: 'lab' }, r.role), h('span', { class: `num ${cls(r.trim)}` }, fmt(r.trim))))),
+      h('div', { class: 'abdeltagrid' }, rows.map(r =>
+        h('div', { class: 'abdeltarow' },
+          h('span', { class: 'role' }, r.role),
+          h('span', { class: 'swatch', 'aria-hidden': 'true' }),
+          h('span', { class: `vals ${cls(r.trim)}` }, `${r.from} → ${r.to}`)))),
+      h('div', { class: 'dim m', style: { marginTop: '8px' } }, 'SIGNED DELTA: NEGATIVE GREEN · POSITIVE BLUE · ZERO NEUTRAL. LIVE READOUT ALSO ON EDIT · TALENT.'));
+  };
   Q.addPage('about', {
     mount(root) {
       root.append(h('div', { class: 'pad about' },
         h('div', { class: 'aboutgrid' },
           h('div', { class: 'panel', id: 'abver' }), h('div', { class: 'panel', id: 'abupd' }),
           h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }),
-          h('div', { class: 'panel', id: 'abapp' }))));
+          h('div', { class: 'panel', id: 'abapp' }),
+          h('div', { class: 'panel', id: 'abdesign' }), h('div', { class: 'panel', id: 'abdelta' }))));
       Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     },
     render() {
@@ -1003,6 +1027,20 @@
           Q.installPrompt ? h('button', { class: 'primary', onclick: async () => { const p = Q.installPrompt; Q.installPrompt = null; p.prompt(); await p.userChoice; Q.render(); } }, 'INSTALL APP') : null),
         h('div', { class: 'dim m', style: { marginTop: '8px' } }, Q.ios && window.isSecureContext && !Q.installed ? 'IPAD: SHARE > ADD TO HOME SCREEN' : t?.fingerprint ? 'TRUST THE CA ONCE PER TABLET: docs/INSTALL.md' : ''));
       $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['HTTPS', on(p.https)], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
+      const talentCount = Object.keys(Q.show?.talent || {}).filter(id => !id.startsWith('_')).length;
+      $('#abdesign')?.replaceChildren(
+        h('div', { class: 'hd' }, 'DESIGN BOOK'),
+        h('div', { class: 'dim m' }, 'Dec 5 control-model catalog · shared chrome vs page body'),
+        kv([
+          ['EDIT · TALENT', talentCount ? `${talentCount} PEOPLE IN SHOW` : 'ROUTE LIVE · SEED SAMPLE SHOW'],
+          ['SHARED CHROME', 'MODES · VIEW RAIL · CMD · STAT RAIL'],
+          ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
+          ['GALLERY', '/look/design-gallery/index.html'],
+        ]),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          h('a', { class: 'btn', href: '/look/design-gallery/index.html' }, 'OPEN GALLERY'),
+          h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
+      $('#abdelta')?.replaceChildren(h('div', { class: 'hd' }, 'DELTA READOUT'), designBookDelta());
     },
   });
 

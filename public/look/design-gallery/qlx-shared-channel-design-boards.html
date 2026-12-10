@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>QLX Design Board · Shared channel grids</title><style>
+.release-note{box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;
+  margin:0;padding:10px clamp(12px,3vw,26px);border-bottom:1px solid #536167;background:#121b1f;color:#e5ecee;
+  font:500 14px/1.5 system-ui,sans-serif}
+.release-note a{color:#ffcb86;text-decoration:underline;text-underline-offset:.2em;display:inline-flex;min-height:44px;align-items:center}
+.slot-layout,.page .contrast{min-width:0}
+.release-callout{padding:10px 12px;border:1px solid #42535a;border-radius:7px;margin:12px 0;color:#d4e4e6;background:#141e22}
+@media(max-width:600px){.review-nav,.top .anchors,.nav{position:static!important}}
+
+:root{color-scheme:dark;--base:#101518;--panel:#172025;--line:#3a4b54;--text:#e9f1f3;--muted:#a8bdc6;--accent:#ffc07b}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:15px/1.52 system-ui,sans-serif}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,4.7vw,52px);line-height:1.04;letter-spacing:-.04em}
+main{width:min(1200px,100%);margin:auto;padding:clamp(14px,3vw,34px)}
+header.board-head{display:grid;gap:10px;margin-bottom:20px}
+.kicker,small{font:650 12px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
+.board-copy,.info,.text-muted{color:var(--muted)}
+.board-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.box,.workspace{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px;min-width:0}
+.workspace{display:grid;gap:10px}.workspace h2,.box h2{font-size:19px}.info{margin-top:7px}
+.stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:7px}
+.channel,.slot{border:1px solid var(--line);border-radius:5px;background:#11191e;padding:7px 8px;display:grid;gap:4px;}
+.slot.current,.channel.current{border-color:var(--accent);background:#342b21}
+.channel strong,.slot strong{font:700 19px/1.25 ui-monospace,monospace}
+.channel em,.slot em{font-size:12px;font-style:normal;color:var(--muted)}
+.table-scroll{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:8px 9px;border-bottom:1px solid var(--line)}
+.subtle{font:650 12px/1.35 ui-monospace,monospace;color:var(--muted)}
+.release-callout a{color:var(--accent)}
+</style></head><body><header class="release-note"><a href="./index.html">← Design Board Gallery</a><span>Release review copy · no connection to QLX live state</span></header><main><header class="board-head"><p class="kicker">Proposal · safe release excerpt</p><h1>Shared channel grids</h1><p class="board-copy">A safe illustrative excerpt of the shared grid: the same tile geometry, separate Programmer, Playback and monitoring intent.</p></header><section class="workspace"><h2>Shared channel tile geometry</h2><div class="stage"><div class="channel current"><small>CH 01</small><strong>72%</strong><em>Fixture 1</em></div><div class="channel"><small>CH 02</small><strong>45%</strong><em>Fixture 2</em></div><div class="channel"><small>CH 03</small><strong>68%</strong><em>Fixture 3</em></div><div class="channel"><small>CH 04</small><strong>31%</strong><em>Fixture 4</em></div><div class="channel"><small>CH 05</small><strong>58%</strong><em>Fixture 5</em></div><div class="channel"><small>CH 06</small><strong>49%</strong><em>Fixture 6</em></div><div class="channel"><small>CH 07</small><strong>60%</strong><em>Fixture 7</em></div><div class="channel"><small>CH 08</small><strong>27%</strong><em>Fixture 8</em></div></div></section><div class="board-grid"><article class="box"><h2>Programmer</h2><p class="info">Runtime values and touches. Save only with a deliberate Record action.</p></article><article class="box"><h2>Playback</h2><p class="info">Selected stored definition and its draft. Re-record commits the reviewed target only.</p></article><article class="box"><h2>Monitor</h2><p class="info">Read-only values use the same positions, without edit affordances.</p></article></div><p class="release-callout">Illustrative review content only. No settings, show data, or controls are connected to the application.</p></main></body></html>
