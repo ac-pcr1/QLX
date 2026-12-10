@@ -15,4 +15,9 @@ path = "src/main.rs"
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+ryu-js = "1.0.4"
+sha2 = "0.10.9"
+tempfile = "3.27.0"
+uuid = { version = "1", features = ["v4"] }

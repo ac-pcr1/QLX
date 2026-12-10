@@ -7,12 +7,9 @@ use std::{fs, path::Path, process::Command};
 fn assert_same(actual: &Value, expected: &Value, path: &str) {
     match (actual, expected) {
         (Value::Object(a), Value::Object(b)) => {
-            assert_eq!(
-                a.keys().collect::<Vec<_>>(),
-                b.keys().collect::<Vec<_>>(),
-                "{path}"
-            );
+            assert_eq!(a.len(), b.len(), "{path}");
             for key in a.keys() {
+                assert!(b.contains_key(key), "{path}/{key} missing");
                 assert_same(&a[key], &b[key], &format!("{path}/{key}"));
             }
         }

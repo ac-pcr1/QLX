@@ -2,8 +2,8 @@
 
 This package ports the fixture-mode inspection contract from the committed
 QLX Look engine. It does not replace the existing Node app or `rust/` station
-controller. It is read-only: it does not allocate addresses, write a show or
-send lighting data.
+controller. It does not allocate addresses, write an active show or send
+lighting data.
 
 ## Linux development and inspection
 
@@ -28,6 +28,30 @@ units where known, and home values where available; they do not imply any
 runtime write permissions. A malformed row is not a capability: treat any
 diagnostic as requiring inspection before using its mapping. Keep original
 JSON for authoring; the report is not a replacement show/profile schema.
+
+## Inactive profile catalog
+
+The Rust-only `profile_catalog::ProfileCatalog` takes a show path to locate
+`<show-base>.profile-drafts.json`; it takes active profiles by shared reference.
+List returns those active definitions, separately saved drafts and the JS-compatible
+base tokens. Save requires the listed `base` token (or `null` for a new ID) and
+the latest saved revision as `expected` (or `null` before a first save). A save
+validates with the Phase 1 handler and atomically replaces only the sidecar.
+Use one writer service per show; in-process Rust saves are serialized, but
+concurrent independent JS and Rust writers are not supported.
+
+`profile::editable_slots` adds native overrides to an Eos mode on first edit,
+leaving its original tuples, ranges and unknown metadata in place. There is
+no UI, C ABI addition, active-profile apply, or server wiring in this milestone.
+
+The cross-language test runs the original JS modules from a clean checkout at
+`7a7ceb6ad6d6cc86b31f8c372a75c76d01f0e245` without copying those unpublished
+app files into this branch:
+
+```sh
+QLX_JS_PHASE_TWO=/path/to/exact-js-reference \
+  cargo test --locked --manifest-path native/Cargo.toml -- --include-ignored --nocapture
+```
 
 ## Apple build foundation
 

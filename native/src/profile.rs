@@ -75,6 +75,9 @@ pub enum HomeSource {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
+// Order-preserving JSON makes Value larger. Keep the existing public
+// encoding shape and avoid boxing every parameter mapping.
+#[allow(clippy::large_enum_variant)]
 pub enum Encoding {
     Fixed {
         fixed: Value,
@@ -114,7 +117,7 @@ pub struct PhysicalSlot {
     pub mappings: Vec<Mapping>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IssueSource {
     Runtime,
@@ -446,7 +449,8 @@ fn raw_slots(raw: &Value, diagnostics: &mut Diagnostics<'_>) -> Option<Vec<RawSl
             };
             let name = js_string(row.first());
             let id = eos_param(&name);
-            let mut slot = json!({ "param": id, "bits": if numeric(row.get(2)) == 2.0 { 16 } else { 8 } });
+            let coarse = Offset::from_number(numeric(row.get(1)));
+            let mut slot = json!({ "param": id, "ch": coarse.value(), "bits": if numeric(row.get(2)) == 2.0 { 16 } else { 8 } });
             if id == "cct" {
                 slot["min"] = field(&raw["cct"], "min").cloned().unwrap_or(json!(2700));
                 slot["max"] = field(&raw["cct"], "max").cloned().unwrap_or(json!(6500));
@@ -456,7 +460,7 @@ fn raw_slots(raw: &Value, diagnostics: &mut Diagnostics<'_>) -> Option<Vec<RawSl
                     slot[key] = v.clone();
                 }
             }
-            RawSlot::new(slot, Offset::from_number(numeric(row.get(1))))
+            RawSlot::new(slot, coarse)
         }).collect());
     }
     diagnostics.push(
@@ -467,6 +471,44 @@ fn raw_slots(raw: &Value, diagnostics: &mut Diagnostics<'_>) -> Option<Vec<RawSl
         None,
     );
     None
+}
+
+fn range(spec: &AttributeSpec, slot: &Value) -> (Value, Value) {
+    (
+        field(slot, "min").unwrap_or(&spec.min).clone(),
+        field(slot, "max").unwrap_or(&spec.max).clone(),
+    )
+}
+
+/// Create editable native rows when a draft first edits an Eos mode. Keep
+/// the original legacy fields; the native array takes precedence on reload.
+pub fn editable_slots(mode: &mut Value) -> Option<&mut Vec<Value>> {
+    if !mode.is_object() {
+        return None;
+    }
+    if !mode["slots"].is_array() {
+        let rows = raw_slots(mode, &mut Diagnostics::default())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|slot| {
+                let spec = parameter_spec(slot.param().unwrap_or(""));
+                let (min, max) = range(&spec, &slot.json);
+                let mut row = slot.json.as_object().cloned().unwrap_or_default();
+                if let Some(ch) = slot.coarse.value() {
+                    row.insert("ch".into(), ch);
+                }
+                row.insert("bits".into(), json!(slot.bits));
+                if let Some(fine) = slot.fine.value() {
+                    row.insert("fine".into(), fine);
+                }
+                row.insert("min".into(), min);
+                row.insert("max".into(), max);
+                Value::Object(row)
+            })
+            .collect();
+        mode["slots"] = Value::Array(rows);
+    }
+    mode["slots"].as_array_mut()
 }
 
 fn validate_runtime(
@@ -657,8 +699,7 @@ fn physical_slots(
             )
         } else {
             let spec = parameter_spec(param);
-            let min = field(&slot.json, "min").cloned().unwrap_or(spec.min);
-            let max = field(&slot.json, "max").cloned().unwrap_or(spec.max);
+            let (min, max) = range(&spec, &slot.json);
             if !min
                 .as_f64()
                 .zip(max.as_f64())
