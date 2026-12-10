@@ -497,6 +497,426 @@
           ]
         }
       ]
+    },
+    {
+      "id": "arri",
+      "name": "ARRI",
+      "rdmManufacturerId": 8377,
+      "pack": "config/fixtures/arri.json",
+      "models": [
+        {
+          "id": "skypanel-s30-c",
+          "name": "SkyPanel S30-C",
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s60-c",
+          "name": "SkyPanel S60-C",
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s120-c",
+          "name": "SkyPanel S120-C",
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "skypanel-s360-c",
+          "name": "SkyPanel S360-C",
+          "types": [
+            {
+              "id": "arri_skypanel_cct8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 2 CCT 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_skypanel_cct16",
+              "model": "ARRI SkyPanel Sxx-C, Mode 7 CCT 16-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_skypanel_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 5 HSI 8-bit (7 ch)",
+              "footprint": 7,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_skypanel_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 4 RGBW 8-bit / direct emitters (9 ch)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_skypanel_cct_hsi8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 3 CCT & HSI 8-bit (10 ch)",
+              "footprint": 10,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_skypanel_cct_rgbw8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 1 CCT & RGBW 8-bit factory default (12 ch)",
+              "footprint": 12,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_skypanel_effects8",
+              "model": "ARRI SkyPanel Sxx-C, Mode 22 Effects 8-bit (13 ch)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 22
+            }
+          ]
+        },
+        {
+          "id": "orbiter",
+          "name": "Orbiter",
+          "types": [
+            {
+              "id": "arri_orbiter_cct8",
+              "model": "ARRI Orbiter, V5.0 Mode 1 CCT 8-bit (6 ch, Operation/ECC off)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 1
+            },
+            {
+              "id": "arri_orbiter_hsi8",
+              "model": "ARRI Orbiter, V5.0 Mode 3 HSI 8-bit (6 ch, Operation/ECC off)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_orbiter_rgbacl8",
+              "model": "ARRI Orbiter, V5.0 Mode 13 RGBACL 8-bit / direct emitters (13 ch, Operation/ECC off)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 13
+            },
+            {
+              "id": "arri_orbiter_cct_hsi8",
+              "model": "ARRI Orbiter, V5.0 Mode 15 CCT & HSI 8-bit (9 ch, Operation/ECC off)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 15
+            },
+            {
+              "id": "arri_orbiter_gel8",
+              "model": "ARRI Orbiter, V5.0 Mode 7 Gel Selection 8-bit (9 ch, Operation/ECC off)",
+              "footprint": 9,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_orbiter_effects8",
+              "model": "ARRI Orbiter, V5.0 Mode 11 Lighting Effects 8-bit (13 ch, Operation/ECC off)",
+              "footprint": 13,
+              "patchable": true,
+              "rdmPersonality": 11
+            }
+          ]
+        },
+        {
+          "id": "l5-c",
+          "name": "L5-C",
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        },
+        {
+          "id": "l7-c",
+          "name": "L7-C",
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        },
+        {
+          "id": "l10-c",
+          "name": "L10-C",
+          "types": [
+            {
+              "id": "arri_lseries_cct8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 2 White/CCT 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 2
+            },
+            {
+              "id": "arri_lseries_cct16",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 7 White/CCT 16-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 7
+            },
+            {
+              "id": "arri_lseries_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 5 HSI 8-bit (3 ch)",
+              "footprint": 3,
+              "patchable": true,
+              "rdmPersonality": 5
+            },
+            {
+              "id": "arri_lseries_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 4 RGBW 8-bit / direct (5 ch)",
+              "footprint": 5,
+              "patchable": true,
+              "rdmPersonality": 4
+            },
+            {
+              "id": "arri_lseries_cct_hsi8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 3 White & HSI 8-bit (6 ch)",
+              "footprint": 6,
+              "patchable": true,
+              "rdmPersonality": 3
+            },
+            {
+              "id": "arri_lseries_cct_rgbw8",
+              "model": "ARRI L-Series C (L5-C / L7-C / L10-C), Mode 1 White & RGBW 8-bit factory default (8 ch)",
+              "footprint": 8,
+              "patchable": true,
+              "rdmPersonality": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }
