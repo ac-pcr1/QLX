@@ -1,0 +1,511 @@
+{
+  "_about": "DRAFT, UNCONFIRMED. De Sisti (ILT Italy S.r.l., Rome / Albano Laziale) studio and broadcast LED fixtures. ESTA manufacturer ID 0x01CB (textual org DE SISTI). Channel maps from De Sisti datasheets/manuals and Open Fixture Library SoftLED VW charts. Layouts are the maker's; none has been checked on a light here yet. Prefer verified footprints: fixed-white 8D/16D, Vari-White 3-channel (Dimmer/CCT/Mode), Clio Dimmer+CCT, Giotto Linear VW Dimmer+CCT. VW+C multi-mode personalities stay stubbed (patchable:false) until a published per-channel chart is added. Published RDM personality indices were not found in manuals reviewed — local menu selects 8D/16D and VW modes.",
+  "status": "unconfirmed",
+  "manufacturer": "De Sisti",
+  "rdm": {
+    "manufacturerId": "0x01CB",
+    "manufacturer": "ILT Italy SRL (DE SISTI)",
+    "estaOrg": "DE SISTI",
+    "note": "ESTA Control Protocols Manufacturer ID 0x01CB = 459 decimal. RDM personality numbers not published in the De Sisti manuals/datasheets reviewed for this pack; do not invent them."
+  },
+  "models": {
+    "Soft LED 1": {
+      "kind": "fixed-white soft panel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Soft LED 2": {
+      "kind": "fixed-white soft panel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Soft LED 8": {
+      "kind": "fixed-white soft panel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Soft LED 1 VW": {
+      "kind": "Vari-White soft panel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Soft LED 2 VW": {
+      "kind": "Vari-White soft panel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Soft LED 4 VW": {
+      "kind": "Vari-White soft panel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Soft LED 8 VW": {
+      "kind": "Vari-White soft panel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Soft LED 4 VW+C": {
+      "kind": "Vari-White + Color soft panel — channel order unpublished",
+      "types": [
+        "desisti_vwc_unknown"
+      ]
+    },
+    "Soft LED 8 VW+C": {
+      "kind": "Vari-White + Color soft panel — channel order unpublished",
+      "types": [
+        "desisti_vwc_unknown"
+      ]
+    },
+    "Soft LED 12 VW+C": {
+      "kind": "Vari-White + Color soft panel — Simple/Extended footprints only",
+      "types": [
+        "desisti_vwc_unknown",
+        "desisti_vwc_simple_unknown",
+        "desisti_vwc_extended_unknown"
+      ]
+    },
+    "Super LED F4.7": {
+      "kind": "fixed-white LED Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F6": {
+      "kind": "fixed-white LED Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F7": {
+      "kind": "fixed-white LED Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F10": {
+      "kind": "fixed-white LED Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F10HP": {
+      "kind": "fixed-white LED Fresnel HP (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F14": {
+      "kind": "fixed-white LED Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F14HP": {
+      "kind": "fixed-white LED Fresnel HP (T or D)",
+      "types": [
+        "desisti_fixed_8",
+        "desisti_fixed_16"
+      ]
+    },
+    "Super LED F4.7 VW": {
+      "kind": "Vari-White LED Fresnel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Super LED F7 VW": {
+      "kind": "Vari-White LED Fresnel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Super LED F10 VW": {
+      "kind": "Vari-White LED Fresnel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Super LED F10HP VW": {
+      "kind": "Vari-White LED Fresnel HP",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Piccoletto F": {
+      "kind": "miniature fixed-white Fresnel (T or D)",
+      "types": [
+        "desisti_fixed_8"
+      ]
+    },
+    "Piccoletto VW": {
+      "kind": "miniature Vari-White Fresnel",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Piccoletto Color": {
+      "kind": "miniature color Fresnel — 4ch map incomplete on datasheet",
+      "types": [
+        "desisti_piccoletto_color_unknown"
+      ]
+    },
+    "Giotto Linear VW": {
+      "kind": "Vari-White LED cyclorama",
+      "types": [
+        "desisti_giotto_vw_8",
+        "desisti_giotto_vw_16"
+      ]
+    },
+    "Giotto Linear VW+C": {
+      "kind": "Vari-White + Color LED cyclorama — per-channel order not verified",
+      "types": [
+        "desisti_giotto_vwc_unknown"
+      ]
+    },
+    "Spacelight VW": {
+      "kind": "Vari-White spacelight (product copy mentions +/- green; DMX table is 3ch VW)",
+      "types": [
+        "desisti_vw_3ch"
+      ]
+    },
+    "Clio": {
+      "kind": "The Muses of Light — Clio (rectangle) Vari-White",
+      "types": [
+        "desisti_clio_8",
+        "desisti_clio_16",
+        "desisti_clio_storaro_1ch"
+      ]
+    }
+  },
+  "sources": [
+    "https://tsp.esta.org/tsp/working_groups/CP/mfctrIDs.php (ESTA: 0x01CB = ILT Italy SRL / DE SISTI)",
+    "https://www.desisti.it/wp/factory-contacts/ (ILT Italy S.r.l., Via Cancelliera 10/a, Albano Laziale, Rome)",
+    "https://www.desisti.it/wp-content/uploads/SOFT-LED-2.pdf (Soft LED 2 fixed white: 1 @ 8bit | 2 @ 16bit)",
+    "https://www.desisti.it/soft-led-1/ (Soft LED 1 / Soft LED 1 VW DMX channel counts)",
+    "https://www.desisti.it/soft-led-4/ (Soft LED 4 VW: Dimmer, CCT, Mode)",
+    "https://www.desisti.it/soft-led-8/ (Soft LED 8 / Soft LED 8 VW DMX channel counts)",
+    "https://www.bhphotovideo.com/lit_files/1197460.pdf (Soft LED 1 instruction manual: 8D = 1ch dimmer, 16D = coarse+fine)",
+    "https://www.bhphotovideo.com/lit_files/1197463.pdf (Soft LED 8 instruction manual: 8-bit / 16-bit dimmer)",
+    "https://open-fixture-library.org/desisti/softled-4-vw (OFL SoftLED 4 VW SLOT4: ch1 Dimmer, ch2 CCT, ch3 Mode 0–127 linear / 128–255 step; CCT linear 2750–6900K)",
+    "https://open-fixture-library.org/desisti/softled-8-vw (OFL SoftLED 8 VW same 3ch map)",
+    "https://www.desisti.it/wp/wp-content/uploads/2022/04/SOFTLED-4-VWC-04-2022.pdf (Soft LED 4 VW+C: 7–9 / 39ch footprints, modes listed, no ordered chart)",
+    "https://www.desisti.it/wp/wp-content/uploads/2023/12/SOFTLED-12-VWC.pdf (Soft LED 12 VW+C: 7–9, Simple 12, Extended 39/40)",
+    "https://www.desisti.it/wp-content/uploads/CE-INSTRUCTION-MANUAL-SUPER-LED-FRESNEL-F7rp.pdf (Super LED F7 fixed: 8D/16D)",
+    "https://mc10299lillehammerteknis.blob.core.windows.net/lillehammertekniske-public/documents/30015/document/7fe1e78a-ff96-42d9-af98-bae3eaa9319b/ce-instruction-manual-super-led-fresnel-f6.pdf (Super LED F6: 8D/16D channel setting)",
+    "https://www.desisti.it/wp-content/uploads/Data-Sheet-Super-LED-F4.7-VW-09.2025.pdf (Super LED F4.7 VW: 3ch Dimmer/CCT/Mode)",
+    "https://www.desisti.it/wp-content/uploads/Data-Sheet-Super-LED-F7-VW-09.2025.pdf (Super LED F7 VW: 3ch)",
+    "https://www.desisti.it/wp-content/uploads/Data-Sheet-Super-LED-F10-VW-09.2025.pdf (Super LED F10 VW: 3ch)",
+    "https://www.desisti.it/super-led-f10/ (F10 / F10HP / F10 VW / F10HP VW channel counts)",
+    "https://www.desisti.it/super-led-f14/ (F14 / F14HP: 1 @ 8bit, 2 @ 16bit)",
+    "https://www.desisti.it/piccoletto/ (Piccoletto F 1ch 8bit; VW 3ch; Color 4ch without full names)",
+    "https://www.desisti.it/spacelight/ (Spacelight VW: 3ch Dimmer/CCT/Mode; marketing mentions +/- green)",
+    "https://www.lsccontrol.com.au/uploads/downloads/8.%20GIOTTO%20VW+C.pdf (Giotto LED VW+C: 9-channel function list; ordered map not used for patchable profile)",
+    "https://filmandvideolights.com/equipment/de-sisti-giotto-linear-vw/ (Giotto Linear VW datasheet summary: 2ch 8-bit / 3ch 16-bit Dimmer+CCT)",
+    "http://themusesoflight.com/wp-content/uploads/2023/05/5-CLIO-NEW_CE-INSTRUCTION-MANUAL-THE-MUSES-OF-LIGHT-rev4.pdf (Clio Muses of Light: 8-bit Dimmer+CCT; 16-bit Dimmer coarse/fine+CCT; Storaro = dimmer-only DMX)"
+  ],
+  "types": {
+    "desisti_fixed_8": {
+      "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel / Piccoletto F), 8-bit dimmer (1 ch, menu 8D)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "Super LED / Soft LED instruction manuals (8D = base address dimmer)",
+      "_note": "Shared by Soft LED 1/2/8 T·D, Super LED F4.7–F14(HP) T·D, Piccoletto F. Confirm fixture menu is 8D before patching."
+    },
+    "desisti_fixed_16": {
+      "model": "De Sisti fixed-white LED (Soft LED / Super LED Fresnel), 16-bit dimmer (2 ch, menu 16D)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ]
+      ],
+      "source": "Super LED / Soft LED instruction manuals (16D = coarse at base, fine at base+1)",
+      "_note": "Piccoletto F datasheet lists 1 @ 8bit only — do not assume 16D on Piccoletto."
+    },
+    "desisti_vw_3ch": {
+      "model": "De Sisti Vari-White (Soft LED VW / Super LED VW / Piccoletto VW / Spacelight VW), 3 ch",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "CCT_Mode",
+          3,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2750,
+        "max": 6900,
+        "curve": "linear when CCT_Mode 0–127 (OFL SoftLED VW); product sheets often quote 2800–6600K"
+      },
+      "ranges": {
+        "CCT_Mode": {
+          "home": 0,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              127,
+              127
+            ],
+            [
+              128,
+              128
+            ],
+            [
+              255,
+              255
+            ]
+          ]
+        }
+      },
+      "source": "De Sisti VW datasheets + OFL SoftLED 4/8 VW (ch1 Dimmer, ch2 CCT, ch3 Mode: 0–127 linear / 128–255 step)",
+      "_note": "Spacelight marketing mentions +/- green, but the published Spacelight VW DMX table is this same 3-channel VW layout — confirm green on the hired unit."
+    },
+    "desisti_giotto_vw_8": {
+      "model": "De Sisti Giotto Linear VW, 8-bit Dimmer + CCT (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 6600
+      },
+      "source": "Giotto Linear VW datasheet (2 channels at 8-bit: intensity + CCT)",
+      "_note": "White-only cyc. Distinct from Giotto VW+C colour personalities."
+    },
+    "desisti_giotto_vw_16": {
+      "model": "De Sisti Giotto Linear VW, 16-bit Dimmer + CCT (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 6600
+      },
+      "source": "Giotto Linear VW datasheet (3 channels at 16-bit: dimmer coarse/fine + CCT)"
+    },
+    "desisti_clio_8": {
+      "model": "De Sisti Clio (Muses of Light), De Sisti mode 8-bit Dimmer + CCT (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "Clio CE Instruction Manual rev4 (8-bit: Base Dimmer, Base+1 CCT)",
+      "_note": "Requires De Sisti mode (not Storaro). Manual also quotes local knob CCT ~2750–6900K."
+    },
+    "desisti_clio_16": {
+      "model": "De Sisti Clio (Muses of Light), De Sisti mode 16-bit Dimmer + CCT (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "source": "Clio CE Instruction Manual rev4 (16-bit: Dimmer coarse, Dimmer fine, CCT)"
+    },
+    "desisti_clio_storaro_1ch": {
+      "model": "De Sisti Clio (Muses of Light), Storaro mode dimmer-only DMX (1 ch)",
+      "footprint": 1,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ]
+      ],
+      "source": "Clio CE Instruction Manual rev4 (Storaro: DMX dimming only; CCT via SET presets / local)",
+      "_note": "SET1=5600K SET2=4300K SET3=3200K on the driver; CCT not on DMX."
+    },
+    "desisti_vwc_unknown": {
+      "model": "De Sisti Soft LED VW+C (channel layout not patchable yet)",
+      "footprint": null,
+      "footprintCandidates": [
+        7,
+        8,
+        9
+      ],
+      "params": null,
+      "patchable": false,
+      "functions": [
+        "Intensity",
+        "Mode",
+        "CCT",
+        "RGBA / Hue / Gel / XY (mode-dependent)",
+        "Warm / Cool / Fan / Strobe (optional channels)"
+      ],
+      "_note": "Datasheets give footprints 7–9 (Mode/Fan optional) plus Simple/Extended on larger units, but no ordered channel chart. Firmware 4.1 adds Simple mode and combined +/- green — verify on fixture."
+    },
+    "desisti_vwc_simple_unknown": {
+      "model": "De Sisti Soft LED VW+C / Soft LED 12 VW+C, Simple mode (12 ch stated; map unknown)",
+      "footprint": null,
+      "footprintCandidates": [
+        12,
+        13
+      ],
+      "params": null,
+      "patchable": false,
+      "functions": [
+        "Dimming",
+        "CCT",
+        "+/-Green",
+        "Fader White to Color",
+        "Red",
+        "Green",
+        "Blue",
+        "Amber",
+        "Fan",
+        "Strobe",
+        "Color space",
+        "White CCT selection"
+      ],
+      "_note": "Soft LED 12 VW+C datasheet: 12 in Simple mode (8-bit) / 13 at 16-bit. Function list from firmware 4.1 Simple mode announcement — order unverified."
+    },
+    "desisti_vwc_extended_unknown": {
+      "model": "De Sisti Soft LED VW+C / Soft LED 12 VW+C, Extended mode (39/40 ch; map unknown)",
+      "footprint": null,
+      "footprintCandidates": [
+        39,
+        40
+      ],
+      "params": null,
+      "patchable": false,
+      "functions": [
+        "All internal VW+C working modes flattened across the footprint"
+      ],
+      "_note": "Soft LED 12 VW+C: 39ch 8-bit / 40ch 16-bit Extended. Not patchable without a published chart."
+    },
+    "desisti_giotto_vwc_unknown": {
+      "model": "De Sisti Giotto Linear / LED VW+C (9ch functions listed; order not verified for patch)",
+      "footprint": null,
+      "footprintCandidates": [
+        9
+      ],
+      "params": null,
+      "patchable": false,
+      "functions": [
+        "Master Dimmer",
+        "Mode Selection",
+        "CCT Control",
+        "Hue/Gel/X/Red/+Green",
+        "Saturation/Source/Y/Green/-Green",
+        "Blue",
+        "Amber",
+        "Warm White / Filter",
+        "Cold White / CCT selection / Strobe (datasheet prose is ambiguous on ch 8–9)"
+      ],
+      "source": "Giotto LED VW+C datasheet 9-channel feature list",
+      "_note": "Kept unpatchable: datasheet enumerates functions but channel indices conflict with the stated count of 9."
+    },
+    "desisti_piccoletto_color_unknown": {
+      "model": "De Sisti Piccoletto Color (4 ch stated; 4th channel unnamed)",
+      "footprint": null,
+      "footprintCandidates": [
+        4
+      ],
+      "params": null,
+      "patchable": false,
+      "functions": [
+        "Dimmer / Light Intensity",
+        "CCT Control",
+        "Mode of CCT Control",
+        "(4th channel not named on product page)"
+      ],
+      "source": "https://www.desisti.it/piccoletto/ Piccoletto C Technical Characteristics",
+      "_note": "Datasheet lists 4 channels but only names Dimmer, CCT, Mode. Add chart when available."
+    }
+  }
+}
