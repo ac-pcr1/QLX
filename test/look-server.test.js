@@ -173,7 +173,7 @@ test('tablets and phones: the panel loads the touch styles and the phone view', 
 test('playback prioritizes shots over the compact status, channel preview and secondary controls', async () => {
   const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
   assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
-  assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
+  assert.match(css, /body\.full #(?:chrome|top),body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
   assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx, parts\.foot\)/);

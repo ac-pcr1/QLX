@@ -182,7 +182,9 @@ test('core code names no station: a fork changes only its own stations/<id>/ fol
   const walk = d => { for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(js|rs|html|css)$/.test(f.name)) files.push(p); } };
   for (const d of ['src', 'public', 'tools', 'rust/src']) walk(d);
   const LEGACY = new Set(['public/kgo3d-lighting-link.js']); // the KGO 3D app's own add-on, named for that app
-  for (const f of files.filter(f => !LEGACY.has(f))) {
+  // Design-gallery release cards may reference the separate KGO 3D viewer as a labeled group; that is not a QLX station id.
+  const SKIP = f => LEGACY.has(f) || f.startsWith('public/look/design-gallery/');
+  for (const f of files.filter(f => !SKIP(f))) {
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/KGOLXFixtures/g, '');
     for (const w of words) assert.ok(!text.includes(w), `${f} names "${w}"`);
     assert.ok(!/stations?\/(kgo|kfsn)\b|['"](kgo|kfsn)['"]/i.test(text), `${f} names a station id`);
