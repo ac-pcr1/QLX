@@ -644,8 +644,9 @@
       'aria-label': 'Find programmed channels', oninput: e => { view.query = e.target.value; applyFilter(); } });
     const layout = h('div', { class: 'lib-layout', role: 'group', 'aria-label': 'Channel layout' },
       ['List', 'Grid'].map(label => h('button', { type: 'button', 'data-layout': label.toLowerCase(), onclick: () => {
+        if (channelLayout === label.toLowerCase()) return;
         channelLayout = label.toLowerCase();
-        applyLayout();
+        Q.feedback(`LIBRARY CHANNEL VIEW · ${label}`); applyLayout();
       } }, label)));
     const applyLayout = () => {
       if (cards.dataset.layout === channelLayout) return;
@@ -683,7 +684,7 @@
         if (settings) channels.prepend(h('p', { class: 'dim m' }, settings));
       };
       renderStep();
-      step.addEventListener('change', renderStep);
+      step.addEventListener('change', () => { Q.feedback(`FX CHASE VIEW · STEP ${Number(step.value) + 1}`); renderStep(); });
       return h('section', {}, h('label', { class: 'lib-step m' }, 'CHASE STEP', step), channels);
     }
     return h('section', { class: 'lib-channels' },

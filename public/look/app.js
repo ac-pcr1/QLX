@@ -201,8 +201,14 @@
       const r = await barRequest({ mode: undefined, space: undefined, librarySelection, expectedOpen, expectedShow }, current);
       if (!r || !current()) return;
       if (r.bar) { Q.bar = r.bar; Q.render(); }
-      if (!r.ok) Q.toast(r.message || 'COULD NOT SELECT CHANNELS', true);
-    } catch { if (current()) Q.toast('COULD NOT SELECT CHANNELS — CHECK CONNECTION', true); }
+      if (r.ok) Q.feedback(`LIBRARY SELECTION · ${r.bar?.selection || 'CLEARED'}`);
+      else { Q.actionResult('LIBRARY SELECTION', r); Q.toast(r.message || 'COULD NOT SELECT CHANNELS', true); }
+    } catch {
+      if (current()) {
+        Q.feedback('LIBRARY SELECTION · CONNECTION ERROR', true);
+        Q.toast('COULD NOT SELECT CHANNELS — CHECK CONNECTION', true);
+      }
+    }
   };
   Q.setSpace = (id, sync = true, announce = sync) => {
     const changed = Q.space !== id;
@@ -910,7 +916,7 @@
           h('button', { disabled: abBusy || !b.git, onclick: async () => {
             abBusy = true; Q.render();
             const r = await Q.call('POST', '/api/about/check');
-            Q.actionResult('CHECK FOR UPDATES', r);
+            Q.actionResult('CHECK FOR UPDATES', { ok: r.ok && r.update?.ok });
             abBusy = false; if (r.ok) Q.about = r; Q.render();
           } }, 'CHECK NOW')),
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
