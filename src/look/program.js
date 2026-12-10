@@ -227,22 +227,31 @@ function setChannelIntensity(show, set, fixture, level) {
 export function lookChannel(show, doc, cmd) {
   const sect = SECTION[cmd.kind];
   const next = structuredClone(doc);
-  const object = next[sect][cmd.id], { fixture, level } = cmd;
+  const object = next[sect][cmd.id];
   const name = label(cmd.kind, cmd.id, show);
   const set = object.set ||= {};
   if (cmd.op === 'lookchannels') {
-    for (const id of cmd.fixtures) setChannelIntensity(show, set, id, level);
-    if (show[sect][cmd.id].merge === 'htp') object.intensityOverrides = [...new Set([...(object.intensityOverrides || []), ...cmd.fixtures])];
-    return { ok: true, doc: next, message: `${name} · ${cmd.fixtures.length} CH AT ${level}%` };
+    const { fixtures, level } = cmd;
+    for (const id of fixtures) setChannelIntensity(show, set, id, level);
+    if (show[sect][cmd.id].merge === 'htp') object.intensityOverrides = [...new Set([...(object.intensityOverrides || []), ...fixtures])];
+    return { ok: true, doc: next, message: `${name} · ${fixtures.length} CH AT ${level}%` };
   }
-  if (level === null) {
-    if (!show[sect][cmd.id].entries.some(e => e.f === fixture)) return fail(`${name}: CHANNEL ${up(fixture)} IS NOT PROGRAMMED`);
-    delete set[fixture];
-    if (object.intensityOverrides) object.intensityOverrides = object.intensityOverrides.filter(id => id !== fixture);
-    if (Object.keys(set).some(target => show.groups[target]?.members.includes(fixture))) {
-      object.excludedChannels = [...new Set([...(object.excludedChannels || []), fixture])];
-    }
-  } else setChannelIntensity(show, set, fixture, level);
+  const changes = cmd.changes ?? [cmd];
+  const programmed = changes.some(c => c.level === null) ? new Set(show[sect][cmd.id].entries.map(e => e.f)) : null;
+  const excluded = new Set(object.excludedChannels || []);
+  for (const { fixture, level } of changes) {
+    if (level === null) {
+      if (!programmed.has(fixture)) return fail(`${name}: CHANNEL ${up(fixture)} IS NOT PROGRAMMED`);
+      delete set[fixture];
+      if (object.intensityOverrides) object.intensityOverrides = object.intensityOverrides.filter(id => id !== fixture);
+      if (Object.keys(set).some(target => show.groups[target]?.members.includes(fixture))) {
+        excluded.add(fixture);
+        object.excludedChannels = [...excluded];
+      }
+    } else setChannelIntensity(show, set, fixture, level);
+  }
+  if (cmd.changes) return { ok: true, doc: next, message: `RE-RECORDED ${name} · ${changes.length} CH` };
+  const { fixture, level } = cmd;
   return { ok: true, doc: next, message: `${name} · CH ${up(fixture)} ${level === null ? 'REMOVED' : `AT ${level}%`}` };
 }
 

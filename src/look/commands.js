@@ -24,6 +24,7 @@
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
 //   { op: 'lookchannel', kind: 'look'|'overlay', id, space, fixture, level }  level 0..100, or null removes the channel
+//   The stored editor uses the same op with changes: [{ fixture, level }] for one atomic re-record.
 //   { op: 'lookchannels', kind: 'look'|'overlay', id, space, fixtures, level }  one intensity edit to programmed channels
 //   { op: 'palvalue', id, fixtures, param | '*', value | null }   a palette's values, fixture by fixture
 //   { op: 'copy', kind, id, to, number?, replace? }   { op: 'move', kind, id, number, replace? }   (a new number)
@@ -206,11 +207,21 @@ export function checkCommand(show, cmd) {
         }
         return null;
       }
-      const F = Object.hasOwn(show.fixtures, cmd.fixture) && show.fixtures[cmd.fixture];
-      if (!F || F.space !== sp) return `no fixture "${cmd.fixture}" in ${sp}`;
-      if (cmd.level === null) return null;
-      if (!F.params.has('intensity')) return `fixture "${cmd.fixture}" has no intensity`;
-      return num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'intensity must be 0..100';
+      const changes = cmd.changes === undefined ? [cmd] : cmd.changes;
+      if (!Array.isArray(changes) || !changes.length || changes.length > show.spaces[sp].fixtures.length) return 'invalid channel change count';
+      const seen = new Set();
+      for (const change of changes) {
+        if (!isObj(change) || typeof change.fixture !== 'string') return 'channel edits need a fixture';
+        const { fixture, level } = change;
+        const F = Object.hasOwn(show.fixtures, fixture) && show.fixtures[fixture];
+        if (!F || F.space !== sp) return `no fixture "${fixture}" in ${sp}`;
+        if (seen.has(fixture)) return `duplicate fixture "${fixture}"`;
+        seen.add(fixture);
+        if (level === null) continue;
+        if (!F.params.has('intensity')) return `fixture "${fixture}" has no intensity`;
+        if (!(num(level) && level >= 0 && level <= 100)) return 'intensity must be 0..100';
+      }
+      return null;
     }
     // MOVE changes a number without changing the ID that triggers and layouts reference.
     case 'move': {
