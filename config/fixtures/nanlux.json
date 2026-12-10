@@ -1,0 +1,273 @@
+{
+  "_about": "Nanlux broadcast/studio LED profiles (Evoke and related). Distinct from Nanlite consumer/prosumer packs. Unconfirmed until checked on a light.",
+  "status": "unconfirmed",
+  "manufacturer": "Nanlux",
+  "models": {
+    "Evoke 1200B": {
+      "kind": "bicolour point source",
+      "types": [
+        "nanlux_evoke_cct6",
+        "nanlux_evoke_cct16"
+      ]
+    },
+    "Evoke 900C / 2400B": {
+      "kind": "broadcast point source (CCT family overlaps Evoke 1200B)",
+      "types": [
+        "nanlux_evoke_cct6",
+        "nanlux_evoke_cct16"
+      ],
+      "_note": "Confirm exact CCT range and fan bands on the specific Evoke model."
+    },
+    "Dyno 650C / 1200C": {
+      "kind": "full colour panel",
+      "types": [
+        "nanlux_dyno_cctrgbw8"
+      ]
+    }
+  },
+  "sources": [
+    "https://cdn-aliyun.nanlux.com/release/1701081200682-488419-11338834471-Evoke+1200B+DMX+REFERENCE+GUIDE%EF%BC%88NANLUX%EF%BC%89B+V2+20220830+W.pdf (Evoke 1200B DMX Reference Guide V2)"
+  ],
+  "types": {
+    "nanlux_evoke_cct6": {
+      "model": "Nanlux Evoke 1200B, CCT 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          3,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ],
+        [
+          "Reserved_5",
+          5,
+          1,
+          5
+        ],
+        [
+          "Reserved_6",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved_5": {
+          "home": 0
+        },
+        "Reserved_6": {
+          "home": 0
+        }
+      },
+      "source": "Evoke 1200B DMX Reference Guide V2",
+      "_note": "Fan: 0-63 Smart, 64-127 Full, 128-191 Half, 192-255 Off. Strobe 0-3 off."
+    },
+    "nanlux_evoke_cct16": {
+      "model": "Nanlux Evoke 1200B, CCT 16-bit (10 ch)",
+      "footprint": 10,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ],
+        [
+          "Fan",
+          5,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          6,
+          1,
+          5
+        ],
+        [
+          "Reserved_7",
+          7,
+          1,
+          5
+        ],
+        [
+          "Reserved_8",
+          8,
+          1,
+          5
+        ],
+        [
+          "Reserved_9",
+          9,
+          1,
+          5
+        ],
+        [
+          "Reserved_10",
+          10,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved_7": {
+          "home": 0
+        },
+        "Reserved_8": {
+          "home": 0
+        },
+        "Reserved_9": {
+          "home": 0
+        },
+        "Reserved_10": {
+          "home": 0
+        }
+      },
+      "source": "Evoke 1200B DMX Reference Guide V2"
+    },
+    "nanlux_dyno_cctrgbw8": {
+      "model": "Nanlux Dyno-style CCT & RGBW 8-bit (8 ch)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 20000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "source": "Nanlux Dyno family (RGBWW panel layouts; confirm against model chart)",
+      "patchable": true,
+      "_note": "Channel order follows Nanlite/Nanlux RGBWW convention; verify on the Dyno before show use.",
+      "unconfirmed": true
+    }
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "_about": "Godox / KNOWLED studio LED profiles from published DMX tables. Consumer SL/VL units without DMX are listed patchable:false.",
+  "status": "unconfirmed",
+  "manufacturer": "Godox",
+  "models": {
+    "KNOWLED MG1200Bi": {
+      "kind": "bicolour Fresnel / point source",
+      "types": [
+        "godox_mg_cct8",
+        "godox_mg_cct16",
+        "godox_mg_fx8"
+      ]
+    },
+    "KNOWLED MG6K / MG12K Bi": {
+      "kind": "bicolour (KNOWLED CCT family)",
+      "types": [
+        "godox_mg_cct8",
+        "godox_mg_cct16"
+      ]
+    },
+    "SL60W / SL100D / SL150W": {
+      "kind": "daylight COB without native DMX",
+      "types": [
+        "godox_no_dmx"
+      ]
+    },
+    "VL150 / VL200 / VL300": {
+      "kind": "daylight COB without native DMX",
+      "types": [
+        "godox_no_dmx"
+      ]
+    },
+    "UL150 / UL60": {
+      "kind": "silent LED; confirm DMX option per SKU",
+      "types": [
+        "godox_mg_cct8"
+      ],
+      "_note": "Some UL SKUs expose dimmer+CCT via optional DMX; treat as unconfirmed and verify menu."
+    }
+  },
+  "sources": [
+    "https://www.knowled.com/Downloads/KNOWLED_MG1200Bi_DMX_German.pdf (KNOWLED MG1200Bi DMX mode table)",
+    "https://halyxapp.com/en/fixtures/godox/knowled-mg1200bi/ (MG1200Bi mode summary from manufacturer docs)"
+  ],
+  "types": {
+    "godox_mg_cct8": {
+      "model": "Godox KNOWLED MG1200Bi, CCT 8-bit (2 ch)",
+      "footprint": 2,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 6500
+      },
+      "source": "KNOWLED MG1200Bi DMX mode table (CCT 8Bit)"
+    },
+    "godox_mg_cct16": {
+      "model": "Godox KNOWLED MG1200Bi, CCT 16-bit (4 ch)",
+      "footprint": 4,
+      "params": [
+        [
+          "Intensity",
+          1,
+          2,
+          1
+        ],
+        [
+          "Color_Temperature",
+          3,
+          2,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2800,
+        "max": 6500
+      },
+      "source": "KNOWLED MG1200Bi DMX mode table (CCT 16Bit)"
+    },
+    "godox_mg_fx8": {
+      "model": "Godox KNOWLED MG1200Bi, FX 8-bit (5 ch)",
+      "footprint": 5,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "FX_Select",
+          2,
+          1,
+          5
+        ],
+        [
+          "FX_Param1",
+          3,
+          1,
+          5
+        ],
+        [
+          "FX_Param2",
+          4,
+          1,
+          5
+        ],
+        [
+          "FX_Param3",
+          5,
+          1,
+          5
+        ]
+      ],
+      "ranges": {
+        "FX_Select": {
+          "home": 0
+        },
+        "FX_Param1": {
+          "home": 0
+        },
+        "FX_Param2": {
+          "home": 0
+        },
+        "FX_Param3": {
+          "home": 0
+        }
+      },
+      "source": "KNOWLED MG1200Bi DMX mode table (FX 8Bit)",
+      "_note": "FX_Select 0-9 is off; effect bands are 10-wide steps. Param meanings change per effect \u2014 leave at 0 for a static dimmer."
+    },
+    "godox_no_dmx": {
+      "model": "Godox consumer COB without native DMX",
+      "patchable": false,
+      "footprint": 0,
+      "params": [],
+      "source": "Godox SL / VL series manuals (wireless/app; no DMX chart)",
+      "_note": "No native DMX. Prefer KNOWLED / UL models with published charts for console patching."
+    }
+  }
+}

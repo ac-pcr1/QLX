@@ -1,0 +1,375 @@
+{
+  "_about": "Nanlite studio LED fixture profiles from Nanlite/Nanlux DMX reference guides and published charts. Unconfirmed until checked on a light.",
+  "status": "unconfirmed",
+  "manufacturer": "Nanlite",
+  "models": {
+    "Forza 60B II": {
+      "kind": "bicolour COB",
+      "types": [
+        "nanlite_forza_b_cct6"
+      ]
+    },
+    "Forza 300B II / 500B II / 720B": {
+      "kind": "bicolour COB (same CCT+fan+strobe family as 60B II chart)",
+      "types": [
+        "nanlite_forza_b_cct6"
+      ]
+    },
+    "Forza 60C / 150C / 300C": {
+      "kind": "full colour COB",
+      "types": [
+        "nanlite_pavotube_cctrgbw8",
+        "nanlite_pavotube_ccthsi"
+      ],
+      "_note": "Colour Forza units share Nanlite RGBWW-style modes; confirm exact footprint on the light's DMX menu."
+    },
+    "PavoTube II 15X / 30X / 60X": {
+      "kind": "full colour tube",
+      "types": [
+        "nanlite_pavotube_cctrgbw8",
+        "nanlite_pavotube_ccthsi",
+        "nanlite_pavotube_cct3"
+      ]
+    },
+    "PavoBulb 10C": {
+      "kind": "full colour bulb",
+      "types": [
+        "nanlite_pavotube_cct3"
+      ],
+      "_note": "Confirm personality; often intensity+CCT(+tint) via CRMX/DMX adapters."
+    },
+    "FS-300B / FS-200B": {
+      "kind": "bicolour COB",
+      "types": [
+        "nanlite_forza_b_cct6"
+      ]
+    }
+  },
+  "sources": [
+    "https://www.hitlight.app/fixtures/nanlite/forza-60b-ii (Forza 60B II DAYLIGHT/CCT 8-bit 6 ch sheet derived from GDTF)",
+    "https://cdn-aliyun.nanlite.com/release/1691141361762-510058-1124121241519342-PavoTube_II_15X_30X_60X_DMX_REFERENCE_GUIDE_EN.pdf (PavoTube II 15X/30X/60X DMX Reference Guide)"
+  ],
+  "types": {
+    "nanlite_forza_b_cct6": {
+      "model": "Nanlite Forza / FS bicolour, CCT 8-bit (6 ch)",
+      "footprint": 6,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Fan",
+          3,
+          1,
+          5
+        ],
+        [
+          "Strobe",
+          4,
+          1,
+          5
+        ],
+        [
+          "Reserved_5",
+          5,
+          1,
+          5
+        ],
+        [
+          "Reserved_6",
+          6,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 6500
+      },
+      "ranges": {
+        "Fan": {
+          "home": 0
+        },
+        "Strobe": {
+          "home": 0
+        },
+        "Reserved_5": {
+          "home": 0
+        },
+        "Reserved_6": {
+          "home": 0
+        }
+      },
+      "source": "Forza 60B II DMX chart (6 ch: dimmer, CCT, fan, strobe, reserved\u00d72)",
+      "_note": "Fan 0-127 on / 128-255 off on the 60B II sheet. Strobe rests at 0 (off)."
+    },
+    "nanlite_pavotube_cctrgbw8": {
+      "model": "Nanlite PavoTube II, CCT & RGBW 8-bit (8 ch, reduced strobe off)",
+      "footprint": 8,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Red",
+          5,
+          1,
+          3
+        ],
+        [
+          "Green",
+          6,
+          1,
+          3
+        ],
+        [
+          "Blue",
+          7,
+          1,
+          3
+        ],
+        [
+          "White",
+          8,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 12000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        }
+      },
+      "source": "PavoTube II 15X/30X/60X DMX Reference Guide",
+      "_note": "Crossfade 0 = CCT. When DMX Reduced Channels is OFF, strobe appears as ch 9 \u2014 expand footprint on the light before using strobe."
+    },
+    "nanlite_pavotube_ccthsi": {
+      "model": "Nanlite PavoTube II, CCT & HSI 8-bit (7 ch core)",
+      "footprint": 7,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ],
+        [
+          "Crossfade",
+          4,
+          1,
+          3
+        ],
+        [
+          "Hue",
+          5,
+          1,
+          3
+        ],
+        [
+          "Saturation",
+          6,
+          1,
+          3
+        ],
+        [
+          "Reserved_7",
+          7,
+          1,
+          5
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 12000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        },
+        "Crossfade": {
+          "home": 0
+        },
+        "Hue": {
+          "min": 0,
+          "max": 360
+        },
+        "Reserved_7": {
+          "home": 0
+        }
+      },
+      "source": "PavoTube II 15X/30X/60X DMX Reference Guide (CCT to HSI family)",
+      "_note": "Core CCT\u2194HSI map; confirm reserved/strobe placement against the exact mode printed on the tube."
+    },
+    "nanlite_pavotube_cct3": {
+      "model": "Nanlite PavoTube / PavoBulb style CCT 8-bit (3 ch)",
+      "footprint": 3,
+      "params": [
+        [
+          "Intensity",
+          1,
+          1,
+          1
+        ],
+        [
+          "Color_Temperature",
+          2,
+          1,
+          3
+        ],
+        [
+          "Green_Magenta",
+          3,
+          1,
+          3
+        ]
+      ],
+      "cct": {
+        "min": 2700,
+        "max": 12000
+      },
+      "ranges": {
+        "Green_Magenta": {
+          "points": [
+            [
+              -100,
+              15
+            ],
+            [
+              -99,
+              21
+            ],
+            [
+              -1,
+              119
+            ],
+            [
+              0,
+              132
+            ],
+            [
+              1,
+              146
+            ],
+            [
+              99,
+              244
+            ],
+            [
+              100,
+              250
+            ]
+          ]
+        }
+      },
+      "source": "PavoTube II DMX Reference Guide (CCT + G/M core channels)",
+      "_note": "Minimal white-light map for patching when FX/RGB modes are unused."
+    }
+  }
+}
