@@ -1348,11 +1348,14 @@
   Q.paintCmdPanel = (r = lastCheck) => {
     lastCheck = r;
     const does = $('#cpdoes'), nxt = $('#cpnext'); if (!does || !nxt) return;
-    const text = r.state === 'ok' ? (r.help != null ? 'OPEN HELP' : r.preview ? `→ ${r.preview}` : EMPTY_CELL)
+    // A take-out line (GROUP keys AT) needs a second Enter (check.js): DOES says so in amber before and after the first.
+    const text = r.state === 'ok' ? (r.help != null ? 'OPEN HELP'
+      : r.armed ? `ENTER AGAIN: ${r.preview}` : r.confirm ? `→ ${r.preview} · ENTER TWICE`
+      : r.preview ? `→ ${r.preview}` : EMPTY_CELL)
       : r.state === 'error' ? 'WON\u2019T RUN · FIX THE MARKED WORD' : r.state === 'incomplete' ? '… NOT FINISHED' : EMPTY_CELL;
     does.textContent = text;
     does.title = r.state === 'error' ? r.message || '' : text;
-    does.className = `cpval ${r.state === 'ok' && r.preview ? 'ok' : r.state === 'error' ? 'bad' : 'dim'}`;
+    does.className = `cpval ${r.state === 'ok' && r.confirm ? 'warn' : r.state === 'ok' && r.preview ? 'ok' : r.state === 'error' ? 'bad' : 'dim'}`;
     const syntax = Q.nextSyntax?.(r.line) || '';
     nxt.textContent = syntax || (r.line ? EMPTY_CELL : 'F1 FOR HELP · ↑ FOR THE LAST LINE');
     nxt.title = syntax;

@@ -54,6 +54,12 @@ function describeCommand(show, cmd) {
   }
 }
 
+// The panel sends these only on a second Enter: AT with no level (Eos AT ENTER) takes fixtures out of a layer, and
+// an Enter pressed before the level would otherwise do it. CLEAR on its own names no targets and sends at once.
+export function needsSecondEnter(parsed) {
+  return !!parsed?.ok && (parsed.commands || []).some(cmd => cmd.op === 'clear' && cmd.targets?.length > 0);
+}
+
 // parsed: parse(line, ctx, show). Returns '' when there is nothing to say (an empty line, help, or not ok).
 export function previewLine(show, parsed) {
   if (!parsed?.ok || parsed.help != null) return '';

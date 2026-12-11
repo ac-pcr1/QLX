@@ -5,6 +5,8 @@
 //   - a wrong line (GROUP KEYS AT 120 -> BAD LEVEL 120) turns the bar red, marks the bad word and Enter won't send it;
 //   - an unfinished line (TAKE LOOK, COPY LOOK DAY, or a name still being typed) stays neutral and Enter won't send
 //     it; what it still needs shows only when Enter is pressed (AC, Dec 6: no running suggestions while typing);
+//   - a line that takes fixtures out of a layer (GROUP KEYS AT, GROUP KEYS AT TIME 3) needs Enter twice: the first
+//     only arms it and says what the second will do, so an Enter pressed before the level can't drop the fixtures;
 //   - the empty line shows one faint example for the page (app.js), and F1 opens help.
 // The server parses again on Enter, so a stale copy of the show can never run a wrong command, only miss a warning.
 //
@@ -13,7 +15,7 @@ import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
 import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/qlx-src/cli/help.js';
 import { ALIAS } from '/qlx-src/cli/aliases.js';
-import { previewLine } from '/qlx-src/cli/preview.js';
+import { previewLine, needsSecondEnter } from '/qlx-src/cli/preview.js';
 import { expandTargets } from '/qlx-src/targets.js';
 
 const Q = window.QLX;
@@ -36,7 +38,7 @@ async function showFor() {
 }
 
 // Check one line as the server would parse it on this tab's command line. Returns
-// { state: 'empty' | 'ok' | 'incomplete' | 'error', message, echo, at }.
+// { state: 'empty' | 'ok' | 'incomplete' | 'error', message, echo, at, confirm }.
 Q.check = line => {
   if (!String(line).trim()) return { state: 'empty' };
   if (!compiled || compiledSeq !== Q.show?.seq) { showFor(); if (!compiled) return { state: 'unknown' }; }
@@ -46,7 +48,7 @@ Q.check = line => {
   if (p.ok) {
     let preview = '';
     try { preview = previewLine(compiled, p); } catch {}
-    return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic, preview };
+    return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic, preview, confirm: needsSecondEnter(p) };
   }
   return { state: p.incomplete ? 'incomplete' : 'error', message: p.message, at: p.at };
 };
@@ -89,18 +91,20 @@ function wire() {
   inp.before(mark);
   const slot = $('#cmdhintslot'); if (slot) slot.replaceWith(hint); else wrap.after(hint);
   let held = false; // a blocked Enter: keep its message up until the line changes
+  let armed = null; // the take-out line the first Enter armed; any change to the line disarms it
   const paint = () => {
     const line = inp.value;
-    const r = Q.check(line);
-    inp.dataset.state = r.state;
-    (inp.closest('#cmd') || wrap.parentElement).dataset.state = r.state;
+    if (armed !== line) armed = null;
+    const r = { ...Q.check(line), armed: armed != null };
+    inp.dataset.state = r.armed ? 'armed' : r.state;
+    (inp.closest('#cmd') || wrap.parentElement).dataset.state = inp.dataset.state;
     mark.replaceChildren();
     if (r.at && r.state === 'error') {
       mark.append(h('span', { class: 'pre' }, line.slice(0, r.at[0])), h('span', { class: 'bad' }, line.slice(r.at[0], r.at[1])));
     }
-    hint.className = 'm ' + r.state;
-    hint.textContent = r.state === 'error' ? r.message : '';
-    hint.title = r.state === 'error' ? r.message : '';
+    hint.className = 'm ' + (r.armed ? 'armed' : r.state);
+    hint.textContent = r.state === 'error' ? r.message : r.armed ? 'ENTER AGAIN TO SEND' : '';
+    hint.title = hint.textContent;
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
     Q.paintCmdPanel?.({ ...r, line });
@@ -232,6 +236,7 @@ function wire() {
       acceptAc(acIndex < 0 ? 0 : acIndex);
       return;
     }
+    if (e.key === 'Escape' && armed != null) { armed = null; paint(); }
     if (e.key !== 'Enter') return;
     const r = Q.check(inp.value);
     if (r.state === 'error' || r.state === 'incomplete') {
@@ -242,6 +247,13 @@ function wire() {
       return;
     }
     if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(r.topic || ''); inp.value = ''; paint(); }
+    if (r.state === 'ok' && r.confirm && armed !== inp.value) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      armed = inp.value; held = true;
+      paint();
+      return;
+    }
+    armed = null;
   }, true);
   // After app.js clears or recalls the line.
   inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace'].includes(e.key)) paint(); });
