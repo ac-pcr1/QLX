@@ -7,7 +7,7 @@ opens over HTTPS and installs as an app.
 ## The engine box
 
 ### Windows: Setup installer (preferred)
-Each release may include `QLX-<version>-windows-x64-setup.exe` (Inno Setup). Run it to:
+Each release may include `QLX-<version>-windows-x64-tauri-setup.exe` (Inno Setup + Tauri shell). Run it to:
 
 - Accept the license
 - Choose the install folder (default `%LOCALAPPDATA%\Programs\QLX`)
@@ -38,11 +38,13 @@ Each release (tag `vX.Y.Z`) also has one zip per platform on the repository's Re
 
 | Platform | File |
 | --- | --- |
-| Windows 10/11, 64-bit | `qlx-<version>-windows-x64.zip` |
-| Windows 10/11, 64-bit Setup (shell + engine) | `QLX-<version>-windows-x64-setup.exe` |
-| Mac, Apple silicon (M1 and later) | `qlx-<version>-mac-arm64.zip` |
-| Mac, Intel | `qlx-<version>-mac-x64.zip` |
-| Linux, 64-bit | `qlx-<version>-linux-x64.zip` |
+| Windows 10/11, 64-bit (portable SEA) | `QLX-<version>-windows-x64-sea.zip` |
+| Windows 10/11, 64-bit Setup (Tauri shell + engine) | `QLX-<version>-windows-x64-tauri-setup.exe` |
+| Mac, Apple silicon (M1 and later) portable SEA | `QLX-<version>-mac-arm64-sea.zip` |
+| Mac, Apple silicon app (Tauri) | `QLX-<version>-mac-arm64-tauri.app.zip` |
+| Mac, Intel portable SEA | `QLX-<version>-mac-x64-sea.zip` |
+| Mac, Intel app (Tauri) | `QLX-<version>-mac-x64-tauri.app.zip` |
+| Linux, 64-bit (portable SEA) | `QLX-<version>-linux-x64-sea.zip` |
 
 Unzip and run the one file inside (or use the Windows Setup.exe above). Node.js is built in; nothing else to install.
 The portable SEA opens the panel in the browser (`--no-open` leaves the browser closed) and keeps running until it's

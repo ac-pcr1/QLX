@@ -71,7 +71,7 @@ console.log(`Inno: ${iscc}`);
 console.log(`Engine: ${exe}`);
 console.log(`Shell: ${shell || '(none — SEA-only Setup)'}`);
 execFileSync(iscc, [...defines, iss], { stdio: 'inherit', cwd: HERE });
-const out = path.join(dist, `QLX-${version}-windows-x64-setup.exe`);
+const out = path.join(dist, `QLX-${version}-windows-x64-tauri-setup.exe`);
 if (!fs.existsSync(out)) {
   console.error(`Expected installer missing: ${out}`);
   process.exit(2);
