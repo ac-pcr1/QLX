@@ -343,15 +343,17 @@
           } },
             h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
           view === 'next' ? h('button', { class: look ? 'on' : '', disabled: !look, onclick: () => look && Q.send({ op: 'fire', look }) }, 'TAKE') : null,
-          seg([['plan', 'PLAN', 'Fixtures where the plan puts them'], ['groups', 'GROUPS', 'Tiles in sections, one per group'], ['types', 'TYPES', 'Tiles in sections, one per fixture type']], layout, (id, l) => {
-            layoutPick = id; Q.store.set('qlx.stage.layout', id); if (id !== 'plan') placing = false;
-            Q.feedback(`STAGE LAYOUT · ${l}`); Q.render();
-          }),
-          layout === 'plan' && Q.mode === 'edit' ? h('button', { class: placing ? 'on' : '', title: 'Drag fixtures onto the plan, around it, or back off it', onclick: () => {
-            placing = !placing; Q.feedback(placing ? 'STAGE · PLACE FIXTURES' : 'STAGE · PLACING DONE'); Q.render();
-          } }, placing ? 'DONE' : 'PLACE') : null,
-          placing && viewerPack ? h('button', { title: 'Place fixtures where the viewer pack hangs them, seen from above', onclick: () => placeFromViewer(S) }, 'FROM VIEWER') : null,
-          placing && placedCount ? h('button', { title: 'Take every fixture in this space off the plan', onclick: () => clearPlan(S) }, 'CLEAR PLAN') : null,
+          // The plan tools hang off the layout switch, sized like it: they change the plan, they are not a fourth layout.
+          h('span', { class: 'slayout' },
+            seg([['plan', 'PLAN', 'Fixtures where the plan puts them'], ['groups', 'GROUPS', 'Tiles in sections, one per group'], ['types', 'TYPES', 'Tiles in sections, one per fixture type']], layout, (id, l) => {
+              layoutPick = id; Q.store.set('qlx.stage.layout', id); if (id !== 'plan') placing = false;
+              Q.feedback(`STAGE LAYOUT · ${l}`); Q.render();
+            }),
+            layout === 'plan' && Q.mode === 'edit' ? h('button', { class: `plantool${placing ? ' sel' : ''}`, title: 'Drag fixtures onto the plan, around it, or back off it', onclick: () => {
+              placing = !placing; Q.feedback(placing ? 'STAGE · PLACE FIXTURES' : 'STAGE · PLACING DONE'); Q.render();
+            } }, placing ? 'DONE' : 'PLACE') : null,
+            placing && viewerPack ? h('button', { class: 'plantool', title: 'Place fixtures where the viewer pack hangs them, seen from above', onclick: () => placeFromViewer(S) }, 'FROM VIEWER') : null,
+            placing && placedCount ? h('button', { class: 'plantool', title: 'Take every fixture in this space off the plan', onclick: () => clearPlan(S) }, 'CLEAR PLAN') : null),
           Q.selModes(),
           h('span', { class: 'dim m fixn' }, layout === 'plan' && (placedCount || placing) ? `${placedCount}/${S.fixtures.length} PLACED` : `${S.fixtures.length} FIXTURES`)].filter(Boolean));
       }

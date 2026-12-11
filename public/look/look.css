@@ -102,8 +102,15 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdtally{display:flex;gap:4px;flex:0 0 auto!important;overflow:visible!important}
 #cmdtally:empty{display:none}
 #cmdpanel{display:none}
-/* The details panel is opt-in (SETTINGS > COMMAND DETAILS, or MORE… on the bar); the simple bar is the default. */
+/* ENTER is the one full-size action; clear and help are secondary. */
+#cmd .cmdrow button.cmdsub{height:32px;padding:0 10px;font:600 11px var(--mono);letter-spacing:.06em;background:none;border-color:var(--ln);color:var(--dim)}
+#cmd .cmdrow button.cmdsub:hover{color:var(--tx);border-color:var(--tx2)}
+#cmd .cmdrow #cmdhelp{width:32px;padding:0;font-size:14px}
+/* The details panel is opt-in (SETTINGS > COMMAND DETAILS, or the ‹ on the bar); the simple bar is the default. */
 #cmdmore{display:none}
+#cmd .cmdrow #cmdmore{width:20px;height:40px;padding:0;margin-left:-4px;background:none;border:0;border-radius:3px;color:var(--dim);font:400 20px/1 var(--mono)}
+#cmd .cmdrow #cmdmore:hover{color:var(--tx);background:var(--p2)}
+#cmd .cmdrow #cmdmore[aria-pressed=true]{color:var(--sel)}
 @media (min-width:1100px){
   #cmdmore{display:inline-block}
   html[data-cmdpanel=on] #cmd .cmdmain{flex:0 1 auto}
@@ -366,6 +373,11 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .stage #sbar{margin-bottom:10px;flex-wrap:nowrap}
 .stage #sbar .fixn{margin-left:auto;width:14ch;text-align:right;flex:none}
 .stage #sbar select{min-width:0}
+.stage #sbar .slayout{display:inline-flex;align-items:center;gap:2px;flex:none}
+.stage #sbar .plantool{min-height:0;padding:5px 9px;font:600 11px var(--mono);letter-spacing:.06em;border-style:dashed;border-radius:0;color:var(--dim)}
+.stage #sbar .plantool:last-child{border-radius:0 5px 5px 0}
+.stage #sbar .slayout:has(.plantool) .seg button:last-child{border-radius:0}
+.stage #sbar .plantool.sel{border-style:solid;border-color:var(--sel);color:#cfe4ff;background:#12263d}
 .smap{position:relative;width:100%;max-width:1400px;aspect-ratio:16/9;background:radial-gradient(ellipse at 50% 30%,#141a21,#090b0e);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
 .smap .fx{position:absolute;transform:translate(-50%,-50%);width:58px;padding:4px 2px;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 9px var(--mono);color:var(--dim)}
 /* Full level reads as a lit lamp, not a blown-out sun: the dot tops out below full opacity and the glow is small
@@ -452,8 +464,13 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .chgrid .ch .ch-pick{display:flex;justify-content:space-between;align-items:center;gap:2px}
 .ch-state{min-width:0;color:var(--next);font:700 9px var(--mono);white-space:nowrap;overflow:hidden}
 .ch-number,.ch-name,.ch-level,.ch-attr,.ch-attr > :first-child,.ch-level > :first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-number{font:700 13px/16px var(--mono);color:var(--tx)}
-.ch-level{color:var(--tx);font:700 22px/29px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.05em}
+/* The channel number sits on a small raised badge; the level is a light blue-grey with its unit set back. */
+:root{--ch-level-ink:#b9cde0}
+.ch-number{flex:0 1 auto;padding:0 5px;border-radius:4px;background:var(--p3);box-shadow:0 1px 3px #000a,inset 0 0 0 1px var(--ln);font:700 15px/18px var(--mono);color:var(--tx)}
+.chgrid .ch{grid-template-rows:19px 32px 15px 20px}
+.chgrid .ch .ch-level{padding-top:3px}
+.ch-level{color:var(--ch-level-ink);font:600 20px/29px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.ch-unit{margin-left:1px;color:color-mix(in srgb,var(--tx) 30%,transparent);font-size:.625em;font-weight:500;letter-spacing:0}
 .ch-name,.ch-attributes{color:var(--dim);font:10px/15px var(--mono)}
 .ch-attributes{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px}
 .ch-attr,.ch-attr button{height:100%}

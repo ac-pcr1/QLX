@@ -7,6 +7,8 @@
   const decimals = p => (p === 'x' || p === 'y' ? 4 : 2);
   const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(decimals(param)))}${unit(param)}`;
   const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
+  const TILE_MAX_PX = 120;   // about as wide as a tile is tall: room for "CCT 5150 K  +2"
+  const TILE_GAP_PX = 6;     // .chgrid gap
   const matches = (tile, query) => {
     if (!query) return true;
     const range = query.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
@@ -14,6 +16,13 @@
     return String(tile.number).toLowerCase().startsWith(query) || tile.id.toLowerCase().startsWith(query) || tile.label.toLowerCase().includes(query);
   };
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  // A level's unit (%, °, K) is set apart so it can sit back from the number.
+  const levelText = (node, value) => {
+    if (node.dataset.shown === value && node.textContent === value) return;
+    node.dataset.shown = value;
+    const [, amount, unitText] = value.match(/^(.*?)(%|°| K)?$/);
+    node.replaceChildren(amount, ...(unitText ? [h('span', { class: 'ch-unit' }, unitText)] : []));
+  };
 
   Q.channelGrid = ({ title, note }) => {
     let model, page = 0, pageSize = 32, columns = 8, cursor, edit, inspection, previousQuery = '';
@@ -36,7 +45,9 @@
     const resize = () => {
       if (!root.isConnected) { observer.disconnect(); return; }
       const width = root.clientWidth;
-      const cols = width >= 800 ? 8 : width >= 570 ? 6 : width >= 310 ? 4 : width >= 220 ? 3 : 2;
+      const fitted = width >= 800 ? 8 : width >= 570 ? 6 : width >= 310 ? 4 : width >= 220 ? 3 : 2;
+      // A wide panel gets more columns, not wider tiles: a tile never grows past TILE_MAX_PX.
+      const cols = Math.max(fitted, Math.ceil((width + TILE_GAP_PX) / (TILE_MAX_PX + TILE_GAP_PX)));
       const size = cols * (innerHeight >= 780 && width >= 570 ? 4 : innerHeight >= 650 && width >= 450 ? 3 : 2);
       if (cols === columns && size === pageSize) return;
       page = Math.floor(page * pageSize / size);
@@ -128,7 +139,7 @@
       }
       const control = cell.firstChild;
       const display = field ? (attribute ? fieldText(field) : valueText(field.param, field.value)) : attribute ? '' : '—';
-      text(control, display);
+      attribute ? text(control, display) : levelText(control, display);
       control.title = field?.ref ? `${fieldText(field)} · ${field.ref}` : display;
       if (writable) control.setAttribute('aria-label', `Edit channel ${tile.number} ${fieldText(field)}`);
     }

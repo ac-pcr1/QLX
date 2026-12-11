@@ -7,6 +7,15 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- Channel tiles: the channel number is a little larger (15 px) on a small raised badge, and the level a little lighter
+  (600, 20 px) in light blue-grey (`--ch-level-ink`) with its % / ° / K smaller (0.625×) at 30 % grey, a few pixels below the number.
+- Channel tiles (PROGRAMMER, EDIT > PLAYBACK): a wide window adds columns instead of stretching tiles, so a tile
+  stays at most 120 px wide (close to square), and a page holds more channels.
+- Command bar: ENTER is the one full-size button. CLEAR LINE / CLEAR SEL is a smaller secondary button, F1 is a
+  small ? (Help, F1 in its tooltip), and MORE… / LESS is a slim chevron at the end of the bar (‹ opens the
+  SEL · RECENT · DOES · NEXT details, › closes them).
+- STAGE: PLACE (and FROM VIEWER / CLEAR PLAN while placing) is sized like the PLAN · GROUPS · TYPES switch and
+  hangs off its end with a dashed outline, a tool for the plan rather than a big separate action.
 - STAGE: the page always opens on the STAGE view. NEXT (the stage after TAKE, with Manual and the programmer
   cleared) is no longer remembered, since a forgotten NEXT reads as live levels that never move.
 - EDIT > PLAYBACK: reloading the panel on that page no longer leaves it stuck at CONNECTING…, and a command line
