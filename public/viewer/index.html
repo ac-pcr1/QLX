@@ -20,6 +20,19 @@
   <label class="row">AMB <input type="range" id="amb" min="0" max="100" value="35"></label>
   <label class="row">EXP <input type="range" id="exp" min="0" max="100" value="50" title="Exposure"></label>
   <div id="info" class="m dim"></div>
+  <div id="sketch" hidden>
+    <div class="row"><span class="ttl">SKETCH</span><span id="sk-mode" class="dim"></span></div>
+    <svg id="plan" viewBox="0 0 200 140" aria-label="Plan"></svg>
+    <div id="sel" class="selbox" hidden>
+      <div class="row"><span id="sel-id" class="ttl"></span><button type="button" id="sel-clear" title="Clear selection">×</button></div>
+      <div class="row pos">
+        <label>X <input id="pos-x" type="number" step="0.1"></label>
+        <label>Y <input id="pos-y" type="number" step="0.1"></label>
+        <label>Z <input id="pos-z" type="number" step="0.1"></label>
+      </div>
+      <div class="row"><button type="button" id="sel-save" title="Save label override (Setup unlocked)">SAVE POS</button><span id="sel-msg" class="dim"></span></div>
+    </div>
+  </div>
   <div class="row links"><a href="/sacn">SACN</a><a href="/status">STATUS</a><a href="/">PANEL</a></div>
 </div>
 <div id="tip" class="m" hidden></div>

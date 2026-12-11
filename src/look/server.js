@@ -43,7 +43,8 @@ import { gamut } from './profile.js';
 import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
 import { SacnMonitor } from '../sacn-monitor.js';
-import { viewerPackDir, viewerPackInfo, VIEWER_PACK_FILES } from './viewer-pack.js';
+import { viewerPackDir, viewerPackInfo, VIEWER_PACK_FILES, rigProblems } from './viewer-pack.js';
+import { sketchPackFromShow, setFixtureLabelOverride, fixturesWithLabelPositions } from './room-sketch.js';
 import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
@@ -196,9 +197,43 @@ export async function startLookServer(opts = {}) {
   out?.start();
   // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
   // same level feed as any client. Off with --no-viewer, or when public/viewer is not installed (a build without it).
-  // Viewer pack (its 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
+  // Viewer pack: label-driven room sketch from fixture labels.pos/orient when present; else --viewer-pack / KGO GLB.
   const viewerOn = opts.viewer !== false && fs.existsSync(path.join(PUBLIC, 'viewer', 'index.html'));
   const packDir = viewerOn ? viewerPackDir(opts) : null;
+  let sketchCache = null; // { rig, glb, info, placed } | { empty: true } | null (needs rebuild)
+  const rebuildSketch = () => {
+    if (!viewerOn) { sketchCache = { empty: true }; return sketchCache; }
+    try {
+      const pack = sketchPackFromShow(engine.doc);
+      if (!pack) { sketchCache = { empty: true }; return sketchCache; }
+      if (!pack.rig) {
+        sketchCache = { empty: true, problems: pack.problems || [], notes: pack.notes || [] };
+        return sketchCache;
+      }
+      const problems = [...(pack.problems || []), ...rigProblems(pack.rig)];
+      sketchCache = {
+        rig: pack.rig,
+        glb: Buffer.from(pack.glb),
+        placed: pack.placed,
+        notes: pack.notes || [],
+        info: { name: pack.rig.name || 'Room sketch', model: true, fixtures: pack.placed, problems, sketch: true },
+      };
+    } catch (e) {
+      sketchCache = { empty: true, problems: [`sketch: ${e.message}`] };
+    }
+    return sketchCache;
+  };
+  const activeSketch = () => {
+    if (!viewerOn) return null;
+    if (!sketchCache) rebuildSketch();
+    return sketchCache?.empty ? null : sketchCache;
+  };
+  const viewerPackState = () => {
+    const sk = activeSketch();
+    if (sk) return { mode: 'sketch', pack: sk.info, sketch: true };
+    if (packDir) return { mode: 'studio', pack: viewerPackInfo(packDir), sketch: false };
+    return { mode: 'none', pack: null, sketch: false };
+  };
   const tsl = opts.tsl === false ? null : new TslOut();
   let tslForce = 0;
   const tslTargets = () => {
@@ -345,7 +380,7 @@ export async function startLookServer(opts = {}) {
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
         ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
-        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
+        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(F.labels ? { labels: F.labels } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
         ranges: Object.fromEntries([...F.params].flatMap(p => {
           const slots = F.mode.slots.filter(slot => slot.param === p && slot.fixed == null);
           const ranges = slots.map(slot => [slot.min, slot.max]);
@@ -376,7 +411,7 @@ export async function startLookServer(opts = {}) {
     return { seq: engine.runtime.seq, showSeq, spaces: st, saved: saveInfo };
   };
   function showChanged() {
-    showSeq++; summaryCache = null;
+    showSeq++; summaryCache = null; sketchCache = null;
     if (out) out.show = engine.show;
     if (mon) for (const u of showUniverses()) mon.watch(u);
     hub?.broadcast({ type: 'show', show: summary() });
@@ -892,7 +927,29 @@ export async function startLookServer(opts = {}) {
       if (mon.watched.size >= 64 && !mon.watched.has(u)) return { ok: false, message: 'WATCH LIMIT 64 UNIVERSES' };
       return mon.watch(u) ? { ok: true } : { ok: false, message: 'UNIVERSE 1-63999' };
     },
-    'GET /api/viewer': () => (viewerOn ? { ok: true, pack: viewerPackInfo(packDir) } : { ok: false, message: 'VIEWER OFF' }),
+    'GET /api/viewer': () => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      const st = viewerPackState();
+      return {
+        ok: true,
+        pack: st.pack,
+        mode: st.mode,
+        sketch: st.sketch,
+        labels: fixturesWithLabelPositions(engine.doc).map(f => ({ id: f.id, space: f.space, pos: f.pos, orient: f.orient, aim: f.aim, label: f.label })),
+      };
+    },
+    // Coordinate-only fixture label override for the room sketch (Setup). Rebuilds the sketch pack.
+    'POST /api/viewer/labels': (q, b, req) => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP LOCKED' };
+      const r = setFixtureLabelOverride(engine.doc, b.fixture ?? b.id, { pos: b.pos, orient: b.orient, aim: b.aim });
+      if (!r.ok) return r;
+      const applied = engine.replaceDoc(r.doc, r.message, { keepUndo: true });
+      if (!applied.ok) return applied;
+      // replaceDoc → onShowChange → showChanged clears sketchCache; rebuild on read.
+      const st = viewerPackState();
+      return { ok: true, message: r.message, labels: r.labels, mode: st.mode, pack: st.pack };
+    },
     'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -945,14 +1002,27 @@ export async function startLookServer(opts = {}) {
       if (url.pathname === '/sacn' || url.pathname === '/sacn/') return serveFile(res, 'sacn/index.html');
       if (!viewerOn && /^\/viewer(\/|$)/.test(url.pathname)) return send(res, 404, 'not found', 'text/plain');
       if (url.pathname === '/viewer' || url.pathname === '/viewer/') return serveFile(res, 'viewer/index.html');
-      // The viewer pack: two fixed file names from the pack folder, nothing else from it.
+      // The viewer pack: sketch buffers from fixture labels, else two fixed files from the pack folder.
       const pk = url.pathname.match(/^\/viewer\/pack\/([a-z.]+)$/);
       if (pk) {
-        const f = packDir && VIEWER_PACK_FILES[pk[1]];
-        if (!f) return send(res, 404, 'not found', 'text/plain');
+        const type = VIEWER_PACK_FILES[pk[1]];
+        if (!type) return send(res, 404, 'not found', 'text/plain');
+        const sk = activeSketch();
+        if (sk) {
+          if (pk[1] === 'rig.json') {
+            res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+            return res.end(JSON.stringify(sk.rig, null, 1));
+          }
+          if (pk[1] === 'model.glb') {
+            res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+            return res.end(sk.glb);
+          }
+          return send(res, 404, 'not found', 'text/plain');
+        }
+        if (!packDir) return send(res, 404, 'not found', 'text/plain');
         return fs.readFile(path.join(packDir, pk[1]), (e, data) => {
           if (e) return send(res, 404, 'not found', 'text/plain');
-          res.writeHead(200, { 'content-type': f, 'cache-control': 'no-cache' }); res.end(data);
+          res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(data);
         });
       }
       // Installable panel (PWA): the manifest, and a service worker that keeps the app files for a reload with
@@ -1077,7 +1147,7 @@ export async function startLookServer(opts = {}) {
   });
   log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, sACN monitor ${mon ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
+  log(viewerOn ? `  Viewer /viewer (${viewerPackState().mode === 'sketch' ? `sketch ${activeSketch()?.placed || 0} labels` : packDir ? `pack ${packDir}` : 'none, rig drawn from the show'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
   return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 

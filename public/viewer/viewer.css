@@ -17,4 +17,16 @@ html,body{overflow:hidden;font-family:var(--mono)}
 .ok{color:var(--live)} .bad{color:#ff8a80} .warn{color:var(--warn)}
 #tip{position:fixed;pointer-events:none;background:#07090bee;border:1px solid var(--ln);border-radius:4px;padding:4px 8px;font-size:11px;white-space:nowrap;z-index:5}
 #tip .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+#sketch{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ln);padding-top:8px}
+#sketch[hidden]{display:none}
+#plan{width:100%;height:140px;background:#0c0f13;border:1px solid var(--ln);border-radius:4px;touch-action:none}
+#plan .fx{fill:#5a6a7e;stroke:#9aa8b8;stroke-width:1;cursor:pointer}
+#plan .fx.on{fill:var(--sel);stroke:#cfe4ff}
+#plan .floor{fill:none;stroke:#2e333b;stroke-width:1}
+#sel.selbox{display:flex;flex-direction:column;gap:6px}
+#sel[hidden]{display:none}
+#sel .pos{gap:4px}
+#sel .pos label{flex:1;display:flex;gap:4px;align-items:center;font:600 10px var(--mono);color:var(--mut)}
+#sel .pos input{width:100%;min-width:0;padding:4px;font:12px var(--mono);background:#0c0f13;border:1px solid var(--ln);color:var(--tx)}
+#sel-msg{margin-left:auto;font-size:10px}
 @media (max-width:600px){#hud{width:auto;right:10px}}

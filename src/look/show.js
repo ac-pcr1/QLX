@@ -15,7 +15,8 @@
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
 //     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 },
-//                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
+//                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom),
+//                             "labels": { "pos": [x,y,z], "orient"?: deg|[rx,ry,rz], "aim"?: [x,y,z] } (viewer sketch) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
 //                             "values": { <target>: { <param>: number } } } },
@@ -211,10 +212,32 @@ export function compileShow(raw) {
     // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
     const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
     if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+    // labels: optional viewer sketch tags { pos: [x,y,z], orient?, aim? } (ft/m). Coordinates only; room-sketch.js.
+    let labels = null;
+    if (f.labels != null) {
+      if (!isObj(f.labels)) err(`Fixture ${id}: labels must be { pos, orient? }`);
+      else {
+        const pos = f.labels.pos ?? f.labels.position;
+        if (!(Array.isArray(pos) && pos.length === 3 && pos.every(num))) err(`Fixture ${id}: labels.pos must be [x, y, z]`);
+        else {
+          labels = { pos: pos.map(n => n) };
+          const orient = f.labels.orient ?? f.labels.orientation;
+          if (orient != null) {
+            if (num(orient)) labels.orient = orient;
+            else if (Array.isArray(orient) && orient.length && orient.every(num)) labels.orient = orient.map(n => n);
+            else err(`Fixture ${id}: labels.orient must be degrees or [rx, ry, rz]`);
+          }
+          if (f.labels.aim != null) {
+            if (!(Array.isArray(f.labels.aim) && f.labels.aim.length === 3 && f.labels.aim.every(num))) err(`Fixture ${id}: labels.aim must be [x, y, z]`);
+            else labels.aim = f.labels.aim.map(n => n);
+          }
+        }
+      }
+    }
     const curve = curveProblem(f.curve);
     if (curve) err(`Fixture ${id}: curve ${curve}`);
     show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim,
-      curve: curve || f.curve == null ? 'linear' : (Array.isArray(f.curve) ? f.curve.map(pt => [...pt]) : f.curve), ...(map ? { map } : {}) };
+      curve: curve || f.curve == null ? 'linear' : (Array.isArray(f.curve) ? f.curve.map(pt => [...pt]) : f.curve), ...(map ? { map } : {}), ...(labels ? { labels } : {}) };
     S.fixtures.push(id);
   });
 

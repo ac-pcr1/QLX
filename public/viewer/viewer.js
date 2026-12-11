@@ -4,9 +4,9 @@
 // where they aim and where from, and each bank becomes one shadowed spot light (see light()). Everything else
 // in that viewer (building, cable, cameras, jib, green screen, cue player) stays in KGO 3D.
 //
-// Where the rig hangs: a viewer pack (/viewer/pack/rig.json and model.glb, see src/look/viewer-pack.js) when the
-// server has one; otherwise from the show itself (fixtures.<id>.map on a floor sized to the rig, 15 ft trim).
-// Read only: it subscribes to { type: 'levels' } on /ws and never sends a command.
+// Where the rig hangs: a label-driven room sketch (fixture labels.pos/orient → box GLB) when the show has those
+// tags; else a viewer pack (/viewer/pack/…) such as the KGO3D studio GLB; else fixtures.<id>.map on a floor.
+// Levels stay read-only on /ws. Coordinate-only label overrides POST to /api/viewer/labels (Setup).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -93,18 +93,73 @@ const LUX = 15;                                          // light on the target 
 
 // ---- state ----
 const S = { show: null, space: null, pack: null, rig: null, fx: new Map(), order: [], unplaced: 0, linked: false, src: store.get('qlx.viewer.src') || 'live',
-  beams: store.get('qlx.viewer.beams') !== '0', pools: store.get('qlx.viewer.light') !== '0', fps: 0, levelsAt: 0, model: null };
+  beams: store.get('qlx.viewer.beams') !== '0', pools: store.get('qlx.viewer.light') !== '0', fps: 0, levelsAt: 0, model: null,
+  mode: 'none', labels: [], sel: null, setupKey: store.get('qlx.setup') || '' };
 
 function info() {
   const placed = S.fx.size, n = S.order.length;
   const lit = [...S.fx.values()].filter(f => f.level > 0).length;
   const lines = [
-    S.pack ? `PACK ${S.pack.name}${S.pack.model ? '' : ' (NO MODEL)'}` : 'NO PACK · RIG FROM SHOW',
+    S.mode === 'sketch' ? `SKETCH ${S.pack?.name || ''}${S.labels.length ? ` · ${S.labels.length} LABELS` : ''}`
+      : S.pack ? `PACK ${S.pack.name}${S.pack.model ? '' : ' (NO MODEL)'}` : 'NO PACK · RIG FROM SHOW',
     `${placed}/${n} PLACED${S.unplaced ? ` · ${S.unplaced} UNPLACED` : ''} · ${lit} LIT`,
     S.levelsAt ? `LEVELS ${Math.max(0, Date.now() - S.levelsAt)} MS` : 'LEVELS —',
     ...(S.pack?.problems || []).slice(0, 3).map(p => `! ${p}`),
   ];
   $('#info').textContent = lines.join('\n');
+}
+
+function labelOf(id) {
+  return S.labels.find(l => l.id === id) || (S.rig?.fixtures?.[id]?.pos ? {
+    id, pos: S.rig.fixtures[id].pos, aim: S.rig.fixtures[id].target, label: S.rig.fixtures[id].label,
+  } : null);
+}
+function selectFx(id) {
+  S.sel = id || null;
+  for (const f of S.fx.values()) {
+    f.g.traverse(o => {
+      if (!o.isMesh || o.material instanceof THREE.ShaderMaterial) return;
+      if (!o.userData._baseEmissive && o.material.emissive) o.userData._baseEmissive = o.material.emissive.clone();
+      if (o.material.emissive) o.material.emissive.copy(id && f.id === id ? new THREE.Color(0x3a6ea5) : (o.userData._baseEmissive || new THREE.Color(0x2b2f36)));
+    });
+  }
+  const box = $('#sel'), L = id ? labelOf(id) : null;
+  if (!id || !L) { box.hidden = true; drawPlan(); return; }
+  box.hidden = false;
+  $('#sel-id').textContent = `${id} · ${L.label || S.show?.fixtures?.[id]?.label || ''}`.trim().toUpperCase();
+  $('#pos-x').value = L.pos[0]; $('#pos-y').value = L.pos[1]; $('#pos-z').value = L.pos[2];
+  $('#sel-msg').textContent = '';
+  drawPlan();
+}
+function planBounds() {
+  const pts = S.labels.length ? S.labels : [...S.fx.values()].map(f => ({ pos: [f.pos.x, f.pos.y, f.pos.z] }));
+  if (!pts.length) return { minX: -20, maxX: 20, minZ: -15, maxZ: 15 };
+  const xs = pts.map(p => p.pos[0]), zs = pts.map(p => p.pos[2]);
+  const pad = 6;
+  return { minX: Math.min(...xs) - pad, maxX: Math.max(...xs) + pad, minZ: Math.min(...zs) - pad, maxZ: Math.max(...zs) + pad };
+}
+function drawPlan() {
+  const svg = $('#plan'), sk = $('#sketch');
+  const showPlan = S.mode === 'sketch' || S.labels.length || (S.rig && Object.keys(S.rig.fixtures || {}).length);
+  sk.hidden = !showPlan;
+  $('#sk-mode').textContent = S.mode === 'sketch' ? 'LABELS' : S.mode === 'studio' ? 'STUDIO PACK' : 'RIG';
+  if (!showPlan) return;
+  const b = planBounds(), W = 200, H = 140;
+  const sx = x => ((x - b.minX) / Math.max(1e-6, b.maxX - b.minX)) * (W - 16) + 8;
+  const sz = z => ((z - b.minZ) / Math.max(1e-6, b.maxZ - b.minZ)) * (H - 16) + 8;
+  const marks = S.labels.length ? S.labels : [...S.fx.entries()].map(([id, f]) => ({ id, pos: [f.pos.x, f.pos.y, f.pos.z], label: S.show?.fixtures?.[id]?.label }));
+  svg.replaceChildren();
+  const floor = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  floor.setAttribute('class', 'floor'); floor.setAttribute('x', '4'); floor.setAttribute('y', '4'); floor.setAttribute('width', String(W - 8)); floor.setAttribute('height', String(H - 8));
+  svg.append(floor);
+  for (const m of marks) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('class', 'fx' + (S.sel === m.id ? ' on' : ''));
+    c.setAttribute('cx', String(sx(m.pos[0]))); c.setAttribute('cy', String(sz(m.pos[2]))); c.setAttribute('r', '5');
+    c.dataset.id = m.id; c.style.cursor = 'pointer';
+    svg.append(c);
+  }
+  svg._map = { sx, sz, invX: px => b.minX + ((px - 8) / (W - 16)) * (b.maxX - b.minX), invZ: py => b.minZ + ((py - 8) / (H - 16)) * (b.maxZ - b.minZ) };
 }
 
 // ---- build the rig for one space ----
@@ -156,7 +211,7 @@ function buildRig() {
   floorFor(box);
   S.box = box;
   frame(!!S.framed); S.framed = true;
-  subscribe(); info();
+  subscribe(); info(); drawPlan();
 }
 function frame(keep) {
   if (keep) return;
@@ -294,49 +349,116 @@ addEventListener('keydown', e => {
   else if (e.key === 'f' || e.key === 'F') frame(false);
 });
 
-// Hover: fixture id, label, level and colour.
+// Hover / click: fixture tip and selection for sketch label overrides.
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-renderer.domElement.addEventListener('pointermove', e => {
+function hitFx(e) {
   ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects(rigG.children, true).find(h => h.object.userData.fx != null && !(h.object.material instanceof THREE.ShaderMaterial));
+  return ray.intersectObjects(rigG.children, true).find(h => h.object.userData.fx != null && !(h.object.material instanceof THREE.ShaderMaterial));
+}
+renderer.domElement.addEventListener('pointermove', e => {
+  const hit = hitFx(e);
   const tip = $('#tip');
   if (!hit) { tip.hidden = true; return; }
   const id = hit.object.userData.fx, f = S.fx.get(id), F = S.show.fixtures[id] || {}, r = S.rig?.fixtures?.[id] || {};
   tip.innerHTML = `<span class="sw" style="background:${esc(f.colour)}"></span>${esc(id)} · ${esc(r.label || F.label || '')} · ${f.level}% · U${F.universe}/${F.address}`;
   tip.style.left = `${e.clientX + 14}px`; tip.style.top = `${e.clientY + 12}px`; tip.hidden = false;
 });
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const hit = hitFx(e);
+  if (hit) { e.stopPropagation(); selectFx(hit.object.userData.fx); }
+});
+
+// Plan: click selects; drag moves X/Z of the selection (coordinates only).
+let drag = null;
+$('#plan').addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-id]');
+  if (!t) return;
+  selectFx(t.dataset.id);
+  drag = { id: t.dataset.id, pid: e.pointerId };
+  $('#plan').setPointerCapture(e.pointerId);
+});
+$('#plan').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid || !svgMap()) return;
+  const rect = $('#plan').getBoundingClientRect();
+  const x = svgMap().invX(e.clientX - rect.left), z = svgMap().invZ(e.clientY - rect.top);
+  const L = labelOf(drag.id); if (!L) return;
+  L.pos = [Math.round(x * 10) / 10, L.pos[1], Math.round(z * 10) / 10];
+  const row = S.labels.find(l => l.id === drag.id); if (row) row.pos = L.pos;
+  $('#pos-x').value = L.pos[0]; $('#pos-z').value = L.pos[2];
+  const f = S.fx.get(drag.id);
+  if (f) { f.pos.set(L.pos[0], L.pos[1], L.pos[2]); f.g.position.copy(f.pos); }
+  drawPlan();
+});
+$('#plan').addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pid) drag = null; });
+$('#plan').addEventListener('pointercancel', () => { drag = null; });
+function svgMap() { return $('#plan')._map; }
+$('#sel-clear').onclick = () => selectFx(null);
+$('#sel-save').onclick = async () => {
+  if (!S.sel) return;
+  const pos = [+$('#pos-x').value, +$('#pos-y').value, +$('#pos-z').value];
+  if (!pos.every(Number.isFinite)) { $('#sel-msg').textContent = 'BAD POS'; return; }
+  $('#sel-msg').textContent = '…';
+  const r = await fetch('/api/viewer/labels', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(S.setupKey ? { 'x-qlx-setup': S.setupKey } : {}) },
+    body: JSON.stringify({ fixture: S.sel, pos }),
+  }).then(res => res.json()).catch(e => ({ ok: false, message: e.message }));
+  $('#sel-msg').textContent = r.ok ? 'SAVED' : (r.message || 'FAIL');
+  if (r.setup === false) $('#sel-msg').textContent = 'SETUP PIN';
+  if (r.ok) await reloadPack(r);
+};
+
+async function loadModel() {
+  if (S.model) { world.remove(S.model); S.model = null; }
+  if (!(S.pack?.model)) return;
+  await new Promise((resolve, reject) => {
+    new GLTFLoader().load('/viewer/pack/model.glb?t=' + Date.now(), g => {
+      const scale = S.rig?.units === 'm' ? 3.28084 : 1; g.scene.scale.setScalar(scale);
+      const keep = Array.isArray(S.rig?.show) && S.rig.show.length ? S.rig.show : null, hide = new Set(S.rig?.hide || []);
+      for (const o of g.scene.children) o.userData.base = (!keep || keep.some(p => o.name.startsWith(p))) && !hide.has(o.name);
+      g.scene.traverse(o => { if (o.parent !== g.scene && hide.has(o.name)) o.visible = false; });
+      const cl = S.rig?.clip;
+      if (cl) {
+        const mn = new THREE.Vector3().fromArray(cl.min).multiplyScalar(scale), mx = new THREE.Vector3().fromArray(cl.max).multiplyScalar(scale);
+        const planes = [[1, 0, 0, -mn.x], [-1, 0, 0, mx.x], [0, 1, 0, -mn.y], [0, -1, 0, mx.y], [0, 0, 1, -mn.z], [0, 0, -1, mx.z]].map(([x, y, z, c]) => new THREE.Plane(new THREE.Vector3(x, y, z), c));
+        renderer.localClippingEnabled = true;
+        g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = planes; m.clipShadows = true; } });
+      }
+      g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      S.model = g.scene; world.add(g.scene);
+      layerButtons(); modelVis(); xray();
+      for (const o of [...world.children]) if (o.userData.floor) world.remove(o);
+      resolve();
+    }, undefined, err => { S.pack.problems = [...(S.pack.problems || []), `model.glb: ${err.message || err}`]; info(); reject(err); });
+  }).catch(() => {});
+}
+async function reloadPack(vw) {
+  if (vw?.pack) S.pack = vw.pack;
+  if (vw?.mode) S.mode = vw.mode;
+  if (vw?.labels) S.labels = vw.labels;
+  else {
+    const fresh = await fetch('/api/viewer').then(r => r.json()).catch(() => ({}));
+    S.pack = fresh.pack || S.pack; S.mode = fresh.mode || S.mode; S.labels = fresh.labels || [];
+  }
+  if (S.pack && !(S.pack.problems || []).length) {
+    S.rig = await fetch('/viewer/pack/rig.json?t=' + Date.now()).then(r => r.json()).catch(() => null);
+    await loadModel();
+  } else { S.rig = null; if (S.model) { world.remove(S.model); S.model = null; } }
+  S.framed = false; buildRig(); drawPlan(); if (S.sel) selectFx(S.sel);
+}
 
 // ---- start ----
 async function start() {
   const [look, vw] = await Promise.all([fetch('/api/look').then(r => r.json()), fetch('/api/viewer').then(r => r.json()).catch(() => ({}))]);
-  S.show = look.show; S.pack = vw.pack || null;
+  S.show = look.show; S.pack = vw.pack || null; S.mode = vw.mode || (vw.pack ? 'studio' : 'none'); S.labels = vw.labels || [];
   if (S.pack && !(S.pack.problems || []).length) {
     S.rig = await fetch('/viewer/pack/rig.json').then(r => r.json()).catch(() => null);
-    if (S.pack.model) {
-      new GLTFLoader().load('/viewer/pack/model.glb', g => {
-        const scale = S.rig?.units === 'm' ? 3.28084 : 1; g.scene.scale.setScalar(scale);
-        // show: name prefixes of the top-level nodes to keep (a building model holds far more than the studio);
-        // hide: node names to drop; clip: the box the model is cut to.
-        const keep = Array.isArray(S.rig?.show) && S.rig.show.length ? S.rig.show : null, hide = new Set(S.rig?.hide || []);
-        for (const o of g.scene.children) o.userData.base = (!keep || keep.some(p => o.name.startsWith(p))) && !hide.has(o.name);
-        g.scene.traverse(o => { if (o.parent !== g.scene && hide.has(o.name)) o.visible = false; });
-        const cl = S.rig?.clip;
-        if (cl) {
-          const mn = new THREE.Vector3().fromArray(cl.min).multiplyScalar(scale), mx = new THREE.Vector3().fromArray(cl.max).multiplyScalar(scale);
-          const planes = [[1, 0, 0, -mn.x], [-1, 0, 0, mx.x], [0, 1, 0, -mn.y], [0, -1, 0, mx.y], [0, 0, 1, -mn.z], [0, 0, -1, mx.z]].map(([x, y, z, c]) => new THREE.Plane(new THREE.Vector3(x, y, z), c));
-          renderer.localClippingEnabled = true;
-          g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = planes; m.clipShadows = true; } });
-        }
-        g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-        S.model = g.scene; world.add(g.scene);
-        layerButtons(); modelVis(); xray();
-        for (const o of [...world.children]) if (o.userData.floor) world.remove(o);
-      }, undefined, err => { S.pack.problems = [...(S.pack.problems || []), `model.glb: ${err.message || err}`]; info(); });
-    }
+    await loadModel();
   }
   S.space = qs.get('space') || store.get('qlx.viewer.space') || null;
-  spaces(); seg(); toggles(); buildRig(); connect();
+  spaces(); seg(); toggles(); buildRig(); drawPlan(); connect();
 }
 start().catch(e => { $('#info').textContent = `! ${e.message}`; });
 
