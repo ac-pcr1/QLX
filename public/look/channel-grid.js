@@ -98,13 +98,16 @@
     function tileNode(id) {
       const number = h('span', { class: 'ch-number' });
       const state = h('span', { class: 'ch-state', 'aria-hidden': 'true' });
-      const pick = h('button', { class: 'ch-pick', type: 'button', onclick: e => select(e, id) }, number, state);
+      // The whole tile selects (quick clicks, Ctrl / Shift multi-select); only the value text itself opens an edit,
+      // so a fast click near a level or CCT still just selects. The pick button keeps selection on the keyboard.
+      const pick = h('button', { class: 'ch-pick', type: 'button' }, number, state);
       const level = h('div', { class: 'ch-level' });
       const label = h('div', { class: 'ch-name' });
       const attr = h('div', { class: 'ch-attr' });
       const more = h('span', { class: 'ch-more', 'aria-hidden': 'true' });
-      return { node: h('article', { class: 'ch', 'data-id': id }, pick, level, label, h('div', { class: 'ch-attributes' }, attr, more)),
-        pick, number, state, level, label, attr, more };
+      const node = h('article', { class: 'ch', 'data-id': id, onclick: e => { if (!e.target.closest('.ch-val, input')) select(e, id); } },
+        pick, level, label, h('div', { class: 'ch-attributes' }, attr, more));
+      return { node, pick, number, state, level, label, attr, more };
     }
     function fieldNode(cell, tile, field, attribute = false) {
       if (edit?.cell === cell) {
@@ -116,7 +119,7 @@
       if (cell.dataset.field !== key) {
         cell.dataset.field = key;
         cell.replaceChildren(writable
-          ? h('button', { type: 'button', onclick: e => {
+          ? h('button', { type: 'button', class: 'ch-val', onclick: e => {
             const current = tiles.get(tile.id)?.tile;
             const f = current?.fields.find(f => f.param === field.param);
             if (f?.range) begin(cell, e.currentTarget, current, f);

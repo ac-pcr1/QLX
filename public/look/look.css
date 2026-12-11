@@ -421,6 +421,10 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .chgrid .ch button:focus-visible{outline:2px solid var(--sel);outline-offset:0}
 .chgrid .ch input{width:100%;padding:0 3px;border-color:var(--sel);font:inherit}
 .chgrid .ch input[aria-invalid=true]{border-color:var(--air)}
+/* The tile is the selection target; an editable value is only its own text, plus a little. */
+.chgrid .ch{cursor:pointer}
+.chgrid .ch button.ch-val{display:block;width:auto;max-width:100%;padding:0 4px;margin-left:-4px;border-radius:3px;cursor:text}
+.chgrid .ch button.ch-val:hover{background:color-mix(in srgb,var(--sel) 18%,transparent);text-decoration:none}
 .chgrid .ch .ch-pick{display:flex;justify-content:space-between;align-items:center;gap:2px}
 .ch-state{min-width:0;color:var(--next);font:700 9px var(--mono);white-space:nowrap;overflow:hidden}
 .ch-number,.ch-name,.ch-level,.ch-attr,.ch-attr > :first-child,.ch-level > :first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

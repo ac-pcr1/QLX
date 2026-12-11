@@ -266,6 +266,9 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /Q\.postSelection = [\s\S]*?Q\.cmdEngaged = false;/, 'a tile click focuses the line without engaging it');
   const editJs = (await get('/look/edit.js')).body;
   assert.match(editJs, /Q\.levelNudge = n =>/, 'the programmer nudges the selected level');
+  const gridJs = (await get('/look/channel-grid.js')).body;
+  assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
+  assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
   assert.match(css, /html\[data-cmdpanel=on\] #cmdpanel\{display:grid/, 'the details panel shows only when switched on');
   assert.doesNotMatch(css, /@media \(min-width:1100px\)\{\s*#cmd \.cmdmain/, 'the simple bar is the default on wide screens');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
