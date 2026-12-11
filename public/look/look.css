@@ -464,10 +464,13 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .chgrid .ch .ch-pick{display:flex;justify-content:space-between;align-items:center;gap:2px}
 .ch-state{min-width:0;color:var(--next);font:700 9px var(--mono);white-space:nowrap;overflow:hidden}
 .ch-number,.ch-name,.ch-level,.ch-attr,.ch-attr > :first-child,.ch-level > :first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The channel number is white; the level is a pale lamp tint, light enough not to read as the amber P / edited mark. */
-:root{--ch-level-ink:#ffe2b0}
-.ch-number{font:700 15px/18px var(--mono);color:var(--tx)}
+/* The channel number sits on a small raised badge; the level is a light blue-grey with its unit set back. */
+:root{--ch-level-ink:#b9cde0}
+.ch-number{flex:0 1 auto;padding:0 5px;border-radius:4px;background:var(--p3);box-shadow:0 1px 3px #000a,inset 0 0 0 1px var(--ln);font:700 15px/18px var(--mono);color:var(--tx)}
+.chgrid .ch{grid-template-rows:19px 32px 15px 20px}
+.chgrid .ch .ch-level{padding-top:3px}
 .ch-level{color:var(--ch-level-ink);font:600 20px/29px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.ch-unit{margin-left:1px;color:color-mix(in srgb,var(--tx) 30%,transparent);font-weight:500}
 .ch-name,.ch-attributes{color:var(--dim);font:10px/15px var(--mono)}
 .ch-attributes{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px}
 .ch-attr,.ch-attr button{height:100%}

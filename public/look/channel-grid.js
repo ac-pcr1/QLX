@@ -16,6 +16,13 @@
     return String(tile.number).toLowerCase().startsWith(query) || tile.id.toLowerCase().startsWith(query) || tile.label.toLowerCase().includes(query);
   };
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  // A level's unit (%, °, K) is set apart so it can sit back from the number.
+  const levelText = (node, value) => {
+    if (node.dataset.shown === value && node.textContent === value) return;
+    node.dataset.shown = value;
+    const [, amount, unitText] = value.match(/^(.*?)(%|°| K)?$/);
+    node.replaceChildren(amount, ...(unitText ? [h('span', { class: 'ch-unit' }, unitText)] : []));
+  };
 
   Q.channelGrid = ({ title, note }) => {
     let model, page = 0, pageSize = 32, columns = 8, cursor, edit, inspection, previousQuery = '';
@@ -132,7 +139,7 @@
       }
       const control = cell.firstChild;
       const display = field ? (attribute ? fieldText(field) : valueText(field.param, field.value)) : attribute ? '' : '—';
-      text(control, display);
+      attribute ? text(control, display) : levelText(control, display);
       control.title = field?.ref ? `${fieldText(field)} · ${field.ref}` : display;
       if (writable) control.setAttribute('aria-label', `Edit channel ${tile.number} ${fieldText(field)}`);
     }
