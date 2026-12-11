@@ -5,21 +5,25 @@
 //   station  a station profile (station.json): the whole show, through the station importer
 //   eos      an Eos / USITT ASCII export (.asc): patch, fixture types, groups (Eos numbers), palettes, and the cue lists
 //            picked as looks, into one space
+//   ma2      a grandMA2 XML export (.xml / .gma when XML): patch/layer, fixture types, groups, presets, sequences
+//   ma3      a grandMA3 XML export (.xml): patch, fixture types, groups, presets, sequences
 //   csv      a patch list: channel, label, universe, address, type, mode, groups, x, y
 //   gdtf     a GDTF fixture type (.gdtf): one profile, every DMX mode
 //   mvr      an MVR scene (.mvr): fixtures, addresses and plan positions, and the GDTF types inside it
 //   ofl      an Open Fixture Library fixture (.json): one profile, every mode
 //
 // Fixture attributes QLX doesn't drive (pan, tilt, zoom, gobos, fans, modes) import as control channels held at their
-// default value, so the footprint and the patch stay right.
+// default value, so the footprint and the patch stay right. Proprietary grandMA binary showfiles (.show.gz, .show, .ma)
+// are refused — export XML (or MVR for fixtures/positions) instead.
 import { parseShow, buildSpace } from '../eos-ascii.js';
 import { showFromStation } from './import-station.js';
 import { loadShow } from './show.js';
 import { LIBRARY_SECTIONS } from './library-numbers.js';
 import { unzip, zipEntry, parseXml, kid, kids, find, findAll } from './zipxml.js';
+import { detectMa, parseMaXml, maToShow } from './ma-xml.js';
 
 export const SECTIONS = ['spaces', 'profiles', 'fixtures', 'groups', 'presets', 'looks', 'overlays', 'fx', 'triggers', 'kiosks', 'decks'];
-export const FORMATS = { qlx: 'QLX show', station: 'Station file', eos: 'Eos ASCII', csv: 'CSV patch', gdtf: 'GDTF fixture type', mvr: 'MVR scene', ofl: 'Open Fixture Library' };
+export const FORMATS = { qlx: 'QLX show', station: 'Station file', eos: 'Eos ASCII', ma2: 'grandMA2 XML', ma3: 'grandMA3 XML', csv: 'CSV patch', gdtf: 'GDTF fixture type', mvr: 'MVR scene', ofl: 'Open Fixture Library' };
 const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -45,6 +49,8 @@ export function detect(name, buf) {
     return null;
   }
   if (/^\s*Ident\s/m.test(head) || /\$Patch|\$ParamType|^Cue\s/m.test(head) || ext === 'asc') return 'eos';
+  const ma = detectMa(name, buf);
+  if (ma) return ma;
   if (/[,;\t]/.test(head.split(/\r?\n/)[0] || '')) return 'csv';
   return null;
 }
@@ -53,10 +59,10 @@ export function detect(name, buf) {
 // Returns { format, show (a QLX doc, possibly partial), report: [lines], options: { what the review can offer } }.
 export function readImport({ name, buf, options = {}, current }) {
   const format = options.format || detect(name, buf);
-  if (!format) throw new Error(`can't tell what ${name} is: QLX show, station file, Eos ASCII, CSV, GDTF, MVR or Open Fixture Library`);
-  const reader = { qlx: readQlx, station: readStation, eos: readEos, csv: readCsv, gdtf: readGdtf, mvr: readMvr, ofl: readOfl }[format];
+  if (!format) throw new Error(`can't tell what ${name} is: QLX show, station file, Eos ASCII, grandMA2/3 XML, CSV, GDTF, MVR or Open Fixture Library`);
+  const reader = { qlx: readQlx, station: readStation, eos: readEos, ma2: readMa, ma3: readMa, csv: readCsv, gdtf: readGdtf, mvr: readMvr, ofl: readOfl }[format];
   if (!reader) throw new Error(`unknown format ${format}`);
-  const out = reader(buf, options, current, name);
+  const out = reader(buf, options, current, name, format);
   return { format, label: FORMATS[format], ...out };
 }
 
@@ -107,6 +113,13 @@ function readEos(buf, options, current) {
     ...r.skipped, ...r.notes, ...(r.warnings || []), ...report,
   ];
   return { show, report: lines, spaces: [sid], title: eos.title || '', options: { space: sid, lists, picked: [...pick] } };
+}
+
+function readMa(buf, options, current, _name, format) {
+  const model = parseMaXml(buf, format);
+  const out = maToShow(model, { ...options, space: targetSpace(options, current) }, current);
+  if (current?.name) out.show.name = current.name;
+  return out;
 }
 
 // ---------------------------------------------------------------- CSV patch

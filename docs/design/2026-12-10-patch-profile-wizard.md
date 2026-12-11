@@ -35,7 +35,7 @@ Already ported and tested in the look engine:
 ### UI / IO already shipping
 
 - **SETUP → PATCH** (`public/look/setup.js`): universe tabs from space ownership, 512 grid, find, single + **range patch** (count/gap), space taken from universe owner, profile/mode pickers from `doc.profiles`, curve/map.
-- **SETUP → SHOW import**: QLX, station, Eos ASCII, CSV patch, **GDTF**, **MVR**, Open Fixture Library JSON → can merge `profiles` + `fixtures`.
+- **SETUP → SHOW import**: QLX, station, Eos ASCII, grandMA2/3 XML, CSV patch, **GDTF**, **MVR**, Open Fixture Library JSON → can merge `profiles` + `fixtures`.
 - **CONFIG**: spaces and universe lists (ownership).
 - Saves: `{ op: 'config', section: 'profiles'|'fixtures', key, value }` (whole-section replace for range patch).
 - Demos seed rebuilt profiles + patch for starter shows.

@@ -950,7 +950,7 @@
 
   // ---------- SHOW: export, import (one review for every format), history and restore ----------
   // Import: choose a file -> the server reads it (format detected) -> options for that format (target space; for
-  // Eos, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
+  // Eos / grandMA sequences, the cue lists that become looks) -> review: per section new / changed / removed, fixtures moved from another
   // space, and the show checker's errors -> pick the mode and sections -> APPLY. A copy of the show is kept first.
   const SECT_LABEL = { spaces: 'SPACES', profiles: 'FIXTURE TYPES', fixtures: 'FIXTURES', groups: 'GROUPS', presets: 'PALETTES', looks: 'LOOKS', overlays: 'OVERLAYS', fx: 'FX', triggers: 'TRIGGERS' };
   const MODES = { replace: ['REPLACE SHOW', 'Replace the show with the file'], new: ['NEW SHOW', 'New show from the file; current show saved to HISTORY'],
@@ -1175,7 +1175,7 @@
     const homeIds = new Set([doc.homePalette, ...spaces.map(([, S]) => S.homePalette)].filter(Boolean));
     await loadWizDemos();
     // ---- IMPORT ----
-    const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr', style: { display: 'none' }, onchange: async e => {
+    const chooser = h('input', { type: 'file', accept: '.json,.asc,.txt,.csv,.tsv,.gdtf,.mvr,.xml,.gma', style: { display: 'none' }, onchange: async e => {
       const f = e.target.files?.[0]; if (!f) return;
       if (f.size > 55e6) return Q.toast('FILE TOO BIG (55 MB MAX)', true);
       impFile = { name: f.name, size: f.size, data: await readFile(f) }; impNames = {}; e.target.value = '';
@@ -1188,7 +1188,7 @@
         !imp ? h('span', { class: 'dim m' }, 'USE IMPORT · EXPORT IN SHOW FILE TO PICK A FILE; REVIEW APPEARS HERE.') : null),
       !imp ? h('div', { class: 'dim m imphint' },
         h('p', {}, 'OPEN SHOW: REPLACE THE SHOW AS SOON AS THE FILE IS READ. IMPORT: ADD OR UPDATE PATCH, FIXTURE TYPES, LOOKS (REVIEW, THEN APPLY).'),
-        h('p', {}, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). APPLIED ON APPLY; UNDO WITH HISTORY > RESTORE.')) : null);
+        h('p', {}, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII (.ASC) · GRANDMA2/3 XML (.XML/.GMA) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). APPLIED ON APPLY; UNDO WITH HISTORY > RESTORE.')) : null);
     if (imp) {
       const R = imp.review || {};
       panel.append(h('div', { class: 'impreport' }, imp.report.map(l => h('div', {}, l))));
@@ -1211,7 +1211,7 @@
         panel.append(h('div', { class: 'impopts' },
           h('div', { class: 'row' }, h('span', { class: 'k' }, 'INTO SPACE'), spSel,
             h('button', { onclick: () => readImport({ space: spSel.value === '__new' ? opts.space : spSel.value, spaceName: impNames.space || undefined, lists: picked() }) }, 'READ AGAIN')),
-          lists ? h('div', {}, h('span', { class: 'k' }, 'CUE LISTS AS LOOKS (LABELLED CUES ONLY)'), lists) : null));
+          lists ? h('div', {}, h('span', { class: 'k' }, 'SEQUENCES / CUE LISTS AS LOOKS (LABELLED CUES ONLY)'), lists) : null));
       }
       panel.append(h('div', { class: 'row impmode' }, h('span', { class: 'k' }, 'HOW'),
         h('div', { class: 'seg' }, Object.entries(MODES).filter(([m]) => (m !== 'replace' || imp.whole) && (m !== 'new' || (!imp.whole && (imp.spaces || []).length)) && (m !== 'sync' || (imp.spaces || []).length)).map(([m, [l, t]]) =>
@@ -1542,7 +1542,7 @@
         h('div', { class: 'iopane' },
           h('div', { class: 'k' }, 'IMPORT'),
           h('p', { class: 'dim m' }, 'OPEN SHOW REPLACES THIS SHOW WHEN YOU PICK A QLX FILE. IMPORT MERGES PATCH, TYPES, LOOKS, AND MORE — REVIEW BEFORE APPLY.'),
-          h('p', { class: 'dim m' }, 'QLX SHOW · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON).'),
+          h('p', { class: 'dim m' }, 'QLX SHOW · STATION FILE · EOS ASCII (.ASC) · GRANDMA2/3 XML (.XML/.GMA) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON).'),
           importPreview,
           h('div', { class: 'row iopick' },
             h('button', { class: 'act', title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: () => { d.close(); pickOpenShow(); } }, 'OPEN SHOW…'),
