@@ -230,7 +230,7 @@ test('SETUP > SHOW: show-file bar groups OPEN SHOW and DOWNLOAD, and action bars
   const css = (await get('/look/look.css')).body, setup = (await get('/look/setup.js')).body, deck = (await get('/look/deck.js')).body;
   assert.match(setup, /showfile showfile-pinned/);
   assert.match(setup, /show-firstrun/);
-  assert.match(setup, /class: 'showhelp'/);
+  assert.match(setup, /class: 'panel showhelp/);
   assert.doesNotMatch(setup, /showfile-actions[\s\S]*Q\.demos\(\)/);
   assert.match(setup, /IMPORT · EXPORT/);
   assert.match(setup, /class: 'show-io'/);
@@ -409,7 +409,7 @@ test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps 
   assert.equal((await post('/api/show/saveas', { name: '  ' })).body.ok, false);
   const setup = (await get('/look/setup.js')).body;
   assert.match(setup, /showfile-meta/);
-  assert.match(setup, /'SAVE AS'/);
+  assert.match(setup, /SAVE AS/);
   assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
   const app = (await get('/look/app.js')).body;
   assert.match(app, /id: 'savebtn'/, 'SAVE is on the show chip');
