@@ -26,6 +26,17 @@ test('panel pages and the show summary', async () => {
   assert.ok(body.show.looks.day && body.state.spaces.interview);
 });
 
+test('shared top bar: tab pack assumes VIEWS visible; link diagnostics tucks when cramped', async () => {
+  const app = (await get('/look/app.js')).body;
+  assert.match(app, /const packChrome = \(\) => \{[\s\S]*?if \(viewsBtn\) viewsBtn\.hidden = false;\s*packPrefix\(\)/,
+    'pack chrome with VIEWS shown so nav width is not measured too wide');
+  assert.match(app, /const tabsFullyVisible = \(slack = 0\) =>/, 'reject partially clipped tab labels');
+  assert.match(app, /LINK_BAR_HIDE_TOP|TAB_PACK_SLACK/, 'hysteresis avoids tuck/pack oscillation at width thresholds');
+  assert.match(app, /const linkDiagnosticsTucked = \(\) => !linkChipInBar/, 'LINK · DIAGNOSTICS tucks when the bar needs space');
+  assert.match(app, /\.\.\.\(linkDiagnosticsTucked\(\) \? \[linkDiagnosticsMenuItem\(\)\] : \[\]\)/,
+    'TOOLS lists diagnostics when tucked');
+});
+
 test('Library exposes numbered items and readable programmed channels and FX steps', async () => {
   assert.equal((await get('/qlx-src/library-numbers.js')).status, 200);
   const { body: { show } } = await get('/api/look');
