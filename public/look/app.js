@@ -81,7 +81,7 @@
   };
   // CLI name token: parser match uses norm() (strip non-alphanumerics). Multi-word display names
   // like "Afternoon 2" / "Weekend Morning" must autofill as Afternoon2 / WeekendMorning — a bare
-  // space splits tokens (TAKE LOOK Afternoon 2 → BAD WORD 2).
+  // space splits tokens (TAKE LOOK Afternoon 2 → UNRECOGNIZED 2).
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
   // Command-chip prefs (Tools menu until a consolidated User Settings page exists).
   Q.cmdChipsOn = () => store.get('qlx.cmdchips') !== '0';

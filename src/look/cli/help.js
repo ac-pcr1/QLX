@@ -52,10 +52,10 @@ export const TOPICS = [
   },
   {
     id: 'fx', title: 'Effects', words: ['FX', 'EFFECT', 'EFFECTS', 'RATE', 'BPM', 'WAVE', 'CHASE', 'RANDOM', 'STOP'],
-    syntax: ['TAKE FX name', 'RELEASE FX', 'RELEASE FX name', 'STOP ALL FX', 'STOP FX', 'STOP FX name', 'RELEASE FX! | STOP ALL FX!   (cut now, no OUT fade)', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
+    syntax: ['TAKE FX name', 'RELEASE FX', 'RELEASE FX name', 'STOP ALL FX', 'STOP FX', 'STOP FX name', 'STOP ALL FX!   (cut home space now)', 'STOP ALL FX!!  (cut every space now)', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
     examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space (uses each FX OUT time)'],
-      ['STOP ALL FX!', 'emergency cut — every FX out now'], ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
-    notes: 'RELEASE FX / STOP FX stops every effect in the home space (OUT fade). STOP ALL FX stops FX in every space. End the line with ! to cut immediately (no fade) — emergency. The panel STOP ALL FX button always cuts. EFFECT/EFFECTS are accepted as FX. FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
+      ['STOP ALL FX!', 'cut every FX in this studio now'], ['STOP ALL FX!!', 'cut FX in every studio now'], ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
+    notes: 'RELEASE FX / STOP FX / STOP ALL FX stop effects in the home space (OUT fade). ! cuts that space immediately (no fade). !! cuts every space. The panel STOP ALL FX button cuts the board’s space. EFFECT/EFFECTS are accepted as FX. FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
   },
   {
     id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],

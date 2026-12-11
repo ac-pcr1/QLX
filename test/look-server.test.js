@@ -163,6 +163,12 @@ test('playback uses labeled purple FX and gold overlays without recoloring main 
   assert.match(css, /\.board \.fx-controls \.stop-fx\.armed\{/, 'STOP ALL FX arms when FX are live');
 });
 
+test('CLI says UNRECOGNIZED instead of BAD WORD for unknown tokens', async () => {
+  const parse = (await get('/qlx-src/cli/parse.js')).body;
+  assert.match(parse, /UNRECOGNIZED/);
+  assert.doesNotMatch(parse, /BAD WORD/);
+});
+
 test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
   for (const p of ['/look/touch.css', '/look/phone.js']) assert.equal((await get(p)).status, 200, p);
   const html = (await get('/')).body;
