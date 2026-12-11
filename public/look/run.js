@@ -238,8 +238,13 @@
         h('button', { class: 'mini', disabled: !st.manual, onclick: () => send({ op: 'clear', layer: 'manual' }) }, 'CLEAR MANUAL'),
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
     };
-    const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
-    return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
+    const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '') + (st.blackout ? ' blackout' : '');
+    return h('section', {
+      class: cls,
+      'data-space': sid,
+      'data-blackout': st.blackout ? 'true' : null,
+      'aria-label': st.blackout ? `${S.name} · BLACKOUT` : null,
+    }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
       h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.foot));
   }
   // A fader drag sends at most every 80 ms, and the last value always.
