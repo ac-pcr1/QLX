@@ -175,9 +175,11 @@ body.phone #chrome{--chrome-h:52px}
 .channel-map i::before{content:'';display:block;width:100%;height:100%;border-radius:inherit;background:var(--swatch);opacity:var(--level)}
 .channel-map i.changed{outline:1px solid var(--play-accent);outline-offset:1px}
 .channel-map i[data-intensity-direction]{outline:1px solid var(--intensity-ink);outline-offset:1px}
-.channel-map i[data-intensity-direction]::after{content:'';position:absolute;inset:0;background:var(--intensity-ink)}
+.channel-map i[data-intensity-direction]::after{content:'';position:absolute;inset:0;background:var(--intensity-ink);transform-origin:center;animation:intensity-pulse 1.1s ease-in-out infinite}
 .channel-map i[data-intensity-direction="up"]::after{clip-path:polygon(50% 0,100% 100%,0 100%)}
 .channel-map i[data-intensity-direction="down"]::after{clip-path:polygon(0 0,100% 0,50% 100%)}
+@keyframes intensity-pulse{0%,100%{opacity:.4;transform:scale(.9)}50%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.channel-map i[data-intensity-direction]::after{animation:none;opacity:.9;transform:none}}
 .ghost{visibility:hidden}
 .board .airbtn{min-width:10ch}
 .board .safebtn{min-width:10ch}
@@ -259,7 +261,7 @@ body.phone #chrome{--chrome-h:52px}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
 .board .gm{display:flex;gap:8px;align-items:center}
-.board .gm input{flex:1}
+.board .gm input{flex:1 1 12rem;width:100%;min-width:8rem;max-width:min(28rem,100%)}
 .board .gm b{width:5ch;text-align:right;flex:none}
 
 /* FULL SCREEN playback (run.js): no top bar or command line; the boards share the whole screen and every size on a
