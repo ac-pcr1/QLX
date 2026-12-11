@@ -65,8 +65,21 @@
       const levelText = !Number.isFinite(level) ? 'no level' : direction || (armed && levelChanged) ? `${pct(previous)} → ${pct(level)}` : pct(level);
       const title = `${name}${location} · ${levelText}${direction ? ` · ${Q.intensityLabel(direction)}` : ''}${changed && colourChanged ? ' · COLOR CHANGE' : ''}`;
       if (dot.title !== title) dot.title = title;
-      if (direction) dot.dataset.intensityDirection = direction;
-      else delete dot.dataset.intensityDirection;
+      // Keep data-intensity-direction stable across equal level ticks so the CSS pulse does not restart.
+      const marked = dot.dataset.intensityDirection || '';
+      if (direction) {
+        delete dot.dataset.intensityMisses;
+        if (marked !== direction) dot.dataset.intensityDirection = direction;
+      } else if (marked) {
+        const fading = !!Q.spaceState(space.id).fade;
+        const misses = Number(dot.dataset.intensityMisses || 0) + 1;
+        if (fading || misses < 3) {
+          if (!fading) dot.dataset.intensityMisses = String(misses);
+        } else {
+          delete dot.dataset.intensityDirection;
+          delete dot.dataset.intensityMisses;
+        }
+      }
       dot.classList.toggle('changed', changed);
       dot.style.setProperty('--swatch', colour || 'var(--dim)');
       dot.style.setProperty('--level', String(.12 + .88 * (level ?? 0) / 100));
