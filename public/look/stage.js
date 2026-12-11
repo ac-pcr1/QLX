@@ -11,7 +11,8 @@
 // from the last tap. ONE, ADD and THRU match those. A section's name selects the whole section.
 (() => {
   const Q = window.QLX, { h, $ } = Q;
-  let view = Q.store.get('qlx.stage.view') || 'stage', look = null, timer = null, prev = null, pending = null;
+  // Every visit opens on STAGE: a remembered NEXT (an after-TAKE preview) reads as live levels that never move.
+  let view = 'stage', look = null, timer = null, prev = null, pending = null, leaving = false;
   let layoutPick = ['plan', 'groups', 'types'].includes(Q.store.get('qlx.stage.layout')) ? Q.store.get('qlx.stage.layout') : null;
   let placing = false, viewerPack = null;
   const folded = new Set((() => { try { return JSON.parse(Q.store.get('qlx.stage.fold') || '[]'); } catch { return []; } })());
@@ -305,10 +306,16 @@
     mount(root) {
       root.append(h('div', { class: 'pad stage' }, h('div', { class: 'row', id: 'sbar' }),
         h('div', { id: 'stagebody' }, h('div', { class: 'smap', id: 'smap' }), h('div', { class: 'stiles', id: 'stiles' }))));
+      leaving = false;
       clearInterval(timer); timer = setInterval(fetchNext, 400);
       Q.call('GET', '/api/viewer').then(r => { const pack = r?.ok && r.pack?.fixtures && !r.pack.problems?.length ? r.pack : null; if (pack?.name !== viewerPack?.name) { viewerPack = pack; Q.render(); } }).catch(() => {});
     },
-    leave() { clearInterval(timer); pending = prev = null; },
+    // A forced re-render calls leave() and mount() in one go; only a real page change goes back to STAGE.
+    leave() {
+      clearInterval(timer); pending = prev = null;
+      leaving = true;
+      queueMicrotask(() => { if (leaving) view = 'stage'; });
+    },
     render() {
       const S = Q.spaceOf(); if (!S) return;
       if (placing && Q.mode !== 'edit') placing = false;
@@ -328,7 +335,7 @@
           h('span', { class: 'hd' }, 'STAGE'),
           h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
           seg([['live', 'PROGRAM', 'What is on program'], ['stage', 'STAGE', 'Program plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']], view, (id, l) => {
-            view = id; pending = prev = null; Q.store.set('qlx.stage.view', id);
+            view = id; pending = prev = null;
             Q.feedback(`STAGE VIEW · ${l}`); Q.render();
           }),
           view === 'next' ? h('select', { onchange: e => {
