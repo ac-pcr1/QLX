@@ -77,17 +77,19 @@ function wire() {
   const suggestions = line => {
     const q = String(line || '').trim().toUpperCase();
     const page = Q.hints?.(line) || [];
+    const names = Q.nameHints?.(line) || [];
     const syn = [];
     if (q) for (const t of TOPICS) for (const s of t.syntax) {
       const one = String(s).split('\n')[0].trim();
       if (one.toUpperCase().startsWith(q)) syn.push(one);
     }
     const seen = new Set(), out = [];
-    for (const s of [...page, ...syn]) {
+    // Prefer show names/looks, then page examples, then syntax forms.
+    for (const s of [...names, ...page, ...syn]) {
       const k = s.toUpperCase();
       if (seen.has(k) || (q && k === q)) continue;
       seen.add(k); out.push(s);
-      if (out.length >= 6) break;
+      if (out.length >= 8) break;
     }
     return out;
   };

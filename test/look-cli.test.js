@@ -49,6 +49,30 @@ test('every corpus command passes the engine check (the parser only builds comma
   for (const row of corpus) for (const cmd of row.commands || []) assert.equal(checkCommand(show, cmd), null, row.line);
 });
 
+test('DELETE CHANNEL requires an open edit target in the current space; explicit removal stays portable', () => {
+  const ctx = ctxOf({ ctx: { open: { kind: 'look', id: 'day' } } });
+  const shorthand = parse('DELETE CHANNEL 1', ctx, show);
+  assert.equal(shorthand.contextualDelete, true);
+  assert.deepEqual(shorthand.commands, parse('LOOK day CHANNEL key-l REMOVE', ctx, show).commands);
+  assert.equal(parse('LOOK day CHANNEL key-l REMOVE', { ...ctx, mode: 'run', open: null }, show).ok, true);
+  for (const [line, context] of [
+    ['DELETE CHANNEL 1', { ...ctx, mode: 'run' }],
+    ['DELETE CHANNEL 1', { ...ctx, open: { kind: 'fx', id: 'bg-wipe' } }],
+    ['DELETE CHANNEL 1', { ...ctx, open: { kind: 'look', id: 'deleted' } }],
+    ['DELETE CHANNEL 1', { ...ctx, space: 'flash1' }],
+    ['SPACE flash1 DELETE CHANNEL 1', ctx],
+  ]) assert.match(parse(line, context, show).message, /OPEN A LOOK OR OVERLAY/);
+  assert.match(parse('DELETE CHANNEL key-l EXTRA', ctx, show).message, /BAD WORD EXTRA/);
+  assert.match(parse('DELETE CHANNEL flash1-key', ctx, show).message, /NO CHANNEL/);
+  const raw = structuredClone(loaded.doc);
+  raw.spaces.interview.universes['7'] = { priority: 100 };
+  raw.fixtures['other-key'] = { ...raw.fixtures['key-l'], universe: 7 };
+  const ambiguous = loadShow(raw);
+  assert.deepEqual(ambiguous.errors, []);
+  assert.match(parse('DELETE CHANNEL 1', ctx, ambiguous.show).message, /AMBIGUOUS CHANNEL/);
+  assert.ok(parse('DELETE CHANNEL key-l', ctx, ambiguous.show).ok);
+});
+
 test('fuzz: random token strings never throw; a failure always names what was wrong', () => {
   const vocab = ['CH', 'GROUP', 'FIX', 'keys', 'bg', 'key-l', 'THRU', '+', '-', '@', 'AT', 'FULL', 'OUT', '50', '+10', '-5', '101', '6/21', '3/5',
     'CCT', '4300', 'HUE', 'CP', '5', 'PALETTE', 'key-day', 'RECORD', 'UPDATE', 'LOOK', 'day', 'OVERLAY', 'goal', 'TAKE', 'RELEASE', 'SAFE', 'GM',

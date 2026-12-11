@@ -9,7 +9,7 @@
   let sel = +(qs.get('u') || store.get('qlx.sacn.u') || 0) || null;
   let fmt = store.get('qlx.sacn.fmt') || 'pct', view = store.get('qlx.sacn.view') || 'lvl';
   let snap = null, hov = -1, pin = -1, ws = null;
-  // Show patch: universe:address -> the fixture and the parameter on that DMX slot.
+  // Show patch: universe:address -> { hue, id, label } for outline + inspector (not drawn into grid cells).
   let patch = new Map();
   // Universe -> the space that owns it, so the list can show which universes sit together.
   let spaceOf = new Map();
@@ -41,7 +41,10 @@
       const mode = doc.profiles?.[F.profile]?.modes?.[F.mode];
       const fp = footprintOf(mode);
       const hue = hueOf(F.profile || id);
-      for (let a = Number(F.address); a < Number(F.address) + fp && a <= 512; a++) map.set(`${Number(F.universe)}:${a}`, hue);
+      const label = F.label || id;
+      for (let a = Number(F.address); a < Number(F.address) + fp && a <= 512; a++) {
+        map.set(`${Number(F.universe)}:${a}`, { hue, id, label, start: Number(F.address), span: fp });
+      }
     }
     patch = map; if (snap) render(); else paint();
   }
@@ -88,9 +91,9 @@
         else { b.textContent = w === 255 ? '' : String(w + 1); c.style.setProperty('--h', w === 255 ? '0%' : '100%'); }
         c.style.setProperty('--c', cid ? colourOf(cid) : 'transparent');
       }
-      const hue = patch.get(`${sel}:${k + 1}`);
-      c.classList.toggle('fx', hue != null);
-      if (hue != null) c.style.setProperty('--fh', String(hue));
+      const fx = patch.get(`${sel}:${k + 1}`);
+      c.classList.toggle('fx', fx != null);
+      if (fx != null) c.style.setProperty('--fh', String(fx.hue));
     }
     slotInfo();
   }
@@ -98,7 +101,7 @@
     const el = $('#slot'); if (!el) return;
     const set = (k, v) => { const n = el.querySelector(`[data-k="${k}"]`); if (n && n.textContent !== v) { n.textContent = v; n.title = v; } };
     const k = hov >= 0 ? hov : pin;
-    if (k < 0) { set('address', '—'); set('level', '—'); set('source', 'HOVER AN ADDRESS'); return; }
+    if (k < 0) { set('address', '—'); set('level', '—'); set('source', 'HOVER AN ADDRESS'); set('fixture', '—'); return; }
     const addr = k + 1;
     let level = '—', source = '—';
     if (L) {
@@ -107,9 +110,15 @@
       level = w === 255 ? 'NO SOURCE' : `${Math.round(v * 100 / 255)}% · DMX ${v} · 0x${v.toString(16).toUpperCase().padStart(2, '0')} · PRI ${L.pr[k]}`;
       source = w === 255 ? 'NONE' : (s?.name || shortCid(cid));
     }
+    const fx = patch.get(`${sel}:${addr}`);
+    const fixture = fx
+      ? `${fx.label} · #${fx.id} · ${fx.start}–${fx.start + fx.span - 1}`
+      : 'UNPATCHED';
     set('address', String(addr));
     set('level', level);
     set('source', source);
+    set('fixture', fixture);
+    if (snap) feedbackTable();
   }
 
   // ---- tables ----
@@ -210,11 +219,40 @@
     ] }));
     liveTable($('#src'), 'all', [['SOURCE'], ['IP'], ['UNIVERSES'], ['DISCOVERY'], ['PKT/S', 'num'], ['PKTS', 'num'], ['SEQ ERR', 'num'], ['ON WIRE', 'st'], ['STATE', 'st'], ['LAST', 'num'], ['CID']], rows);
   }
+  // Design Book feedback table: live non-zero (or pinned) slots with reserved shell; updates cells in place.
+  function feedbackTable() {
+    const el = $('#fbtab'); if (!el) return;
+    const focus = hov >= 0 ? hov : pin;
+    const rows = [];
+    if (L) {
+      for (let k = 0; k < 512; k++) {
+        const w = L.wn[k], v = L.lv[k];
+        if (w === 255 || (view === 'lvl' && v === 0 && k !== focus)) continue;
+        const cid = w === 255 ? null : L.src[w];
+        const s = cid && snap?.sources.find(x => x.cid === cid);
+        const fx = patch.get(`${sel}:${k + 1}`);
+        const level = w === 255 ? '—' : (fmt === 'dec' ? String(v) : fmt === 'hex' ? v.toString(16).toUpperCase().padStart(2, '0') : `${Math.round(v * 100 / 255)}%`);
+        rows.push({
+          key: String(k + 1),
+          cls: k === focus ? 'pin' : (w === 255 ? 'off' : ''),
+          cells: [
+            num(k + 1),
+            cell(level, 'num'),
+            cell(esc(s?.name || (cid ? shortCid(cid) : '—'))),
+            cell(esc(fx ? `${fx.label} · #${fx.id}` : '—')),
+            num(w === 255 ? '—' : L.pr[k]),
+          ],
+        });
+        if (rows.length >= 64) break;
+      }
+    }
+    liveTable(el, 'fb', [['ADDR', 'num'], ['LEVEL', 'num'], ['SOURCE'], ['FIXTURE'], ['PRI', 'num']], rows);
+  }
   function render() {
     if (!snap) return;
     const pps = snap.universes.reduce((a, u) => a + u.pps, 0);
     $('#tot').innerHTML = `${snap.sources.filter(s => s.online).length} SRC · ${snap.universes.filter(u => u.live).length} UNIV LIVE · ${Math.round(pps)} PKT/S · ${snap.packets} PKTS${snap.bad ? ` · <span class="warn">${snap.bad} NOT E1.31</span>` : ''}${snap.listening ? '' : ' · <span class="bad">NOT LISTENING</span>'}${snap.lastError ? ` · <span class="bad">${esc(snap.lastError)}</span>` : ''}`;
-    universes(); uSources(); sources(); decode(); paint();
+    universes(); uSources(); sources(); decode(); paint(); feedbackTable();
   }
 
   // ---- feed ----

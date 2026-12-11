@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QLX Design Board · QLX app chrome</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1013;--panel:#151a20;--well:#101419;--tile:#1c242c;--line:#303a45;--text:#eff4f9;--dim:#a6b5c5;--quiet:#8192a5;--blue:#8dc4ff;--amber:#ffbd75;--green:#78ddbc;--red:#ffa298;--mono:ui-monospace,"Cascadia Mono",monospace;--sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--top-h:48px;--cmd-h:86px}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#080b0e;color:var(--text);font:15px/1.48 var(--sans)}
+a{color:inherit;text-underline-offset:3px}
+button,select{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.nav{max-width:1440px;margin:auto;padding:17px 38px;display:flex;justify-content:space-between;align-items:center;gap:14px;color:var(--dim);font:11px/1.4 var(--mono);letter-spacing:.1em}
+.nav b{color:var(--blue)}.nav a{margin-left:18px}
+.board{max-width:1440px;margin:0 auto 30px;padding:34px 38px 28px;background:var(--bg);border-block:1px solid var(--line)}
+.kicker,.tag,.micro,.caps{font:700 11px/1.35 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+.kicker{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border:1px solid var(--line);border-radius:4px;color:var(--dim);white-space:nowrap}.tag.good{color:var(--green)}.tag.warn{color:var(--amber)}.tag.stage{color:var(--blue)}
+h1,h2,h3,p,figure,dl,dd,table{margin:0}
+h1{font-size:clamp(34px,4.1vw,58px);letter-spacing:-.061em;line-height:1.04;font-weight:690;margin:9px 0 11px}
+h2{font-size:23px;letter-spacing:-.035em;line-height:1.17}
+h3{font-size:17px;line-height:1.2}
+.lede{font-size:17px;line-height:1.5;color:var(--dim);max-width:82ch}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:25px}
+.hero aside{flex:0 0 300px;border-left:1px solid var(--line);padding-left:15px;color:var(--dim);font:11px/1.6 var(--mono)}
+.hero aside strong{color:var(--text)}
+.section-label{display:flex;gap:12px;align-items:baseline;margin:27px 0 11px;flex-wrap:wrap}
+.section-label .micro{color:var(--quiet)}
+.check,.spec,.mock,.slot-card{border:1px solid var(--line);background:var(--panel);border-radius:7px;min-width:0;overflow:hidden}
+.check header{padding:11px 12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-bottom:1px solid var(--line)}
+.check header span{font:700 10px/1.35 var(--mono);color:var(--quiet);text-transform:uppercase}
+.check p,.panel-caption{padding:10px 12px;color:var(--dim);font-size:12px}
+.check p b,.panel-caption b{color:var(--text)}
+.evidence-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
+.evidence-grid .wide{grid-column:span 7}.evidence-grid .mid{grid-column:span 5}.evidence-grid .third{grid-column:span 4}
+.evidence-grid img{width:100%;display:block;background:var(--well);border-top:1px solid var(--line)}
+.evidence-grid .cmd img{object-fit:cover;max-height:92px}
+.slot-table{width:100%;border-collapse:collapse;font:12px/1.45 var(--mono)}
+.slot-table th,.slot-table td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.slot-table th{background:var(--well);color:var(--blue);font-size:10px;letter-spacing:.07em;text-transform:uppercase}
+.slot-table .shell{color:var(--amber)}.slot-table .page{color:var(--green)}
+.slot-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:16px}
+.shell-map{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:12px;display:grid;gap:6px}
+.shell-row{display:grid;gap:4px;padding:8px 10px;border:1px dashed var(--line);border-radius:5px;background:var(--well);min-height:44px}
+.shell-row b{display:block;font:700 10px/1.3 var(--mono);color:var(--blue);letter-spacing:.07em;margin-bottom:4px}
+.shell-row span{font:11px/1.45 var(--mono);color:var(--dim)}
+.shell-row.page-owned{border-color:#3f5a49;color:var(--green)}
+.shell-row.page-owned b{color:var(--green)}
+.shell-stack{display:grid;grid-template-rows:var(--top-h) minmax(120px,1fr) var(--cmd-h);height:min(420px,52vh);border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--well)}
+.shell-stack .top{background:#11161c;border-bottom:1px solid var(--line);padding:6px 8px;font:10px var(--mono);color:var(--dim)}
+.shell-stack .page{background:repeating-linear-gradient(0deg,transparent,transparent 11px,var(--line) 11px,var(--line) 12px);opacity:.35}
+.shell-stack .cmd{background:#0c0f12;border-top:1px solid var(--line);padding:6px 8px;font:10px var(--mono);color:var(--dim)}
+.shell-stack.phone{grid-template-rows:52px minmax(0,1fr)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.spec{padding:10px 12px;border-top:2px solid #4f657c;font-size:12px;color:var(--dim)}.spec b{display:block;color:var(--text);margin-bottom:3px}
+.break-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.break-grid article{padding:12px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.break-grid dt{font:700 11px/1.35 var(--mono);color:var(--amber);margin-bottom:6px}
+.break-grid dd{color:var(--dim);font-size:12px;display:grid;gap:6px}
+.foot{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--line);margin-top:17px;padding-top:12px;color:var(--dim);font:11px/1.55 var(--mono)}
+.foot span:first-child{max-width:70ch}
+/* proposal chrome (extends sacn top-menu study, different composition) */
+.nav-proposal{display:grid;gap:11px}
+.nav-proposal .mini-shells{display:grid;grid-template-columns:minmax(0,768px) minmax(0,390px);justify-content:space-between;align-items:start;gap:14px}
+.nav-proposal .nav-left{display:grid;gap:12px}
+.nav-demo{position:relative;display:grid;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.nav-demo.wide{margin-inline:-9px}
+.nav-demo-head{padding:9px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:5px}
+.nav-demo-head span{font:700 10px/1.35 var(--mono);color:var(--quiet);text-transform:uppercase}
+.chrome-top{display:grid;grid-template-columns:45px minmax(110px,1fr) max-content max-content;gap:5px;align-items:center;padding:6px;border-bottom:1px solid var(--line)}
+.chrome-top .mark{color:var(--blue);font:700 11px/1 var(--mono)}
+.chrome-top .show{color:var(--dim);font:700 11px/1.25 var(--mono);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-rail{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;padding:4px 6px;border-bottom:1px solid var(--line);min-height:28px;align-items:center}
+.stat-slot{flex:0 0 auto;min-width:0;max-width:9.5em;padding:2px 6px;border:1px solid var(--line);border-radius:3px;font:700 9px/1.35 var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-slot.on{color:var(--green);border-color:#3f6b52}.stat-slot.warn{color:var(--amber);border-color:#6f5a3f}
+.chrome-modes{display:grid;grid-template-columns:repeat(3,minmax(53px,1fr));gap:4px}
+.nav-action{display:grid;place-items:center;min-height:44px;min-width:44px;padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:var(--tile);color:var(--text);font:700 11px/1.15 var(--mono);white-space:nowrap;cursor:pointer}
+.nav-action[aria-current],.nav-action[aria-pressed=true]{border-color:#638dba;background:#1a3048;color:var(--blue)}
+.nav-action[aria-expanded=true]{border-color:#7c6347;color:var(--amber)}
+.view-rail{display:grid;grid-template-columns:minmax(72px,110px) minmax(0,1fr) max-content;min-height:57px;padding:6px;gap:5px;align-items:center;border-bottom:1px solid var(--line)}
+.crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11px/1.45 var(--mono);color:var(--amber)}
+.view-links{display:grid;grid-template-columns:repeat(var(--view-count,7),minmax(0,1fr));gap:4px}
+.view-links .nav-action{min-width:0}
+.cmd-proposal{border-top:1px solid var(--line);padding:6px;display:grid;gap:4px;background:#0b0e11}
+.cmd-info{display:grid;grid-template-columns:28ch minmax(0,1fr) 24ch 32ch;gap:6px;font:10px/1.3 var(--mono);color:var(--dim);min-height:18px}
+.cmd-info span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid transparent;padding:1px 3px;border-radius:2px}
+.cmd-info .res{text-align:right}
+.cmd-row{display:grid;grid-template-columns:10ch minmax(0,1fr) max-content max-content max-content;gap:4px;align-items:center}
+.cmd-row input,.cmd-row select{min-height:32px;border:1px solid var(--line);border-radius:4px;background:var(--well);color:var(--text);font:600 11px var(--mono);padding:0 6px}
+.nav-mini-content{padding:7px 10px;min-height:58px;background:var(--well);font:11px/1.45 var(--mono);color:var(--dim)}
+.mode-menu{position:absolute;z-index:2;top:calc(var(--nav-bottom, 196px) - 2px);right:6px;width:min(338px,calc(100% - 12px));max-height:280px;overflow:auto;background:var(--panel);border:1px solid #6f8092;border-radius:5px;padding:6px;display:grid;gap:5px}
+.mode-menu[hidden]{display:none}
+.mode-menu strong{display:block;color:var(--blue);font:700 11px/1.3 var(--mono);padding:3px 1px}
+.menu-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.nav-demo.phone .chrome-top{grid-template-columns:45px minmax(0,1fr) max-content}
+.nav-demo.phone .view-rail,.nav-demo.phone .cmd-proposal{display:none}
+.nav-demo.phone-diag .cmd-proposal{display:none}
+.nav-catalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.nav-catalog div{border-top:1px solid var(--line);padding-top:7px;font:11px/1.45 var(--mono);color:var(--dim)}
+.nav-catalog b{display:block;color:var(--text);margin-bottom:3px}
+@media(max-width:1050px){.slot-layout,.rules,.break-grid{grid-template-columns:1fr}.evidence-grid .wide,.evidence-grid .mid,.evidence-grid .third{grid-column:span 12}}
+@media(max-width:940px){.nav-proposal .mini-shells{grid-template-columns:1fr}.nav-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){.board{padding:24px 12px 20px}.nav{padding:12px}.hero{display:grid}.hero aside{margin:0;border:0;padding:0}.nav-demo.wide{display:none}.foot{display:grid}}
+@media print{.nav{display:none}.board{break-after:page;margin:0}.board:last-child{break-after:auto}}
+</style>
+<style>
+      .slot-scroll{min-width:0;max-width:100%;overflow:auto}
+      .chrome-top,.cmd-info,.cmd-row,.nav-demo,.nav-left{min-width:0}
+      .cmd-row input,.cmd-row select{min-width:0}
+      @media(max-width:600px){
+        .nav-demo.tablet .chrome-top{grid-template-columns:45px minmax(0,1fr) max-content}
+        .nav-demo.tablet .chrome-modes{grid-column:1/-1;grid-row:2}
+        .cmd-info{grid-template-columns:repeat(4,minmax(0,1fr))}
+        .view-links .nav-action>span{display:block;width:100%;overflow:hidden;text-overflow:ellipsis}
+        .view-links .nav-action{display:block;padding-inline:4px}
+      }
+    </style><style>
+.release-note{box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;
+  margin:0;padding:10px clamp(12px,3vw,26px);border-bottom:1px solid #536167;background:#121b1f;color:#e5ecee;
+  font:500 14px/1.5 system-ui,sans-serif}
+.release-note a{color:#ffcb86;text-decoration:underline;text-underline-offset:.2em;display:inline-flex;min-height:44px;align-items:center}
+.slot-layout,.page .contrast{min-width:0}
+.release-callout{padding:10px 12px;border:1px solid #42535a;border-radius:7px;margin:12px 0;color:#d4e4e6;background:#141e22}
+@media(max-width:600px){.review-nav,.top .anchors,.nav{position:static!important}}
+</style></head>
+<body><header class="release-note"><a href="./index.html">← Design Board Gallery</a><span>Release review copy · no connection to QLX live state</span></header>
+<nav class="nav" aria-label="Board sections"><b>QLX / APP CHROME</b><div><a href="#slots">02 Slots</a><a href="#proposal">03 Proposal</a></div></nav>
+<main><header class="board"><header class="hero"><div><div class="kicker">Release design review</div><h1>QLX app chrome</h1><p class="lede">Review shell ownership and responsive navigation. Historical screen captures and recorded Diagnostics content are intentionally omitted.</p></div></header></header>
+
+
+<article class="board" id="slots" aria-labelledby="slots-title">
+  <header class="hero">
+    <div><div class="kicker">02 / Slot contract</div><h2 id="slots-title">Shared shell vs page-owned</h2><p class="lede">Switching views replaces <code>#page</code> content, not chrome geometry. Page modules own boards, grids, and inspectors; shell owns cross-mode identity, access, live status, navigation, and the command adapter.</p></div>
+    <aside><strong>Preference</strong><br>Reserve space for changing labels and live values.<br>Stage monitor / read-only grids: no fake edit chrome.</aside>
+  </header>
+  <div class="slot-layout">
+    <div class="slot-scroll" tabindex="0" role="region" aria-label="Scrollable shell ownership table"><table class="slot-table" aria-label="Shell versus page ownership">
+      <thead><tr><th>Zone</th><th>Owner</th><th>Monitor</th><th>Tablet</th><th>Phone Stage</th></tr></thead>
+      <tbody>
+        <tr><td>QLX / About entry</td><td class="shell">Shell</td><td>Always</td><td>Always</td><td>Mark only</td></tr>
+        <tr><td>Show chip · vN · +pending</td><td class="shell">Shell</td><td>Fixed width chip</td><td>Same; ellipsis</td><td>Omitted</td></tr>
+        <tr><td>RUN / EDIT / SETUP</td><td class="shell">Shell</td><td>Segment</td><td>Segment</td><td>Hidden (intentional)</td></tr>
+        <tr><td>Mode view buttons + HELP</td><td class="shell">Shell</td><td>Full rail</td><td>Scroll + overflow proposal</td><td>Views overlay only (proposal)</td></tr>
+        <tr><td>LOCK · SAVE · Viewer</td><td class="shell">Shell</td><td>Mode-conditional</td><td>Tools menu</td><td>Not on Stage phone</td></tr>
+        <tr><td>ON AIR · WORK · PROG · M</td><td class="shell">Shell</td><td><code>#stat</code> chips</td><td>Reserved stat rail (proposal)</td><td>Page PROGRAM/NEXT tags</td></tr>
+        <tr><td>LINK · Diagnostics toggle</td><td class="shell">Shell</td><td>Always</td><td>Always</td><td>Always</td></tr>
+        <tr><td>Clock</td><td class="shell">Shell</td><td>Visible &gt;1100</td><td>Hidden</td><td>Hidden</td></tr>
+        <tr><td>Command info row</td><td class="shell">Shell</td><td>Fixed ch slots</td><td>Tap-to-toast whole row</td><td>Absent on phone Stage</td></tr>
+        <tr><td>Command input · CLEAR · ENTER</td><td class="shell">Shell</td><td>Full bar</td><td>Rides <code>--kb</code></td><td>Absent on phone Stage</td></tr>
+        <tr><td>Workspace / boards / grids</td><td class="page">Page</td><td><code>#page</code></td><td>Same height contract</td><td>Phone playback stack</td></tr>
+        <tr><td>Grid edit / record actions</td><td class="page">Adapter</td><td>Outside ChannelGrid</td><td>Same</td><td>N/A on Stage phone</td></tr>
+        <tr><td>Unlock / About / side trips</td><td class="page">Shell-hosted</td><td>Replaces <code>#page</code></td><td>Same</td><td>Diagnostics only</td></tr>
+      </tbody>
+    </table></div>
+    <div class="shell-map" aria-label="Vertical shell stack">
+      <div class="shell-stack" aria-hidden="true">
+        <div class="top">#top · identity · modes · views · stat · diagnostics · 48px</div>
+        <div class="page"></div>
+        <div class="cmd">#cmd · context row + command row · 86px · bottom: var(--kb)</div>
+      </div>
+      <div class="shell-stack phone" aria-hidden="true">
+        <div class="top">phone #top · 52px</div>
+        <div class="page"></div>
+      </div>
+      <p class="panel-caption"><b>Height contract:</b> <code>#page</code> height subtracts top + cmd + on-screen keyboard. Changing result text or stat chips must not change these totals.</p>
+    </div>
+  </div>
+  <div class="rules" style="margin-top:16px">
+    
+    <div class="spec"><b>02 / Fail closed on status</b>Reserve chip slots for ON AIR, WORK LIGHTS, PROG+LIVE, and link state. When a tag is off, keep ghost or fixed-width placeholder so board buttons do not shift (phone tags already grid 3-up).</div>
+    <div class="spec"><b>03 / Command adapter</b>Buttons and typed lines share one parser; feedback lands in <code>#cmdres</code> and toasts. Page-owned grids route intents out-of-band (shared channel contract), not via fake disabled controls on read-only surfaces.</div>
+  </div>
+</article>
+
+<article class="board" id="proposal" aria-labelledby="prop-title">
+  <header class="hero">
+    <div><div class="kicker">03 / Responsive proposal</div><h2 id="prop-title">Same routes, stable workspace</h2><p class="lede">Design proposal for stable monitor, tablet and phone shell geometry. The sample workspaces and status slots below are local mockups, not current app behavior.</p></div>
+    <aside><strong>Breakpoints</strong><br>Monitor ≥1200 full rails<br>Tablet 600–1199 overflow menus<br>Phone ≤599 Stage shell + overlays</aside>
+  </header>
+
+  <div class="section-label" id="responsive-top-menu"><h2>Chrome layouts (interactive)</h2><span class="micro">Fixed top + cmd; view content swaps below</span></div>
+  <div class="nav-proposal">
+    <div class="nav-demo wide" data-nav="wide"></div>
+    <div class="mini-shells">
+      <div class="nav-left">
+        <div class="nav-demo tablet" data-nav="tablet"></div>
+        <div class="nav-demo phone phone-diag" data-nav="phone-diag"></div>
+      </div>
+      <div class="nav-demo phone" data-nav="phone"></div>
+    </div>
+    <div class="nav-catalog" aria-label="All destinations">
+      <div><b>RUN</b>Playback · Stage · Deck</div>
+      <div><b>EDIT</b>Programmer · Library · Groups · Palettes · Stage</div>
+      <div><b>SETUP</b>Config · Triggers · TSL · Patch · Kiosks · Decks · Show</div>
+      <div><b>DIAGNOSTICS (EVERY MODE)</b>Overview · sACN · Trigger Log</div>
+    </div>
+    <p class="panel-caption">Access and locking are illustrated conceptually; this board does not open a QLX route, grant access or issue a command.</p>
+    <p class="panel-caption"><b>Added vs prior nav-only study:</b> second-row <em>stat rail</em> with fixed slots; command strip always shown on monitor/tablet with immutable column widths; phone Stage keeps playback page + Views/Tools overlays — not the Patch grid phone adapter.</p>
+  </div>
+
+  <div class="section-label"><h2>Breakpoint behaviors</h2></div>
+  <dl class="break-grid">
+    <article><dt>Monitor ≥1200</dt><dd>All mode views visible where they fit; stat rail shows AIR / WORK / PROG / LINK / clock; full cmd info row; whole-show pages hide space select only.</dd></article>
+    <article><dt>Tablet 600–1199</dt><dd>Three quick views + Views ▾ + Tools ▾; horizontal scroll remains fallback but overflow is primary; cmd bar padding tightened; touch 44 px; cmd info tappable for full text.</dd></article>
+    <article><dt>Phone ≤599</dt><dd><code>body.phone</code> shell: space + link + optional Tools; intentional Stage playback only; complete route catalog via Views overlay; Diagnostics tab strip inside page slot; no command bar on Stage phone.</dd></article>
+  </dl>
+
+  
+</article>
+</main>
+<script>
+(() => {
+  const views = {
+    Run: ['Playback', 'Stage', 'Deck'],
+    Edit: ['Programmer', 'Library', 'Groups', 'Palettes', 'Stage'],
+    Setup: ['Config', 'Triggers', 'TSL', 'Patch', 'Kiosks', 'Decks', 'Show'],
+    Diagnostics: ['Overview', 'sACN', 'Trigger Log']
+  };
+  const statDemo = (mode, view) => {
+    const air = view === 'Playback' ? 'ON AIR STAGE' : '';
+    const prog = mode === 'Edit' ? 'PROG 12' : '';
+    const link = 'LINK';
+    return [
+      ['air', air || '— ON AIR', !!air],
+      ['work', '— WORK', false],
+      ['prog', prog || '— PROG', !!prog],
+      ['link', link, true]
+    ];
+  };
+  document.querySelectorAll('[data-nav]').forEach(shell => {
+    const kind = shell.dataset.nav;
+    const phone = kind.startsWith('phone');
+    const diag = kind === 'phone-diag';
+    const tablet = kind === 'tablet';
+    const state = {
+      mode: tablet ? 'Edit' : diag ? 'Run' : 'Setup',
+      view: tablet ? 'Library' : diag ? 'sACN' : 'Patch',
+      diagnostic: diag,
+      menu: diag ? 'diag' : phone ? 'views' : '',
+      unlocked: !phone,
+      returnButton: null,
+      layer: tablet ? 'PROGRAMMER' : 'MANUAL',
+      sel: tablet ? 'CH 101 THRU 110' : '',
+      res: 'OK'
+    };
+    shell.innerHTML = `
+      <header class="nav-demo-head"><h3>${({ wide: 'Monitor · 1440 px', tablet: 'Tablet · 768 px', phone: 'Phone · 390 px Stage', 'phone-diag': 'Phone · Diagnostics' })[kind]}</h3><span>${({ wide: 'Full views + stat rail + cmd', tablet: 'Quick views + overflow', phone: 'Stage shell · overlays', 'phone-diag': 'Read-only demo' })[kind]}</span></header>
+      <div class="chrome-top">
+        <span class="mark">QLX</span><span class="show">DEMO SHOW · v3</span>
+        ${phone ? '' : `<div class="chrome-modes" role="group" aria-label="Modes"><button type="button" class="nav-action" data-mode="Run">Run</button><button type="button" class="nav-action" data-mode="Edit">Edit</button><button type="button" class="nav-action" data-mode="Setup">Setup</button></div>`}
+        <button type="button" class="nav-action chrome-diag" data-menu="diag"><span>● ${phone ? 'Diag' : 'Diagnostics'}</span></button>
+        ${phone ? '<button type="button" class="nav-action" data-menu="tools">Tools</button><button type="button" class="nav-action" data-menu="views">Views ▾</button>' : ''}
+      </div>
+      ${phone ? '' : `<div class="stat-rail" data-stat></div>`}
+      ${phone ? '' : `<div class="view-rail">
+        <span class="crumb" aria-live="polite"></span><div class="view-links" role="group" aria-label="Quick views"></div>
+        <div class="nav-tools"><button type="button" class="nav-action" data-menu="views">Views ▾</button> <button type="button" class="nav-action" data-menu="tools">Tools</button></div>
+      </div>`}
+      <div class="nav-mini-content" aria-label="Workspace reference">${phone ? 'Page-owned: PROGRAM · NEXT · look grid · TAKE row (fixed sticky bottom).' : 'Page-owned workspace begins below this line — geometry unchanged when menus open.'}</div>
+      ${phone ? '' : `<div class="cmd-proposal" aria-label="Shared command strip">
+        <div class="cmd-info"><span data-layer></span><span data-sel></span><span>HINT</span><span class="res" data-res></span></div>
+        <div class="cmd-row"><select aria-label="Space"><option>STAGE</option></select><input aria-label="Command" value="COMMAND" /><button type="button">CLEAR</button><button type="button">ENTER</button><button type="button">F1</button></div>
+      </div>`}
+      <div class="mode-menu" id="menu-${kind}" hidden></div>`;
+    const controls = shell.querySelector('.view-links');
+    const menu = shell.querySelector('.mode-menu');
+    let quickKey = '';
+    function renderMenu(focus = false) {
+      const location = state.diagnostic ? 'Diagnostics' : state.mode;
+      const crumb = shell.querySelector('.crumb');
+      if (crumb) crumb.textContent = `${location} / ${state.view}`;
+      shell.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+      const options = views[location];
+      const quick = tablet ? (state.mode === 'Setup' && !state.diagnostic ? ['Config', 'Patch', 'Show'] : options.slice(0, 3)) : options;
+      const nextKey = quick.join('|');
+      if (controls && nextKey !== quickKey) {
+        quickKey = nextKey;
+        controls.innerHTML = quick.map(v => `<button type="button" class="nav-action" data-view="${v}"><span>${v}</span></button>`).join('');
+      }
+      if (controls) {
+        controls.style.setProperty('--view-count', kind === 'wide' ? 7 : 3);
+        controls.querySelectorAll('[data-view]').forEach(b => {
+          if (b.dataset.view === state.view) b.setAttribute('aria-current', 'page');
+          else b.removeAttribute('aria-current');
+        });
+      }
+      const stat = shell.querySelector('[data-stat]');
+      if (stat) {
+        stat.innerHTML = statDemo(state.mode, state.view).map(([k, t, on]) => `<span class="stat-slot${on ? ' on' : ''}${k === 'work' ? ' warn' : ''}">${t}</span>`).join('');
+      }
+      const layer = shell.querySelector('[data-layer]');
+      const sel = shell.querySelector('[data-sel]');
+      const res = shell.querySelector('[data-res]');
+      if (layer) layer.textContent = `${state.mode.toUpperCase()} · ${state.layer}`;
+      if (sel) sel.textContent = state.sel ? `· SELECTED ${state.sel}` : '';
+      if (res) res.textContent = state.res;
+      shell.querySelectorAll('[data-menu]').forEach(b => {
+        b.setAttribute('aria-expanded', String(b.dataset.menu === state.menu));
+        b.setAttribute('aria-controls', menu.id);
+      });
+      const rail = shell.querySelector('.view-rail');
+      if (rail) shell.style.setProperty('--nav-bottom', `${rail.offsetTop + rail.offsetHeight}px`);
+      menu.hidden = !state.menu;
+      if (!state.menu) return;
+      const picker = state.menu === 'diag' ? views.Diagnostics : state.menu === 'tools'
+        ? ['About', 'Help', 'Viewer*', ...(state.mode === 'Run' ? [] : ['Save']), ...(state.mode === 'Setup' ? [(state.unlocked ? 'Lock' : 'Demo unlock')] : [])]
+        : options;
+      const gated = state.mode === 'Setup' && !state.diagnostic && !state.unlocked;
+      const heading = state.menu === 'diag' ? 'DIAGNOSTICS (MOCK)' : state.menu === 'tools' ? 'TOOLS' : `${location.toUpperCase()} VIEWS${gated ? ' · PIN REQUIRED' : ''}`;
+      menu.innerHTML = `<strong>${heading}</strong><div class="menu-items">${picker.map(v => `<button type="button" class="nav-action" data-destination="${v}" ${v === state.view ? 'aria-current="page"' : ''}>${v}</button>`).join('')}</div>`;
+      if (focus) (menu.querySelector('[aria-current]') ?? menu.querySelector('button'))?.focus({ preventScroll: true });
+    }
+    function close() {
+      state.menu = '';
+      renderMenu();
+      state.returnButton?.focus({ preventScroll: true });
+      state.returnButton = null;
+    }
+    shell.addEventListener('keydown', e => { if (e.key === 'Escape' && state.menu) { e.preventDefault(); close(); } });
+    shell.addEventListener('click', e => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const d = button.dataset;
+      if (d.mode) {
+        state.mode = d.mode; state.diagnostic = false;
+        state.view = ({ Run: 'Playback', Edit: 'Programmer', Setup: 'Patch' })[d.mode];
+        state.layer = d.mode === 'Edit' ? 'PROGRAMMER' : 'MANUAL';
+        state.sel = d.mode === 'Edit' ? 'CH 101 THRU 110' : '';
+        if (state.menu === 'views') renderMenu();
+        else { state.menu = ''; renderMenu(); }
+      } else if (d.menu) {
+        if (state.menu === d.menu) { close(); return; }
+        state.returnButton = button; state.menu = d.menu; renderMenu(true);
+      } else if (d.view || d.destination) {
+        const view = d.view || d.destination;
+        if (state.menu === 'tools') {
+          if (view === 'Lock') state.unlocked = false;
+          else if (view === 'Demo unlock') state.unlocked = true;
+        } else {
+          if (state.menu === 'diag') state.diagnostic = true;
+          state.view = view;
+        }
+        close();
+      }
+    });
+    renderMenu();
+  });
+})();
+</script>
+
+</body></html>

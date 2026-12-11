@@ -27,7 +27,30 @@ export function parseTarget(s) {
   return t;
 }
 
-const fixWord = id => (/^\d+$/.test(id) ? `CH ${id}` : `FIX ${id}`);
+export const channelIdNumber = id => /^(?:0|[1-9]\d*)$/.test(id) && Number.isSafeInteger(+id) ? +id : null;
+const fixWord = id => channelIdNumber(id) == null ? `FIX ${id}` : `CH ${id}`;
+
+// Compact only ascending, truly contiguous IDs in a single space. Legacy ranges also match padded numeric
+// aliases; don't generate a range that could add one of those to an otherwise exact fixture selection.
+export function compactFixtureTargets(show, ids) {
+  const aliases = new Set(Object.keys(show.fixtures)
+    .filter(id => /^\d+$/.test(id) && channelIdNumber(id) == null).map(Number));
+  const targets = [];
+  for (let start = 0; start < ids.length;) {
+    const id = ids[start], first = channelIdNumber(id), space = show.fixtures[id]?.space;
+    let end = start + 1;
+    if (first != null && !aliases.has(first) && space != null) {
+      while (end < ids.length) {
+        const next = channelIdNumber(ids[end]);
+        if (next !== first + (end - start) || aliases.has(next) || show.fixtures[ids[end]]?.space !== space) break;
+        end++;
+      }
+    }
+    targets.push(end > start + 1 ? `range:${id}-${ids[end - 1]}` : `fix:${id}`);
+    start = end;
+  }
+  return targets;
+}
 // How a target reads on the command line (errors and the echo use the same words).
 export function targetText(show, s) {
   const t = parseTarget(s);

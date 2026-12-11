@@ -5,7 +5,8 @@
 // Tap a fixture to select it. Ctrl toggles, Shift selects through from the last tap. ONE, ADD and THRU match those.
 (() => {
   const Q = window.QLX, { h, $ } = Q;
-  let view = Q.store.get('qlx.stage.view') || 'stage', look = null, timer = null, prev = null;
+  let view = Q.store.get('qlx.stage.view') || 'stage', look = null, timer = null, prev = null, pending = null;
+  const previewKey = S => JSON.stringify([S?.id, look, Q.show?.seq]);
 
   function layout(S) {
     const n = S.fixtures.length, cols = Math.max(4, Math.ceil(Math.sqrt(n * 1.8)));
@@ -32,19 +33,29 @@
   }
   function paint() {
     const S = Q.spaceOf(), map = $('#smap'); if (!S || !map) return;
-    const sw = view === 'next' ? prev : Q.levels[S.id], sel = selectedIds();
+    const sw = view === 'next' ? (prev?.key === previewKey(S) ? prev.frame : null) : Q.levels[S.id];
+    const before = view === 'next' ? sw?.program : Q.priorLevels[S.id], sel = selectedIds();
     S.fixtures.forEach((id, k) => {
       const el = map.children[k]; if (!el) return;
-      const i = sw?.i[k] ?? 0, c = sw?.c[k] || '#e8e8e8';
+      const i = sw?.i[k], c = sw?.c[k] || '#e8e8e8';
       el.classList.toggle('sel', sel.has(id));
-      el.style.setProperty('--c', c); el.style.setProperty('--a', String(0.1 + 0.9 * i / 100));
-      el.querySelector('em').textContent = sw ? `${i}` : '';
+      el.style.setProperty('--c', c); el.style.setProperty('--a', String(0.1 + 0.9 * (i ?? 0) / 100));
+      Q.paintIntensity(el.querySelector('em'), Number.isFinite(i) ? String(i) : '',
+        Q.hasIntensity(id) ? Q.intensityDirection(before?.i[k], i) : '');
     });
   }
   async function fetchNext() {
     const S = Q.spaceOf(); if (view !== 'next' || !S) return;
-    const r = await Q.call('GET', `/api/preview?space=${encodeURIComponent(S.id)}&look=${encodeURIComponent(look || '')}`);
-    prev = r.ok ? r : null; paint();
+    const key = previewKey(S);
+    if (pending?.key === key) return;
+    const request = { key };
+    pending = request;
+    const r = await Q.call('GET', `/api/preview?space=${encodeURIComponent(S.id)}&look=${encodeURIComponent(look || '')}`).catch(() => null);
+    if (pending !== request) return;
+    pending = null;
+    if (Q.page !== 'stage' || view !== 'next' || previewKey(Q.spaceOf()) !== key) return;
+    prev = r?.ok ? { key, frame: r } : null;
+    paint();
   }
 
   Q.addPage('stage', {
@@ -52,12 +63,13 @@
       root.append(h('div', { class: 'pad stage' }, h('div', { class: 'row', id: 'sbar' }), h('div', { class: 'smap', id: 'smap' })));
       clearInterval(timer); timer = setInterval(fetchNext, 400);
     },
-    leave() { clearInterval(timer); },
+    leave() { clearInterval(timer); pending = prev = null; },
     render() {
       const S = Q.spaceOf(); if (!S) return;
       Q.wantLevels(view === 'next' ? [] : [S.id], view === 'stage');
       const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === S.id);
       if (look && Q.show.looks[look]?.space !== S.id) look = null;
+      if (view === 'next' && prev?.key !== previewKey(S)) fetchNext();
       // Only rebuild the bar when what it shows changes, never on a level tick (it holds two dropdowns).
       const bar = $('#sbar'), sig = `${S.id}|${view}|${look}|${Q.show.seq}|${Q.selMode}`;
       if (bar.dataset.sig === sig) { paint(); return; }
@@ -67,8 +79,14 @@
         h('span', { class: 'hd' }, 'STAGE'),
         h('select', { onchange: e => Q.setSpace(e.target.value) }, Q.show.spaces.map(x => h('option', { value: x.id, selected: x.id === S.id }, x.name.toUpperCase()))),
         h('div', { class: 'seg' }, [['live', 'PROGRAM', 'What is on program'], ['stage', 'STAGE', 'Program plus programmer'], ['next', 'NEXT', 'Look preview after TAKE']].map(([id, l, t]) =>
-          h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => { view = id; Q.store.set('qlx.stage.view', id); Q.render(); fetchNext(); } }, l))),
-        view === 'next' ? h('select', { onchange: e => { look = e.target.value || null; fetchNext(); } },
+          h('button', { class: view === id ? 'sel' : '', title: t, onclick: () => {
+            if (view === id) return;
+            view = id; pending = prev = null; Q.store.set('qlx.stage.view', id);
+            Q.feedback(`STAGE VIEW · ${l}`); Q.render();
+          } }, l))),
+        view === 'next' ? h('select', { onchange: e => {
+          look = e.target.value || null; Q.feedback(`STAGE PREVIEW · ${Q.name('look', look)}`); paint(); Q.render();
+        } },
           h('option', { value: '' }, 'HOME'), looks.map(([id, L]) => h('option', { value: id, selected: id === look }, L.name.toUpperCase()))) : null,
         view === 'next' ? h('button', { class: look ? 'on' : '', disabled: !look, onclick: () => look && Q.send({ op: 'fire', look }) }, 'TAKE') : null,
         Q.selModes(),

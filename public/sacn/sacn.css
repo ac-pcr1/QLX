@@ -42,16 +42,21 @@ main{padding:12px 14px;overflow:auto}
 #grid i.fx{box-shadow:inset 0 1px 0 hsl(var(--fh, 210) 16% 42%)}
 #grid i.hov,#grid i.pin{box-shadow:inset 0 0 0 1px var(--tx)}
 #grid i.fx.hov,#grid i.fx.pin{box-shadow:inset 0 1px 0 hsl(var(--fh, 210) 16% 42%),inset 0 0 0 1px var(--tx)}
-.slotcard{display:grid;grid-template-columns:8.5rem minmax(0,1fr);grid-template-rows:repeat(3,1.35em);gap:0 12px;align-items:center;height:calc(3 * 1.35em + 16px);margin:0 0 10px;padding:8px 12px;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
+.slotcard{display:grid;grid-template-columns:8.5rem minmax(0,1fr);grid-template-rows:repeat(4,1.35em);gap:0 12px;align-items:center;height:calc(4 * 1.35em + 16px);margin:0 0 10px;padding:8px 12px;overflow:hidden;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
 .slotcard .k{color:var(--dim);letter-spacing:.08em}
 .slotcard .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Reserved table shells keep neighbouring layout steady while live rows update. */
+.tblwrap{min-height:132px;border:1px solid var(--ln);border-radius:4px;background:var(--p1);overflow:auto}
+#fbtwrap{min-height:176px}
+#usrcwrap,#srcwrap{min-height:148px}
 table.t{width:100%;border-collapse:collapse;font:12px var(--mono);font-variant-numeric:tabular-nums}
 table.t .num{width:8ch;text-align:right;font-variant-numeric:tabular-nums}
 table.t .st{width:9ch}
-table.t th{font:600 10px var(--mono);letter-spacing:.08em;color:var(--dim);text-align:left;padding:4px 8px;border-bottom:1px solid var(--ln)}
+table.t th{font:600 10px var(--mono);letter-spacing:.08em;color:var(--dim);text-align:left;padding:4px 8px;border-bottom:1px solid var(--ln);position:sticky;top:0;background:var(--p1);z-index:1}
 table.t td{padding:5px 8px;border-bottom:1px solid var(--p2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.t td.cid{font-size:10px;color:var(--dim)}
 table.t tr.off td{color:var(--mut)}
+table.t tr.pin td{box-shadow:inset 2px 0 0 var(--sel)}
 .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
 @media (max-width:760px){#wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr}#ulist{max-height:34vh;border-right:0;border-bottom:1px solid var(--ln)}#grid{grid-template-columns:repeat(16,minmax(0,1fr))}}
 .sacn-embed{display:flex;flex-direction:column}

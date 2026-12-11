@@ -10,14 +10,14 @@
 //   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
 //   item      := CH n [THRU n | THRU THRU] | n [THRU n | TT] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
-//   level     := n | +n | -n | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
+//   level     := n | +n | -n | +n% | -n% | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
-//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | COPY object TO name | LABEL object text | HELP [topic]
+//   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | DELETE CHANNEL ref | COPY object TO name | LABEL object text | HELP [topic]
 //              | HOME (PROFILE type | FIX id) param (value | DEFAULT)      the home palette's setpoints
 //   field     := LOOK: TIME t | DELAY t | TAG word... | LABEL text (last)
 //                OVERLAY: PRIORITY n | LTP | HTP | IN t | OUT t | EXCLUSIVE [name] | HIT [hold]
@@ -46,6 +46,7 @@ import { libraryNumberOk, libraryNumberText } from '../library-numbers.js';
 const PARAM_WORDS = new Set(PARAMS.filter(p => p !== 'intensity' && p !== 'x' && p !== 'y').map(p => p.toUpperCase()));
 const NUM = /^(\d+(\.\d*)?|\.\d+)$/;
 const SIGNED = /^[+-](\d+(\.\d*)?|\.\d+)$/;
+const SIGNED_PERCENT = /^[+-](\d+(\.\d*)?|\.\d+)%$/;
 const RANGE = /^(\d+)-(\d+)$/;
 const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -74,7 +75,7 @@ export function tokenize(line) {
     w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
     // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
-    // A sign before a digit keeps its meaning: AT +10 / -10 is relative, 101-110 is a range.
+    // A sign before a digit keeps its meaning: AT +10 / -10 nudges by points, 101-110 is a range.
     // It may end with the Label key and the label glued on (G999LTEST, 101L): that tail stays one word, for the parser.
     const all = [...w.matchAll(/\d+(?:\.\d+)?|[A-Za-z]+|@|\+|-(?=[A-Za-z])/g)];
     const last = all[all.length - 1]?.[0] ?? '';
@@ -90,7 +91,9 @@ export function tokenize(line) {
       if (tail) { push(tail[0], a + tail.index, b); if (/^l$/i.test(tail[0])) names = true; }
       continue;
     }
-    if (/^@./.test(w)) { push('@', a, a + 1); w = w.slice(1); a += 1; }
+    if (/^@./.test(w) || (/^a/i.test(w) && SIGNED_PERCENT.test(w.slice(1)))) {
+      push(w[0], a, a + 1); w = w.slice(1); a += 1;
+    }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
     if (/^TT$/i.test(w)) { push('THRU', a, b); push('THRU', a, b); continue; }
     push(w, a, b);
@@ -112,7 +115,7 @@ function findIn(section, ref, { byNumber, extra } = {}) {
   if (ref == null) return null;
   const list = Object.values(section || {});
   if (byNumber && NUM.test(ref)) { const n = +ref; const hit = list.find(o => byNumber(o) && o.number === n); if (hit) return hit.id; }
-  if (section?.[ref]) return ref;
+  if (section && Object.hasOwn(section, ref)) return ref;
   const lo = String(ref).toLowerCase();
   const byId = list.find(o => o.id.toLowerCase() === lo);
   if (byId) return byId.id;
@@ -203,6 +206,10 @@ export function parse(line, ctx, show) {
       if (u === 'OUT') return 0;
       if (tok != null && NUM.test(tok)) { const v = +tok; if (v > 100) fail(`BAD LEVEL ${tok}`); return v; }
       if (allowRel && tok != null && SIGNED.test(tok)) return { rel: +tok };
+      if (allowRel && SIGNED_PERCENT.test(tok)) {
+        const percent = Number(tok.slice(0, -1));
+        if (Number.isFinite(percent)) return { relPercent: percent || 0 };
+      }
       fail(`BAD LEVEL ${tok == null ? '' : tok.toUpperCase()}`.trim());
     };
     const time = tok => {
@@ -216,6 +223,21 @@ export function parse(line, ctx, show) {
     const allOr = () => (pw() === 'ALL' ? (next(), 'all') : space);
     const onOff = () => { if (pw() === 'OFF') { next(); return false; } if (pw() === 'ON') next(); return true; };
     const done = () => { if (!end()) fail(`BAD WORD ${peek().toUpperCase()}`); };
+    const channelIn = (sp, ref, scopedDelete = false) => {
+      if (ref == null) fail('CHANNEL NEEDS A NUMBER OR NAME');
+      const fixtures = show.spaces[sp].fixtures;
+      if (Object.hasOwn(show.fixtures, ref) && show.fixtures[ref].space !== sp) fail(`NO CHANNEL ${ref} IN ${sp.toUpperCase()}`);
+      const byId = fixtures.find(id => id.toLowerCase() === ref.toLowerCase());
+      if (byId) return byId;
+      const named = fixtures.filter(id => norm(show.fixtures[id].label) === norm(ref));
+      if (!scopedDelete && named.length) return named[0]; // Preserve explicit commands' name resolution.
+      // Fixtures imported without a channel number display their patch address. Never guess if it is shared.
+      const byAddress = NUM.test(ref) ? fixtures.filter(id => !NUM.test(id) && show.fixtures[id].address === +ref) : [];
+      const matches = byAddress.length ? byAddress : named;
+      if (matches.length > 1) fail(`AMBIGUOUS CHANNEL ${ref} · USE FIXTURE ID`);
+      if (matches.length) return matches[0];
+      fail(`NO CHANNEL ${ref} IN ${sp.toUpperCase()}`);
+    };
 
     // An object: LOOK x, OVERLAY x, CP n, IP n, PR n, PALETTE x, GROUP n|x. `create` lets a new one through.
     const object = (create = false) => {
@@ -357,7 +379,17 @@ export function parse(line, ctx, show) {
       return out([{ op: 'clear', space, layer: l }]);
     }
     if (w === 'DELETE') {
-      next(); const o = object(); if (!o) fail('DELETE WHAT'); done();
+      next();
+      if (pw() === 'CH') {
+        next();
+        const { kind, id } = ctx.open || {};
+        const item = (kind === 'look' || kind === 'overlay') && show[SECT[kind]][id];
+        if (ctx.mode !== 'edit' || !item || item.space !== space || space !== ctx.space) fail('OPEN A LOOK OR OVERLAY IN THIS SPACE FIRST');
+        const fixture = channelIn(space, next(), true);
+        done();
+        return { ...out([{ op: 'lookchannel', kind, id, space, fixture, level: null }]), contextualDelete: true };
+      }
+      const o = object(); if (!o) fail('DELETE WHAT'); done();
       return out([{ op: 'delete', kind: o.kind, id: o.id }]);
     }
     // COPY x TO name | n, MOVE x TO n (a palette, group or look to another number; REPLACE overwrites one there).
@@ -422,9 +454,7 @@ export function parse(line, ctx, show) {
       }
       if (w !== 'FX' && peek()?.toUpperCase() === 'CHANNEL') {
         next();
-        const ref = next(), fixture = Object.hasOwn(show.fixtures, ref) ? ref
-          : findIn(Object.fromEntries(show.spaces[sp].fixtures.map(id => [id, show.fixtures[id]])), ref, { extra: F => F.label });
-        if (!fixture || show.fixtures[fixture].space !== sp) fail(`NO CHANNEL ${ref ?? ''} IN ${sp.toUpperCase()}`.trim());
+        const fixture = channelIn(sp, next());
         const action = pw();
         if (action !== 'AT' && action !== 'REMOVE') fail('CHANNEL NEEDS AT OR REMOVE');
         next();
@@ -558,7 +588,7 @@ export function parse(line, ctx, show) {
         next(); lastType = 'ch';
         const a = next();
         if (a == null) fail('FIX WHAT');
-        if (/^\d+$/.test(a)) item = numberItem(a);
+        if (/^\d+$/.test(a)) item = pw() !== 'THRU' && Object.hasOwn(show.fixtures, a) ? `fix:${a}` : numberItem(a);
         else { const id = findFixture(show, a); if (!id) fail(`NO FIX ${a.toUpperCase()}`); item = `fix:${id}`; }
       } else if (k === 'GROUP') {
         next(); lastType = 'group';

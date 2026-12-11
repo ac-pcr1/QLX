@@ -54,7 +54,7 @@ test('the PALETTES page opens the detail and edits with palvalue', async () => {
   const edit = await (await fetch(base + '/look/edit.js')).text(), css = await (await fetch(base + '/look/look.css')).text();
   assert.match(edit, /\/api\/preset\?id=/);
   assert.match(edit, /op: 'palvalue'/);
-  assert.match(edit, /if \(selectedFixtures\(\)\.size\) Q\.line\(palRef\(id\)\); else Q\.render\(\);/, 'a tap applies only with fixtures selected');
+  assert.match(edit, /if \(selectedFixtures\(\)\.size\) Q\.line\(palRef\(id\)\);\s*else \{ if \(changed\) Q\.feedback\(`INSPECT PALETTE/, 'a tap without fixtures only inspects the palette');
   assert.match(css, /\.palsplit\.open\{display:grid/);
 });
 

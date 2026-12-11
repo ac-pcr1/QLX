@@ -38,6 +38,7 @@ import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
 import { deckProblems } from './deck.js';
 import { fillLibraryNumbers, libraryNumberOk } from './library-numbers.js';
+import { compileTalent, compileTalentPositions } from './talent.js';
 
 export const SHOW_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -103,7 +104,7 @@ export function compileShow(raw) {
   const err = m => errors.push(m), warn = m => warnings.push(m);
   const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
     showKind: null, location: null,
-    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} } };
+    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} }, talent: {} };
   if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
   // Optional show meta (SETUP > SHOW). Unknown kinds stay as text so older files and hand edits still load.
@@ -158,9 +159,11 @@ export function compileShow(raw) {
     if (tsl) err(`Space ${id}: tsl ${tsl}`);
     show.spaces[id] = { id, name: s.name || id, universes: unis, sync: s.sync ?? null, fade: { intensity: 3, color: 3, other: 3, delay: 0, ...(s.fade || {}) },
       backFade: num(s.backFade) && s.backFade >= 0 ? s.backFade : 2, manualOnTake: s.manualOnTake ?? 'clear', tsl: isObj(s.tsl) ? { ...s.tsl } : null, fixtures: [], home: [], safe: [], homePalette: null, _rawPalette: s.homePalette ?? raw.homePalette ?? null,
-      _rawHome: s.home || {}, _rawSafe: s.safe || {} };
+      _rawHome: s.home || {}, _rawSafe: s.safe || {}, talentPositions: compileTalentPositions(s, err, id) };
   });
   if (!Object.keys(show.spaces).length) err('No spaces');
+
+  show.talent = compileTalent(raw, err);
 
   // Profiles
   const modes = {};
@@ -300,9 +303,9 @@ export function compileShow(raw) {
     if (num(v) && (v < lo || v > hi)) warn(`${where}: ${v} is outside ${lo}..${hi} and will be clamped`);
   }
 
-  // Compile a "set" block into entries [{ f, p, v }] (v: number or { preset }), group entries first so a fixture
-  // named on its own wins over a group it is in.
-  function compileSet(set, spaceId, where, excluded) {
+  // Compile a "set" block into entries [{ f, p, v }], group entries first so LTP fixture values win.
+  // Library entries also carry the authoring target for the per-attribute inspector.
+  function compileSet(set, spaceId, where, excluded, withSource = false, intensityOverrides) {
     const groupE = [], fixE = [];
     if (set == null) return [];
     if (!isObj(set)) { err(`${where}: set must be { target: { param: value } }`); return []; }
@@ -310,13 +313,15 @@ export function compileShow(raw) {
       const fx = targetFixtures(t, where);
       if (!fx) continue;
       const out = show.fixtures[t] ? fixE : groupE;
+      const source = withSource ? { source: { kind: out === fixE ? 'fixture' : 'group', id: t } } : {};
       const wrong = fx.filter(f => show.fixtures[f].space !== spaceId);
       if (wrong.length) err(`${where}: ${t} includes ${wrong.join(', ')}, which ${wrong.length > 1 ? 'are' : 'is'} not in space ${spaceId}`);
       const inSpace = fx.filter(f => show.fixtures[f].space === spaceId && (out === fixE || !excluded?.has(f)));
+      const keeps = (f, p) => out === fixE || p !== 'intensity' || !intensityOverrides?.has(f);
       if (isObj(ps) && typeof ps.preset === 'string' && Object.keys(ps).length === 1) {
         const P = show.presets[ps.preset];
         if (!P) { err(`${where}, ${t}: no preset "${ps.preset}"`); continue; }
-        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) out.push({ f, p, v: { preset: ps.preset } });
+        for (const f of inSpace) for (const p of Object.keys(P.values[f] || {})) if (keeps(f, p)) out.push({ f, p, v: { preset: ps.preset }, ...source });
         if (inSpace.length && !inSpace.some(f => P.values[f])) warn(`${where}, ${t}: preset ${ps.preset} holds nothing for these fixtures`);
         continue;
       }
@@ -332,7 +337,7 @@ export function compileShow(raw) {
         else checkValue(w, p, v);
         const deaf = inSpace.filter(f => !show.fixtures[f].params.has(p));
         if (deaf.length && deaf.length === inSpace.length) warn(`${w}: no fixture in ${t} has a ${p} parameter`);
-        for (const f of inSpace) out.push({ f, p, v });
+        for (const f of inSpace) if (keeps(f, p)) out.push({ f, p, v, ...source });
       }
     }
     return [...groupE, ...fixE];
@@ -378,8 +383,13 @@ export function compileShow(raw) {
       err(`${where} ${id}: excludedChannels must be a list of fixture IDs`);
       return [];
     }
-    // Exclusions suppress inherited group data only; an explicit fixture value can still be added later.
-    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels));
+    if (o.intensityOverrides != null && (!Array.isArray(o.intensityOverrides) || !o.intensityOverrides.every(f => typeof f === 'string' && ID.test(f)))) {
+      err(`${where} ${id}: intensityOverrides must be a list of fixture IDs`);
+      return [];
+    }
+    // Keep group attributes, but let a batch-written fixture intensity win within its HTP overlay.
+    const overrides = o.merge === 'htp' ? new Set(o.intensityOverrides?.filter(f => num(o.set?.[f]?.intensity))) : null;
+    return compileSet(o.set, o.space, `${where} ${id}`, new Set(o.excludedChannels), true, overrides);
   }
   function libraryNumber(o, where) {
     if (!libraryNumberOk(o.number)) err(`${where}: number must be above 0 and within the safe numeric range`);
@@ -413,7 +423,7 @@ export function compileShow(raw) {
   dupes(Object.values(show.overlays), O => O.space, 'Overlay number');
 
   each('fx', (id, X) => {
-    const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet, checkValue });
+    const fx = compileFx(id, X, { show, err, warn, targetFixtures, compileSet: (set, space, where) => compileSet(set, space, where, null, true), checkValue });
     if (fx) show.fx[id] = { ...fx, number: libraryNumber(X, `FX ${id}`) };
   });
   dupes(Object.values(show.fx), X => X.space, 'FX number');

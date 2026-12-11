@@ -1,10 +1,12 @@
 // QLX command line: print a command as the canonical line. The echo, the history and the log show this text, not
 // what was typed (130A5 echoes CH 130 AT 5), and parse(print(cmd)) gives the same command back (tested).
 // Pure JavaScript, no Node or DOM imports.
-import { parseTarget, targetText } from '../targets.js';
+import { channelIdNumber, compactFixtureTargets, expandTargets, parseTarget, targetText } from '../targets.js';
 import { libraryNumberText } from '../library-numbers.js';
 
 const fmt = n => String(Math.abs(n) < 1 ? Math.round(n * 1e5) / 1e5 : Math.round(n * 1000) / 1000);
+// Keep proportional values round-trippable even when Number.toString uses exponent notation.
+const percentDigits = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 21 });
 export const timeText = t => (typeof t === 'object' && t ? `${t.up != null ? fmt(t.up) : ''}/${t.down != null ? fmt(t.down) : ''}` : fmt(t));
 const PAL_WORD = { color: 'CP', intensity: 'IP', all: 'PR' };
 const NUMERIC_ID = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
@@ -16,6 +18,21 @@ export function printTargets(show, targets) {
     if (t?.neg) return `- ${word}`;
     return i ? `+ ${word}` : word;
   }).join(' ');
+}
+
+// The bar can summarize an unordered fixture set, but the editable line must not silently reorder it.
+export function selectionText(show, targets) {
+  const original = printTargets(show, targets);
+  if (!targets.length || !targets.every(raw => {
+    const target = parseTarget(raw);
+    return target && !target.neg && (target.type === 'fix' || target.type === 'range');
+  })) return { selection: original, selectionInput: original };
+  const { fixtures, errors } = expandTargets(show, null, targets);
+  if (errors.length) return { selection: original, selectionInput: original };
+  const oneSpace = fixtures.every(f => show.fixtures[f].space === show.fixtures[fixtures[0]].space);
+  const canonical = oneSpace ? [...fixtures].sort((a, b) => (channelIdNumber(a) ?? Infinity) - (channelIdNumber(b) ?? Infinity)) : fixtures;
+  const selection = printTargets(show, compactFixtureTargets(show, canonical));
+  return { selection, selectionInput: canonical.every((id, i) => id === fixtures[i]) ? selection : null };
 }
 
 // LOOK 2shot, OVERLAY goal, GROUP 7, CP 5, PALETTE warm-key. A command recording something new carries its number
@@ -42,6 +59,7 @@ function valueText(show, p, v) {
     if (p === 'intensity' && v === 0) return 'OUT';
     return `${word} ${fmt(v)}`;
   }
+  if (v.relPercent != null) return `${word} ${v.relPercent < 0 ? '-' : '+'}${percentDigits.format(Math.abs(v.relPercent))}%`;
   if (v.rel != null) return `${word} ${v.rel < 0 ? '-' : '+'}${fmt(Math.abs(v.rel))}`;
   return `${word} ${presetRef(show, v.preset)}`;
 }
@@ -84,6 +102,7 @@ export function printCommand(show, cmd, ctx = {}) {
     }
     case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
     case 'lookchannel': return `${pre}${objectText(show, cmd.kind, cmd.id)} CHANNEL ${cmd.fixture} ${cmd.level === null ? 'REMOVE' : `AT ${libraryNumberText(cmd.level)}`}`;
+    case 'lookchannels': return `${pre}${objectText(show, cmd.kind, cmd.id)} · SET ${Array.isArray(cmd.fixtures) ? cmd.fixtures.length : 0} CHANNELS${Number.isFinite(cmd.level) ? ` AT ${libraryNumberText(cmd.level)}%` : ''}`;
     case 'palvalue': if (cmd.set) return `${objectText(show, 'preset', cmd.id)} ${Object.keys(cmd.set).length} FIXTURES ${cmd.gel ? `GEL ${cmd.gel}` : 'COLOUR'}`;
       return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'REMOVED' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
     case 'delete': return `DELETE ${objectText(show, cmd.kind, cmd.id)}`;

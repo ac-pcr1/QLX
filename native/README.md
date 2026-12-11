@@ -1,9 +1,10 @@
-# QLX native fixture-mode core
+# QLX native fixture-mode and Patch core
 
 This package ports the fixture-mode inspection contract from the committed
-QLX Look engine. It does not replace the existing Node app or `rust/` station
-controller. It does not allocate addresses, write an active show or send
-lighting data.
+QLX Look engine and adds explicit Patch review/apply. It does not replace the
+existing Node app or `rust/` station controller. Profile inspection stays
+read-only. Patch apply mutates a show document only after a confirmed review;
+it never drives sACN.
 
 ## Linux development and inspection
 
@@ -19,6 +20,28 @@ cargo run --locked --manifest-path native/Cargo.toml --bin qlx-profile -- \
 JSON model and returns 0 for a clean mode, 1 for mode diagnostics, or 2 for
 an input, selection, or usage error.
 
+## Patch review and apply
+
+`qlx_native::patch` plans mode and placement changes (primary + `also`),
+blocks overlaps, universe boundaries, and stale confirmations, then commits
+atomically (revalidate → temp write → rename).
+
+```sh
+cargo run --locked --manifest-path native/Cargo.toml --bin qlx-patch -- \
+  review /tmp/show.qlx.json /tmp/request.json --session=setup
+cargo run --locked --manifest-path native/Cargo.toml --bin qlx-patch -- \
+  apply /tmp/show.qlx.json <token> --confirm --session=setup
+```
+
+`request.json` carries `profile`, `mode`, `draft_mode`, and optional
+`revision`, `mode_base`, `candidate`, and `moves`. Review returns a short-lived
+token only when the plan is clean and show validation passes. Apply without
+`--confirm`, with a used/expired token, or after the show fingerprint/`show_seq`
+changes, refuses and leaves the show untouched.
+
+Design Book Patch table UI (impact rows / address grid aligned to the profile
+builder board) is not part of this package yet.
+
 `qlx_native::profile::describe_mode` accepts native `slots` or legacy Eos
 `params`/`ranges`. It returns an ordered physical footprint and mappings with
 one-based offsets; a mapping's `index` is the zero-based source row. Fine and
@@ -28,30 +51,6 @@ units where known, and home values where available; they do not imply any
 runtime write permissions. A malformed row is not a capability: treat any
 diagnostic as requiring inspection before using its mapping. Keep original
 JSON for authoring; the report is not a replacement show/profile schema.
-
-## Inactive profile catalog
-
-The Rust-only `profile_catalog::ProfileCatalog` takes a show path to locate
-`<show-base>.profile-drafts.json`; it takes active profiles by shared reference.
-List returns those active definitions, separately saved drafts and the JS-compatible
-base tokens. Save requires the listed `base` token (or `null` for a new ID) and
-the latest saved revision as `expected` (or `null` before a first save). A save
-validates with the Phase 1 handler and atomically replaces only the sidecar.
-Use one writer service per show; in-process Rust saves are serialized, but
-concurrent independent JS and Rust writers are not supported.
-
-`profile::editable_slots` adds native overrides to an Eos mode on first edit,
-leaving its original tuples, ranges and unknown metadata in place. There is
-no UI, C ABI addition, active-profile apply, or server wiring in this milestone.
-
-The cross-language test runs the original JS modules from a clean checkout at
-`7a7ceb6ad6d6cc86b31f8c372a75c76d01f0e245` without copying those unpublished
-app files into this branch:
-
-```sh
-QLX_JS_PHASE_TWO=/path/to/exact-js-reference \
-  cargo test --locked --manifest-path native/Cargo.toml -- --include-ignored --nocapture
-```
 
 ## Apple build foundation
 
