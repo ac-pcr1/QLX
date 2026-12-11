@@ -112,16 +112,12 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
    cannot peek through the bottom edge and look like more rows to scroll. */
 :root{--cmdac-prefix:.4}
 html[data-cmdchips=off] #cmdac{display:none!important}
-#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:color-mix(in srgb,var(--p1) var(--pop),transparent);backdrop-filter:blur(6px);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a;pointer-events:auto}
+#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a;pointer-events:auto}
 #cmdac[hidden]{display:none!important;pointer-events:none!important}
-#cmdac button{flex:none;min-height:26px;height:auto;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cmdac button{flex:none;min-height:26px;height:auto;text-align:left;background:var(--p1);border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
 #cmdac button:last-child{border-bottom:0}
 #cmdac .ac-prefix{opacity:var(--cmdac-prefix);font-weight:500;text-transform:uppercase}
-/* Popups share one opacity (TOOLS > SETTINGS > POPUP OPACITY, --pop): command chips, dialogs, menus and toasts. */
-:root{--pop:100%}
-dialog{background:color-mix(in srgb,var(--p2) var(--pop),transparent);backdrop-filter:blur(6px)}
-.toast{background:color-mix(in srgb,var(--p3) var(--pop),transparent);backdrop-filter:blur(6px)}
 #cmdac .ac-sug{font-weight:700}
 @media (max-width:700px),(max-height:700px){#cmdac{max-height:min(22vh,140px);width:min(22rem,calc(100vw - 24px));left:12px}}
 #cmd #cmdspace{height:32px;max-width:160px;font:700 11px var(--mono)}
@@ -582,7 +578,7 @@ td.acts .take{min-width:84px}
 /* row "⋯" menus */
 td.acts button.more{width:36px;height:30px;padding:0;font:700 16px/1 var(--mono);letter-spacing:.05em;color:var(--dim)}
 td.acts button.more:hover{color:var(--tx)}
-.rowmenu{position:fixed;z-index:50;min-width:200px;display:flex;flex-direction:column;padding:4px;background:color-mix(in srgb,var(--p2) var(--pop),transparent);backdrop-filter:blur(6px);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rowmenu{position:fixed;z-index:50;min-width:200px;display:flex;flex-direction:column;padding:4px;background:var(--p2);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .rowmenu button{border:0;background:none;text-align:left;padding:9px 12px;font:600 11px var(--mono);letter-spacing:.06em;border-radius:5px}
 .rowmenu button:hover,.rowmenu button:focus-visible{background:#12263d;outline:0}
 .rowmenu button.danger{color:#ffb4ae}
@@ -1080,27 +1076,4 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
 @media(max-width:640px){
   .rd-steps{grid-template-columns:1fr}
   .rd-receipt{grid-template-columns:1fr}
-}
-
-/* TOOLS · Settings: USER (this browser) beside APP (every tablet) */
-.setpage{max-width:1200px}
-.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;align-items:start}
-.setpanel .hd{display:flex;align-items:center;gap:8px}
-.setpanel .hd .r{margin-left:auto}
-.setpanel > p{margin:4px 0 10px}
-.setrow{display:grid;grid-template-columns:minmax(0,1fr) 190px 72px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
-.setlab{display:flex;flex-direction:column;gap:2px;min-width:0}
-.setlab b{font:700 12px var(--mono);letter-spacing:.06em}
-.setlab span{font-size:12px}
-.setrange{display:flex;align-items:center;gap:8px}
-.setrange input{flex:1;min-width:0}
-.setval{width:5ch;text-align:right}
-.setsrc{display:flex;justify-content:flex-end}
-.setsrc .tag{width:8ch;text-align:center}
-.setlock{gap:8px;margin-bottom:10px}
-.setlock input{width:140px}
-@media(max-width:640px){
-  .setgrid{grid-template-columns:1fr}
-  .setrow{grid-template-columns:1fr 72px}
-  .setrow .setlab{grid-column:1/-1}
 }
