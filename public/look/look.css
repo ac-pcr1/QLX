@@ -1118,6 +1118,12 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
 .setpanel .hd{display:flex;align-items:center;gap:8px}
 .setpanel .hd .r{margin-left:auto}
 .setpanel > p{margin:4px 0 10px}
+/* SETUP · Config: work lights (SAFE) per space */
+.safecfg .hd{display:flex;align-items:center;gap:8px}
+.safecfg .hd .r{margin-left:auto;font:700 11px var(--mono);color:var(--dim)}
+.safecfg .hd .r.warn{color:var(--warn)}
+.safecfg .t{display:block;overflow-x:auto}
+.safecfg button.warn{color:var(--warn);border-color:var(--warn)}
 .setrow{display:grid;grid-template-columns:minmax(0,1fr) 190px 72px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
 .setlab{display:flex;flex-direction:column;gap:2px;min-width:0}
 .setlab b{font:700 12px var(--mono);letter-spacing:.06em}

@@ -32,10 +32,11 @@ export const TOPICS = [
   {
     id: 'record', title: 'Record and update', words: ['RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY'],
     syntax: ['RECORD LOOK name [STAGE] [REPLACE]', 'RECORD OVERLAY name | FX name [WAVE|CHASE|RANDOM] [param]', 'RECORD CP n | IP n | PR n | PALETTE name | GROUP n|name',
-      'UPDATE [object] [PALETTE | ONLY]'],
+      'UPDATE [object] [PALETTE | ONLY]', 'RECORD SAFE [REPLACE] | UPDATE SAFE'],
     examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
       ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 999 LABEL Test groups', 'record and name it in one line (LABEL goes last)'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
-      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
+      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection'],
+      ['RECORD SAFE', 'the programmer as this space\'s work lights (WORK LIGHTS button)'], ['UPDATE SAFE', 'add the programmer to the work lights']],
     notes: 'Looks, overlays and FX recorded by name get an available number in their space. Record by number to pick one. Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
   },
   {
@@ -61,7 +62,7 @@ export const TOPICS = [
     id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],
     syntax: ['SAFE [ALL] [OFF]   (PANIC = SAFE)', 'GM [ALL] level [TIME t]', 'BLACKOUT [ALL] [OFF]', 'ONAIR [ALL] [OFF]'],
     examples: [['SAFE', 'the work look on this space'], ['SAFE ALL OFF', 'SAFE off everywhere'], ['GM 80 TIME 2', 'grand master to 80% in 2 s'], ['ONAIR', 'mark the space on air']],
-    notes: 'SAFE wins only where the work look has values. While a space is on air the PROGRAMMER stays off stage.',
+    notes: 'SAFE wins only where the work look has values: set them with RECORD SAFE, or in Setup > Config. While a space is on air the PROGRAMMER stays off stage.',
   },
   {
     id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],

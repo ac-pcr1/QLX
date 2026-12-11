@@ -96,11 +96,40 @@ export const objectLabel = label;
 // RECORD / UPDATE. Returns { ok, doc, message, programmer? } or { ok: false, ask } or { ok: false, message }.
 // cmd.name (RECORD GROUP 999 LABEL Test groups, as on Eos) names what was recorded; a REPLACE question keeps it.
 export function record(show, doc, rt, cmd, now) {
+  if (cmd.kind === 'safe') return recordSafe(show, doc, rt, cmd);
   const r = recordObject(show, doc, rt, cmd, now);
   const o = r.ok && cmd.name ? r.doc?.[SECTION[cmd.kind]]?.[cmd.id] : null;
   if (o) { o.name = cmd.name; r.message = `${r.message} · ${up(cmd.name)}`; }
   return r;
 }
+// RECORD SAFE replaces the space's work-light values with the programmer (asks REPLACE once if it has some);
+// UPDATE SAFE adds the programmer to them. Stored as numbers, never palette references: editing a palette must not
+// change what SAFE brings up.
+function recordSafe(show, doc, rt, cmd) {
+  const S = show.spaces[cmd.space];
+  const name = `SAFE ${up(S.name || cmd.space)}`;
+  const r = programmerFor(show, cmd.space, rt, cmd.targets);
+  if (r.errors) return fail(r.errors[0]);
+  const vals = new Map();
+  for (const e of r.entries) {
+    const v = entryValue(show, e);
+    if (v != null) vals.set(key(e.f, e.p), round(v));
+  }
+  if (!vals.size) return fail('NOTHING SELECTED');
+  const had = S.safe.length > 0;
+  if (cmd.mode === 'update' && !had) return fail(`NO ${name} YET: RECORD SAFE`);
+  if (had && cmd.mode === 'record' && !cmd.replace) {
+    return { ok: false, message: `REPLACE ${name}?`, ask: { question: `REPLACE ${name}?`, options: [{ label: 'REPLACE', cmd: { ...cmd, replace: true } }] } };
+  }
+  const map = new Map();
+  if (cmd.mode === 'update') for (const e of S.safe) { const v = entryValue(show, e); if (v != null) map.set(key(e.f, e.p), round(v)); }
+  for (const [k, v] of vals) map.set(k, v);
+  const next = structuredClone(doc);
+  next.spaces[cmd.space] = { ...next.spaces[cmd.space], safe: compactSet(show, cmd.space, map) };
+  const count = new Set([...map.keys()].map(k => unkey(k)[0])).size;
+  return { ok: true, doc: next, message: `${cmd.mode === 'update' ? 'UPDATED' : 'RECORDED'} ${name} (${count} FIXTURE${count === 1 ? '' : 'S'})` };
+}
+
 function recordObject(show, doc, rt, cmd, now) {
   const S = show.spaces[cmd.space];
   const sect = SECTION[cmd.kind];
