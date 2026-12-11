@@ -11,7 +11,7 @@
 // Help comes from src/look/cli/help.js, the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
 import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
-import { TOPICS, KEYS, SHORT, findTopic } from '/qlx-src/cli/help.js';
+import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/qlx-src/cli/help.js';
 import { ALIAS } from '/qlx-src/cli/aliases.js';
 
 const Q = window.QLX;
@@ -232,11 +232,29 @@ function openHelp(word = '') {
       h('td', {}, h('button', { class: 'ex m', title: 'Copy to command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
       h('td', { class: 'dim' }, d)))),
     t.notes ? h('p', { class: 'dim' }, t.notes) : null);
+  const catalogSection = (rows) => h('section', { class: 'helpcatalog' },
+    h('h3', {}, 'ALL COMMANDS'),
+    h('p', { class: 'dim m' }, 'Spreadsheet of every syntax line. Tap a command to put it on the line.'),
+    h('div', { class: 'helpsheet-wrap' },
+      h('table', { class: 't helpsheet' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'COMMAND'), h('th', {}, 'TOPIC'), h('th', {}, 'EXAMPLE'), h('th', {}, 'MEANING'))),
+        h('tbody', {}, rows.map(r => h('tr', {},
+          h('td', {}, h('button', { class: 'ex m', title: r.example ? `Copy example: ${r.example}` : r.command, onclick: () => {
+            const i = $('#cmdline'); panel.close(); if (!i) return;
+            i.value = r.example || r.command; i.dispatchEvent(new Event('input')); i.focus();
+          } }, r.command)),
+          h('td', { class: 'dim' }, r.topic),
+          h('td', { class: 'm' }, r.example || '—'),
+          h('td', { class: 'dim' }, r.meaning || '')))))));
   const show = () => {
     const w = find.value.trim();
     const hit = w ? findTopic(w) : null;
     const list = hit ? [hit] : w ? TOPICS.filter(t => (t.title + ' ' + t.words.join(' ') + ' ' + t.syntax.join(' ')).toUpperCase().includes(w.toUpperCase())) : TOPICS;
-    body.replaceChildren(...(list.length ? list.map(topic) : [h('p', { class: 'dim m' }, `NO HELP FOR ${w.toUpperCase()}`)]),
+    const catalog = commandCatalog().filter(r => r.kind === 'command');
+    const filteredCatalog = !w ? catalog : catalog.filter(r => `${r.command} ${r.topic} ${r.example} ${r.meaning}`.toUpperCase().includes(w.toUpperCase()));
+    body.replaceChildren(
+      filteredCatalog.length ? catalogSection(filteredCatalog) : null,
+      ...(list.length ? list.map(topic) : filteredCatalog.length ? [] : [h('p', { class: 'dim m' }, `NO HELP FOR ${w.toUpperCase()}`)]),
       !w ? h('section', {}, h('h3', {}, 'SHORT FORMS'), h('table', { class: 't' }, SHORT.map(([a, b]) => h('tr', {}, h('td', { class: 'm' }, a), h('td', { class: 'dim' }, b))))) : null,
       !w ? h('section', {}, h('h3', {}, 'KEYS'), h('table', { class: 't' }, KEYS.map(([a, b]) => h('tr', {}, h('td', { class: 'm' }, a), h('td', { class: 'dim' }, b))))) : null);
   };
@@ -245,6 +263,7 @@ function openHelp(word = '') {
   panel.replaceChildren(
     h('div', { class: 'helphd' }, h('b', {}, 'HELP'), find,
       h('a', { href: '/help', target: '_blank', class: 'navlink' }, 'PRINT CHEAT SHEET'),
+      h('a', { href: '/help.csv', download: 'qlx-commands.csv', class: 'navlink' }, 'DOWNLOAD CSV'),
       h('button', { onclick: () => panel.close() }, 'CLOSE')),
     body);
   show();

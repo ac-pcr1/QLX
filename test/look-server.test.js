@@ -471,8 +471,20 @@ test('WebSocket: hello, state and levels for the spaces a page asks for', async 
 test('help: cheat sheet, help API and the browser modules for the live check', async () => {
   const sheet = await get('/help');
   assert.match(sheet.body, /<h2>Effects<\/h2>/);
-  assert.equal((await get('/api/help?topic=take')).body.ok, true);
+  assert.match(sheet.body, /All commands \(spreadsheet\)/, 'printable sheet opens with a flat command table');
+  assert.match(sheet.body, /<table class="sheet">/);
+  const csv = await get('/help.csv');
+  assert.equal(csv.status, 200);
+  assert.match(csv.body, /^kind,topic,command,example,meaning\n/);
+  assert.match(csv.body, /TAKE \[LOOK\] name/);
+  const help = await get('/api/help?topic=take');
+  assert.equal(help.body.ok, true);
+  assert.ok(Array.isArray(help.body.catalog) && help.body.catalog.length > 10, 'API returns the full command catalog');
   assert.equal((await get('/api/help?topic=zzz')).body.ok, false);
+  const check = (await get('/look/check.js')).body;
+  assert.match(check, /commandCatalog/, 'F1 help builds the spreadsheet from the same catalog');
+  assert.match(check, /DOWNLOAD CSV/);
+  assert.match(check, /helpcatalog/);
   for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js', 'deck.js', 'library-numbers.js', 'talent.js'])
     assert.equal((await get(`/qlx-src/${m}`)).status, 200, m);
   for (const m of ['server.js', 'engine.js', '../server.js', 'showfile.js']) assert.equal((await get(`/qlx-src/${m}`)).status, 404, m);
