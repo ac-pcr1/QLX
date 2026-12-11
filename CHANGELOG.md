@@ -13,6 +13,8 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 
 ## Unreleased
 
+- Desktop: `release.js` now bumps Tauri `Cargo.toml` / `tauri.conf.json` with the engine version so the Windows shell opens against a matching `qlx-engine`.
+
 - VIEWER: packs bind to station / showName (`tools/kgo3d-viewer-pack.js --station=<id>` stamps the pack, default
   out `~/QLX/viewer/<id>`). PACK / PLAIN (M) toggles the show-map floor without renaming the pack folder. Plain path
   reads `fixtures.<id>.map.trim` (head ft) and `map.aim` (plan °); click + SAVE (Setup) writes them. 3D drag deferred.

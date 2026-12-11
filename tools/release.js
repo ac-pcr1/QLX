@@ -12,8 +12,12 @@ const edit = (f, re, to) => {
   fs.writeFileSync(f, s);
 };
 edit('package.json', /("version":\s*")[^"]+(")/, `$1${v}$2`);
+edit('desktop/package.json', /("version":\s*")[^"]+(")/, `$1${v}$2`);
+edit('desktop/src-tauri/Cargo.toml', /^(version = ")[^"]+(")/m, `$1${v}$2`);
+edit('desktop/src-tauri/tauri.conf.json', /("version":\s*")[^"]+(")/, `$1${v}$2`);
+edit('desktop/src-tauri/Cargo.lock', /(name = "qlx-desktop"\r?\nversion = ")[^"]+(")/, `$1${v}$2`);
 edit('rust/Cargo.toml', /^(version = ")[^"]+(")/m, `$1${v}$2`);
 edit('rust/Cargo.lock', /(name = "studio-lx"\r?\nversion = ")[^"]+(")/, `$1${v}$2`);
 const log = fs.readFileSync('CHANGELOG.md', 'utf8');
 if (!log.includes(`## ${v} `)) fs.writeFileSync('CHANGELOG.md', log.replace(/\n## /, `\n## ${v} (${new Date().toISOString().slice(0, 10)})\n- \n\n## `));
-console.log(`version ${v}: package.json, rust/Cargo.toml, rust/Cargo.lock, CHANGELOG.md. Fill in the notes, commit, PR into dev, then tag v${v} after merge.`);
+console.log(`version ${v}: package.json, desktop/, rust/Cargo.toml, rust/Cargo.lock, CHANGELOG.md. Fill in the notes, commit, PR into dev, then tag v${v} after merge.`);
