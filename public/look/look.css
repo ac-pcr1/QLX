@@ -235,11 +235,13 @@ body.phone #chrome{--chrome-h:52px}
 .shot-badge{align-self:start;border:1px solid var(--play-accent);border-radius:3px;padding:1px 5px;font:700 10px/13px var(--mono);letter-spacing:.05em}
 .shot-badge.program{background:var(--play-accent);color:var(--bg)}
 .shot-badge.next{color:color-mix(in srgb,var(--play-accent) 62%,var(--tx))}
-.board .go{display:flex;gap:6px}
-.board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
-.board .go .take{flex:2}
+/* TAKE / BACK / RELEASE: left cluster with a stable footprint (same 12-28rem band as GM slider).
+   Wide boards stop at 28rem; multi-studio boards shrink with the column instead of full-bleed. */
+.board .go{display:flex;gap:6px;justify-content:flex-start;width:100%;min-width:min(12rem,100%);max-width:min(28rem,100%)}
+.board .go button{flex:1 1 5rem;min-width:0;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
+.board .go .take{flex:2 1 8rem}
 .board .go .take.armed{background:var(--play-accent);border-color:var(--play-accent);color:var(--bg)}
-.board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
+.board .go .danger{flex:0 1 auto;min-width:0;color:#ffb4ae;border-color:#5a2a27}
 .play-secondary{display:grid;gap:10px;border-top:1px solid var(--ln);padding-top:10px}
 .board .sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .board .sub .k{display:inline-flex;justify-content:space-between;gap:4px;width:78px}
