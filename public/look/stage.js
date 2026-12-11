@@ -8,15 +8,36 @@
   let view = Q.store.get('qlx.stage.view') || 'stage', look = null, timer = null, prev = null, pending = null;
   const previewKey = S => JSON.stringify([S?.id, look, Q.show?.seq]);
 
+  // A fixture's button (dot, number, label) is never wider than the column pitch, so neighbours can't overlap and take
+  // each other's clicks (the later one is drawn on top). Fixtures placed by map keep the full width.
+  const FIXTURE_WIDTH_PX = 58;
   function layout(S) {
     const n = S.fixtures.length, cols = Math.max(4, Math.ceil(Math.sqrt(n * 1.8)));
     const free = S.fixtures.filter(id => !Q.show.fixtures[id].map);
+    const width = `min(${FIXTURE_WIDTH_PX}px, ${(88 / cols).toFixed(3)}%)`;
     return Object.fromEntries(S.fixtures.map(id => {
       const m = Q.show.fixtures[id].map;
       if (m) return [id, m];
       const k = free.indexOf(id), r = Math.floor(k / cols), c = k % cols, rows = Math.ceil(free.length / cols);
-      return [id, { x: 6 + (88 * (c + 0.5)) / cols, y: 8 + (84 * (r + 0.5)) / Math.max(rows, 1) }];
+      return [id, { x: 6 + (88 * (c + 0.5)) / cols, y: 8 + (84 * (r + 0.5)) / Math.max(rows, 1), width }];
     }));
+  }
+  // On a dense rig the buttons still overlap top to bottom (dot, number, label and level are taller than a row), so
+  // a pointer click goes to the fixture whose dot and number are nearest, not to whichever button is drawn on top.
+  // A keyboard click (detail 0) keeps the focused button.
+  const PICK_RADIUS_PX = 48;
+  function nearestFixture(e, S, fallbackId) {
+    const map = $('#smap');
+    if (!map || !e.detail) return fallbackId;
+    let bestId = fallbackId, bestDistance = Infinity;
+    S.fixtures.forEach((id, k) => {
+      const el = map.children[k], dot = el?.querySelector('i'), num = el?.querySelector('b');
+      if (!dot || !num) return;
+      const a = dot.getBoundingClientRect(), b = num.getBoundingClientRect();
+      const distance = Math.hypot(e.clientX - (a.left + a.width / 2), e.clientY - (a.top + b.bottom) / 2);
+      if (distance < bestDistance) { bestDistance = distance; bestId = id; }
+    });
+    return bestDistance <= PICK_RADIUS_PX ? bestId : fallbackId;
   }
   function selectedIds() {
     const out = new Set();
@@ -97,8 +118,8 @@
         const pos = layout(S);
         map.replaceChildren(...S.fixtures.map(id => {
           const F = Q.show.fixtures[id];
-          return h('button', { class: 'fx', style: { left: `${pos[id].x}%`, top: `${pos[id].y}%` }, title: `${Q.chNo(id)} ${F.label} · ${F.universe}/${F.address} · ${F.params.join(' ')}`,
-            onclick: e => Q.pick(e, id, [...S.fixtures].sort((a, b) => Number(Q.chNo(a)) - Number(Q.chNo(b)) || String(a).localeCompare(String(b)))) }, h('i'), h('b', {}, Q.chNo(id)), h('span', {}, F.label), h('em'));
+          return h('button', { class: 'fx', style: { left: `${pos[id].x}%`, top: `${pos[id].y}%`, ...(pos[id].width ? { width: pos[id].width } : {}) }, title: `${Q.chNo(id)} ${F.label} · ${F.universe}/${F.address} · ${F.params.join(' ')}`,
+            onclick: e => Q.pick(e, nearestFixture(e, S, id), [...S.fixtures].sort((a, b) => Number(Q.chNo(a)) - Number(Q.chNo(b)) || String(a).localeCompare(String(b)))) }, h('i'), h('b', {}, Q.chNo(id)), h('span', {}, F.label), h('em'));
         }));
       }
       paint();

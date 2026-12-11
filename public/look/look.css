@@ -373,8 +373,8 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .smap .fx i{width:22px;height:22px;border-radius:50%;background:var(--c,#e8e8e8);opacity:calc(.08 + .7 * var(--a,.1));box-shadow:0 0 calc(6px * var(--a,0)) color-mix(in srgb,var(--c,#fff) 40%,transparent);border:1px solid #39424c}
 .smap .fx.sel i{border:2px solid var(--grid);box-shadow:0 0 0 3px var(--grid-fill);opacity:1}
 .smap .fx b{font:700 12px var(--mono);color:var(--tx);line-height:1}
-.smap .fx span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.smap .fx em{font-style:normal;color:var(--intensity-ink,var(--mut));font-size:9px;min-height:10px;width:5ch;text-align:center;white-space:nowrap}
+.smap .fx span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smap .fx em{font-style:normal;color:var(--intensity-ink,var(--mut));font-size:9px;min-height:10px;width:5ch;max-width:100%;overflow:hidden;text-align:center;white-space:nowrap}
 .smap .fx:hover span{color:var(--tx)}
 
 /* programmer, library, groups, palettes */

@@ -269,6 +269,11 @@ test('command line: one faint example per page, no running suggestions while typ
   const gridJs = (await get('/look/channel-grid.js')).body;
   assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
+  const stageJs = (await get('/look/stage.js')).body;
+  assert.match(stageJs, /width = `min\(\$\{FIXTURE_WIDTH_PX\}px, \$\{\(88 \/ cols\)\.toFixed\(3\)\}%\)`/, 'a stage fixture is no wider than its column');
+  assert.match(stageJs, /onclick: e => Q\.pick\(e, nearestFixture\(e, S, id\)/, 'a stage click picks the nearest fixture, not the button drawn on top');
+  assert.match(stageJs, /if \(!map \|\| !e\.detail\) return fallbackId;/, 'a keyboard click keeps the focused fixture');
+  assert.match(css, /\.smap \.fx span\{max-width:100%;/, 'a stage label stays inside its fixture');
   assert.match(css, /html\[data-cmdpanel=on\] #cmdpanel\{display:grid/, 'the details panel shows only when switched on');
   assert.doesNotMatch(css, /@media \(min-width:1100px\)\{\s*#cmd \.cmdmain/, 'the simple bar is the default on wide screens');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
