@@ -13,6 +13,7 @@
 //   level     := n | +n | -n | +n% | -n% | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
+//              | (RECORD | UPDATE) SAFE [REPLACE]
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
@@ -682,6 +683,14 @@ export function parse(line, ctx, show) {
     // ---- record / update ----
     if (pw() === 'RECORD' || pw() === 'UPDATE') {
       const mode = word(next()) === 'UPDATE' ? 'update' : 'record';
+      // RECORD SAFE / UPDATE SAFE: the programmer becomes (or joins) this space's work-light values.
+      if (pw() === 'SAFE') {
+        next();
+        const cmd = { op: 'record', space, kind: 'safe', mode };
+        while (!end()) { const k = word(next()); if (k === 'REPLACE' && mode === 'record') cmd.replace = true; else fail(`UNRECOGNIZED ${k}`); }
+        if (lineTargets?.length) cmd.targets = lineTargets;
+        return withSel(out([cmd]));
+      }
       let o = object(true);
       if (!o) {
         const op = ctx.open;

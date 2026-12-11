@@ -3,7 +3,7 @@
 // reloads the whole show as if from disk and refuses the edit with the first error (a patch overlap, a trigger that
 // points nowhere), so a bad save never reaches the stage.
 //
-// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE) and sACN output.
+// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE, work lights) and sACN output.
 // TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
 // TSL:      the multiviewer tally (UMD) target per space.
 // PATCH:    a 512-address grid per universe and the fixtures on it. BY ADDRESS: type 6/14 and see the channel,
@@ -64,6 +64,96 @@
       const O = doc.output || {};
       const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }),
         strobe: sel(O.strobe || 'lock', [['lock', 'LOCKED: SHUTTER OPEN (default)'], ['allow', 'ALLOWED']]) };
+      // Work lights (SAFE): what WORK LIGHTS brings up over everything in this space. Edited as a draft until SAVE SAFE;
+      // RECORD FROM PROGRAMMER replaces them with the programmer (the RECORD SAFE command).
+      const P = await import('/qlx-src/params.js');
+      const fixtureOf = id => Q.show?.fixtures?.[id];
+      const fixIds = Object.keys(Q.show?.fixtures || {}).filter(id => fixtureOf(id).space === cfgSpace);
+      const grpIds = Object.entries(Q.show?.groups || {}).filter(([, G]) => G.members.length && G.members.every(m => fixtureOf(m)?.space === cfgSpace)).map(([id]) => id);
+      const targetName = t => (Q.show?.groups?.[t] ? `GROUP ${U(Q.show.groups[t].name || t)}` : U(fixtureOf(t)?.label || t));
+      const paramsOf = t => [...new Set((Q.show?.groups?.[t]?.members ?? [t]).flatMap(m => fixtureOf(m)?.params || []))].filter(p => !P.isStrobe(p));
+      const savedSafe = S.safe || {};
+      const safeDraft = structuredClone(savedSafe);
+      const safeRows = h('table', { class: 't' });
+      const safeStatus = h('span', { class: 'r' });
+      const safeSaveBtn = h('button', { class: 'on' }, 'SAVE SAFE');
+      const safeUndoBtn = h('button', {}, 'UNDO CHANGES');
+      const paintSafeStatus = () => {
+        const dirty = JSON.stringify(safeDraft) !== JSON.stringify(savedSafe);
+        safeStatus.textContent = dirty ? 'NOT SAVED' : Object.keys(savedSafe).length ? 'SAVED' : 'NONE: NO WORK LIGHTS BUTTON';
+        safeStatus.classList.toggle('warn', dirty);
+        safeSaveBtn.disabled = !dirty; safeUndoBtn.disabled = !dirty;
+      };
+      const valueIn = (t, p, v) => {
+        const [lo, hi] = P.rangeOf(p);
+        const el = inp(v, { type: 'number', min: lo, max: hi, step: 'any', style: { width: '110px' } });
+        el.addEventListener('input', () => {
+          const n = Number(el.value), ok = el.value !== '' && Number.isFinite(n) && n >= lo && n <= hi;
+          el.classList.toggle('bad', !ok);
+          if (ok) safeDraft[t][p] = n;
+          paintSafeStatus();
+        });
+        return el;
+      };
+      const removeSafe = (t, p) => { if (p == null) delete safeDraft[t]; else { delete safeDraft[t][p]; if (!Object.keys(safeDraft[t]).length) delete safeDraft[t]; } paintSafe(); };
+      const addTarget = sel('', [['', 'TARGET…'], ...grpIds.map(id => [id, targetName(id)]), ...fixIds.map(id => [id, targetName(id)])]);
+      const addParam = sel('', []);
+      const addValue = inp(100, { type: 'number', step: 'any', style: { width: '110px' } });
+      const fillParams = () => {
+        const ps = addTarget.value ? paramsOf(addTarget.value) : [];
+        addParam.replaceChildren(...ps.map(p => h('option', { value: p }, U(p))));
+        if (ps.includes('intensity')) addParam.value = 'intensity';
+        addValue.value = P.HOME_DEFAULT[addParam.value] != null && addParam.value !== 'intensity' ? P.HOME_DEFAULT[addParam.value] : 100;
+      };
+      addTarget.addEventListener('change', fillParams);
+      addParam.addEventListener('change', () => { addValue.value = addParam.value === 'intensity' ? 100 : P.HOME_DEFAULT[addParam.value] ?? 0; });
+      const addSafe = () => {
+        const t = addTarget.value, p = addParam.value, n = Number(addValue.value);
+        if (!t || !p) return Q.toast('PICK A TARGET AND A PARAMETER', true);
+        const [lo, hi] = P.rangeOf(p);
+        if (addValue.value === '' || !Number.isFinite(n) || n < lo || n > hi) return Q.toast(`${U(p)} MUST BE ${lo}..${hi}`, true);
+        if (typeof safeDraft[t]?.preset === 'string') return Q.toast(`${targetName(t)} TAKES A WHOLE PALETTE: REMOVE THAT ROW FIRST`, true);
+        (safeDraft[t] ||= {})[p] = n;
+        paintSafe();
+      };
+      const paintSafe = () => {
+        const rows = [];
+        for (const [t, block] of Object.entries(safeDraft)) {
+          const known = Q.show?.groups?.[t] || fixtureOf(t) ? '' : ' (NOT IN THIS SHOW)';
+          if (typeof block?.preset === 'string') {
+            rows.push(h('tr', {}, h('td', {}, targetName(t) + known), h('td', { class: 'dim' }, 'ALL'), h('td', { class: 'dim m' }, `PALETTE ${U(Q.show?.presets?.[block.preset]?.name || block.preset)}`),
+              h('td', { class: 'acts' }, h('button', { onclick: () => removeSafe(t) }, 'REMOVE'))));
+            continue;
+          }
+          for (const [p, v] of Object.entries(block || {})) {
+            const unit = P.parameterSpec(p).unit;
+            rows.push(h('tr', {}, h('td', {}, targetName(t) + known), h('td', {}, `${U(p)}${unit ? ` ${unit}` : ''}`),
+              h('td', {}, typeof v === 'number' ? valueIn(t, p, v) : h('span', { class: 'dim m' }, v?.preset ? `PALETTE ${U(Q.show?.presets?.[v.preset]?.name || v.preset)}` : JSON.stringify(v))),
+              h('td', { class: 'acts' }, h('button', { onclick: () => removeSafe(t, p) }, 'REMOVE'))));
+          }
+        }
+        safeRows.replaceChildren(h('tr', {}, ['TARGET', 'PARAMETER', 'VALUE', ''].map(x => h('th', {}, x))),
+          ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'dim' }, 'NO WORK LIGHTS IN THIS SPACE YET. ADD A ROW BELOW, OR SET LEVELS AND RECORD FROM PROGRAMMER.'))]),
+          h('tr', {}, h('td', {}, addTarget), h('td', {}, addParam), h('td', {}, addValue), h('td', { class: 'acts' }, h('button', { onclick: addSafe }, '+ ADD'))));
+        paintSafeStatus();
+      };
+      safeSaveBtn.onclick = () => save('spaces', [cfgSpace, 'safe'], Object.keys(safeDraft).length ? safeDraft : null, `${U(cfgSpace)} SAFE`);
+      safeUndoBtn.onclick = () => { for (const k of Object.keys(safeDraft)) delete safeDraft[k]; Object.assign(safeDraft, structuredClone(savedSafe)); paintSafe(); };
+      const recordSafe = async () => {
+        const cmd = { op: 'record', space: cfgSpace, kind: 'safe', mode: 'record' };
+        let r = await Q.send(cmd, { quiet: true });
+        if (r.ask && await Q.confirm(`Replace the work lights in ${U(S.name || cfgSpace)} with the programmer?`, 'REPLACE', true)) r = await Q.send({ ...cmd, replace: true }, { quiet: true });
+        if (r.ok) Q.toast(r.message);
+      };
+      const testBtn = h('button', { title: 'SAFE on this space now, with the saved values' });
+      const paintTest = on => { testBtn.textContent = on ? 'TEST: WORK LIGHTS OFF' : 'TEST: WORK LIGHTS ON'; testBtn.classList.toggle('warn', on); };
+      testBtn.onclick = async () => {
+        const on = !Q.spaceState(cfgSpace).safe;
+        const r = await Q.send({ op: 'panic', space: cfgSpace, on }, { quiet: true });
+        if (r.ok) paintTest(on);
+      };
+      paintTest(!!Q.spaceState(cfgSpace).safe);
+      paintSafe();
       f.mot.addEventListener('change', () => Q.feedback(`SPACE DRAFT · MANUAL ON TAKE ${f.mot.value}`));
       o.strobe.addEventListener('change', () => Q.feedback(`OUTPUT DRAFT · STROBE ${o.strobe.value === 'allow' ? 'ALLOWED' : 'LOCKED'}`));
       root.replaceChildren(h('div', { class: 'pad setup2' },
@@ -78,12 +168,21 @@
             const r = await save('spaces', id, { name: id, universes: { [u]: {} } }, U(id)); if (r.ok) cfgSpace = id;
           } }, '+ SPACE')),
         h('div', {},
-          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'HOME, SAFE, HOME PALETTE: SHOW FILE')),
+          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'HOME, HOME PALETTE: SHOW FILE')),
             h('div', { class: 'form' },
               field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
               field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot),
               h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
                 h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Remove its fixtures, looks and triggers first.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
+          h('div', { class: 'panel safecfg', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'WORK LIGHTS (SAFE)', safeStatus),
+            h('p', { class: 'dim', style: { margin: '0 0 8px' } }, 'WORK LIGHTS puts these values over everything in this space, with no fade, and holds strobes open. GM and BLACKOUT do not dim them. Typed: RECORD SAFE · UPDATE SAFE.'),
+            safeRows,
+            h('div', { class: 'row actbar' }, safeSaveBtn, safeUndoBtn,
+              h('button', { onclick: recordSafe, title: 'RECORD SAFE: the programmer becomes the work lights' }, 'RECORD FROM PROGRAMMER'),
+              testBtn,
+              Object.keys(savedSafe).length ? h('button', { class: 'danger', onclick: async () => {
+                if (await Q.confirm(`Clear the work lights in ${U(S.name || cfgSpace)}? The WORK LIGHTS button goes away.`, 'CLEAR', true)) save('spaces', [cfgSpace, 'safe'], null, `${U(cfgSpace)} SAFE`);
+              } }, 'CLEAR SAFE') : null)),
           h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
             h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
               h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),

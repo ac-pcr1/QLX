@@ -21,6 +21,7 @@
 //        presets: [id, ...] = every parameter the preset holds for each fixture, as a reference (CP 5, PALETTE warm-key)
 //   { op: 'clear', space, layer, targets? }              empty the layer, or take those fixtures out of it
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
+//   { op: 'record', space, kind: 'safe', mode, replace?, targets? }   the programmer as the space's work lights
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
 //   { op: 'lookchannel', kind: 'look'|'overlay', id, space, fixture, level }  level 0..100, or null removes the channel
@@ -150,6 +151,7 @@ export function checkCommand(show, cmd) {
     case 'record': {
       const e = checkSpace(show, sp, false);
       if (e) return e;
+      if (cmd.kind === 'safe') return ['record', 'update'].includes(cmd.mode) ? checkTargets(cmd.targets, false) : 'mode must be record or update';
       if (!KINDS.includes(cmd.kind)) return `can't record a "${cmd.kind}"`;
       if (!['record', 'update'].includes(cmd.mode)) return 'mode must be record or update';
       if (typeof cmd.id !== 'string' || !ID.test(cmd.id)) return `bad ${cmd.kind} id "${cmd.id}"`;
