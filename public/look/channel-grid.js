@@ -7,6 +7,8 @@
   const decimals = p => (p === 'x' || p === 'y' ? 4 : 2);
   const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(decimals(param)))}${unit(param)}`;
   const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
+  const TILE_MAX_PX = 150;   // about as wide as a tile is tall: room for "CCT 5150 K  +2"
+  const TILE_GAP_PX = 6;     // .chgrid gap
   const matches = (tile, query) => {
     if (!query) return true;
     const range = query.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
@@ -36,7 +38,9 @@
     const resize = () => {
       if (!root.isConnected) { observer.disconnect(); return; }
       const width = root.clientWidth;
-      const cols = width >= 800 ? 8 : width >= 570 ? 6 : width >= 310 ? 4 : width >= 220 ? 3 : 2;
+      const fitted = width >= 800 ? 8 : width >= 570 ? 6 : width >= 310 ? 4 : width >= 220 ? 3 : 2;
+      // A wide panel gets more columns, not wider tiles: a tile never grows past TILE_MAX_PX.
+      const cols = Math.max(fitted, Math.ceil((width + TILE_GAP_PX) / (TILE_MAX_PX + TILE_GAP_PX)));
       const size = cols * (innerHeight >= 780 && width >= 570 ? 4 : innerHeight >= 650 && width >= 450 ? 3 : 2);
       if (cols === columns && size === pageSize) return;
       page = Math.floor(page * pageSize / size);
