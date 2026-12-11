@@ -47,6 +47,7 @@
   const starterRecipesForSpace = sid => (window.QLX_BUS_STARTERS || (() => ({})))(sid);
 
   let selected = null, draft = null, dirty = false, message = null, loading = false, sig = '';
+  let washStepColorOpen = false;
   let previewAnimId = null, previewAnimStart = 0;
   const busScrollEl = () => document.getElementById('page');
   const restoreBusScroll = top => {
@@ -60,7 +61,7 @@
   /** Rebuild the recipe form (layout change). Scroll on #page is restored — that is the real scroll container. */
   const forceBusRemount = () => { sig = `!${Date.now()}`; Q.render(); };
   const onBusPointerDown = e => {
-    if (e.target.closest('input[type=color]')) return;
+    if (e.target.closest('input[type=color], .busstepchip, .busstepstrip, .buswash-body')) return;
     if (e.target.closest('button, .seg button, .bussoftkey, .wash-style button')) e.preventDefault();
   };
   const cancelPreviewAnim = () => {
@@ -100,6 +101,7 @@
       const ws = washStyleOf(draft);
       if (ws === 'step') paintWashStepStrip();
       else if (ws === 'drift') paintWashDriftEndpoints();
+      paintWashStyleChrome();
     }
     paintMotionSoftKeys();
   };
@@ -274,11 +276,31 @@
   const washHoldPalette = d => d?.kind === 'wash' && !washStepped(d) && d?.set?.preset != null;
   const washStyleOf = d => {
     if (!d || d.kind !== 'wash') return 'drift';
+    if (washStepColorOpen && d._washStyle !== 'hold' && d._washStyle !== 'drift') return 'step';
     if (d._washStyle === 'step' || d._washStyle === 'hold' || d._washStyle === 'drift') return d._washStyle;
     if (washStepped(d)) return 'step';
     if (washHoldPalette(d)) return 'hold';
     return 'drift';
   };
+  const stripWashDriftFields = () => {
+    delete draft.param;
+    delete draft.low;
+    delete draft.high;
+    delete draft.satLow;
+    delete draft.satHigh;
+    delete draft.set;
+  };
+  function paintWashStyleChrome() {
+    if (!draft || draft.kind !== 'wash') return;
+    const style = washStyleOf(draft);
+    const seg = document.getElementById('buswashstyle');
+    if (seg) {
+      const modes = ['drift', 'step', 'hold'];
+      [...seg.querySelectorAll('button')].forEach((btn, i) => btn.classList.toggle('sel', modes[i] === style));
+    }
+    const panel = document.getElementById('buswashpanel');
+    if (panel && panel.dataset.washStyle && panel.dataset.washStyle !== style) forceBusRemount();
+  }
 
   const snapshotWashDrift = () => {
     draft._washDrift = {
@@ -842,10 +864,14 @@
   }
 
   function washStepStrip(steps) {
+    const lockStepWash = () => {
+      draft._washStyle = 'step';
+      stripWashDriftFields();
+    };
     const applyStepHex = (i, hex) => {
       steps[i] = stepFromPickerHex(hex, { ...steps[i], intensity: steps[i].intensity ?? 100 });
       delete steps[i].preset;
-      draft._washStyle = 'step';
+      lockStepWash();
       touch();
     };
     return h('div', { class: 'busstepstrip' }, steps.map((st, i) => {
@@ -855,6 +881,12 @@
         'aria-label': `step ${i + 1} colour`,
         onclick: e => e.stopPropagation(),
         onmousedown: e => e.stopPropagation(),
+        onfocus: () => { washStepColorOpen = true; lockStepWash(); },
+        onblur: () => {
+          washStepColorOpen = false;
+          lockStepWash();
+          requestAnimationFrame(() => { touch(); paintWashStyleChrome(); });
+        },
         oninput: e => { e.stopPropagation(); applyStepHex(i, e.target.value); },
         onchange: e => { e.stopPropagation(); applyStepHex(i, e.target.value); },
       });
@@ -905,6 +937,10 @@
     const stepped = style === 'step';
     const holdPal = style === 'hold';
     const drift = style === 'drift';
+    if (stepped) {
+      draft._washStyle = 'step';
+      stripWashDriftFields();
+    }
     if (drift) {
       draft.param = 'hue';
       draft.low ??= draft._washDrift?.low ?? 200;
@@ -1023,7 +1059,7 @@
           `saved drift HUE ${draft._washDrift.low ?? '—'} → ${draft._washDrift.high ?? '—'} · tap DRIFT to restore`) : null,
         h('p', { class: 'dim busfield-hint' }, 'fixtures hold this palette — no hue drift'));
     }
-    return [field('COLOUR WASH', h('div', { class: 'buswash-panel', id: 'buswashpanel' },
+    return [field('COLOUR WASH', h('div', { class: 'buswash-panel', id: 'buswashpanel', 'data-wash-style': style },
       h('div', { class: 'buswash-style' }, h('span', { class: 'k' }, 'STYLE'), washStyleButtons(presetIds, drift, stepped, holdPal)),
       h('div', { class: 'buswash-body' }, washBodyPane)),
       'style tabs stay here — only the panel below changes · hue range remembered until save')];
@@ -1374,9 +1410,9 @@
       if (selected && !savedRecipes()[selected] && !dirty) { selected = null; draft = null; }
       if (draft && draft.space && draft.space !== spaceId()) { selected = null; draft = null; dirty = false; }
       if (selected && !draft && savedRecipes()[selected]) draft = structuredClone(savedRecipes()[selected]);
-      const washMode = draft?.kind === 'wash' ? washStyleOf(draft) : '';
-      // Structural key only — motion/colour/dirty update in place (touch / paint*) so scroll position is not lost.
-      const want = `${Q.show.seq}|${spaceId()}|${selected}|${!!draft}|${draft?.kind || ''}|${washMode}|${inSpace().map(([id, R]) => `${id}:${R.name}:${R.kind}`).join(',')}`;
+      // Structural key only — motion/colour/dirty/wash STYLE update in place (touch / paint*) so scroll is kept.
+      // Wash STYLE tab changes call forceBusRemount(); do not key on wash mode here (colour picker blur used to flip panes).
+      const want = `${Q.show.seq}|${spaceId()}|${selected}|${!!draft}|${draft?.kind || ''}|${inSpace().map(([id, R]) => `${id}:${R.name}:${R.kind}`).join(',')}`;
       if (want !== sig) {
         const scrollTop = busScrollEl()?.scrollTop ?? 0;
         stopPreviewAnim();
