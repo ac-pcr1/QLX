@@ -381,7 +381,8 @@
           disabled: !st.fx?.length,
           title: st.fx?.length ? `Stop all ${st.fx.length} running FX now` : 'No FX running',
           'aria-label': st.fx?.length ? `Stop all ${st.fx.length} running FX` : 'Stop all FX (none running)',
-          onclick: () => send({ op: 'fx', fx: 'all', on: false }),
+          // cut: true — panel STOP is emergency (no OUT fade), same as STOP ALL FX!
+          onclick: () => send({ op: 'fx', fx: 'all', on: false, cut: true }),
         }, st.fx?.length ? `STOP ALL FX · ${st.fx.length}` : 'STOP ALL FX')) : null,
       gm:
       h('div', { class: 'gm' },

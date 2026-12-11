@@ -74,7 +74,11 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'release': return `${pre}RELEASE${all}`;
     case 'fx': {
       const bang = cmd.cut ? '!' : '';
-      if (cmd.fx === 'all') return `${pre}RELEASE FX${bang}`;
+      if (cmd.fx === 'all') {
+        // STOP ALL FX → space all; RELEASE FX → home space (pre may name it).
+        if (cmd.space === 'all') return `STOP ALL FX${bang}`;
+        return `${pre}RELEASE FX${bang}`;
+      }
       return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'fx', cmd.fx)}${cmd.on === false ? bang : ''}`;
     }
     case 'fxrate': return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}RATE ${objectText(show, 'fx', cmd.fx)} ${rateText(cmd.rate)}`;

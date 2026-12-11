@@ -331,12 +331,12 @@ export function parse(line, ctx, show) {
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
     }
-    // Panel STOP ALL FX / STOP FX / STOP ALL EFFECTS — same as RELEASE FX (echo prints RELEASE FX).
+    // STOP ALL FX / EFFECTS: every space (ALL). STOP FX: home space only, like RELEASE FX.
     if (w === 'STOP') {
       next();
       if (pw() === 'ALL' && isFxWord(peek(1))) {
         next(); next(); done();
-        return out([{ op: 'fx', space, fx: 'all', on: false }]);
+        return out([{ op: 'fx', space: 'all', fx: 'all', on: false }]);
       }
       if (isFxWord(pw())) {
         if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }

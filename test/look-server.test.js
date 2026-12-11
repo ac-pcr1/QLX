@@ -159,6 +159,7 @@ test('playback uses labeled purple FX and gold overlays without recoloring main 
   assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 4px 0 var\(--layer-color\)/);
   assert.match(css, /\.board \.fx-controls \.run-layer\.on \.fx-name::after\{content:' · LIVE'/, 'running FX marked LIVE at a glance');
   assert.match(run, /class: 'mini stop-fx'/);
+  assert.match(run, /fx: 'all', on: false, cut: true/, 'panel STOP ALL FX cuts immediately');
   assert.match(css, /\.board \.fx-controls \.stop-fx\.armed\{/, 'STOP ALL FX arms when FX are live');
 });
 

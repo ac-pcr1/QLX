@@ -252,6 +252,15 @@ test('RELEASE FX! / cut drops every FX now with no OUT fade', () => {
   assert.equal(e.rt('interview').base.look, 'day', 'the look stays');
 });
 
+test('STOP ALL FX cuts FX in every space, not only the home space', () => {
+  const { e, at } = dayRig();
+  e.exec({ op: 'fx', fx: 'back-pulse', on: true });
+  at(12_000);
+  assert.ok(e.status().interview.fx.length);
+  assert.equal(e.exec({ op: 'fx', space: 'all', fx: 'all', on: false, cut: true }).message, 'FX ALL CUT');
+  for (const sid of Object.keys(e.status())) assert.deepEqual(e.status()[sid].fx, [], sid);
+});
+
 test('exclusive: starting one background FX takes the other out', () => {
   const { e, at } = dayRig();
   e.exec({ op: 'fx', fx: 'bg-rainbow', on: true });

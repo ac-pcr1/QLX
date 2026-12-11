@@ -96,7 +96,8 @@ export function checkCommand(show, cmd) {
     }
     case 'release': case 'panic': case 'blackout': return checkSpace(show, sp);
     case 'fx': {
-      if (cmd.fx === 'all') return cmd.on === false ? checkSpace(show, sp, false) : 'only a stop can name all FX';
+      // STOP ALL FX uses space: 'all'; RELEASE FX uses the home space.
+      if (cmd.fx === 'all') return cmd.on === false ? checkSpace(show, sp, true) : 'only a stop can name all FX';
       const X = show.fx[cmd.fx];
       if (!X) return `no FX "${cmd.fx}"`;
       if (sp && sp !== X.space) return `FX "${cmd.fx}" is in space ${X.space}, not ${sp}`;
