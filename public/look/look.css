@@ -102,8 +102,15 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdtally{display:flex;gap:4px;flex:0 0 auto!important;overflow:visible!important}
 #cmdtally:empty{display:none}
 #cmdpanel{display:none}
-/* The details panel is opt-in (SETTINGS > COMMAND DETAILS, or MORE… on the bar); the simple bar is the default. */
+/* ENTER is the one full-size action; clear and help are secondary. */
+#cmd .cmdrow button.cmdsub{height:32px;padding:0 10px;font:600 11px var(--mono);letter-spacing:.06em;background:none;border-color:var(--ln);color:var(--dim)}
+#cmd .cmdrow button.cmdsub:hover{color:var(--tx);border-color:var(--tx2)}
+#cmd .cmdrow #cmdhelp{width:32px;padding:0;font-size:14px}
+/* The details panel is opt-in (SETTINGS > COMMAND DETAILS, or the ‹ on the bar); the simple bar is the default. */
 #cmdmore{display:none}
+#cmd .cmdrow #cmdmore{width:20px;height:40px;padding:0;margin-left:-4px;background:none;border:0;border-radius:3px;color:var(--dim);font:400 20px/1 var(--mono)}
+#cmd .cmdrow #cmdmore:hover{color:var(--tx);background:var(--p2)}
+#cmd .cmdrow #cmdmore[aria-pressed=true]{color:var(--sel)}
 @media (min-width:1100px){
   #cmdmore{display:inline-block}
   html[data-cmdpanel=on] #cmd .cmdmain{flex:0 1 auto}

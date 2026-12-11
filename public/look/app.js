@@ -104,6 +104,9 @@
   Q.popupOpacity = () => storedInt('qlx.popup.opacity', 50, 100) ?? Q.appSettings.popupOpacity;
   Q.progFine = () => storedBool('qlx.prog.fine') ?? Q.appSettings.wheelFine;
   Q.cmdPanelOn = () => storedBool('qlx.cmdpanel') ?? Q.appSettings.cmdPanel;
+  // The details open to the right of the line, so the chevron points the way they come from or go.
+  const cmdMoreMark = on => (on ? '›' : '‹');
+  const cmdMoreTitle = on => `${on ? 'Hide' : 'Show'} command details: SEL, RECENT, DOES and NEXT`;
   Q.applyCmdChipStyle = () => {
     const root = document.documentElement;
     root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
@@ -112,9 +115,9 @@
     const panelOn = Q.cmdPanelOn();
     root.dataset.cmdpanel = panelOn ? 'on' : 'off';
     const more = document.getElementById('cmdmore');
-    if (more) { more.textContent = panelOn ? 'LESS' : 'MORE…'; more.setAttribute('aria-pressed', String(panelOn)); }
+    if (more) { more.textContent = cmdMoreMark(panelOn); more.title = cmdMoreTitle(panelOn); more.setAttribute('aria-pressed', String(panelOn)); }
   };
-  // The details beside the command line (SEL, RECENT, DOES, NEXT): off is the simple bar. MORE… on the bar and
+  // The details beside the command line (SEL, RECENT, DOES, NEXT): off is the simple bar. The ‹ on the bar and
   // TOOLS > SETTINGS both set this browser's choice.
   Q.setCmdPanelOn = on => {
     store.set('qlx.cmdpanel', on ? '1' : '0');
@@ -1330,14 +1333,14 @@
         h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { id: 'cmdclear', onclick: () => {
+        h('button', { id: 'cmdclear', class: 'cmdsub', onclick: () => {
           if (!inp.value) { clearSel(); return; }
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
         } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
-        h('button', { onclick: () => Q.help?.() }, 'F1'),
-        h('button', { id: 'cmdmore', 'aria-pressed': String(Q.cmdPanelOn()), 'aria-controls': 'cmdpanel', title: 'Show or hide SEL, RECENT, DOES and NEXT beside the line',
-          onclick: () => Q.setCmdPanelOn(!Q.cmdPanelOn()) }, Q.cmdPanelOn() ? 'LESS' : 'MORE…'))),
+        h('button', { id: 'cmdhelp', class: 'cmdsub', title: 'Help (F1)', 'aria-label': 'Help', onclick: () => Q.help?.() }, '?'),
+        h('button', { id: 'cmdmore', 'aria-label': 'Command details', 'aria-pressed': String(Q.cmdPanelOn()), 'aria-controls': 'cmdpanel', title: cmdMoreTitle(Q.cmdPanelOn()),
+          onclick: () => Q.setCmdPanelOn(!Q.cmdPanelOn()) }, cmdMoreMark(Q.cmdPanelOn())))),
       h('div', { id: 'cmdpanel', 'aria-label': 'Command details' },
         cell('SEL', 'cpsel'), cell('RECENT', 'cprecent'), cell('DOES', 'cpdoes'), cell('NEXT', 'cpnext', 'dim')));
   }

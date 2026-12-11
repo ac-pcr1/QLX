@@ -260,7 +260,8 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(check, /r\.confirm && armed !== inp\.value[\s\S]*?armed = inp\.value/, 'GROUP keys AT: the first Enter only arms it');
   assert.match(check, /if \(armed !== line\) armed = null;/, 'changing the line disarms it');
   assert.match(app, /r\.armed \? `ENTER AGAIN: \$\{r\.preview\}`/, 'DOES says what the second Enter does');
-  assert.match(app, /id: 'cmdmore'[\s\S]*?Q\.setCmdPanelOn\(!Q\.cmdPanelOn\(\)\)/, 'MORE… on the bar toggles the details');
+  assert.match(app, /id: 'cmdmore'[\s\S]*?Q\.setCmdPanelOn\(!Q\.cmdPanelOn\(\)\)/, 'the ‹ on the bar toggles the details');
+  assert.match(app, /id: 'cmdhelp', class: 'cmdsub', title: 'Help \(F1\)'/, 'help is a small ? that names its key in the tooltip');
   assert.match(check, /arrow && !Q\.cmdEngaged[\s\S]*?Q\.levelNudge\?\.\(arrow\)/, 'Up/Down change the level until the operator is in the line');
   assert.match(check, /addEventListener\('pointerdown', \(\) => \{ Q\.cmdEngaged = true; \}\)/, 'a click in the line makes the arrows history');
   assert.match(app, /Q\.postSelection = [\s\S]*?Q\.cmdEngaged = false;/, 'a tile click focuses the line without engaging it');
