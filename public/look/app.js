@@ -541,6 +541,8 @@
     // page after every tap. A tap on the line opens it when wanted.
     if (Q.touch) return;
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+    // Focus from a tile click isn't the operator in the line: Up/Down stay level changes until they click or type.
+    Q.cmdEngaged = false;
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
   // How a tap selects. Click replaces. Ctrl toggles one. Shift selects from the last tap through this one.

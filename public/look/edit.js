@@ -149,9 +149,25 @@
     if (!wTimer) wTimer = setTimeout(flushWheel, 150);
     clearTimeout(wOff); wOff = setTimeout(() => { wSum = 0; wheel.classList.remove('turn'); wheelReadout(); }, 900);
   }
+  // Up/Down nudge the selected level, as the wheel does, unless a text field has the keys. The command line counts
+  // only once the operator clicks or types in it (check.js): a tile click fills and focuses it, and the arrows still
+  // change the level until then. Returns whether it took the key.
+  Q.levelNudge = n => {
+    if (Q.page !== 'programmer' || !wheel?.isConnected || !hasSel()) return false;
+    turn(n);
+    return true;
+  };
+  const TEXT_FIELD = 'input, textarea, select, [contenteditable], dialog';
+  const LEVEL_KEYS = { ArrowUp: 1, ArrowDown: -1 };
+  document.addEventListener('keydown', e => {
+    const n = LEVEL_KEYS[e.key];
+    if (!n || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement?.closest?.(TEXT_FIELD) || document.querySelector('dialog[open]')) return;
+    if (Q.levelNudge(n)) e.preventDefault();
+  });
   function levelBox() {
     let wx = null;
-    wheel = h('div', { class: 'pwhl off', tabindex: '0', title: 'Drag or scroll to change the selected level. Arrow keys: up/down.',
+    wheel = h('div', { class: 'pwhl off', tabindex: '0', title: 'Drag or scroll to change the selected level. Up/Down arrows work anywhere on this page except in a text box or the command line.',
       onpointerdown: e => { if (!hasSel()) return; wx = e.clientX - e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); },
       onpointermove: e => { if (wx == null || !e.buttons) return; const p = e.clientX - e.clientY, n = Math.trunc((p - wx) / 8); if (n) { wx += n * 8; turn(n); } },
       onpointerup: () => { wx = null; }, onpointercancel: () => { wx = null; },
