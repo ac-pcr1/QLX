@@ -72,6 +72,24 @@ export function configEdit(doc, cmd) {
   return { ok: true, doc: next, message: `SET ${up(what)}` };
 }
 
+// Plan positions ({ op: 'place' }): fixtures.<id>.map, x and y in % of the STAGE plan, rounded to 0.1. null takes a
+// fixture off the plan. Not a Setup edit: it moves dots on a picture and changes no output.
+const PLAN_STEP = 10;
+export function placeEdit(doc, cmd) {
+  const next = structuredClone(doc);
+  let placed = 0, cleared = 0;
+  for (const [id, p] of Object.entries(cmd.positions)) {
+    const F = next.fixtures?.[id];
+    if (!isObj(F)) return { ok: false, message: `NO FIXTURE ${up(id)}` };
+    if (p === null) { if ('map' in F) { delete F.map; cleared++; } continue; }
+    F.map = { x: Math.round(p.x * PLAN_STEP) / PLAN_STEP, y: Math.round(p.y * PLAN_STEP) / PLAN_STEP };
+    placed++;
+  }
+  if (!placed && !cleared) return { ok: false, message: 'NOTHING TO PLACE' };
+  const parts = [placed ? `PLACED ${placed}` : '', cleared ? `TOOK ${cleared} OFF THE PLAN` : ''].filter(Boolean);
+  return { ok: true, doc: next, message: parts.join(' · ') };
+}
+
 // The home palette edit ({ op: 'home' }). The space's home palette is the preset its homePalette names (or the
 // show's homePalette); with none, one is made for the space ("<space>.home") and named on it. A profile value is
 // the measured setpoint for that fixture type; a fixture value is a tweak that wins over it. null clears either.

@@ -57,6 +57,8 @@ pub struct Fixture {
     pub params: HashSet<String>,
     pub trim: HashMap<String, f64>,
     pub curve: Curve,
+    /// Where it sits on the STAGE plan: (x, y) in % of the plan.
+    pub map: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -451,6 +453,16 @@ pub fn load_show(raw: Value) -> ShowLoad {
             ),
             _ => Curve::Linear,
         };
+        let map = match f.get("map") {
+            None | Some(Value::Null) => None,
+            Some(m) => match (m.is_object(), m.get("x").and_then(num), m.get("y").and_then(num)) {
+                (true, Some(x), Some(y)) => Some((x, y)),
+                _ => {
+                    errors.push(format!("Fixture {id}: map must be {{ x, y }} in % of the plan"));
+                    None
+                }
+            },
+        };
         let params = mode_params(mode);
         S.fixtures.push(id.into());
         show.fixtures.insert(
@@ -471,6 +483,7 @@ pub fn load_show(raw: Value) -> ShowLoad {
                 params,
                 trim,
                 curve,
+                map,
             },
         );
     }

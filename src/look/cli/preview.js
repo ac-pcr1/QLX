@@ -44,6 +44,10 @@ function describeCommand(show, cmd) {
     case 'blackout': return `BLACKOUT ${onOff(cmd.on)} · ${where(show, cmd.space)}`;
     case 'onair': return `ON AIR ${onOff(cmd.on)} · ${where(show, cmd.space)} (PROGRAMMER ${cmd.on ? 'HELD OFF STAGE' : 'BACK ON STAGE'})`;
     case 'gm': return `GRAND MASTER ${cmd.level}% · ${where(show, cmd.space)}${seconds(cmd.time)}`;
+    case 'talent': {
+      const pos = up(show.spaces?.[cmd.space]?.talentPositions?.[cmd.position]?.name ?? cmd.position);
+      return up(cmd.person) === 'NONE' ? `CLEAR TALENT ON ${pos} · ${where(show, cmd.space)}` : `${pos} → ${named(show, 'talent', cmd.person)} · TRIMS ON ITS LIGHTS`;
+    }
     case 'record':
       if (cmd.kind === 'safe') return `${cmd.mode === 'update' ? 'ADD THE PROGRAMMER TO' : 'PROGRAMMER BECOMES'} WORK LIGHTS (SAFE) · ${where(show, cmd.space)}`;
       return `${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${up(cmd.kind)} ${up(show[{ look: 'looks', overlay: 'overlays', fx: 'fx', group: 'groups' }[cmd.kind]]?.[cmd.id]?.name ?? cmd.id)}`;

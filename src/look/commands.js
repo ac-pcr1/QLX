@@ -30,6 +30,8 @@
 //   { op: 'lookchannels', kind: 'look'|'overlay', id, space, fixtures, level }  one intensity edit to programmed channels
 //   { op: 'palvalue', id, fixtures, param | '*', value | null }   a palette's values, fixture by fixture
 //   { op: 'copy', kind, id, to, number?, replace? }   { op: 'move', kind, id, number, replace? }   (a new number)
+//   { op: 'place', positions: { <fixture>: { x, y } | null } }   where fixtures sit on the STAGE plan (% of the plan),
+//        null takes one off the plan; any number of fixtures in one edit (one undo step). Changes no output.
 //   { op: 'undo' }   { op: 'redo' }   show edits only, never playback
 // Setup (milestone 4, the web UI's config pages; always needs the Setup PIN, never in a trigger):
 //   { op: 'config', section, key?, value }   section: spaces | fixtures | profiles | triggers | output.
@@ -42,7 +44,8 @@ import { libraryNumberOk, LIBRARY_SECTIONS } from './library-numbers.js';
 
 export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair', 'talent']);
 export const LAYER_OPS = new Set(['set', 'clear']);
-export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'lookchannels', 'config', 'home', 'palvalue', 'undo', 'redo']);
+export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'lookchannels', 'config', 'home', 'palvalue', 'place', 'undo', 'redo']);
+export const MAX_PLACE_FIXTURES = 5000;
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
 export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
@@ -233,6 +236,19 @@ export function checkCommand(show, cmd) {
       if (!NUMBERED.includes(cmd.kind)) return `can't move a "${cmd.kind}": MOVE changes a number`;
       if (!show[SECTION[cmd.kind]][cmd.id]) return `no ${cmd.kind} "${cmd.id}"`;
       return numberOk(cmd) ? null : 'number must be above 0';
+    }
+    case 'place': {
+      if (!isObj(cmd.positions)) return 'place needs positions: { fixture: { x, y } | null }';
+      const ids = Object.keys(cmd.positions);
+      if (!ids.length || ids.length > MAX_PLACE_FIXTURES) return 'place needs fixtures';
+      for (const f of ids) {
+        if (!show.fixtures[f]) return `no fixture "${f}"`;
+        const p = cmd.positions[f];
+        if (p === null) continue;
+        if (!isObj(p) || !num(p.x) || !num(p.y) || Object.keys(p).some(k => k !== 'x' && k !== 'y')) return `fixture "${f}": position must be { x, y }`;
+        if (p.x < 0 || p.x > 100 || p.y < 0 || p.y > 100) return `fixture "${f}": x and y are 0..100 (% of the plan)`;
+      }
+      return null;
     }
     // A palette's values edited fixture by fixture. { op: 'palvalue', id, fixtures: [ids], param | '*', value: n | null }.
     case 'palvalue': {

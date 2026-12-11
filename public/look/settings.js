@@ -5,7 +5,7 @@
   const Q = window.QLX, { h, $ } = Q;
   const ROWS = [
     { key: 'cmdChips', label: 'COMMAND CHIPS', hint: 'Name suggestions above the command line', kind: 'bool', on: 'ON', off: 'OFF' },
-    { key: 'cmdPanel', label: 'COMMAND DETAILS', hint: 'SEL, RECENT, DOES and NEXT beside the command line on a wide screen (MORE… on the bar)', kind: 'bool', on: 'MORE', off: 'SIMPLE' },
+    { key: 'cmdPanel', label: 'COMMAND DETAILS', hint: 'SEL, RECENT, DOES and NEXT beside the command line on a wide screen (‹ at the end of the bar)', kind: 'bool', on: 'MORE', off: 'SIMPLE' },
     { key: 'chipPrefix', label: 'CHIP PREFIX FADE', hint: 'How light the command words (TAKE LOOK) read beside the bold name', kind: 'pct', min: 15, max: 100 },
     { key: 'popupOpacity', label: 'POPUP OPACITY', hint: 'Dialogs, menus, command chips and messages', kind: 'pct', min: 50, max: 100 },
     { key: 'wheelFine', label: 'LEVEL WHEEL STEP', hint: 'Programmer level wheel: points per click', kind: 'bool', on: 'FINE 1', off: 'COARSE 5' },
