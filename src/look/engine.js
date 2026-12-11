@@ -300,7 +300,8 @@ export class LookEngine {
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
     const channelEdit = cmd.op === 'lookchannel' || cmd.op === 'lookchannels';
-    if (channelEdit && cmd.confirmOnAir !== true) {
+    // Panel batch re-record uses confirmedOnAir; CLI confirm answers use confirmOnAir.
+    if (channelEdit && cmd.confirmOnAir !== true && cmd.confirmedOnAir !== true) {
       const rt = this.rt(cmd.space);
       const live = cmd.kind === 'look' ? rt.base?.look === cmd.id
         : rt.overlays.some(inst => inst.overlay === cmd.id && !overlayDone(this.show.overlays[cmd.id], inst, now));

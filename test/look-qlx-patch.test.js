@@ -73,7 +73,7 @@ test('resolveQlxPatchBin prefers an explicit path, then QLX_PATCH_BIN, then /usr
 });
 
 test('reviewPatch blocks overlap without mutating the show file', async (t) => {
-  if (!hasBuilt) t.skip('native/target/release/qlx-patch not built');
+  if (!hasBuilt) { t.skip('native/target/release/qlx-patch not built'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-patch-review-'));
   const showPath = path.join(dir, 'show.qlx.json');
   fs.writeFileSync(showPath, `${JSON.stringify(tinyShow(), null, 2)}\n`);
@@ -98,7 +98,7 @@ test('reviewPatch blocks overlap without mutating the show file', async (t) => {
 });
 
 test('reviewPatch then confirmed apply writes atomically and covers also', async (t) => {
-  if (!hasBuilt) t.skip('native/target/release/qlx-patch not built');
+  if (!hasBuilt) { t.skip('native/target/release/qlx-patch not built'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-patch-apply-'));
   const showPath = path.join(dir, 'show.qlx.json');
   fs.writeFileSync(showPath, `${JSON.stringify(tinyShow(), null, 2)}\n`);
@@ -180,7 +180,7 @@ test('native patch HTTP requires Setup PIN and wires review/confirm/apply', asyn
   assert.equal(meta.body.available, hasBuilt);
   assert.ok(meta.body.profiles.some(p => p.id === 'panel'));
 
-  if (!hasBuilt) t.skip('native/target/release/qlx-patch not built');
+  if (!hasBuilt) { t.skip('native/target/release/qlx-patch not built'); return; }
 
   const blocked = await call('POST', '/api/native/patch/review', {
     profile: 'panel',
