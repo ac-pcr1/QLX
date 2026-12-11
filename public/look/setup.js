@@ -511,29 +511,22 @@
         const lines = d ? d.lines : [['PIN / SPAN', '—'], ['FIXTURE', '—'], ['TYPE', '—'], ['THIS SLOT', 'Hover or click a DMX address'], ['MAP', '—']];
         info.replaceChildren(...lines.flatMap(([k, v]) => [h('span', { class: 'k' }, k), h('span', { class: 'v', title: v }, v)]));
       };
-      const grid = h('div', { class: 'pgrid' }, Array.from({ length: 512 }, (_, k) => {
-        const a = k + 1, id = slots[a], cell = about(a);
+      // Design Book address map: soft cell chrome, always-visible address #, amber pin (not white inset).
+      const padA = n => String(n).padStart(3, '0');
+      const grid = h('div', { class: 'pgrid patch-map', role: 'group', 'aria-label': 'Patch address cells' }, Array.from({ length: 512 }, (_, k) => {
+        const a = k + 1, id = slots[a];
         const F = id && id !== 'CLASH' ? doc.fixtures[id] : null;
-        const startA = F ? Number(F.address) : 0;
-        const span = F ? footprint(F) : 0;
-        const endA = startA + span - 1;
-        const col = k % 32;
-        const start = F && startA === a;
-        // The channel number sits on the first address only. The rest of the fixture is the same block, outlined,
-        // so a 9-address device reads as one shape and a free address reads as a hole.
-        const text = !id ? '' : id === 'CLASH' ? '!' : start && String(id).length <= 4 ? String(id) : '';
-        const edge = cell.hue == null ? null : `hsl(${cell.hue} 62% 58%)`;
-        const on = (yes) => (yes && edge ? edge : 'transparent');
-        return h('div', {
-          class: (F ? 'fx' : id === 'CLASH' ? 'clash' : 'empty') + (id && id === pick ? ' sel' : '') + (a === pinAddr ? ' pin' : ''),
-          'data-a': a, title: text || (id === 'CLASH' ? 'Clash' : id ? String(id) : 'Free'),
-          style: F ? {
-            '--h': String(cell.hue),
-            '--bl': on(a === startA || col === 0),
-            '--br': on(a === endA || col === 31),
-            '--bt': on(a - 32 < startA),
-            '--bb': on(a + 32 > endA),
-          } : null,
+        const kind = !id ? 'free' : id === 'CLASH' ? 'conflict' : 'occupied';
+        const label = kind === 'free' ? 'Free' : kind === 'conflict' ? 'Clash' : String(id);
+        const inSpan = !!(F && id === pick);
+        return h('button', {
+          type: 'button',
+          class: 'address' + (inSpan ? ' span-pick' : ''),
+          'data-a': String(a),
+          'data-kind': kind,
+          'aria-pressed': String(a === pinAddr),
+          'aria-label': `Address ${a} · ${label}`,
+          title: `${uni}/${padA(a)} · ${label}`,
           onclick: () => {
             pinAddr = a;
             catchText = catchAbs ? String((uni - 1) * 512 + a) : `${uni}/${a}`;
@@ -541,7 +534,8 @@
             if (id && id !== 'CLASH') { pick = id; newAt = null; } else { pick = null; newAt = a; }
             Q.feedback(`PATCH ADDRESS · ${uni}/${a} · ${pick ? `CHANNEL ${pick}` : id === 'CLASH' ? 'CLASH' : 'FREE'}`);
             redrawPatch();
-          } }, text);
+          },
+        }, padA(a));
       }));
       const shownAddr = () => pinAddr || (pick && Number(doc.fixtures[pick]?.universe) === uni ? Number(doc.fixtures[pick].address) : null);
       grid.addEventListener('mouseover', e => { const cell = e.target.closest('[data-a]'); if (cell) paintInfo(+cell.dataset.a); });

@@ -237,3 +237,21 @@ test('Setup Patch page wires Design Book impact table to native review/apply', a
   assert.match(css, /\.patch-impact-row/);
   assert.match(css, /\.patch-excerpt-grid/);
 });
+
+test('Setup Patch address map and channel tiles use Design Book soft cell chrome', async () => {
+  const js = await (await fetch(`${base}/look/setup.js`)).text();
+  const css = await (await fetch(`${base}/look/look.css`)).text();
+  assert.match(js, /class: 'pgrid patch-map'/);
+  assert.match(js, /class: 'address'/);
+  assert.match(js, /'data-kind': kind/);
+  assert.match(js, /'aria-pressed': String\(a === pinAddr\)/);
+  assert.match(js, /padStart\(3, '0'\)/);
+  assert.doesNotMatch(js, /box-shadow:inset 0 0 0 1px #fff|div\.pin|--bl/);
+  assert.match(css, /--cell-line:#252f39/);
+  assert.match(css, /\.pgrid,\.patch-map\{[^}]*gap:2px/);
+  assert.match(css, /\.pgrid \.address\[aria-pressed=true\]/);
+  assert.doesNotMatch(css, /\.pgrid div\.pin\{box-shadow:inset 0 0 0 1px #fff\}/);
+  assert.doesNotMatch(css, /\.pgrid div\.fx::after/);
+  assert.match(css, /\.chgrid \.ch\{[^}]*border:1px solid var\(--cell-line\)/);
+  assert.match(css, /\.lib-channel-tile\{[^}]*border:1px solid var\(--cell-line\)/);
+});

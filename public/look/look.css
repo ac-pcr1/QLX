@@ -314,6 +314,8 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .gchips .chip.on{border-color:var(--sel);background:#12263d;box-shadow:inset 0 0 0 1px var(--sel)}
 .gchips .chip.on span{color:#cfe4ff}
 @media (max-width:1100px){.gsplit{grid-template-columns:1fr}}
+/* Design Book soft cell chrome — shared by Patch address map, Programmer, and Library channel tiles (KD-12 live chrome). */
+:root{--cell-line:#252f39;--cell-occupied:#1b2631;--cell-occupied-line:#384b60;--cell-pin:var(--warn)}
 /* PROGRAMMER: stable tiles with intensity as the readout, colour at the bottom, and a blue edge/check for selection. */
 .prog2{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;padding:14px;align-items:start}
 .prog2 .col{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;min-width:0}
@@ -323,8 +325,8 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 #pstage:empty{visibility:hidden}
 .prog2 .findrow .hd{margin:0}
 .prog2 #chq{max-width:300px}
-.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,96px),1fr));gap:4px;max-height:calc(100vh - 260px);overflow:auto;align-content:start}
-.chgrid .ch{position:relative;display:grid;grid-template-rows:16px 22px 13px;gap:1px;min-width:0;min-height:66px;padding:5px 7px;overflow:hidden;text-align:left;background:var(--p2)}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,96px),1fr));gap:6px;max-height:calc(100vh - 260px);overflow:auto;align-content:start}
+.chgrid .ch{position:relative;display:grid;grid-template-rows:16px 22px 13px;gap:1px;min-width:0;min-height:66px;padding:5px 7px;overflow:hidden;text-align:left;background:var(--p0);border:1px solid var(--cell-line);border-radius:3px}
 .ch-top,.ch-state{display:flex;align-items:center;gap:4px;min-width:0}
 .ch-state{margin-left:auto;flex:none}
 .ch-number,.ch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -336,7 +338,7 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .ch-check{margin-left:auto;color:var(--sel);font:700 13px/15px var(--sans)}
 .ch-swatch{position:absolute;inset:auto 0 0;height:2px;background:var(--p3)}
 .ch-swatch::before{content:'';display:block;width:calc(100% * var(--a,0));height:100%;background:var(--c,var(--dim))}
-.chgrid .ch.sel{box-shadow:inset 3px 0 var(--sel);background:color-mix(in srgb,var(--sel) 12%,var(--p2))}
+.chgrid .ch.sel{border-color:var(--sel);box-shadow:inset 3px 0 var(--sel);background:color-mix(in srgb,var(--sel) 12%,var(--p2))}
 .chgrid .ch:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
 .pside{position:sticky;top:0;max-height:calc(100vh - 170px);overflow:auto}
 .glist{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto;margin:6px 0 12px}
@@ -559,8 +561,8 @@ td.acts button.more:hover{color:var(--tx)}
 .lib-tombstone[open] summary::before{content:'⌄'}
 .lib-channel-name,.lib-key-values{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib-int{text-align:right}
-.lib-channel-scroll[data-layout="grid"]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));align-content:start;gap:6px;padding:6px}
-.lib-channel-tile{display:grid;grid-template-columns:1em minmax(0,1fr) auto;grid-template-areas:"check number intensity" "name name name" "attrs attrs attrs";align-items:center;gap:2px 6px;min-width:0;padding:5px 8px;border-radius:4px;background:var(--p1);font:600 12px var(--mono);text-align:left}
+.lib-channel-scroll[data-layout="grid"]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));align-content:start;gap:6px;padding:6px;background:transparent}
+.lib-channel-tile{display:grid;grid-template-columns:1em minmax(0,1fr) auto;grid-template-areas:"check number intensity" "name name name" "attrs attrs attrs";align-items:center;gap:2px 6px;min-width:0;min-height:66px;padding:5px 8px;border:1px solid var(--cell-line);border-radius:3px;background:var(--p0);font:600 12px var(--mono);text-align:left}
 .lib-channel-tile[hidden]{display:none}
 .lib-channel-tile[aria-pressed="true"]{border-color:var(--sel);box-shadow:inset 3px 0 var(--sel);background:color-mix(in srgb,var(--sel) 12%,var(--p2))}
 .lib-tile-check{grid-area:check;visibility:hidden;color:var(--sel)}
@@ -620,13 +622,15 @@ table.t tr.refused td{color:#ff8a80}
 .pmap{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:6px;align-items:stretch}
 .prows{display:grid;grid-template-rows:repeat(16,1fr);font:600 9px var(--mono);color:var(--dim)}
 .prows span{display:flex;align-items:center;justify-content:flex-end}
-.pgrid{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:0;background:#0c1014;border:1px solid var(--ln);font:700 10px var(--mono);font-variant-numeric:tabular-nums;width:100%}
-.pgrid div{min-width:0;position:relative;background:#12171c;height:20px;display:flex;align-items:center;justify-content:center;color:#f4f7fb;overflow:hidden;white-space:nowrap}
-.pgrid div.fx{background:hsl(var(--h,210) 22% 20%)}
-.pgrid div.fx::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid transparent;border-left-color:var(--bl);border-right-color:var(--br);border-top-color:var(--bt);border-bottom-color:var(--bb)}
-.pgrid div.clash{background:#4a1714;color:#ffb4ae}
-.pgrid div.sel{z-index:1;outline:2px solid #e4c36a;outline-offset:-2px;color:#fff}
-.pgrid div.pin{box-shadow:inset 0 0 0 1px #fff}
+/* Setup → Patch address map: Design Book .patch-map treatment (gap, soft #252f39, always-on address #, amber pin). */
+.pgrid,.patch-map{--cols:32;--slot-h:34px;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:2px;background:transparent;border:0;font:700 10px/1.2 var(--mono);font-variant-numeric:tabular-nums;width:100%}
+.pgrid .address,.patch-map .address{position:relative;display:grid;place-items:center;min-width:0;min-height:var(--slot-h);height:auto;padding:0;margin:0;background:var(--p0);border:1px solid var(--cell-line);border-radius:2px;color:var(--dim);cursor:pointer;overflow:hidden;white-space:nowrap}
+.pgrid .address[data-kind=occupied],.patch-map .address[data-kind=occupied]{background:var(--cell-occupied);border-color:var(--cell-occupied-line);color:var(--tx)}
+.pgrid .address.span-pick,.patch-map .address.span-pick{background:#26382d;border-color:#647f6a}
+.pgrid .address[data-kind=conflict],.patch-map .address[data-kind=conflict]{background:#3a2325;border-color:#8f5255;color:#ffb4ae}
+.pgrid .address[data-kind=conflict]::after,.patch-map .address[data-kind=conflict]::after{content:"!";position:absolute;inset:auto 2px 1px auto;font:9px var(--mono)}
+.pgrid .address[aria-pressed=true],.patch-map .address[aria-pressed=true]{border-color:var(--cell-pin);outline:1px solid var(--cell-pin);outline-offset:-2px;color:var(--cell-pin);z-index:1}
+.pgrid .address:focus-visible,.patch-map .address:focus-visible{outline:2px dashed var(--sel);outline-offset:-3px}
 .panel.spacewash{background:hsl(var(--sh) 12% 10%);box-shadow:inset 3px 0 0 hsl(var(--sh) 20% 36%)}
 @media (max-width:900px){.patchwork{grid-template-columns:1fr;overflow:auto}.patchscroll,#pform{overflow:visible}}
 .catchbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--p1);font:600 12px var(--mono)}
@@ -926,8 +930,8 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
 .taldeltarow{display:grid;grid-template-columns:44px 64px minmax(0,1fr);gap:8px;align-items:center;min-height:26px;font:700 12px var(--mono)}
 .taldeltarow .role{color:var(--dim)}
 .taldeltarow .swatch{height:18px;border-radius:3px;background:#c9ced4}
-.talchgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px}
-.talch{min-width:0;padding:5px 6px;border:1px solid var(--ln);border-radius:4px;background:var(--bg);font:9px var(--mono)}
+.talchgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
+.talch{min-width:0;padding:5px 6px;border:1px solid var(--cell-line);border-radius:3px;background:var(--p0);font:9px var(--mono)}
 .talch .id{color:var(--dim);display:block}
 .talch .val{display:block;font-size:14px;font-weight:700;line-height:1.2}
 .talch .name{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
