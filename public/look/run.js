@@ -333,7 +333,7 @@
       bh:
       h('div', { class: 'bh' },
         h('b', {}, S.name.toUpperCase()),
-        h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !st.onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
+        h('button', { class: 'airbtn' + (st.onAir ? ' on' : ''), title: 'Tally: programmer held off stage on air', onclick: () => send({ op: 'onair', on: !Q.spaceState(sid).onAir }) }, st.onAir ? 'ON AIR' : 'OFF AIR'),
         h('span', { class: 'sp1' }),
         h('span', { class: 'tag' + (st.programmer ? (st.onStage ? ' prev' : '') : ' ghost'), title: st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air' }, st.programmer ? `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}` : 'PROG'),
         h('span', { class: 'tag hit man' + (st.manual ? '' : ' ghost'), title: 'MANUAL: live changes over the look; cleared on TAKE' }, st.manual ? `M ${st.manual}` : 'M')),
