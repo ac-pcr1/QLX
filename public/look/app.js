@@ -36,6 +36,9 @@
     mode: session.get('qlx.mode') || (/\/setup\/?$/.test(location.pathname) ? 'setup' : 'run'),
     page: null, setupKey: session.get('qlx.setup'), setupOk: false,
     space: store.get('qlx.space'),
+    // Last space a command actually ran against. Changing the STUDIO select before Enter
+    // lights the control until the next line commits it (or the user picks this space again).
+    spaceCommitted: store.get('qlx.space'),
     bar: null,
     pages: {},
   };
@@ -61,11 +64,12 @@
   }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
   // Page examples feed the autocomplete list above the bar. The field itself only says COMMAND. F1 is help.
+  // Page examples for chips: runnable stems only (no `name` / `n` placeholders — those come from nameHints).
   const PAGE_HINT = {
-    playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
-    programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
+    playback: 'TAKE LOOK · RELEASE · RELEASE FX', stage: 'TAKE LOOK', deck: 'TAKE LOOK',
+    programmer: 'CH 101 THRU 110 AT 50 · GROUP AT FULL', library: 'RECORD LOOK · TAKE LOOK',
     talent: 'TALENT DESK_A JANE · TALENT DESK_A NONE',
-    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
+    groups: 'GROUP · RECORD GROUP', palettes: 'CP · IP · PRESET · RECORD CP',
     redundancy: 'SIMULATE A→B · BREAK BEFORE MAKE',
   };
   Q.pageHint = () => Q.page === 'library' && Q.pages.library?.channelTarget() ? 'DELETE CHANNEL …' : 'COMMAND';
@@ -163,6 +167,14 @@
     if (lookCtx) fillAfter(names(show.looks, space));
     else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
     else if (last === 'FX') fillAfter(names(show.fx, space));
+    else if (/^(TAKE|RELEASE|RATE|STOP)\s+$/i.test(prefix) && /^FX$/i.test(frag)) {
+      // RELEASE FX / TAKE FX just completed: offer show FX names as RELEASE FX pulse (not [name]).
+      for (const name of names(show.fx, space)) {
+        if (!nameMatch(name)) continue;
+        push(`${prefix}FX ${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
+      }
+    }
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
     else if (last === 'CP') fillAfter(presetNames('color'));
@@ -328,6 +340,8 @@
     renderQuestion(r.ask);
     if (Q.space === space && r.bar?.space && r.bar.space !== space) Q.setSpace(r.bar.space, false);
     if (r.opened && r.bar?.space === Q.space) Q.pages.library?.onOpen(r.opened);
+    // A run clears the "space changed" highlight — null op until the select moves again.
+    Q.spaceCommitted = Q.space;
     Q.render();
     return r;
   };
@@ -640,6 +654,7 @@
     setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
+    Q.spaceCommitted = Q.space;
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     built = false; Q.syncBar(); Q.render(true);
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
@@ -1102,7 +1117,19 @@
       if (Q.space && sel.value !== Q.space) sel.value = Q.space;
       for (const opt of sel.options) opt.selected = opt.value === Q.space;
     }
+    paintSpacePending();
     showSelection();
+  }
+  const SPACE_TITLE = 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.';
+  function paintSpacePending() {
+    const pending = !!(Q.space && Q.spaceCommitted && Q.space !== Q.spaceCommitted);
+    const name = (Q.spaceOf()?.name || Q.space || '').toUpperCase();
+    for (const [id, idleTitle] of [['cmdspace', SPACE_TITLE], ['phspace', 'Space']]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.classList.toggle('pending', pending);
+      el.title = pending ? `Home space changed to ${name} — run a command to clear` : idleTitle;
+    }
   }
   // SELECTED CH 101 THRU 501, beside the layer. Hidden while the line already starts with that text.
   function showSelection() {

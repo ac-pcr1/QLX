@@ -244,7 +244,7 @@ test('PROGRAMMER channel tiles distinguish selection from layer ownership and li
 test('command line: one faint example per page, no running suggestions while typing', async () => {
   const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
   const help = (await get('/qlx-src/cli/help.js')).body;
-  assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
+  assert.match(app, /groups: 'GROUP · RECORD GROUP'/);
   assert.match(app, /placeholder: Q\.pageHint\(\)/);
   assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
@@ -258,17 +258,26 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
   assert.match(app, /COMMAND CHIPS ·/, 'Tools menu toggles command chips');
   assert.match(app, /CHIP PREFIX FADE/, 'Tools menu sets prefix transparency');
+  assert.match(app, /spaceCommitted/, 'STUDIO select pending until a command runs');
+  assert.match(app, /paintSpacePending/, 'space change lights the select');
+  assert.match(app, /Q\.spaceCommitted = Q\.space/, 'Enter clears the pending space highlight');
+  assert.match(app, /FX \$\{Q\.cliName\(name\)\}/, 'RELEASE FX chips offer show FX names, not [name]');
   assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
   assert.match(check, /ArrowDown|ArrowUp/);
   assert.match(check, /const acEl = \(\) =>/, 'chip host is re-resolved after shell rebuilds');
   assert.match(check, /data-line/, 'accept fills CLI realname, not the spaced display label');
   assert.match(check, /ac-prefix/, 'command words are marked for faded styling');
+  assert.match(check, /syntaxChip/, 'help grammar is sanitized before becoming a chip');
+  assert.match(check, /\/\[\\\[\\\]\]\//, 'chips reject bracket placeholders');
   assert.match(help, /Shift\+Backspace/);
+  assert.match(help, /'RELEASE FX'/, 'bare RELEASE FX is a syntax form (no [name] on the line)');
+  assert.doesNotMatch(help, /RELEASE FX \[name\]/, 'RELEASE FX no longer advertises [name] as fillable text');
   assert.match(css, /#cmdac button\[aria-selected=true\]/);
   assert.match(css, /#cmdac\{[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
   assert.match(css, /#cmdac \.ac-prefix\{[^}]*opacity:var\(--cmdac-prefix\)/, 'prefix uses Tools fade');
   assert.match(css, /#cmdac \.ac-sug\{[^}]*font-weight:700/, 'suggestion name is bold');
   assert.match(css, /#cmdac\{[^}]*max-height:min\(28vh/, 'chip list stays compact');
+  assert.match(css, /#cmd #cmdspace\.pending/, 'pending home-space change is amber on the STUDIO select');
   assert.match(css, /#cmd\{position:fixed;[^}]*z-index:200;overflow:visible/);
   assert.match(check, /document\.body\.append\(el\)/, 'chip host is on body, not clipped by #cmd');
 });

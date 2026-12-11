@@ -89,6 +89,17 @@ function wire() {
     const m = line.match(/^((?:TAKE(?:\s+LOOK|\s+OVERLAY|\s+FX)?|RELEASE(?:\s+OVERLAY|\s+FX)?|RECORD(?:\s+LOOK)?|CP|IP|PR|PRESET|PALETTE|GROUP|SPACE|TALENT|OVERLAY|FX|TRIGGER|ROSSTALK)\s+)(.+)$/i);
     return m ? { line, prefix: m[1], sug: m[2] } : { line, prefix: '', sug: line };
   };
+  // Help syntax is a grammar (RELEASE FX [name], TAKE FX name). Chips must only fill runnable text —
+  // strip optionals / cut at placeholders so we never put `[name]` or the word `name` on the line.
+  const syntaxChip = s => {
+    let one = String(s || '').split('\n')[0].split(/\s{2,}\(/)[0].split('|')[0].trim();
+    one = one.replace(/\s*\[[^\]]*\]/g, '').replace(/\s{2,}/g, ' ').trim();
+    one = one.replace(/\s+(?:name|level|text|param|field\.\.\.|word\.\.\.|n|t|id)(?:\s+.*)?$/i, '').trim();
+    if (!one || /[\[\]…]|\.\.\./.test(one)) return null;
+    // Reject leftover lowercase grammar tokens (e.g. still ending in `name`).
+    if (/\b(name|level|text|param)\b/i.test(one)) return null;
+    return one;
+  };
   const suggestions = line => {
     if (Q.cmdChipsOn && !Q.cmdChipsOn()) return [];
     const q = String(line || '').trim().toUpperCase();
@@ -97,8 +108,8 @@ function wire() {
     const page = Q.hints?.(line) || [];
     const syn = [];
     if (q) for (const t of TOPICS) for (const s of t.syntax) {
-      const one = String(s).split('\n')[0].trim();
-      if (one.toUpperCase().startsWith(q)) syn.push(one);
+      const one = syntaxChip(s);
+      if (one && one.toUpperCase().startsWith(q)) syn.push(one);
     }
     const seen = new Set(), out = [];
     const cap = (typeof innerWidth === 'number' && (innerWidth < 700 || innerHeight < 700)) ? 5 : 8;
@@ -107,6 +118,8 @@ function wire() {
       const it = asItem(raw);
       const k = it.line.toUpperCase();
       if (seen.has(k) || (q && k === q)) continue;
+      // Never put grammar templates on the line (RELEASE FX [name], TAKE LOOK name).
+      if (/[\[\]]/.test(it.line) || /(^|\s)NAME(\s|$)/.test(k)) continue;
       seen.add(k); out.push(it);
       if (out.length >= cap) break;
     }

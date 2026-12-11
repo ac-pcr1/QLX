@@ -323,6 +323,19 @@ export function parse(line, ctx, show) {
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
     }
+    // Panel STOP ALL FX / STOP FX — same as RELEASE FX (echo prints RELEASE FX).
+    if (w === 'STOP') {
+      next();
+      if (pw() === 'ALL' && String(peek(1) || '').toUpperCase() === 'FX') {
+        next(); next(); done();
+        return out([{ op: 'fx', space, fx: 'all', on: false }]);
+      }
+      if (pw() === 'FX') {
+        if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
+      }
+      fail('SAY RELEASE FX — OR STOP ALL FX');
+    }
     if (w === 'BACK') {
       next(); const sp = allOr();
       let fade;
