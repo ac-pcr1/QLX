@@ -60,12 +60,16 @@ jobs:
           cd desktop
           npm ci
           mkdir -p src-tauri/target/release
-          sea=$(ls ../dist/qlx-*)
+          # Prefer the SEA binary only (Zip step also leaves *.zip in dist/).
           if [ "$RUNNER_OS" = Windows ]; then
+            sea=$(ls ../dist/qlx-*.exe | head -n 1)
+            test -n "$sea"
             cp "$sea" src-tauri/target/release/qlx-engine.exe
             npm run tauri -- build --no-bundle
             test -f src-tauri/target/release/QLX.exe
           else
+            sea=$(ls ../dist/qlx-* | grep -Ev '\.zip$' | head -n 1)
+            test -n "$sea"
             cp "$sea" src-tauri/target/release/qlx-engine
             chmod +x src-tauri/target/release/qlx-engine
             npm run tauri -- build --bundles app
@@ -82,7 +86,9 @@ jobs:
         run: |
           app=desktop/src-tauri/target/release/bundle/macos/QLX.app
           test -d "$app"
-          cp dist/qlx-* "$app/Contents/MacOS/qlx-engine"
+          sea=$(ls dist/qlx-* | grep -Ev '\.zip$' | head -n 1)
+          test -n "$sea"
+          cp "$sea" "$app/Contents/MacOS/qlx-engine"
           chmod +x "$app/Contents/MacOS/qlx-engine"
           ver=$(node -p "require('./package.json').version")
           out="dist/QLX-${ver}-${{ matrix.name }}.app.zip"
