@@ -16,7 +16,8 @@
         "title": "QLX",
         "width": 1440,
         "height": 900,
-        "resizable": true
+        "resizable": true,
+        "create": false
       }
     ],
     "security": {
