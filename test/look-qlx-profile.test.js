@@ -9,7 +9,7 @@ import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from '../src/lo
 import { startLookServer } from '../src/look/server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BUILT = path.join(ROOT, 'native/target/release/qlx-profile');
+const BUILT = path.join(ROOT, 'native/target/release', process.platform === 'win32' ? 'qlx-profile.exe' : 'qlx-profile');
 const hasBuilt = fs.existsSync(BUILT);
 
 test('resolveQlxProfileBin prefers an explicit path, then QLX_PROFILE_BIN, then /usr/local/bin', () => {

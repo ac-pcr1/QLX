@@ -9,7 +9,7 @@ import { applyPatch, resolveQlxPatchBin, reviewPatch } from '../src/look/qlx-pat
 import { startLookServer } from '../src/look/server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BUILT = path.join(ROOT, 'native/target/release/qlx-patch');
+const BUILT = path.join(ROOT, 'native/target/release', process.platform === 'win32' ? 'qlx-patch.exe' : 'qlx-patch');
 const hasBuilt = fs.existsSync(BUILT);
 
 const tinyShow = () => ({
