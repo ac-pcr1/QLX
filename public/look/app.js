@@ -24,7 +24,7 @@
     for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(k));
     return el;
   };
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
   const session = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
   // A tab keeps its own command line on the server (selection, open look, history), keyed by this id.
   let client = session.get('qlx.client');
@@ -83,16 +83,51 @@
   // like "Afternoon 2" / "Weekend Morning" must autofill as Afternoon2 / WeekendMorning — a bare
   // space splits tokens (TAKE LOOK Afternoon 2 → UNRECOGNIZED 2).
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
-  // Command-chip prefs (Tools menu until a consolidated User Settings page exists).
-  Q.cmdChipsOn = () => store.get('qlx.cmdchips') !== '0';
-  Q.cmdChipsPrefix = () => {
-    const n = Number(store.get('qlx.cmdchips.prefix'));
-    return Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+  // Panel prefs (TOOLS > SETTINGS). USER is this browser (localStorage); APP is the server's default for every
+  // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false };
+  Q.appSettingDefs = null;
+  const storedInt = (key, min, max) => {
+    const raw = store.get(key);
+    if (raw == null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : null;
   };
+  const storedBool = key => { const raw = store.get(key); return raw === '1' ? true : raw === '0' ? false : null; };
+  Q.USER_PREFS = {
+    cmdChips: 'qlx.cmdchips', chipPrefix: 'qlx.cmdchips.prefix', popupOpacity: 'qlx.popup.opacity', wheelFine: 'qlx.prog.fine',
+  };
+  Q.userPrefSet = key => store.get(Q.USER_PREFS[key]) != null;
+  Q.cmdChipsOn = () => storedBool('qlx.cmdchips') ?? Q.appSettings.cmdChips;
+  Q.cmdChipsPrefix = () => storedInt('qlx.cmdchips.prefix', 15, 100) ?? Q.appSettings.chipPrefix;
+  Q.popupOpacity = () => storedInt('qlx.popup.opacity', 50, 100) ?? Q.appSettings.popupOpacity;
+  Q.progFine = () => storedBool('qlx.prog.fine') ?? Q.appSettings.wheelFine;
   Q.applyCmdChipStyle = () => {
     const root = document.documentElement;
     root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
+    root.style.setProperty('--pop', `${Q.popupOpacity()}%`);
     root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+  };
+  Q.setPopupOpacity = pct => {
+    const n = Number(pct);
+    const v = Number.isFinite(n) ? Math.min(100, Math.max(50, Math.round(n))) : 100;
+    store.set('qlx.popup.opacity', String(v));
+    Q.applyCmdChipStyle();
+    Q.feedback(`POPUP OPACITY · ${v}%`);
+  };
+  // Back to the APP value for one USER pref.
+  Q.resetUserPref = key => {
+    store.set(Q.USER_PREFS[key], null);
+    Q.applyCmdChipStyle();
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
+  Q.loadAppSettings = async () => {
+    const r = await Q.call('GET', '/api/settings').catch(() => null);
+    if (!r?.ok) return r;
+    Q.appSettings = { ...Q.appSettings, ...r.settings };
+    Q.appSettingDefs = r.defs || Q.appSettingDefs;
+    Q.applyCmdChipStyle();
+    return r;
   };
   Q.setCmdChipsOn = on => {
     store.set('qlx.cmdchips', on ? '1' : '0');
@@ -655,12 +690,17 @@
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { setShow(m.show); Q.doc = null; Q.render(true); }
+      else if (m.type === 'settings') {
+        Q.appSettings = { ...Q.appSettings, ...m.settings };
+        Q.applyCmdChipStyle(); document.dispatchEvent(new Event('qlx-cmdchips')); Q.render();
+      }
       else if (m.type === 'levels' && receiveLevels(m)) Q.pages[Q.page]?.onLevels?.();
     };
     ws.onclose = () => { Q.connected = false; resetLevels(); Q.render(); setTimeout(connect, 1500); };
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
+    Q.loadAppSettings();
     setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
@@ -765,6 +805,7 @@
     Q.setupKey = r.key; Q.setupOk = true; session.set('qlx.setup', r.key); built = false; Q.render(true);
     return r;
   }
+  Q.unlock = unlock;
 
   // Show chip: SAVE and HISTORY. Ctrl+S still saves without opening this.
   async function openShow() {
@@ -826,11 +867,7 @@
     const items = [
       { label: 'ABOUT', run: () => Q.go('about') },
       { label: 'HELP', run: () => Q.help?.() },
-      { label: `COMMAND CHIPS · ${Q.cmdChipsOn() ? 'ON' : 'OFF'}`, title: 'Show name suggestions above the command line', run: () => Q.setCmdChipsOn(!Q.cmdChipsOn()) },
-      { label: `CHIP PREFIX FADE · ${Q.cmdChipsPrefix()}%…`, title: 'How light the command words (TAKE LOOK) appear vs the bold name', run: async () => {
-        const v = await Q.prompt('CHIP PREFIX OPACITY % (15–100)', String(Q.cmdChipsPrefix()));
-        if (v != null && String(v).trim()) Q.setCmdChipsPrefix(v);
-      } },
+      { label: 'SETTINGS', title: 'User (this browser) and app (every tablet) settings', run: () => Q.go('settings') },
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
@@ -938,10 +975,11 @@
     if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const crumb = $('#viewcrumb');
     if (crumb) {
-      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : Q.page === 'redundancy' ? 'TOOLS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
+      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : Q.page === 'redundancy' || Q.page === 'settings' ? 'TOOLS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
       const view = Q.page === 'diagnostics' ? (Q.pages.diagnostics?.tabLabel?.() || 'OVERVIEW')
         : Q.page === 'about' ? 'ABOUT'
         : Q.page === 'redundancy' ? 'REDUNDANCY'
+        : Q.page === 'settings' ? 'SETTINGS'
         : (NAV[Q.mode]?.find(([id]) => id === Q.page)?.[1] || String(Q.page).toUpperCase());
       crumb.textContent = `${loc} / ${view}`;
     }
@@ -972,7 +1010,7 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!['about', 'diagnostics', 'redundancy'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
+    if (!['about', 'diagnostics', 'redundancy', 'settings'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
     if (!built || document.body.classList.contains('phone') !== Q.phone) {
       Q.pages[$('#page')?.dataset.p]?.leave?.();
       build();
@@ -985,7 +1023,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();

@@ -57,6 +57,7 @@ import { entryValue } from './resolve.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
 import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from './qlx-profile.js';
 import { applyPatch, resolveQlxPatchBin, reviewPatch } from './qlx-patch.js';
+import { APP_SETTINGS, appSettingsFrom, appSettingsEdit } from './app-settings.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -108,6 +109,8 @@ export async function startLookServer(opts = {}) {
   const stateFile = opts.state || `${base}.state.json`;
   const logFile = opts.log || `${base}.log.jsonl`;
   const accessFile = `${base}.access.json`;
+  const settingsFile = `${base}.settings.json`;
+  let appSettings = appSettingsFrom(readJson(settingsFile));
   const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
   let hub = null, showSeq = 1;
   let tlsInfo = null, secure = null, tlsError = null;   // HTTPS (opts.https)
@@ -880,6 +883,18 @@ export async function startLookServer(opts = {}) {
       return { ok: true, key, message: 'SETUP UNLOCKED' };
     },
     'POST /api/setup/lock': (q, b, req) => { sessions.delete(req.headers['x-qlx-setup']); return { ok: true, message: 'LOCKED' }; },
+    // TOOLS > SETTINGS > APP: anyone reads them (every tablet uses them), only Setup changes them.
+    'GET /api/settings': () => ({ ok: true, settings: appSettings, defs: APP_SETTINGS }),
+    'POST /api/settings': (q, b, req) => {
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP PIN' };
+      const r = appSettingsEdit(appSettings, b?.set);
+      if (!r.ok) return r;
+      try { writeJsonAtomic(settingsFile, r.settings); }
+      catch (e) { return { ok: false, message: `NOT SAVED: ${e.code || e.message}` }; }
+      appSettings = r.settings;
+      hub?.broadcast({ type: 'settings', settings: appSettings });
+      return { ok: true, settings: appSettings, message: r.message };
+    },
   };
 
   const handler = async (req, res) => {

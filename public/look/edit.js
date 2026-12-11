@@ -133,7 +133,7 @@
   // Level wheel, as on the Dec 5 panel: press anywhere on it and drag left/right (or up/down), or scroll. Each click
   // is the step (FINE 1 / COARSE 5 points); moves are sent as AT +n / AT -n on the selection, a few times a second.
   let palSig = '', wheel = null, wAcc = 0, wTimer = null, wOff = null, wRot = 0, wSum = 0, wq = Promise.resolve();
-  const wStep = () => (Q.store.get('qlx.prog.fine') === '1' ? 1 : 5);
+  const wStep = () => (Q.progFine() ? 1 : 5);
   const hasSel = () => (Q.bar?.targets || []).length > 0;
   const selectedLevels = () => {
     const S = Q.spaceOf(), sw = S && Q.levels[S.id]; if (!sw) return [];
@@ -184,8 +184,8 @@
       onwheel: e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); },
       onkeydown: e => { const n = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); turn(n); } } },
       h('div', { class: 'knob' }), h('span', { class: 'wv' }, h('b', {}, 'SELECT'), h('small', {}, '')));
-    const fc = (fine, l) => h('button', { class: (Q.store.get('qlx.prog.fine') === '1') === fine ? 'sel' : '', onclick: e => {
-      if ((Q.store.get('qlx.prog.fine') === '1') === fine) return;
+    const fc = (fine, l) => h('button', { class: Q.progFine() === fine ? 'sel' : '', onclick: e => {
+      if (Q.progFine() === fine) return;
       Q.store.set('qlx.prog.fine', fine ? '1' : '0');
       for (const b of e.currentTarget.parentNode.children) b.classList.toggle('sel', b === e.currentTarget);
       Q.feedback(`INTENSITY WHEEL STEP · ${l}`); wheelReadout();
