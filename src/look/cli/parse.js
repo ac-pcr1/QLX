@@ -167,7 +167,13 @@ export function parse(line, ctx, show) {
   let layer = ctx.mode === 'run' ? 'manual' : 'programmer';
   const pctx = { ...ctx };
 
-  const out = c => ({ ok: true, force, commands: c, echo: c.map(x => printCommand(show, x, pctx)).join('; ') });
+  // Trailing ! (force): FX offs become a hard cut (no OUT fade). Also answers REPLACE/PALETTE asks.
+  const out = c => {
+    const commands = force
+      ? c.map(cmd => (cmd.op === 'fx' && cmd.on === false ? { ...cmd, cut: true } : cmd))
+      : c;
+    return { ok: true, force, commands, echo: commands.map(x => printCommand(show, x, pctx)).join('; ') };
+  };
   try {
     if (!tokens.length) return { ok: true, force, commands: [], echo: '' };
     if (pw() === 'HELP' || pw() === '?') {
@@ -313,25 +319,28 @@ export function parse(line, ctx, show) {
       done();
       return out([{ op: 'fire', space: show.looks[id].space, look: id, ...(fade != null ? { fade } : {}) }]);
     }
+    const isFxWord = tok => ['FX', 'EFFECT', 'EFFECTS'].includes(String(tok || '').toUpperCase());
     if (w === 'RELEASE') {
       next();
       if (pw() === 'OVERLAY') { const o = object(); done(); return out([{ op: 'overlay', space: show.overlays[o.id].space, overlay: o.id, on: false }]); }
-      if (pw() === 'FX') {
+      if (isFxWord(pw())) {
         if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        tokens[i] = 'FX'; // EFFECT(S) → FX for object()
         const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
       }
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
     }
-    // Panel STOP ALL FX / STOP FX — same as RELEASE FX (echo prints RELEASE FX).
+    // Panel STOP ALL FX / STOP FX / STOP ALL EFFECTS — same as RELEASE FX (echo prints RELEASE FX).
     if (w === 'STOP') {
       next();
-      if (pw() === 'ALL' && String(peek(1) || '').toUpperCase() === 'FX') {
+      if (pw() === 'ALL' && isFxWord(peek(1))) {
         next(); next(); done();
         return out([{ op: 'fx', space, fx: 'all', on: false }]);
       }
-      if (pw() === 'FX') {
+      if (isFxWord(pw())) {
         if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        tokens[i] = 'FX';
         const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
       }
       fail('SAY RELEASE FX — OR STOP ALL FX');

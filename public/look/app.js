@@ -1011,6 +1011,8 @@
   // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
+  // While true, Up/Down walk local command history and check.js keeps chips closed.
+  Q.cmdHistNav = false;
   Q.selIds = () => {
     const targets = Q.bar?.targets || [], space = Q.bar?.space || Q.space;
     const fixtures = Q.show?.fixtures || {}, groups = Q.show?.groups || {};
@@ -1059,17 +1061,30 @@
         const line = inp.value;
         if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
         const scope = draft?.page === Q.page && draft?.space === Q.space ? draft : null;
-        hIdx = -1; inp.value = ''; draft = null;
+        hIdx = -1; Q.cmdHistNav = false; inp.value = ''; draft = null;
         await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
-      } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) { inp.value = hist[++hIdx]; draft = { revision: null }; } }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; draft = inp.value ? { revision: null } : null; }
-      else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+      } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        inp.value = ''; hIdx = -1; draft = null;
+        if (hIdx < hist.length - 1) {
+          inp.value = hist[++hIdx]; draft = { revision: null }; Q.cmdHistNav = true;
+          inp.dispatchEvent(new Event('input'));
+        }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        hIdx = Math.max(-1, hIdx - 1);
+        inp.value = hIdx < 0 ? '' : hist[hIdx];
+        draft = inp.value ? { revision: null } : null;
+        Q.cmdHistNav = hIdx >= 0;
+        inp.dispatchEvent(new Event('input'));
+      } else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+        e.preventDefault();
+        inp.value = ''; hIdx = -1; Q.cmdHistNav = false; draft = null;
         inp.dispatchEvent(new Event('input'));
         if (e.key === 'Backspace') Q.feedback('COMMAND DRAFT · CLEARED');
       }
     });
+    // Typing or deleting leaves history-browse mode so chips can return.
+    inp.addEventListener('beforeinput', () => { Q.cmdHistNav = false; hIdx = -1; });
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,

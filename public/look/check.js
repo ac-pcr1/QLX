@@ -102,12 +102,16 @@ function wire() {
   };
   const suggestions = line => {
     if (Q.cmdChipsOn && !Q.cmdChipsOn()) return [];
+    // Empty line: no chips — Up/Down belong to command history (placeholder is the page hint).
     const q = String(line || '').trim().toUpperCase();
+    if (!q) return [];
+    // History browse (app.js ArrowUp/Down): keep chips closed so arrows keep walking hist.
+    if (Q.cmdHistNav) return [];
     let names = [];
     try { names = Q.nameHints?.(line) || []; } catch { names = []; }
     const page = Q.hints?.(line) || [];
     const syn = [];
-    if (q) for (const t of TOPICS) for (const s of t.syntax) {
+    for (const t of TOPICS) for (const s of t.syntax) {
       const one = syntaxChip(s);
       if (one && one.toUpperCase().startsWith(q)) syn.push(one);
     }
@@ -162,6 +166,13 @@ function wire() {
   inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
   document.addEventListener('qlx-cmdchips', () => { acIndex = 0; fillAc(); });
+  // Dismiss chips on a board/press outside the bar so the list cannot sit on WORK LIGHTS / BLACKOUT.
+  document.addEventListener('pointerdown', e => {
+    const ac = $('#cmdac');
+    if (!ac || ac.hidden) return;
+    if (e.target.closest?.('#cmdac, #cmd, #cmdline')) return;
+    ac.hidden = true; acIndex = -1;
+  }, true);
   // Runs before app.js (capture): chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
@@ -174,7 +185,9 @@ function wire() {
     }
     const ac = acEl();
     const chipsOpen = ac && !ac.hidden && acButtons().length;
-    if (chipsOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    // Empty line or history browse: never steal Up/Down from app.js command history.
+    const histArrows = Q.cmdHistNav || !String(inp.value || '').trim();
+    if (chipsOpen && !histArrows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault(); e.stopImmediatePropagation();
       const n = acButtons().length;
       acIndex = e.key === 'ArrowDown' ? (acIndex + 1) % n : (acIndex <= 0 ? n - 1 : acIndex - 1);

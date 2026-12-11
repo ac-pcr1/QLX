@@ -72,9 +72,11 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'fire': return `${NUMERIC_ID.test(cmd.look) ? pre : ''}TAKE ${objectText(show, 'look', cmd.look)}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'overlay': return `${NUMERIC_ID.test(cmd.overlay) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'overlay', cmd.overlay)}`;
     case 'release': return `${pre}RELEASE${all}`;
-    case 'fx':
-      if (cmd.fx === 'all') return `${pre}RELEASE FX`;
-      return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'fx', cmd.fx)}`;
+    case 'fx': {
+      const bang = cmd.cut ? '!' : '';
+      if (cmd.fx === 'all') return `${pre}RELEASE FX${bang}`;
+      return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'fx', cmd.fx)}${cmd.on === false ? bang : ''}`;
+    }
     case 'fxrate': return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}RATE ${objectText(show, 'fx', cmd.fx)} ${rateText(cmd.rate)}`;
     case 'back': return `${pre}BACK${all}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'panic': return `${pre}SAFE${all}${cmd.on === false ? ' OFF' : ''}`;

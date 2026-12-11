@@ -112,8 +112,8 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
    cannot peek through the bottom edge and look like more rows to scroll. */
 :root{--cmdac-prefix:.4}
 html[data-cmdchips=off] #cmdac{display:none!important}
-#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a}
-#cmdac[hidden]{display:none}
+#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a;pointer-events:auto}
+#cmdac[hidden]{display:none!important;pointer-events:none!important}
 #cmdac button{flex:none;min-height:26px;height:auto;text-align:left;background:var(--p1);border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
 #cmdac button:last-child{border-bottom:0}

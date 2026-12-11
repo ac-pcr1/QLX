@@ -52,10 +52,10 @@ export const TOPICS = [
   },
   {
     id: 'fx', title: 'Effects', words: ['FX', 'EFFECT', 'EFFECTS', 'RATE', 'BPM', 'WAVE', 'CHASE', 'RANDOM', 'STOP'],
-    syntax: ['TAKE FX name', 'RELEASE FX', 'RELEASE FX name', 'STOP ALL FX', 'STOP FX', 'STOP FX name', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
-    examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space'],
-      ['STOP ALL FX', 'same as RELEASE FX (panel button)'], ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
-    notes: 'RELEASE FX / STOP ALL FX / STOP FX with no name stops every effect in the space. FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
+    syntax: ['TAKE FX name', 'RELEASE FX', 'RELEASE FX name', 'STOP ALL FX', 'STOP FX', 'STOP FX name', 'RELEASE FX! | STOP ALL FX!   (cut now, no OUT fade)', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
+    examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space (uses each FX OUT time)'],
+      ['STOP ALL FX!', 'emergency cut — every FX out now'], ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
+    notes: 'RELEASE FX / STOP ALL FX / STOP FX with no name stops every effect in the space, fading over each FX’s OUT time. End the line with ! to cut immediately (no fade). EFFECT/EFFECTS are accepted as FX. FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
   },
   {
     id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],

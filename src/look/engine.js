@@ -423,6 +423,11 @@ export class LookEngine {
       && !(fxReleaseAt(this.show.fx[i.fx], i) != null && fxReleaseAt(this.show.fx[i.fx], i) <= now));
     const what = cmd.fx === 'all' ? `FX ${up(space)}` : `FX ${up(this.show.fx[cmd.fx].name)}`;
     if (!live.length) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
+    // cut (CLI trailing !): drop them now — no OUT fade. Emergency stop.
+    if (cmd.cut) {
+      rt.fx = rt.fx.filter(i => !live.includes(i));
+      return { ok: true, message: `${what} CUT` };
+    }
     for (const i of live) releaseFx(this.show.fx[i.fx], i, now);
     return { ok: true, message: `${what} OFF` };
   }

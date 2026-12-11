@@ -202,6 +202,8 @@ test('playback blackout waits for confirmation before sending to the selected sp
   assert.match(run, /data-shot/);
   assert.match(run, /canPaint/);
   assert.match(run, /st\.blackout \? ' blackout' : ''/, 'board gets blackout class while active');
+  assert.match(run, /!Q\.spaceState\(sid\)\.blackout/, 'BLACKOUT toggle reads live state (paintBoard does not rebuild)');
+  assert.match(run, /BLACKOUT OFF/, 'armed blackout says OFF (tap to clear)');
   assert.match(css, /\.board\.blackout\{[^}]*repeating-linear-gradient/, 'BLACKOUT uses SAFE-style stripes, not a blocking veil');
   assert.doesNotMatch(css, /\.board\.blackout::after/, 'no full-board BLACKOUT watermark');
 });
@@ -261,9 +263,13 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /spaceCommitted/, 'STUDIO select pending until a command runs');
   assert.match(app, /paintSpacePending/, 'space change lights the select');
   assert.match(app, /Q\.spaceCommitted = Q\.space/, 'Enter clears the pending space highlight');
+  assert.match(app, /Q\.cmdHistNav/, 'Up/Down history browse flag');
   assert.match(app, /FX \$\{Q\.cliName\(name\)\}/, 'RELEASE FX chips offer show FX names, not [name]');
   assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
   assert.match(check, /ArrowDown|ArrowUp/);
+  assert.match(check, /cmdHistNav \|\| !String\(inp\.value/, 'empty line Up/Down stay on history');
+  assert.match(check, /if \(!q\) return \[\];/, 'empty command line opens no chips');
+  assert.match(check, /pointerdown[\s\S]*#cmdac[\s\S]*hidden = true/, 'board press dismisses chips over WORK LIGHTS');
   assert.match(check, /const acEl = \(\) =>/, 'chip host is re-resolved after shell rebuilds');
   assert.match(check, /data-line/, 'accept fills CLI realname, not the spaced display label');
   assert.match(check, /ac-prefix/, 'command words are marked for faded styling');
@@ -274,6 +280,7 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.doesNotMatch(help, /RELEASE FX \[name\]/, 'RELEASE FX no longer advertises [name] as fillable text');
   assert.match(css, /#cmdac button\[aria-selected=true\]/);
   assert.match(css, /#cmdac\{[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
+  assert.match(css, /#cmdac\[hidden\]\{[^}]*pointer-events:none/, 'hidden chips never eat board clicks');
   assert.match(css, /#cmdac \.ac-prefix\{[^}]*opacity:var\(--cmdac-prefix\)/, 'prefix uses Tools fade');
   assert.match(css, /#cmdac \.ac-sug\{[^}]*font-weight:700/, 'suggestion name is bold');
   assert.match(css, /#cmdac\{[^}]*max-height:min\(28vh/, 'chip list stays compact');
@@ -315,6 +322,8 @@ test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light valu
   const run = (await get('/look/run.js')).body;
   assert.match(run, /S\.hasSafe \|\| st\.safe \? h\('button', \{ class: 'safebtn'/);
   assert.match(run, /'WORK LIGHTS'/);
+  assert.match(run, /!Q\.spaceState\(sid\)\.safe/, 'WORK LIGHTS toggle reads live state');
+  assert.match(run, /WORK LIGHTS OFF/, 'armed work lights say OFF (tap to release)');
 });
 
 test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps a copy, DOWNLOAD is separate', async () => {

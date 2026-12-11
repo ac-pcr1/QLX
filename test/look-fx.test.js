@@ -242,6 +242,16 @@ test('RELEASE takes every FX in the space out with its OUT time; RELEASE FX with
   assert.equal(b.e.exec({ op: 'fx', space: 'interview', fx: 'all', on: false }).ignored, true);
 });
 
+test('RELEASE FX! / cut drops every FX now with no OUT fade', () => {
+  const { e, at } = dayRig();
+  e.exec({ op: 'fx', fx: 'back-pulse', on: true }); e.exec({ op: 'fx', fx: 'bg-rainbow', on: true });
+  at(12_000);
+  assert.equal(e.exec({ op: 'fx', space: 'interview', fx: 'all', on: false, cut: true }).message, 'FX INTERVIEW CUT');
+  assert.deepEqual(e.rt('interview').fx, []);
+  assert.deepEqual(e.status().interview.fx, []);
+  assert.equal(e.rt('interview').base.look, 'day', 'the look stays');
+});
+
 test('exclusive: starting one background FX takes the other out', () => {
   const { e, at } = dayRig();
   e.exec({ op: 'fx', fx: 'bg-rainbow', on: true });
