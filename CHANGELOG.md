@@ -7,6 +7,8 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- STAGE GROUPS / TYPES: section boxes keep their size as levels change, so the layout no longer jumps when a
+  summary goes from ALL OUT to 12 LIT · AVG 100%.
 - Command line: the simple bar is the default again. The SEL / RECENT / DOES / NEXT panel on wide screens is opt-in:
   MORE… on the bar (LESS to hide it), or TOOLS > SETTINGS > COMMAND DETAILS (USER per tablet, APP for every tablet).
 - PROGRAMMER: Up/Down change the selected level again (the wheel step, FINE 1 / COARSE 5) after a tile click, even
