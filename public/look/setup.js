@@ -958,6 +958,32 @@
   const whole = m => m === 'replace' || m === 'new'; // the show becomes the file: no sections to pick
   let imp = null, impFile = null, impMode = 'merge', impSections = null, impBusy = false, impNames = {}, impOpen = false;
   const readFile = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+  // OPEN SHOW (whole QLX file): read then replace the live show in one step when Setup is unlocked.
+  async function applyStagedImport({ confirm = true } = {}) {
+    if (!imp?.id || !impFile) return false;
+    const R = imp.review || {};
+    if (R.errorCount) {
+      Q.toast(R.errors?.[0] || `THE SHOW WOULDN'T LOAD (${R.errorCount})`, true);
+      return false;
+    }
+    const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
+    if (nothing) { Q.toast('NOTHING WOULD CHANGE', true); return false; }
+    if (!whole(impMode) && !impSections.size) { Q.toast('PICK SECTIONS TO MERGE', true); return false; }
+    if (impMode === 'new' && !String(impNames.space || '').trim()) { Q.toast('NAME THE SPACE FIRST (STUDIO, CHAPEL, STAGE)', true); return false; }
+    if (confirm) {
+      const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
+      if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. Current show saved to HISTORY.`, 'APPLY', impMode !== 'merge')) return false;
+    }
+    impBusy = true; redrawShow();
+    const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections], showName: impNames.show || '', spaceName: impNames.space || '' });
+    impBusy = false;
+    Q.actionResult(whole(impMode) ? 'OPEN IMPORTED SHOW' : 'APPLY IMPORT', r);
+    if (!r.ok) { Q.toast(r.message, true); return false; }
+    Q.toast(r.message);
+    imp = null; impFile = null; impNames = {}; impOpen = false; Q.doc = null;
+    Q.render(true);
+    return true;
+  }
   async function readImport(options = {}) {
     impBusy = true; redrawShow();
     const r = await Q.call('POST', '/api/import/read', { name: impFile.name, data: impFile.data, options });
@@ -965,8 +991,13 @@
     Q.actionResult(impOpen ? 'READ SHOW FILE' : 'READ IMPORT FILE', r);
     if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); imp = null; return redrawShow(); }
     imp = r; impMode = r.mode; impSections = new Set(r.sections);
-    // OPEN SHOW: the file becomes the show (REPLACE for a QLX show file, NEW SHOW for anything else that has spaces).
-    const open = impOpen && (r.whole ? 'replace' : (r.spaces || []).length ? 'new' : null);
+    // OPEN SHOW: whole QLX show → replace immediately (IMPORT still uses review + APPLY).
+    if (impOpen && r.whole) {
+      impMode = 'replace';
+      if (await applyStagedImport({ confirm: false })) return;
+      return redrawShow();
+    }
+    const open = impOpen && ((r.spaces || []).length ? 'new' : null);
     if (open && open !== impMode) { impMode = open; return reReview(); }
     redrawShow();
   }
@@ -1156,7 +1187,7 @@
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, imp ? 'IMPORT REVIEW' : 'IMPORT FROM FILE'),
         !imp ? h('span', { class: 'dim m' }, 'USE IMPORT · EXPORT IN SHOW FILE TO PICK A FILE; REVIEW APPEARS HERE.') : null),
       !imp ? h('div', { class: 'dim m imphint' },
-        h('p', {}, 'OPEN SHOW: REPLACE THE SHOW. IMPORT: ADD OR UPDATE PATCH, FIXTURE TYPES, LOOKS.'),
+        h('p', {}, 'OPEN SHOW: REPLACE THE SHOW AS SOON AS THE FILE IS READ. IMPORT: ADD OR UPDATE PATCH, FIXTURE TYPES, LOOKS (REVIEW, THEN APPLY).'),
         h('p', {}, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). APPLIED ON APPLY; UNDO WITH HISTORY > RESTORE.')) : null);
     if (imp) {
       const R = imp.review || {};
@@ -1219,14 +1250,7 @@
       else if (R.warningCount) panel.append(h('div', { class: 'dim m' }, `${R.warningCount} WARNING${R.warningCount > 1 ? 'S' : ''} (THE SHOW LOADS): ${R.warnings.slice(0, 3).join(' · ')}`));
       const nothing = !Object.values(R.sections || {}).some(x => x.counts.added || x.counts.changed || x.counts.removed);
       const canApply = () => !R.errorCount && !nothing && (whole(impMode) || impSections.size) && (impMode !== 'new' || String(impNames.space || '').trim());
-      const goBtn = h('button', { class: 'on', disabled: !canApply(), onclick: async () => {
-          const n = Object.values(R.sections || {}).reduce((a, x) => a + x.counts.added + x.counts.changed + x.counts.removed, 0);
-          if (!await Q.confirm(`${MODES[impMode][0]}: ${n} change${n === 1 ? '' : 's'} from ${impFile.name}. Current show saved to HISTORY.`, 'APPLY', impMode !== 'merge')) return;
-          const r = await Q.call('POST', '/api/import/apply', { id: imp.id, mode: impMode, sections: [...impSections], showName: impNames.show || '', spaceName: impNames.space || '' });
-          Q.actionResult(whole(impMode) ? 'OPEN IMPORTED SHOW' : 'APPLY IMPORT', r);
-          if (!r.ok) return Q.toast(r.message, true);
-          Q.toast(r.message); imp = null; impFile = null; impNames = {}; impOpen = false; Q.doc = null; redrawShow();
-        } }, whole(impMode) ? 'OPEN THIS SHOW' : 'APPLY');
+      const goBtn = h('button', { class: 'on', disabled: !canApply(), onclick: () => applyStagedImport({ confirm: true }) }, whole(impMode) ? 'OPEN THIS SHOW' : 'APPLY');
       panel.append(h('div', { class: 'row impgo actbar' }, goBtn,
         h('button', { onclick: () => { imp = null; impFile = null; impNames = {}; impOpen = false; Q.feedback('IMPORT REVIEW · DISCARDED'); redrawShow(); } }, 'CANCEL'),
         h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : R.errorCount ? 'ERRORS ABOVE' : impMode === 'new' && !String(impNames.space || '').trim() ? 'SPACE NAME REQUIRED' : '')));
@@ -1517,7 +1541,7 @@
             h('a', { class: 'btn on', href: '/api/show/export', download: '', title: 'Copy the show to this computer', onclick: () => d.close() }, 'DOWNLOAD'))),
         h('div', { class: 'iopane' },
           h('div', { class: 'k' }, 'IMPORT'),
-          h('p', { class: 'dim m' }, 'OPEN SHOW REPLACES THIS SHOW. IMPORT MERGES PATCH, TYPES, LOOKS, AND MORE. YOU REVIEW NEW / CHANGED / REMOVED BEFORE APPLY.'),
+          h('p', { class: 'dim m' }, 'OPEN SHOW REPLACES THIS SHOW WHEN YOU PICK A QLX FILE. IMPORT MERGES PATCH, TYPES, LOOKS, AND MORE — REVIEW BEFORE APPLY.'),
           h('p', { class: 'dim m' }, 'QLX SHOW · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON).'),
           importPreview,
           h('div', { class: 'row iopick' },
