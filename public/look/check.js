@@ -73,12 +73,22 @@ function wire() {
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
   };
-  const ac = $('#cmdac');
+  // Resolve #cmdac live: shell rebuilds replace the node; a captured Element goes stale and paints nowhere.
+  const acEl = () => {
+    let el = $('#cmdac');
+    if (el) return el;
+    const cmd = inp.closest('#cmd');
+    if (!cmd) return null;
+    el = h('div', { id: 'cmdac', hidden: true });
+    cmd.prepend(el);
+    return el;
+  };
   let acIndex = -1;
   const suggestions = line => {
     const q = String(line || '').trim().toUpperCase();
+    let names = [];
+    try { names = Q.nameHints?.(line) || []; } catch { names = []; }
     const page = Q.hints?.(line) || [];
-    const names = Q.nameHints?.(line) || [];
     const syn = [];
     if (q) for (const t of TOPICS) for (const s of t.syntax) {
       const one = String(s).split('\n')[0].trim();
@@ -94,13 +104,14 @@ function wire() {
     }
     return out;
   };
-  const acButtons = () => ac ? [...ac.querySelectorAll('button')] : [];
+  const acButtons = () => { const ac = acEl(); return ac ? [...ac.querySelectorAll('button')] : []; };
   const paintAcSel = () => {
     const buttons = acButtons();
     buttons.forEach((b, i) => b.setAttribute('aria-selected', String(i === acIndex)));
     buttons[acIndex]?.scrollIntoView?.({ block: 'nearest' });
   };
   const acceptAc = i => {
+    const ac = acEl();
     const buttons = acButtons();
     const pick = buttons[i] ?? buttons[0];
     if (!pick || ac?.hidden) return false;
@@ -111,8 +122,10 @@ function wire() {
     return true;
   };
   const fillAc = () => {
+    const ac = acEl();
     if (!ac) return;
-    const items = document.activeElement === inp ? suggestions(inp.value) : [];
+    const focused = document.activeElement === inp || inp.contains(document.activeElement);
+    const items = focused ? suggestions(inp.value) : [];
     ac.hidden = !items.length;
     acIndex = items.length ? Math.min(Math.max(acIndex, 0), items.length - 1) : -1;
     if (!items.length) acIndex = -1;
@@ -122,7 +135,7 @@ function wire() {
     }, s)));
   };
   inp.addEventListener('focus', () => { acIndex = 0; fillAc(); });
-  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; acIndex = -1; });
+  inp.addEventListener('blur', () => { const ac = acEl(); if (ac) ac.hidden = true; acIndex = -1; });
   inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
   // Runs before app.js (capture): chips, help, and blocked Enter.
@@ -135,6 +148,7 @@ function wire() {
       openHelp(words.map(known).find(Boolean) || '');
       return;
     }
+    const ac = acEl();
     const chipsOpen = ac && !ac.hidden && acButtons().length;
     if (chipsOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -164,7 +178,7 @@ function wire() {
   inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace'].includes(e.key)) paint(); });
   paint();
 }
-new MutationObserver(wire).observe(document.body, { childList: true });
+new MutationObserver(wire).observe(document.body, { childList: true, subtree: true });
 wire();
 
 // Typing from anywhere on a page goes to the command line (v2 panel rule).

@@ -84,13 +84,17 @@
     const prefix = m[1], frag = m[2];
     if (!frag && !prefix.trim()) return [];
     const up = frag.toUpperCase();
-    const space = Q.space || show.spaces?.[0]?.id;
+    // Prefer the bar's home space (matches the STUDIO select) then the session space.
+    const space = Q.bar?.space || Q.space || show.spaces?.[0]?.id;
     const out = [];
     const push = full => { if (full.toUpperCase() !== raw.trim().toUpperCase()) out.push(full); };
-    const names = (bag, sp) => Object.entries(bag || {})
-      .filter(([, o]) => !sp || o.space === sp)
-      .map(([, o]) => o.name || o.id)
-      .filter(Boolean);
+    const names = (bag, sp) => {
+      const entries = Object.entries(bag || {});
+      const local = entries.filter(([, o]) => !sp || o.space === sp).map(([, o]) => o.name || o.id).filter(Boolean);
+      // TAKE LOOK MO must still offer Morning if the home-space filter missed (stale Q.space, etc.).
+      if (local.length || !sp) return local;
+      return entries.map(([, o]) => o.name || o.id).filter(Boolean);
+    };
     const presetNames = kind => Object.entries(show.presets || {})
       .filter(([, P]) => !kind || P.palette === kind)
       .map(([, P]) => P.name || String(P.number ?? ''))
@@ -112,6 +116,7 @@
         if (out.length >= 8) break;
       }
     };
+    // TAKE / TAKE LOOK / trailing LOOK: offer look names (Morning for MO).
     if (/^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK' || last === 'TAKE') fillAfter(names(show.looks, space));
     else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
     else if (last === 'FX') fillAfter(names(show.fx, space));

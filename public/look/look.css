@@ -92,8 +92,10 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 /* ONE / ADD / THRU are for a finger. A mouse already has click, Ctrl and Shift, so the desktop hides them. */
 .selmode{display:none}
 
-/* command bar: context on the row above the field, the field itself only what you type. */
-#cmd{position:fixed;height:86px;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px}
+/* command bar: context on the row above the field, the field itself only what you type.
+   Chips (#cmdac) are position:fixed (not absolute-in-#cmd) so PLAYBACK boards / BLACKOUT veils
+   cannot cover TAKE LOOK name hints that sit just above the bar. */
+#cmd{position:fixed;left:0;right:0;bottom:0;height:86px;z-index:200;overflow:visible;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px;background:#07090b;border-top:1px solid var(--ln)}
 #cmd .cmdinfo{display:flex;align-items:center;gap:16px;height:18px;min-width:0;font:11px var(--mono)}
 #cmd .cmdinfo > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #cmd .cmdinfo #cmdlayer{flex:0 0 28ch;max-width:28ch}
@@ -106,7 +108,7 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
   padding:4px 8px;background:var(--bar);color:var(--tx2);font-size:11px;text-align:right;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #cmdcompact.bad{color:#ff8a80}
-#cmdac{position:absolute;left:14px;right:14px;bottom:calc(100% + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:60;max-height:min(40vh,280px);overflow-y:auto}
+#cmdac{position:fixed;left:14px;right:14px;bottom:calc(var(--cmd-h,86px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:210;max-height:min(40vh,280px);overflow-y:auto;box-shadow:0 8px 24px #000a}
 #cmdac[hidden]{display:none}
 #cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px;cursor:pointer}
 #cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
