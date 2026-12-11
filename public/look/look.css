@@ -390,6 +390,17 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .glist .grp.sel{background:#12263d;border-color:var(--sel)}
 .precord{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:sticky;top:-10px;z-index:3;background:var(--p1);margin:-10px -10px 10px;padding:10px;border-bottom:1px solid var(--ln)}
 .precord button{padding:7px 6px;font:600 11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinprog{border:1px solid var(--next);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:color-mix(in srgb,var(--next) 6%,transparent)}
+.pinprog.empty{border-color:var(--ln);background:none}
+.pinprog .hd{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--next)}
+.pinprog.empty .hd{color:var(--dim)}
+.pinprog .hd .r{margin-left:auto;display:flex;align-items:center;gap:6px;font:700 11px var(--mono)}
+.pinprog .tag{width:6ch;text-align:center}
+.pinlist{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.pinfix{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border:1px solid var(--ln);border-radius:3px;font:500 11px var(--mono);color:var(--tx)}
+.pinfix b{color:var(--next)}
+.pinprog .row{gap:6px;margin-top:6px}
+#cmdclear{min-width:11ch}
 .plevel{display:flex;gap:8px;align-items:stretch;margin-bottom:8px}
 .pwhl{flex:1;min-width:0;height:84px;border-radius:8px;border:1px solid var(--ln);background:#0b0e11;display:flex;align-items:center;gap:12px;padding:0 12px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:border-color .15s;outline:none}
 .pwhl:focus-visible{border-color:var(--sel)}

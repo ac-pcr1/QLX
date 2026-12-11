@@ -105,8 +105,31 @@
     h('button', { onclick: () => ask('Record stage output as look. Name:', v => `RECORD LOOK ${v} STAGE`) }, 'RECORD STAGE…'),
     h('button', { onclick: () => ask('Record programmer as overlay. Name:', v => `RECORD OVERLAY ${v}`) }, 'RECORD OVERLAY…'),
     h('button', { title: 'Update the open look from the programmer', onclick: () => Q.line('UPDATE') }, 'UPDATE'),
-    h('button', { class: 'danger', onclick: () => Q.line('CLEAR') }, 'CLEAR'),
-    h('button', { class: 'danger', onclick: () => Q.line('CLEAR MANUAL') }, 'CLEAR MANUAL'));
+    h('button', { class: 'danger', title: 'Empty the programmer (CLEAR)', onclick: () => Q.line('CLEAR') }, 'CLEAR PROG'),
+    h('button', { class: 'danger', title: 'Drop manual levels (CLEAR MANUAL)', onclick: () => Q.line('CLEAR MANUAL') }, 'CLEAR MANUAL'));
+  // What the programmer holds, on the page itself (the PROG chip in the status rail says the same).
+  const PINPROG_SHOWN = 12;
+  const fixWord = id => (/^\d+$/.test(id) ? `CH ${id}` : `FIX ${id}`);
+  function inProgrammer(st, prog) {
+    const box = $('#pinprog'); if (!box) return;
+    const ids = [...prog], F = Q.show.fixtures;
+    const sig = [ids.join(','), !!st.onStage, !!st.onAir].join('|');
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.classList.toggle('empty', !ids.length);
+    box.replaceChildren(
+      h('div', { class: 'hd' }, 'IN PROGRAMMER',
+        h('span', { class: 'r' }, ids.length ? `${ids.length} CH` : 'EMPTY',
+          h('span', { class: 'tag prev' + (ids.length && st.onStage ? '' : ' ghost') }, st.onAir ? 'HELD' : 'LIVE'))),
+      ids.length
+        ? h('div', { class: 'pinlist' }, ids.slice(0, PINPROG_SHOWN).map(id => h('span', { class: 'pinfix', title: `${Q.chNo(id)} ${F[id]?.label || id}` },
+            h('b', {}, Q.chNo(id)), ` ${F[id]?.label || id}`)),
+          ids.length > PINPROG_SHOWN ? h('span', { class: 'dim m' }, `+${ids.length - PINPROG_SHOWN} MORE`) : null)
+        : h('div', { class: 'dim m' }, 'SELECT, THEN AT 70 OR A PALETTE'),
+      h('div', { class: 'row' },
+        h('button', { class: 'mini', disabled: !ids.length, title: 'Select every fixture in the programmer', onclick: () => Q.select(ids.map(fixWord).join(' + ')) }, 'SELECT THESE'),
+        h('button', { class: 'mini danger', disabled: !ids.length, title: 'Empty the programmer (CLEAR)', onclick: () => Q.line('CLEAR') }, 'CLEAR PROG')));
+  }
   // Level wheel, as on the Dec 5 panel: press anywhere on it and drag left/right (or up/down), or scroll. Each click
   // is the step (FINE 1 / COARSE 5 points); moves are sent as AT +n / AT -n on the selection, a few times a second.
   let palSig = '', wheel = null, wAcc = 0, wTimer = null, wOff = null, wRot = 0, wSum = 0, wq = Promise.resolve();
@@ -220,10 +243,12 @@
       root.append(h('div', { class: 'prog2' },
         h('div', { class: 'pstrips', id: 'pstrips' }),
         h('div', { class: 'col chcol' },
-          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' }), h('span', { class: 'dim m', id: 'chcount' })),
+          h('div', { class: 'row findrow' }, h('span', { class: 'hd' }, 'CHANNELS'), Q.findBox('chq', 'FIND: CHANNEL, NAME OR 101-120'), h('div', { class: 'seg', id: 'chview' }), h('div', { id: 'selmode' }), h('span', { class: 'dim m', id: 'chcount' }),
+            h('button', { class: 'mini', id: 'chclearsel', title: 'Deselect everything (the programmer keeps its values)', onclick: () => Q.clearSelection() }, 'CLEAR SELECTION')),
           h('div', { class: 'chgrid', id: 'chgrid' })),
         h('div', { class: 'col pside' },
           recordBar(),
+          h('div', { class: 'pinprog', id: 'pinprog' }),
           levelBox(),
           colourRow(),
           h('div', { class: 'pother', id: 'pother', hidden: true }),
@@ -253,6 +278,8 @@
       if (!Q.connected && layers) { layers = null; layerDirections = {}; drawLayers($('#ltab')); }
       $('#pstage').textContent = st.onAir ? 'ON AIR: HELD OFF STAGE' : st.programmer ? 'ON STAGE' : '';
       const sel = selectedFixtures(), targets = Q.bar?.targets || [];
+      inProgrammer(st, changed);
+      const clearSelBtn = $('#chclearsel'); if (clearSelBtn) clearSelBtn.disabled = !targets.length;
       // Groups: numbered list, sorted by number, filtered by the find box.
       const pickedGroups = new Set(targets.filter(t => t.startsWith('group:')).map(t => t.slice(6)));
       const gq = Q.findText('pgq');

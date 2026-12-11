@@ -1051,13 +1051,22 @@
     const a = Q.show?.fixtures?.[id]?.address;
     return a != null ? String(a) : s;
   };
+  Q.clearSelection = async () => {
+    const hadSelection = !!Q.bar?.targets?.length;
+    const r = await Q.syncBar({ clear: 'selection' });
+    if (hadSelection || !r?.ok) Q.actionResult('CLEAR SELECTION', r || { ok: false });
+    return r;
+  };
+  // The bar's clear button says what it will clear: the typed line first, then the selection.
+  const paintCmdClear = () => {
+    const b = $('#cmdclear'), inp = $('#cmdline'); if (!b || !inp) return;
+    const label = inp.value ? 'CLEAR LINE' : Q.bar?.targets?.length ? 'CLEAR SEL' : 'CLEAR LINE';
+    if (b.textContent !== label) b.textContent = label;
+    b.title = label === 'CLEAR SEL' ? 'Deselect everything (the line is empty)' : 'Clear what is typed (Esc)';
+  };
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
-    const clearSel = async () => {
-      const hadSelection = !!Q.bar?.targets?.length;
-      const r = await Q.syncBar({ clear: 'selection' });
-      if (hadSelection || !r.ok) Q.actionResult('CLEAR SELECTION', r);
-    };
+    const clearSel = Q.clearSelection;
     let draft = null;
     const trackDraft = () => {
       if (!inp.value.trim()) draft = null;
@@ -1096,6 +1105,7 @@
     // Typing or deleting leaves history-browse mode so chips can return.
     inp.addEventListener('beforeinput', () => { Q.cmdHistNav = false; hIdx = -1; });
     inp.addEventListener('input', trackDraft);
+    inp.addEventListener('input', paintCmdClear);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
     // and the selection it will use. Command echoes, results and display-only actions share that row.
@@ -1110,14 +1120,15 @@
         h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { onclick: () => {
+        h('button', { id: 'cmdclear', onclick: () => {
           if (!inp.value) { clearSel(); return; }
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
-        } }, 'CLEAR'),
+        } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
         h('button', { onclick: () => Q.help?.() }, 'F1')));
   }
   function renderBar() {
+    paintCmdClear();
     const el = $('#cmdlayer');
     if (el && Q.bar) {
       el.textContent = Q.bar.text;
