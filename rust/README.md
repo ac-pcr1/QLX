@@ -65,8 +65,10 @@ Differs: the binary prints "(Rust)" after the version on start-up. Everything a 
 `src/look/` is a Rust port of the Node look engine in `../src/look/` (params, profiles → DMX, CIE xy
 gamut, show compile including FX, resolve stack with FX, playback including `fx` / `fxrate`, and a
 look HTTP server for the engine API surface). It loads `examples/sample-show.qlx.json` and matches
-the Node golden Day frame plus FX / colour / HTTP parity tests. Still Node-only for now: OSC,
-show-edit commands (record / undo), and the full panel static-asset surface.
+the Node golden Day frame plus FX / colour / HTTP parity tests. The one show edit ported so far is
+`place` (STAGE plan positions, saved to the show file), and `/api/look` sends fixtures with their
+type and plan position. Still Node-only for now: OSC, the other show-edit commands (record / undo),
+and the full panel static-asset surface.
 
 ```
 cd rust

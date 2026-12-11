@@ -13,6 +13,7 @@ pub mod fx;
 pub mod resolve;
 pub mod output;
 pub mod engine;
+pub mod edit;
 pub mod server;
 
 pub use params::*;
