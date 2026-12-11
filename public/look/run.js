@@ -239,8 +239,15 @@
         if (on) bpm.removeAttribute('tabindex'); else bpm.tabIndex = -1;
       }
     }
-    const stopFx = el.querySelector('.fx-controls > button.mini:last-of-type');
-    if (stopFx && stopFx.textContent === 'STOP ALL FX') stopFx.disabled = !st.fx?.length;
+    const stopFx = el.querySelector('.fx-controls .stop-fx');
+    if (stopFx) {
+      const n = st.fx?.length || 0;
+      stopFx.disabled = !n;
+      stopFx.classList.toggle('armed', !!n);
+      stopFx.textContent = n ? `STOP ALL FX · ${n}` : 'STOP ALL FX';
+      stopFx.title = n ? `Stop all ${n} running FX now` : 'No FX running';
+      stopFx.setAttribute('aria-label', n ? `Stop all ${n} running FX` : 'Stop all FX (none running)');
+    }
 
     const gmInput = el.querySelector('.gm input[type=range]');
     const gmLabel = el.querySelector('.gm b.m');
@@ -369,7 +376,13 @@
               send({ op: 'fxrate', fx: id, rate: v === '' ? null : { bpm: Number(v) } });
             } }, 'BPM'));
         }),
-        h('button', { class: 'mini', disabled: !st.fx?.length, onclick: () => send({ op: 'fx', fx: 'all', on: false }) }, 'STOP ALL FX')) : null,
+        h('button', {
+          class: 'mini stop-fx' + (st.fx?.length ? ' armed' : ''),
+          disabled: !st.fx?.length,
+          title: st.fx?.length ? `Stop all ${st.fx.length} running FX now` : 'No FX running',
+          'aria-label': st.fx?.length ? `Stop all ${st.fx.length} running FX` : 'Stop all FX (none running)',
+          onclick: () => send({ op: 'fx', fx: 'all', on: false }),
+        }, st.fx?.length ? `STOP ALL FX · ${st.fx.length}` : 'STOP ALL FX')) : null,
       gm:
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
