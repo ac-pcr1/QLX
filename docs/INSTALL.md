@@ -6,18 +6,33 @@ opens over HTTPS and installs as an app.
 
 ## The engine box
 
-### Windows and Mac: one file
-Each release (tag `vX.Y.Z`) has one zip per platform on the repository's Releases page:
+### Windows: Setup installer (preferred)
+Each release may include `QLX-<version>-windows-x64-setup.exe` (Inno Setup). Run it to:
+
+- Accept the license
+- Choose the install folder (default `Program Files\QLX`)
+- Get a Start Menu shortcut (optional Desktop shortcut; optional start at sign-in)
+- Launch QLX when setup finishes
+
+Node.js is built into QLX; the installer does not add a separate Node runtime. Windows Firewall may ask on first
+start — allow **Private networks** if tablets on the LAN need the panel. Shows stay in `%USERPROFILE%\QLX\shows`.
+
+Build the Setup.exe yourself after a SEA build: `node tools/installer/windows/build.mjs` (needs Inno Setup 6).
+
+### Windows and Mac: one file (portable)
+Each release (tag `vX.Y.Z`) also has one zip per platform on the repository's Releases page:
 
 | Platform | File |
 | --- | --- |
-| Windows 10/11, 64-bit | `qlx-<version>-win-x64.zip` |
+| Windows 10/11, 64-bit | `qlx-<version>-windows-x64.zip` |
+| Windows 10/11, 64-bit Setup | `QLX-<version>-windows-x64-setup.exe` |
 | Mac, Apple silicon (M1 and later) | `qlx-<version>-mac-arm64.zip` |
 | Mac, Intel | `qlx-<version>-mac-x64.zip` |
 | Linux, 64-bit | `qlx-<version>-linux-x64.zip` |
 
-Unzip and run the one file inside. Node.js is built in; nothing else to install. It opens the panel in the browser
-(`--no-open` leaves the browser closed) and keeps running in its window until it's closed or Ctrl+C.
+Unzip and run the one file inside (or use the Windows Setup.exe above). Node.js is built in; nothing else to install.
+It opens the panel in the browser (`--no-open` leaves the browser closed) and keeps running in its window until it's
+closed or Ctrl+C. A native desktop window (path B under `desktop/`) is next.
 
 The builds aren't code-signed yet, so the first start needs one extra step:
 - **Windows:** SmartScreen shows "Windows protected your PC". Choose **More info > Run anyway**. When Windows Firewall

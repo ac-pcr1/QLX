@@ -51,10 +51,18 @@ jobs:
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then 7z a "${b%.exe}.zip" "$b" > /dev/null; else zip -q "$b.zip" "$b"; fi
           ls -la
+      - name: Windows Setup.exe (Inno)
+        if: runner.os == 'Windows'
+        run: |
+          choco install innosetup -y --no-progress
+          node tools/installer/windows/build.mjs
+          ls -la dist/
       - uses: actions/upload-artifact@v4
         with:
           name: qlx-${{ matrix.name }}
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -70,4 +78,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "See CHANGELOG.md. Downloads: docs/INSTALL.md."
-          gh release upload "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --clobber
+          shopt -s nullglob
+          files=(dist/*.zip dist/*-setup.exe)
+          gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber

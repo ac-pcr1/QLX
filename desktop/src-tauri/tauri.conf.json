@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "QLX",
+  "version": "0.5.1",
+  "identifier": "io.wds.qlx.desktop",
+  "build": {
+    "frontendDist": "..",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "QLX",
+        "width": 1440,
+        "height": 900,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [],
+    "windows": {
+      "nsis": null
+    }
+  }
+}
