@@ -99,7 +99,7 @@ export function printCommand(show, cmd, ctx = {}) {
       return pre + layerWord(cmd.layer, ctx) + parts.join(' ');
     }
     case 'clear':
-      if (cmd.targets?.length) return `${pre}${layerWord(cmd.layer, ctx)}${printTargets(show, cmd.targets)} AT`;
+      if (cmd.targets?.length) return `${pre}${layerWord(cmd.layer, ctx)}${printTargets(show, cmd.targets)} AT${cmd.time != null ? ` TIME ${timeText(cmd.time)}` : ''}`;
       return `${pre}CLEAR${cmd.layer === layerOf(ctx) ? '' : ` ${cmd.layer.toUpperCase()}`}`;
     case 'record': {
       const sel = cmd.targets?.length ? `${printTargets(show, cmd.targets)} ` : '';

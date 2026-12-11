@@ -558,7 +558,8 @@ export async function startLookServer(opts = {}) {
         const value = engine.layerValue(e);
         return { f: e.f, p: e.p, v: Number.isFinite(value) ? Math.round(value * 10) / 10 : null, ...(e.v?.preset ? { preset: e.v.preset } : {}) };
       };
-      return { ok: true, space: sp, programmer: rt.programmer.map(row), manual: rt.manual.map(row) };
+      const kept = e => !e.out;
+      return { ok: true, space: sp, programmer: rt.programmer.filter(kept).map(row), manual: rt.manual.filter(kept).map(row) };
     },
     // A line to commands without running it: the trigger editor types a trigger the way the command line does.
     'POST /api/parse': (q, b) => {

@@ -15,6 +15,8 @@
   {"line":"GROUP keys O","echo":"GROUP keys OUT","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"intensity":0}}],"selection":["group:keys"]},
   {"line":"GROUP keys AF","echo":"GROUP keys FULL","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"intensity":100}}],"selection":["group:keys"]},
   {"line":"GROUP keys AT","echo":"GROUP keys AT","commands":[{"op":"clear","space":"interview","layer":"programmer","targets":["group:keys"]}],"selection":["group:keys"]},
+  {"line":"GROUP keys AT TIME 3","echo":"GROUP keys AT TIME 3","commands":[{"op":"clear","space":"interview","layer":"programmer","targets":["group:keys"],"time":3}],"selection":["group:keys"]},
+  {"line":"GROUP keys AT TIME 3 CCT 4300","error":"AT NEEDS A LEVEL"},
   {"line":"GROUP keys AT 70 CCT 4300 TIME 3","echo":"GROUP keys AT 70 CCT 4300 TIME 3","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"intensity":70,"cct":4300},"time":3}],"selection":["group:keys"]},
   {"line":"GROUP keys CCT 4300 TINT -10","echo":"GROUP keys CCT 4300 TINT -10","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:keys"],"values":{"cct":4300,"tint":-10}}],"selection":["group:keys"]},
   {"line":"GROUP bg HUE 210 SAT 80 TIME 3/5","echo":"GROUP bg HUE 210 SAT 80 TIME 3/5","commands":[{"op":"set","space":"interview","layer":"programmer","targets":["group:bg"],"values":{"hue":210,"sat":80},"time":{"up":3,"down":5}}],"selection":["group:bg"]},
