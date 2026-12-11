@@ -259,15 +259,27 @@ body.phone #chrome{--chrome-h:52px}
 .board .overlay-controls{--layer-color:#e3ca72}
 .board .fx-controls{--layer-color:#c5aafb}
 .board .sub:is(.overlay-controls,.fx-controls) .k{color:var(--layer-color)}
+.board .sub:is(.overlay-controls,.fx-controls) .k .n:not(:empty){color:var(--tx);font-weight:700}
 .board .sub .run-layer{color:var(--layer-color);border-color:color-mix(in srgb,var(--layer-color) 45%,var(--ln));background:color-mix(in srgb,var(--layer-color) 6%,var(--p2))}
 .board .sub .run-layer:hover{border-color:var(--layer-color);background:color-mix(in srgb,var(--layer-color) 12%,var(--p2))}
-.board .sub .run-layer.on{box-shadow:inset 3px 0 var(--layer-color);background:color-mix(in srgb,var(--layer-color) 20%,var(--p2))}
+/* Active overlay / FX: thicker rail + fuller fill so live layers read at a glance. */
+.board .sub .run-layer.on{box-shadow:inset 4px 0 var(--layer-color);background:color-mix(in srgb,var(--layer-color) 28%,var(--p2));border-color:var(--layer-color);color:#f4edff}
+.board .overlay-controls .run-layer.on{color:#fff6d6}
+/* FX running: keep the purple family, add a quiet LIVE mark — no flash. */
+.board .fx-controls .run-layer.on{background:color-mix(in srgb,var(--layer-color) 34%,var(--p2));box-shadow:inset 5px 0 var(--layer-color),inset 0 0 0 1px color-mix(in srgb,var(--layer-color) 55%,transparent)}
+.board .fx-controls .run-layer.on .fx-name::after{content:' · LIVE';font:700 9px/1.2 var(--mono);letter-spacing:.08em;color:color-mix(in srgb,var(--layer-color) 75%,#fff);margin-left:4px}
+.board .fx-controls .run-layer.on .lv{color:color-mix(in srgb,var(--layer-color) 70%,var(--tx))}
 .board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
 .board .fxb .lv.fxlv{display:block;margin:2px 0 0;min-width:0;font-size:10px;text-align:left;overflow-wrap:anywhere}
 .board .fxb{display:inline-flex;gap:2px;max-width:min(100%,272px)}
 .board .fxb > button:first-child{min-width:0;max-width:224px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .board .fxb .fx-name{display:block}
 .board .fxb > .mini{flex:none}
+/* STOP ALL FX: quiet when idle; armed (FX live) reads as the kill control without flashing. */
+.board .fx-controls .stop-fx{min-height:34px;padding:0 12px;font:700 10px var(--mono);letter-spacing:.08em;border-color:color-mix(in srgb,var(--layer-color) 35%,var(--ln));color:var(--dim);background:transparent}
+.board .fx-controls .stop-fx:disabled{opacity:.35}
+.board .fx-controls .stop-fx.armed{border-color:var(--layer-color);color:#1a1028;background:var(--layer-color);box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 18%,transparent)}
+.board .fx-controls .stop-fx.armed:hover{filter:brightness(1.06)}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
 .board .gm{display:flex;gap:8px;align-items:center}

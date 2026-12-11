@@ -156,7 +156,10 @@ test('playback uses labeled purple FX and gold overlays without recoloring main 
   assert.match(run, /sub fx-controls[\s\S]*?'FX '/);
   assert.match(css, /\.board \.overlay-controls\{--layer-color:#e3ca72\}/);
   assert.match(css, /\.board \.fx-controls\{--layer-color:#c5aafb\}/);
-  assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 3px 0 var\(--layer-color\)/);
+  assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 4px 0 var\(--layer-color\)/);
+  assert.match(css, /\.board \.fx-controls \.run-layer\.on \.fx-name::after\{content:' · LIVE'/, 'running FX marked LIVE at a glance');
+  assert.match(run, /class: 'mini stop-fx'/);
+  assert.match(css, /\.board \.fx-controls \.stop-fx\.armed\{/, 'STOP ALL FX arms when FX are live');
 });
 
 test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
