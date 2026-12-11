@@ -263,11 +263,13 @@
   };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'PLAYBACK'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   // Only mode pages are remembered. About, Diagnostics and Redundancy are side trips.
-  const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
+  // Phone EDIT keeps PROGRAMMER + PLAYBACK in the bottom nav; Talent and the rest stay on Views.
+  const phoneEditNav = NAV.edit.slice(0, 2);
+  const isModePage = (mode, id) => (Q.phone && mode === 'edit' ? phoneEditNav : NAV[mode]).some(([page]) => page === id);
   const pageFor = mode => {
     const id = session.get(`qlx.page.${mode}`);
     return isModePage(mode, id) ? id : NAV[mode][0][0];
@@ -654,10 +656,10 @@
 
   // ---------- live feed ----------
   let ws, wantLevels = null, levelKey = '';
-  const resetLevels = () => { Q.levels = {}; Q.priorLevels = {}; };
+  const resetLevels = () => { Q.levels = {}; Q.priorLevels = {}; Q.programmerLevels = null; };
   resetLevels();
-  Q.wantLevels = (spaces, stage = false) => {
-    const subscription = spaces?.length ? { spaces, stage } : null;
+  Q.wantLevels = (spaces, stage = false, programmer = false) => {
+    const subscription = spaces?.length ? { spaces, stage, programmer: !!programmer } : null;
     const key = subscription ? JSON.stringify(subscription) : '';
     if (key === levelKey) return;
     levelKey = key; wantLevels = subscription;
@@ -665,10 +667,17 @@
     sendLevelSubscription();
   };
   function sendLevelSubscription() {
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage: wantLevels?.stage ?? false }));
+    if (ws?.readyState === 1) {
+      ws.send(JSON.stringify({
+        type: 'levels',
+        spaces: wantLevels?.spaces || [],
+        stage: wantLevels?.stage ?? false,
+        programmer: wantLevels?.programmer === true,
+      }));
+    }
   }
   function receiveLevels(frame) {
-    if (!wantLevels || frame.stage !== wantLevels.stage) return false;
+    if (!wantLevels || wantLevels.programmer || frame.stage !== wantLevels.stage) return false;
     const spaces = Object.fromEntries(wantLevels.spaces.filter(id => Object.hasOwn(frame.spaces, id)).map(id => [id, frame.spaces[id]]));
     if (!Object.keys(spaces).length) return false;
     Q.priorLevels = Q.levels;
@@ -695,6 +704,10 @@
         Q.applyCmdChipStyle(); document.dispatchEvent(new Event('qlx-cmdchips')); Q.render();
       }
       else if (m.type === 'levels' && receiveLevels(m)) Q.pages[Q.page]?.onLevels?.();
+      else if (m.type === 'programmerLevels' && m.seq === Q.show?.seq && wantLevels?.programmer) {
+        Q.programmerLevels = m;
+        if (Q.page === 'programmer') Q.pages.programmer?.onLevels?.();
+      }
     };
     ws.onclose = () => { Q.connected = false; resetLevels(); Q.render(); setTimeout(connect, 1500); };
   };
@@ -871,7 +884,6 @@
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
-      { label: 'DESIGN GALLERY', run: () => { location.href = '/look/design-gallery/index.html'; } },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
     Q.menu(anchor, items);
@@ -887,16 +899,38 @@
   };
   function build() {
     document.title = `QLX · ${Q.show.name}`;
+    const phoneEdit = Q.phone && Q.mode === 'edit';
     document.body.classList.toggle('phone', Q.phone);
+    document.body.classList.toggle('phone-edit', phoneEdit);
     if (Q.phone && Q.pages.phone) {
-      // Phone Stage shell: intentional — no modes/cmd. Views ▾ / Tools cover the full catalog + side trips.
       const spaces = Q.show.spaces;
+      if (phoneEdit) {
+        // Phone EDIT: PROGRAMMER / PLAYBACK + command bar so the shared channel grid is usable.
+        document.body.replaceChildren(
+          h('div', { id: 'top', 'data-mode': 'edit' },
+            h('span', { class: 'appmark' }, 'QLX'),
+            spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
+              spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+            h('button', { class: 'phone-mode', onclick: () => Q.setMode('run') }, 'RUN'),
+            h('div', { id: 'stat' }),
+            diagnosticsButton(true),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS'),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾')),
+          h('nav', { id: 'nav', 'aria-label': 'Edit pages' }, phoneEditNav.map(([id, label]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, label))),
+          h('div', { id: 'page' }),
+          cmdBar(),
+          compactFeedback());
+        built = true;
+        return;
+      }
+      // Phone RUN shell: intentional — no modes/cmd. Views ▾ / Tools cover the full catalog + side trips.
       document.body.replaceChildren(
         h('div', { id: 'chrome' },
           h('div', { id: 'top' },
             h('span', { class: 'appmark' }, 'QLX'),
             spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
               spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+            h('button', { class: 'phone-mode', onclick: () => Q.setMode('edit') }, 'EDIT'),
             diagnosticsButton(true),
             h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS'),
             h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'))),
@@ -1011,7 +1045,8 @@
   function render(f) {
     if (!Q.show) return;
     if (!['about', 'diagnostics', 'redundancy', 'settings'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
-    if (!built || document.body.classList.contains('phone') !== Q.phone) {
+    const phoneEdit = Q.phone && Q.mode === 'edit';
+    if (!built || document.body.classList.contains('phone') !== Q.phone || document.body.classList.contains('phone-edit') !== phoneEdit) {
       Q.pages[$('#page')?.dataset.p]?.leave?.();
       build();
     }
@@ -1023,7 +1058,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.mode !== 'edit' && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -1319,11 +1354,10 @@
           ['EDIT · TALENT', talentCount ? `${talentCount} PEOPLE IN SHOW` : 'ROUTE LIVE · SEED SAMPLE SHOW'],
           ['SHARED CHROME', 'MODES · VIEW RAIL · CMD · STAT RAIL'],
           ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
-          ['GALLERY', '/look/design-gallery/index.html'],
         ]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('a', { class: 'btn', href: '/look/design-gallery/index.html' }, 'OPEN GALLERY'),
-          h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));    },
+          h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
+    },
   });
 
   // Once an option is picked the select lets go of focus, so the page goes back to drawing on every tick.

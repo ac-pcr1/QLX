@@ -53,7 +53,7 @@ import { keyCommand, companionSheet } from './deck.js';
 import { VERSION, buildInfo, updateWatcher } from '../version.js';
 import { rawValues } from './program.js';
 import { PARAMS, classOf, rangeOf } from './params.js';
-import { entryValue } from './resolve.js';
+import { entryValue, resolveSpace } from './resolve.js';
 import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardShow, SHOW_KINDS } from './demos.js';
 import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from './qlx-profile.js';
 import { applyPatch, resolveQlxPatchBin, reviewPatch } from './qlx-patch.js';
@@ -113,6 +113,8 @@ export async function startLookServer(opts = {}) {
   let appSettings = appSettingsFrom(readJson(settingsFile));
   const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
   let hub = null, showSeq = 1;
+  const instance = crypto.randomUUID();
+  const libraryRevision = () => `${instance}:${showSeq}`;
   let tlsInfo = null, secure = null, tlsError = null;   // HTTPS (opts.https)
   // Show history: the show as it was before an edit (at most one copy a minute) and before every IMPORT and RESTORE,
   // in <show>.history/, newest 100 kept. RESTORE puts one back, keeping a copy of what it replaces.
@@ -346,7 +348,16 @@ export async function startLookServer(opts = {}) {
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
         ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
-        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}) })),
+        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
+        ranges: Object.fromEntries([...F.params].flatMap(p => {
+          const slots = F.mode.slots.filter(slot => slot.param === p && slot.fixed == null);
+          const ranges = slots.map(slot => [slot.min, slot.max]);
+          if (p === 'cct' && F.mode.bicolour) ranges.push([F.mode.bicolour.warm, F.mode.bicolour.cool].sort((a, b) => a - b));
+          if (!ranges.length) return [];
+          const [min, max] = rangeOf(p);
+          return [[p, [Math.max(min, ...ranges.map(r => r[0])), Math.min(max, ...ranges.map(r => r[1]))]]];
+        })),
+      })),
       groups: pick(s.groups, G => ({ name: G.name, number: G.number, members: G.members })),
       presets: pick(s.presets, P => ({ name: P.name, number: P.number ?? null, palette: P.palette ?? null, ...(P.gel ? { gel: P.gel } : {}), ...(presetColour(P) ? { colour: presetColour(P) } : {}) })),
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number })),
@@ -380,6 +391,16 @@ export async function startLookServer(opts = {}) {
     const now = engine.now(), r = engine.resolved(now, preview ? { preview: true } : undefined), o = {};
     for (const id of spaces) if (engine.show.spaces[id]) o[id] = spaceSwatches(engine.show.spaces[id].fixtures, r[id]);
     return o;
+  };
+  // An Edit readout, not the live DMX or the Stage view. Untouched fields come from the base/overlays;
+  // Programmer entries can show even when tally holds that layer off stage.
+  const programmerLevels = spaces => {
+    const now = engine.now(), { show } = engine;
+    return Object.fromEntries(spaces.filter(id => Object.hasOwn(show.spaces, id)).map(id => {
+      const S = show.spaces[id], rt = engine.rt(id);
+      const values = resolveSpace(show, S, { ...rt, manual: [], safe: false, gm: null, blackout: false }, now, { preview: true, fx: false });
+      return [id, values];
+    }));
   };
 
   // ---- HTTP ----
@@ -418,6 +439,15 @@ export async function startLookServer(opts = {}) {
     const setup = isSetup(req, cmds.some(needsSetup));
     if (cmds.some(needsSetup) && !setup) return { ok: false, setup: false, message: 'SETUP PIN' };
     const echo = cmds.map(c => safePrint(c, ctx)).join(' ; ');
+    const batch = cmds.find(c => c?.op === 'lookchannel' && c.changes !== undefined);
+    if (batch) {
+      if (cmds.length !== 1) return { ok: false, message: 'RE-RECORD MUST BE A SINGLE BATCH', echo };
+      if (batch.revision !== libraryRevision()) return { ok: false, conflict: 'revision', message: 'SHOW CHANGED · REVIEW DRAFT AGAINST CURRENT VALUES', echo };
+      const state = Object.hasOwn(engine.show.spaces, batch.space) && engine.rt(batch.space);
+      // Include overlays fading out; the rounded display level can reach zero before the instance is finished.
+      const active = batch.kind === 'look' ? state?.base?.look === batch.id : state?.overlays?.some(o => o.overlay === batch.id);
+      if (state?.onAir && active && batch.confirmedOnAir !== true) return { ok: false, conflict: 'onAir', message: 'TARGET IS ON AIR · REVIEW AGAIN TO CONFIRM', echo };
+    }
     let r = { ok: true };
     for (const c of cmds) {
       r = engine.exec(c, { input: `PANEL "${echo.slice(0, 100)}"`, by, setup });
@@ -478,7 +508,7 @@ export async function startLookServer(opts = {}) {
         return [...byFixture].map(([fixture, params]) => ({ fixture, params: [...params.values()] }))
           .sort((a, b) => a.fixture.localeCompare(b.fixture, undefined, { numeric: true }));
       };
-      const info = { ok: true, seq: showSeq };
+      const info = { ok: true, seq: showSeq, revision: libraryRevision() };
       if (kind !== 'fx') return { ...info, channels: channels(item.entries, item.merge === 'htp') };
       if (item.type === 'chase') return { ...info, steps: item.steps.map(step => channels(step.entries)) };
       const [min, max] = rangeOf(item.param);
@@ -982,7 +1012,8 @@ export async function startLookServer(opts = {}) {
     path: '/ws',
     onOpen: c => { c.opts = { events: true, levels: null }; hub.send(c, { type: 'hello', version: VERSION }); },
     onMessage: (c, m) => {
-      if (m?.type === 'levels') c.opts.levels = Array.isArray(m.spaces) && m.spaces.length ? { spaces: m.spaces.map(String).slice(0, 50), stage: !!m.stage } : null;
+      if (m?.type === 'levels') c.opts.levels = Array.isArray(m.spaces) && m.spaces.length
+        ? { spaces: m.spaces.map(String).slice(0, 50), stage: !!m.stage, programmer: m.programmer === true } : null;
       // { type: 'sacn', on: true, universe: n|null } to get the monitor's snapshot four times a second.
       if (m?.type === 'sacn') c.opts.sacn = m.on === false || !mon ? null : { universe: Number.isInteger(+m.universe) && +m.universe > 0 ? +m.universe : null };
       // { type: 'show' }: the show summary and state now, for a client that cannot fetch /api/look (another origin).
@@ -1013,7 +1044,16 @@ export async function startLookServer(opts = {}) {
     }
     if (now - lastLevels >= 100) {
       lastLevels = now;
-      for (const c of hub.clients) if (c.opts?.levels) hub.send(c, { type: 'levels', stage: c.opts.levels.stage, spaces: levels(c.opts.levels.spaces, c.opts.levels.stage) });
+      const previews = new Map();
+      for (const c of hub.clients) {
+        const sub = c.opts?.levels;
+        if (!sub) continue;
+        if (sub.programmer) {
+          const key = JSON.stringify(sub.spaces);
+          if (!previews.has(key)) previews.set(key, programmerLevels(sub.spaces));
+          hub.send(c, { type: 'programmerLevels', seq: showSeq, spaces: previews.get(key) });
+        } else hub.send(c, { type: 'levels', stage: sub.stage, spaces: levels(sub.spaces, sub.stage) });
+      }
     }
     if (tsl) { const force = now - tslForce > 2000; if (force) tslForce = now; try { tsl.send(tslTargets(), { force }); } catch (e) { health.tsl = { error: e.message }; } }
   }, 100);

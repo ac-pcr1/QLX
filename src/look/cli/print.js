@@ -107,7 +107,11 @@ export function printCommand(show, cmd, ctx = {}) {
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}${cmd.name ? ` LABEL ${cmd.name}` : ''}`;
     }
     case 'home': return `${pre}HOME ${cmd.fixture != null ? `FIX ${cmd.fixture}` : `PROFILE ${cmd.profile}`} ${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'DEFAULT' : fmt(cmd.value)}`;
-    case 'lookchannel': return `${pre}${objectText(show, cmd.kind, cmd.id)} CHANNEL ${cmd.fixture} ${cmd.level === null ? 'REMOVE' : `AT ${libraryNumberText(cmd.level)}`}`;
+    case 'lookchannel': {
+      const target = `${pre}${objectText(show, cmd.kind, cmd.id)}`;
+      if (cmd.changes) return `RE-RECORD ${target} · ${cmd.changes.length} CH`;
+      return `${target} CHANNEL ${cmd.fixture} ${cmd.level === null ? 'REMOVE' : `AT ${libraryNumberText(cmd.level)}`}`;
+    }
     case 'lookchannels': return `${pre}${objectText(show, cmd.kind, cmd.id)} · SET ${Array.isArray(cmd.fixtures) ? cmd.fixtures.length : 0} CHANNELS${Number.isFinite(cmd.level) ? ` AT ${libraryNumberText(cmd.level)}%` : ''}`;
     case 'palvalue': if (cmd.set) return `${objectText(show, 'preset', cmd.id)} ${Object.keys(cmd.set).length} FIXTURES ${cmd.gel ? `GEL ${cmd.gel}` : 'COLOUR'}`;
       return `${objectText(show, 'preset', cmd.id)} ${cmd.fixtures.length === 1 ? `FIX ${show.fixtures?.[cmd.fixtures[0]]?.label ?? cmd.fixtures[0]}` : `${cmd.fixtures.length} FIXTURES`} ${cmd.param === '*' ? 'REMOVED' : `${String(cmd.param).toUpperCase()} ${cmd.value == null ? 'TAKEN OUT' : fmt(cmd.value)}`}`;
