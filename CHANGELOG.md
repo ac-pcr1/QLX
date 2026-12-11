@@ -1,12 +1,19 @@
 # QLX changes
 
-Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z` on `dev`. See docs/RELEASES.md.
+Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
 ## Unreleased
-- GitHub Actions CI (`.github/workflows/ci.yml`) runs `npm test` on push and pull request to `main` and `dev`.
-- sACN OUT per NIC (controller, Node and Rust): SETUP > CONFIG lists this PC's NICs with a tick each; every packet goes once on each ticked NIC. Mode ON / BACKUP (always the backup priority) / OFF. Per machine (`sacn-out.json`), not sent to the peer. CLI `SACN …`, API `/api/sacn/out`. The sACN receiver joins on every NIC.
-- VIEWER (`/viewer`): the rig in 3D on the live levels (LIVE or STAGE), fixture heads, lens glow, beams and light pools from the KGO 3D studios viewer. Room and rig from a local viewer pack (`--viewer-pack`, `tools/kgo3d-viewer-pack.js`), else from the show.
-- SACN (`/sacn`): sACN monitor on the look server. Sources (CID, name, IP), universes, 512-slot levels, priority and winning source per slot, per-address priority, packet rates, sequence errors, sync, universe discovery, this box's stream and whether it is heard on the network. `--no-sacn-monitor`, `--sacn-monitor`.
+
+## 0.5.1 (2026-12-10)
+- Single-file look-server downloads for Windows x64, Mac arm64, Mac x64 and Linux x64 (GitHub Release zips). Phones and tablets keep using the panel in the browser (Add to Home Screen / install as a web app).
+- Look CLI: command chips with realnames, Tools chip prefs, flat Help catalog (+ CSV), studio pending highlight until a command runs.
+- FX stop/cut: `STOP ALL FX` fades the home space; trailing `!` cuts that space; `!!` cuts every space. Panel STOP ALL FX cuts the board’s space. Unknown tokens say `UNRECOGNIZED` (not `BAD WORD`).
+- BLACKOUT / WORK LIGHTS read live state (one-click toggles); armed labels say `… OFF`. CLI history no longer stolen by empty chip lists.
+- Design-system Dec-5 Look UI: design gallery, library selection, Patch/channel soft chrome, and related panel polish landed on this branch.
+- GitHub Actions CI runs `npm test` on push and pull request to `main` and `dev`.
+- sACN OUT per NIC (controller, Node and Rust): SETUP > CONFIG lists this PC's NICs; mode ON / BACKUP / OFF. Per machine (`sacn-out.json`). CLI `SACN …`, API `/api/sacn/out`.
+- VIEWER (`/viewer`): rig in 3D on live levels from the KGO 3D studios viewer pack (or the show).
+- SACN (`/sacn`): sACN monitor on the look server (sources, universes, levels, priority, rates).
 
 ## 0.4.0 (milestone 4: web UI)
 - Web panel on the look server: RUN (PLAYBACK, STAGE, DECK, LOG), EDIT (PROGRAMMER, LIBRARY, GROUPS, PALETTES), SETUP (CONFIG, TRIGGERS, TSL, PATCH, KIOSKS, DECKS, SHOW).

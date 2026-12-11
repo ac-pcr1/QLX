@@ -6,7 +6,7 @@ if (!/^\d+\.\d+\.\d+$/.test(v || '')) { console.error('usage: node tools/release
 const edit = (f, re, to) => { const s = fs.readFileSync(f, 'utf8'); if (!re.test(s)) throw new Error(`${f}: version not found`); fs.writeFileSync(f, s.replace(re, to)); };
 edit('package.json', /("version":\s*")[^"]+(")/, `$1${v}$2`);
 edit('rust/Cargo.toml', /^(version = ")[^"]+(")/m, `$1${v}$2`);
-edit('rust/Cargo.lock', /(name = "studio-lx"\nversion = ")[^"]+(")/, `$1${v}$2`);
+edit('rust/Cargo.lock', /(name = "studio-lx"\r?\nversion = ")[^"]+(")/, `$1${v}$2`);
 const log = fs.readFileSync('CHANGELOG.md', 'utf8');
 if (!log.includes(`## ${v} `)) fs.writeFileSync('CHANGELOG.md', log.replace(/\n## /, `\n## ${v} (${new Date().toISOString().slice(0, 10)})\n- \n\n## `));
 console.log(`version ${v}: package.json, rust/Cargo.toml, rust/Cargo.lock, CHANGELOG.md. Fill in the notes, commit, PR into dev, then tag v${v} after merge.`);
