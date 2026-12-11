@@ -7,6 +7,12 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- PROGRAMMER channel details with several channels selected read the Eos way: `CH 1 THRU 4 + 9 · 5 SELECTED`, then
+  each parameter's shared value, or `INTENSITY *` / `CCT *` where the selected channels differ (channels without the
+  parameter don't count). Mixed programmer / preview channels say `Mixed sources`.
+- Channel search (PROGRAMMER, EDIT > PLAYBACK) also finds a channel by the groups it is in (`key` finds Desk keys),
+  fixture type or profile (`astra`), tags, talent position (`chair 1`, `chair 1 key`) and patch (`2/41`). A plain
+  number still means a channel number, and `1-20` a range.
 - Channel tiles: the channel number is a little larger (15 px) on a small raised badge, and the level a little lighter
   (600, 20 px) in light blue-grey (`--ch-level-ink`) with its % / ° / K smaller (0.625×) at 30 % grey, a few pixels below the number.
 - Channel tiles (PROGRAMMER, EDIT > PLAYBACK): a wide window adds columns instead of stretching tiles, so a tile
