@@ -10,11 +10,18 @@
   const previewPending = new Map(), blackoutRequests = new Set();
   let filter = Q.store.get('qlx.play.filter') || 'all';
   let timer = null;
-  let blackoutPointer = null, redrawAfterPress = false, blackoutReleaseTimer = null;
+  // Live state ticks rebuild the boards; replacing a control between pointerdown and click swallows the press.
+  // Hold the DOM steady while a finger or mouse is down on the board, then redraw after the click lands.
+  let boardPointer = null, redrawAfterPress = false, boardReleaseTimer = null;
 
   const pct = v => `${Math.round(v)}%`;
   // A level readout that keeps its width when off: the placeholder holds the space, hidden.
   const lv = (text, room, cls = '') => h('span', { class: `lv ${cls}` + (text ? '' : ' ghost') }, text || room);
+  const setLv = (el, text, room) => {
+    if (!el) return;
+    el.textContent = text || room;
+    el.classList.toggle('ghost', !text);
+  };
 
   async function refreshPreviews() {
     await Promise.all(Object.entries(next).map(async ([space, look]) => {
@@ -127,6 +134,141 @@
     }
   }
 
+  // Structure that forces a full rebuild. Live look / overlay / FX / GM / badges paint in place.
+  function boardStructure(S) {
+    const sid = S.id;
+    const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid).map(([id]) => id).join(',');
+    const ovs = Object.entries(Q.show.overlays).filter(([, O]) => O.space === sid).map(([id, O]) => `${id}:${O.hit ? 1 : 0}`).join(',');
+    const fxs = Object.entries(Q.show.fx).filter(([, X]) => X.space === sid).map(([id]) => id).join(',');
+    return `${sid}|${Q.show.seq}|${looks}|${ovs}|${fxs}|${S.hasSafe ? 1 : 0}|${blackoutRequests.has(sid) ? 1 : 0}`;
+  }
+
+  function paintBoard(el, S) {
+    const st = Q.spaceState(S.id), sid = S.id;
+    const nx = next[sid];
+    const live = st.look || null;
+    el.classList.toggle('air', !!st.onAir);
+    el.classList.toggle('safe', !!st.safe);
+
+    const air = el.querySelector('.airbtn');
+    if (air) {
+      air.classList.toggle('on', !!st.onAir);
+      air.textContent = st.onAir ? 'ON AIR' : 'OFF AIR';
+    }
+    const prog = el.querySelector('.bh .tag:not(.man)');
+    if (prog) {
+      prog.className = 'tag' + (st.programmer ? (st.onStage ? ' prev' : '') : ' ghost');
+      prog.title = st.onStage ? 'The programmer shows on stage (off air)' : 'Programmer held off stage while on air';
+      prog.textContent = st.programmer ? `PROG ${st.programmer}${st.onStage ? ' ON STAGE' : ''}` : 'PROG';
+    }
+    const man = el.querySelector('.bh .tag.man');
+    if (man) {
+      man.classList.toggle('ghost', !st.manual);
+      man.textContent = st.manual ? `M ${st.manual}` : 'M';
+    }
+
+    const status = el.querySelector('.shot-status');
+    if (status) {
+      const [program, queued] = status.children;
+      const programName = Q.name('look', live).toUpperCase();
+      const programB = program?.querySelector('b');
+      if (programB) { programB.title = Q.name('look', live); programB.textContent = programName; }
+      if (queued) {
+        queued.className = nx === undefined ? '' : 'queued';
+        const queuedB = queued.querySelector('b');
+        if (queuedB) {
+          queuedB.title = nx === undefined ? '' : Q.name('look', nx || null);
+          queuedB.textContent = nx === undefined ? '—' : Q.name('look', nx || null).toUpperCase();
+        }
+      }
+    }
+
+    for (const btn of el.querySelectorAll('.lk button[data-shot]')) {
+      const id = btn.dataset.shot;
+      const lookId = id === '' ? '' : id;
+      const onProgram = live === (lookId || null), isQueued = nx === lookId;
+      btn.classList.toggle('cur', onProgram);
+      btn.classList.toggle('nx', isQueued);
+      if (onProgram) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current');
+      btn.setAttribute('aria-pressed', String(isQueued));
+      if (onProgram) btn.dataset.run = `fade:${sid}`; else delete btn.dataset.run;
+      const badges = btn.querySelector('.shot-badges');
+      if (badges) {
+        const want = `${onProgram ? 'P' : ''}${isQueued ? 'N' : ''}`;
+        if (badges.dataset.sig !== want) {
+          badges.dataset.sig = want;
+          badges.replaceChildren(...[
+            onProgram ? h('span', { class: 'shot-badge program' }, 'PGM') : null,
+            isQueued ? h('span', { class: 'shot-badge next' }, 'NEXT') : null].filter(Boolean));
+        }
+      }
+    }
+
+    const takeBtn = el.querySelector('.go .take');
+    if (takeBtn) takeBtn.classList.toggle('armed', nx !== undefined);
+    const backBtn = el.querySelector('.go [data-run^="via:back:"]');
+    if (backBtn) {
+      backBtn.disabled = st.back === undefined;
+      backBtn.title = st.back !== undefined ? `BACK to ${Q.name('look', st.back)}` : 'Nothing to go back to';
+    }
+
+    const ovCount = el.querySelector('.overlay-controls .k .n');
+    if (ovCount) ovCount.textContent = String(st.overlays?.length || 0);
+    for (const btn of el.querySelectorAll('.overlay-controls button[data-run^="ov:"]')) {
+      const id = btn.dataset.run.split(':')[2];
+      const on = st.overlays?.find(o => o.overlay === id);
+      btn.classList.toggle('on', !!on);
+      setLv(btn.querySelector('.lv'), on && pct(on.level), '100%');
+    }
+
+    const fxCount = el.querySelector('.fx-controls .k .n');
+    if (fxCount) fxCount.textContent = String(st.fx?.length || 0);
+    for (const wrap of el.querySelectorAll('.fx-controls .fxb')) {
+      const btn = wrap.querySelector('button[data-run^="fx:"]');
+      const bpm = wrap.querySelector('button.mini');
+      if (!btn) continue;
+      const id = btn.dataset.run.split(':')[2];
+      const on = st.fx?.find(o => o.fx === id);
+      const hz = Number(on?.hz);
+      const rate = Number.isFinite(hz) ? `${hz.toFixed(1)} HZ` : '0.0 HZ';
+      btn.className = on ? 'run-layer on' : 'run-layer';
+      setLv(btn.querySelector('.lv'), on && `${pct(on.level)} · ${rate}`, '100% · 0.0 HZ');
+      if (bpm) {
+        bpm.classList.toggle('ghost', !on);
+        bpm.disabled = !on;
+        if (on) bpm.removeAttribute('tabindex'); else bpm.tabIndex = -1;
+      }
+    }
+    const stopFx = el.querySelector('.fx-controls > button.mini:last-of-type');
+    if (stopFx && stopFx.textContent === 'STOP ALL FX') stopFx.disabled = !st.fx?.length;
+
+    const gmInput = el.querySelector('.gm input[type=range]');
+    const gmLabel = el.querySelector('.gm b.m');
+    if (gmInput && document.activeElement !== gmInput) gmInput.value = String(st.gm ?? 100);
+    if (gmLabel) gmLabel.textContent = pct(st.gm ?? 100);
+
+    const blackout = el.querySelector('.gm .blackout');
+    if (blackout) {
+      const busy = blackoutRequests.has(sid);
+      blackout.disabled = busy;
+      blackout.classList.toggle('on', !!st.blackout);
+      blackout.classList.toggle('danger', !!st.blackout);
+      blackout.setAttribute('aria-pressed', String(!!st.blackout));
+      blackout.title = st.blackout ? 'Clear blackout' : 'Confirm blackout for this space';
+      blackout.textContent = busy ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT';
+    }
+
+    const clearManual = el.querySelector('.play-secondary .row .mini');
+    if (clearManual && clearManual.textContent === 'CLEAR MANUAL') clearManual.disabled = !st.manual;
+    const safeBtn = el.querySelector('.safebtn');
+    if (safeBtn) {
+      safeBtn.classList.toggle('on', !!st.safe);
+      safeBtn.textContent = st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS';
+    }
+
+    updateChannelPreview(S);
+  }
+
   function board(S) {
     const st = Q.spaceState(S.id), sid = S.id;
     const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid);
@@ -163,11 +305,12 @@
         title: id ? `${name}: select for NEXT` : 'RELEASE to home',
         'aria-current': onProgram ? 'true' : null,
         'aria-pressed': String(isQueued),
+        'data-shot': id,
         'data-run': onProgram ? `fade:${sid}` : null,
         onclick: () => queue(id),
         ...(id ? { ondblclick: () => take(id) } : {}),
       }, h('span', { class: 'shot-name' }, name.toUpperCase()),
-      h('span', { class: 'shot-badges', 'aria-hidden': 'true' },
+      h('span', { class: 'shot-badges', 'aria-hidden': 'true', 'data-sig': `${onProgram ? 'P' : ''}${isQueued ? 'N' : ''}` },
         onProgram ? h('span', { class: 'shot-badge program' }, 'PGM') : null,
         isQueued ? h('span', { class: 'shot-badge next' }, 'NEXT') : null));
     };
@@ -226,11 +369,6 @@
         h('b', { class: 'm' }, pct(st.gm ?? 100)),
         h('button', { class: 'mini blackout' + (st.blackout ? ' on danger' : ''), disabled: blackoutRequests.has(sid),
           title: st.blackout ? 'Clear blackout' : 'Confirm blackout for this space',
-          onpointerdown: event => {
-            if (event.button !== 0) return;
-            clearTimeout(blackoutReleaseTimer);
-            blackoutPointer = event.pointerId;
-          },
           'aria-pressed': String(!!st.blackout), onclick: () => setBlackout(S, !st.blackout) },
           blackoutRequests.has(sid) ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
       foot:
@@ -239,8 +377,9 @@
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
     };
     const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
-    return h('section', { class: cls, 'data-space': sid }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
+    const section = h('section', { class: cls, 'data-space': sid, 'data-structure': boardStructure(S) }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
       h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.foot));
+    return section;
   }
   // A fader drag sends at most every 80 ms, and the last value always.
   const gmT = {};
@@ -263,30 +402,40 @@
 
   // Full screen keeps the same hierarchy; a wider board gives the shot grid more room.
   const onResize = () => { if (Q.full) Q.render(); };
-  const finishBlackoutPress = () => {
-    clearTimeout(blackoutReleaseTimer);
-    blackoutPointer = null;
+  const beginBoardPress = event => {
+    if (event.button !== 0) return;
+    const boards = $('#boards');
+    if (!boards?.contains(event.target)) return;
+    if (!event.target.closest?.('button, input[type=range]')) return;
+    clearTimeout(boardReleaseTimer);
+    boardPointer = event.pointerId;
+  };
+  const finishBoardPress = () => {
+    clearTimeout(boardReleaseTimer);
+    boardPointer = null;
     if (redrawAfterPress) { redrawAfterPress = false; Q.render(); }
   };
-  const endBlackoutPress = event => {
-    if (blackoutPointer === null || (event.type === 'blur' ? event.target !== window : event.pointerId !== blackoutPointer)) return;
-    // Let pointerup produce its click before any queued render replaces the button.
-    if (event.type === 'pointerup') blackoutReleaseTimer = setTimeout(finishBlackoutPress, 0);
-    else finishBlackoutPress();
+  const endBoardPress = event => {
+    if (boardPointer === null || (event.type === 'blur' ? event.target !== window : event.pointerId !== boardPointer)) return;
+    // Let pointerup produce its click before any queued render replaces the control.
+    if (event.type === 'pointerup') boardReleaseTimer = setTimeout(finishBoardPress, 0);
+    else finishBoardPress();
   };
   Q.addPage('playback', {
     mount(root) {
       root.append(h('div', { class: 'pad playpage' }, h('div', { class: 'row tabs', id: 'pfilter' }), h('div', { class: 'boards', id: 'boards' })));
       clearInterval(timer); timer = setInterval(() => { if (Object.keys(next).length) refreshPreviews(); }, 500);
       addEventListener('resize', onResize);
-      for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, endBlackoutPress, true);
+      addEventListener('pointerdown', beginBoardPress, true);
+      for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, endBoardPress, true);
     },
     leave() {
       clearInterval(timer);
-      clearTimeout(blackoutReleaseTimer);
+      clearTimeout(boardReleaseTimer);
       removeEventListener('resize', onResize);
-      for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, endBlackoutPress, true);
-      blackoutPointer = null; redrawAfterPress = false;
+      removeEventListener('pointerdown', beginBoardPress, true);
+      for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, endBoardPress, true);
+      boardPointer = null; redrawAfterPress = false;
     },
     render() {
       // One space: no ALL SPACES button, the board is that space.
@@ -315,10 +464,24 @@
       const n = spaces.length, cols = Math.max(1, Math.min(n, Math.floor((innerWidth - 24) / 560) || 1));
       box.style.gridTemplateColumns = Q.full ? `repeat(${cols}, minmax(0, 1fr))` : '';
       box.style.gridTemplateRows = Q.full && n ? `repeat(${Math.ceil(n / cols)}, minmax(0, 1fr))` : '';
-      // Replacing a button between pointerdown and click can swallow the press.
-      if (blackoutPointer !== null) { redrawAfterPress = true; return; }
-      // Don't redraw under a finger on the GM fader.
-      if (box.contains(document.activeElement) && document.activeElement.type === 'range') return;
+      // Don't rebuild under a finger on the GM fader.
+      if (box.contains(document.activeElement) && document.activeElement.type === 'range') {
+        for (const S of spaces) {
+          const el = box.querySelector(`.board[data-space="${CSS.escape(S.id)}"]`);
+          if (el && el.dataset.structure === boardStructure(S)) paintBoard(el, S);
+        }
+        return;
+      }
+      const canPaint = spaces.length === box.childElementCount && spaces.every((S, i) => {
+        const el = box.children[i];
+        return el?.dataset.space === S.id && el.dataset.structure === boardStructure(S);
+      });
+      if (canPaint) {
+        for (const [i, S] of spaces.entries()) paintBoard(box.children[i], S);
+        return;
+      }
+      // Replacing a control between pointerdown and click can swallow the press.
+      if (boardPointer !== null) { redrawAfterPress = true; return; }
       box.replaceChildren(...spaces.map(board));
     },
     onLevels() {
