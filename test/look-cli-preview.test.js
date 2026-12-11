@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShowFile } from '../src/look/showfile.js';
 import { parse } from '../src/look/cli/parse.js';
-import { previewLine, fixtureCount } from '../src/look/cli/preview.js';
+import { previewLine, fixtureCount, needsSecondEnter } from '../src/look/cli/preview.js';
 
 const { show } = loadShowFile('examples/sample-show.qlx.json');
 const ctx = { space: 'interview', mode: 'edit', selection: [], open: null };
@@ -23,6 +23,16 @@ test('a selection alone, playback and safety say where and what', () => {
   assert.match(say('SAFE ALL OFF'), /^SAFE OFF · ALL SPACES$/);
   assert.equal(say('CLEAR'), 'EMPTY PROGRAMMER · INTERVIEW');
   assert.equal(say('RECORD LOOK x'), 'RECORD LOOK X');
+});
+
+test('AT with no level takes fixtures out and needs a second Enter on the panel', () => {
+  const second = (line, c = ctx) => needsSecondEnter(parse(line, c, show));
+  assert.equal(say('GROUP keys AT'), `TAKE ${fixtureCount(show, ['group:keys'])} FIXTURES OUT OF PROGRAMMER`);
+  for (const line of ['GROUP keys AT', 'GROUP keys AT TIME 3']) assert.equal(second(line), true, line);
+  assert.equal(second('AT', { ...ctx, selection: ['group:keys'] }), true);
+  for (const line of ['GROUP keys AT 50', 'GROUP keys FULL', 'CLEAR', 'CLEAR PROGRAMMER', 'GROUP keys', 'GROUP keys AT 120', '']) {
+    assert.equal(second(line), false, line);
+  }
 });
 
 test('nothing to say for an empty, unfinished, wrong or help line', () => {

@@ -7,6 +7,9 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- Command line (panel): a line that takes fixtures out of a layer (`GROUP keys AT`, `GROUP keys AT TIME 3`, the Eos
+  AT ENTER) needs Enter twice. The first only arms it: DOES turns amber and says `ENTER AGAIN: TAKE 2 FIXTURES OUT OF
+  PROGRAMMER`; changing the line or Escape disarms it. The terminal CLI is unchanged. Help lists the form.
 - Desktop shell: links that open a new tab (Help > PRINT CHEAT SHEET) open in the system browser instead of doing
   nothing; downloads (Help CSV, Diagnostics exports) save to Downloads and show the file in Explorer / Finder.
 

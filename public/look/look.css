@@ -113,6 +113,7 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdpanel .cpval{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
 #cmdpanel .cpval.ok{color:#cfe4ff}
 #cmdpanel .cpval.bad{color:#ff8a80}
+#cmdpanel .cpval.warn{color:var(--warn)}
 #cmdpanel .cpval.dim{color:var(--dim)}
 #cmdpanel .cprecent{display:flex;gap:6px}
 #cmdpanel .cprun{flex:0 1 auto;min-width:0;height:22px;padding:0 8px;border:1px solid var(--ln);border-radius:4px;background:var(--p2);color:var(--tx);font:600 10px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -163,6 +164,8 @@ body.phone #chrome{--chrome-h:52px}
 #cmd[data-state=incomplete] #cmdline{border-color:var(--next)}
 #cmdhint{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 #cmdhint.error{color:#ff8a80} #cmdhint.incomplete{color:var(--next);opacity:.6} #cmdhint.ok{color:var(--dim)}
+#cmdhint.armed{color:var(--warn)}
+#cmd[data-state=armed] #cmdline{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
 /* The page's example in the empty line: faint (transparent), never mistaken for typed text. */
 #cmdline::placeholder{color:var(--tx);opacity:.22}
 #cmdask{display:flex;align-items:center;gap:6px}
