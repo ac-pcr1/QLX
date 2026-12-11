@@ -83,7 +83,14 @@ function wire() {
     return el;
   };
   let acIndex = -1;
+  const asItem = s => {
+    if (s && typeof s === 'object' && s.line) return s;
+    const line = String(s || '');
+    const m = line.match(/^((?:TAKE(?:\s+LOOK|\s+OVERLAY|\s+FX)?|RELEASE(?:\s+OVERLAY|\s+FX)?|RECORD(?:\s+LOOK)?|CP|IP|PR|PRESET|PALETTE|GROUP|SPACE|TALENT|OVERLAY|FX|TRIGGER|ROSSTALK)\s+)(.+)$/i);
+    return m ? { line, prefix: m[1], sug: m[2] } : { line, prefix: '', sug: line };
+  };
   const suggestions = line => {
+    if (Q.cmdChipsOn && !Q.cmdChipsOn()) return [];
     const q = String(line || '').trim().toUpperCase();
     let names = [];
     try { names = Q.nameHints?.(line) || []; } catch { names = []; }
@@ -94,12 +101,14 @@ function wire() {
       if (one.toUpperCase().startsWith(q)) syn.push(one);
     }
     const seen = new Set(), out = [];
+    const cap = (typeof innerWidth === 'number' && (innerWidth < 700 || innerHeight < 700)) ? 5 : 8;
     // Prefer show names/looks, then page examples, then syntax forms.
-    for (const s of [...names, ...page, ...syn]) {
-      const k = s.toUpperCase();
+    for (const raw of [...names, ...page, ...syn]) {
+      const it = asItem(raw);
+      const k = it.line.toUpperCase();
       if (seen.has(k) || (q && k === q)) continue;
-      seen.add(k); out.push(s);
-      if (out.length >= 8) break;
+      seen.add(k); out.push(it);
+      if (out.length >= cap) break;
     }
     return out;
   };
@@ -114,7 +123,8 @@ function wire() {
     const buttons = acButtons();
     const pick = buttons[i] ?? buttons[0];
     if (!pick || ac?.hidden) return false;
-    inp.value = pick.textContent;
+    // data-line holds the CLI-safe realname (Afternoon2); label may show "Afternoon 2".
+    inp.value = pick.dataset.line || pick.textContent;
     acIndex = -1;
     inp.dispatchEvent(new Event('input'));
     inp.focus();
@@ -123,20 +133,22 @@ function wire() {
   const fillAc = () => {
     const ac = acEl();
     if (!ac) return;
+    Q.applyCmdChipStyle?.();
     const focused = document.activeElement === inp || inp.contains(document.activeElement);
     const items = focused ? suggestions(inp.value) : [];
     ac.hidden = !items.length;
     acIndex = items.length ? Math.min(Math.max(acIndex, 0), items.length - 1) : -1;
     if (!items.length) acIndex = -1;
-    ac.replaceChildren(...items.map((s, i) => h('button', {
-      type: 'button', 'aria-selected': String(i === acIndex),
+    ac.replaceChildren(...items.map((it, i) => h('button', {
+      type: 'button', 'aria-selected': String(i === acIndex), 'data-line': it.line, title: it.line,
       onmousedown: e => { e.preventDefault(); acceptAc(i); },
-    }, s)));
+    }, it.prefix ? [h('span', { class: 'ac-prefix' }, it.prefix), h('span', { class: 'ac-sug' }, it.sug)] : it.sug)));
   };
   inp.addEventListener('focus', () => { acIndex = 0; fillAc(); });
   inp.addEventListener('blur', () => { const ac = acEl(); if (ac) ac.hidden = true; acIndex = -1; });
   inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
+  document.addEventListener('qlx-cmdchips', () => { acIndex = 0; fillAc(); });
   // Runs before app.js (capture): chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }

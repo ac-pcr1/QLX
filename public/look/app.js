@@ -75,11 +75,40 @@
     if (!q) return page;
     return page.filter(s => s.toUpperCase().startsWith(q));
   };
+  // CLI name token: parser match uses norm() (strip non-alphanumerics). Multi-word display names
+  // like "Afternoon 2" / "Weekend Morning" must autofill as Afternoon2 / WeekendMorning — a bare
+  // space splits tokens (TAKE LOOK Afternoon 2 → BAD WORD 2).
+  Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
+  // Command-chip prefs (Tools menu until a consolidated User Settings page exists).
+  Q.cmdChipsOn = () => store.get('qlx.cmdchips') !== '0';
+  Q.cmdChipsPrefix = () => {
+    const n = Number(store.get('qlx.cmdchips.prefix'));
+    return Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+  };
+  Q.applyCmdChipStyle = () => {
+    const root = document.documentElement;
+    root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
+    root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+  };
+  Q.setCmdChipsOn = on => {
+    store.set('qlx.cmdchips', on ? '1' : '0');
+    Q.applyCmdChipStyle();
+    Q.feedback(`COMMAND CHIPS · ${on ? 'ON' : 'OFF'}`);
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
+  Q.setCmdChipsPrefix = pct => {
+    const n = Number(pct);
+    const v = Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+    store.set('qlx.cmdchips.prefix', String(v));
+    Q.applyCmdChipStyle();
+    Q.feedback(`CHIP PREFIX FADE · ${v}%`);
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
   // Name completions for the command bar: TAKE LOOK da → TAKE LOOK DAY, CP wa → CP warm-key, TALENT desk …
   Q.nameHints = line => {
     const show = Q.show; if (!show) return [];
     const raw = String(line || '');
-    const m = raw.match(/^(.*?)([^\s]*)$/);
+    const m = raw.match(/^(.*?)([^\s"]*)$/);
     if (!m) return [];
     const prefix = m[1], frag = m[2];
     if (!frag && !prefix.trim()) return [];
@@ -87,7 +116,10 @@
     // Prefer the bar's home space (matches the STUDIO select) then the session space.
     const space = Q.bar?.space || Q.space || show.spaces?.[0]?.id;
     const out = [];
-    const push = full => { if (full.toUpperCase() !== raw.trim().toUpperCase()) out.push(full); };
+    const push = (line, sug) => {
+      if (String(line).toUpperCase() === raw.trim().toUpperCase()) return;
+      out.push({ line, prefix, sug: sug ?? line.slice(prefix.length) });
+    };
     const names = (bag, sp) => {
       const entries = Object.entries(bag || {});
       const local = entries.filter(([, o]) => !sp || o.space === sp).map(([, o]) => o.name || o.id).filter(Boolean);
@@ -109,11 +141,19 @@
     };
     const head = prefix.trimEnd().toUpperCase();
     const last = head.split(/\s+/).filter(Boolean).at(-1) || '';
+    const cap = () => (innerWidth < 700 || innerHeight < 700 ? 5 : 8);
+    const nameMatch = name => {
+      if (!up) return true;
+      const uName = String(name).toUpperCase();
+      const uCli = Q.cliName(name).toUpperCase();
+      return uName.startsWith(up) || uCli.startsWith(up) || uName.replace(/\s+/g, ' ').startsWith(up);
+    };
     const fillAfter = list => {
       for (const name of list) {
-        if (up && !String(name).toUpperCase().startsWith(up)) continue;
-        push(`${prefix}${name}`);
-        if (out.length >= 8) break;
+        if (!nameMatch(name)) continue;
+        // Fill the CLI-safe realname; show the friendly name in the chip.
+        push(`${prefix}${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
       }
     };
     // TAKE / TAKE LOOK / trailing LOOK: offer look names (Morning for MO).
@@ -147,19 +187,19 @@
     else if (!head && up) {
       // Bare look / palette / talent name: offer the matching typed forms.
       for (const name of names(show.looks, space)) {
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`TAKE LOOK ${name}`);
-        if (out.length >= 8) break;
+        if (!nameMatch(name)) continue;
+        push(`TAKE LOOK ${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
       }
       for (const name of presetNames('color')) {
-        if (out.length >= 8) break;
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`CP ${name}`);
+        if (out.length >= cap()) break;
+        if (!nameMatch(name)) continue;
+        push(`CP ${Q.cliName(name)}`, String(name));
       }
       for (const name of talentNames()) {
-        if (out.length >= 8) break;
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`TALENT ${name}`);
+        if (out.length >= cap()) break;
+        if (!nameMatch(name)) continue;
+        push(`TALENT ${Q.cliName(name)}`, String(name));
       }
     }
     return out;
@@ -482,7 +522,7 @@
   // live redraws don't close it; it closes on a pick, a click elsewhere, Escape or scrolling.
   Q.menu = (anchor, items) => {
     Q.menu.close?.();
-    const m = h('div', { class: 'rowmenu', role: 'menu' }, items.map(it => h('button', { role: 'menuitem', class: it.danger ? 'danger' : '',
+    const m = h('div', { class: 'rowmenu', role: 'menu' }, items.map(it => h('button', { role: 'menuitem', class: it.danger ? 'danger' : '', title: it.title || '',
       onclick: e => { e.stopPropagation(); close(); it.run(); } }, it.label)));
     const r = anchor.getBoundingClientRect();
     document.body.append(m);
@@ -761,6 +801,11 @@
     const items = [
       { label: 'ABOUT', run: () => Q.go('about') },
       { label: 'HELP', run: () => Q.help?.() },
+      { label: `COMMAND CHIPS · ${Q.cmdChipsOn() ? 'ON' : 'OFF'}`, title: 'Show name suggestions above the command line', run: () => Q.setCmdChipsOn(!Q.cmdChipsOn()) },
+      { label: `CHIP PREFIX FADE · ${Q.cmdChipsPrefix()}%…`, title: 'How light the command words (TAKE LOOK) appear vs the bold name', run: async () => {
+        const v = await Q.prompt('CHIP PREFIX OPACITY % (15–100)', String(Q.cmdChipsPrefix()));
+        if (v != null && String(v).trim()) Q.setCmdChipsPrefix(v);
+      } },
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
@@ -1213,5 +1258,6 @@
   if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); Q.installPrompt = e; if (Q.page === 'about') Q.render(); });
   addEventListener('appinstalled', () => { Q.installPrompt = null; Q.installed = true; if (Q.page === 'about') Q.render(); });
+  Q.applyCmdChipStyle();
   connect();
 })();
