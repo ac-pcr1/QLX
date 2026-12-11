@@ -156,6 +156,6 @@ test('the picker has emitter sliders, a live mix swatch, and sends live from the
   const pk = fs.readFileSync('public/look/picker.js', 'utf8'), ed = fs.readFileSync('public/look/edit.js', 'utf8');
   assert.match(pk, /C\.emitMix\(lv\)/);
   assert.match(pk, /if \(committed\) \{[^\n]+liveNow\(false\);[^\n]+\}\s+else sendLive\(\);/, 'discrete live picks echo; intermediate changes are throttled');
-  assert.match(ed, /live: \(\{ x, y \}, opts\) => Q\.line\(`XY \$\{x\} \$\{y\}`, \{\}, opts\)/);
+  assert.match(ed, /live: \(\{ x, y \}\) => Q\.line\(`XY \$\{x\} \$\{y\}`\)/);
   assert.match(ed, /preview: preview\(r, p\)/, 'preset table swatch follows a dragged value');
 });

@@ -39,12 +39,14 @@ const up = s => String(s).toUpperCase();
 export class LookEngine {
   // doc: the show document the compiled show came from (loadShow(...).doc). Without it the show can't be edited.
   // onShowChange(doc, warnings): called after every accepted edit, to save the file.
-  constructor(show, { now = () => Date.now(), onLog = null, logSize = 500, doc = null, onShowChange = null } = {}) {
+  // logContext(): who sent the command being logged ({ ip, operator, … }) or nothing; kept on the entry as who.
+  constructor(show, { now = () => Date.now(), onLog = null, logSize = 500, doc = null, onShowChange = null, logContext = null } = {}) {
     this.show = show;
     this.doc = doc;
     this.onShowChange = onShowChange;
     this.now = now;
     this.onLog = onLog;
+    this.logContext = logContext;
     this.logSize = logSize;
     this.log = [];
     this.runtime = { seq: 0, spaces: {} };
@@ -146,6 +148,8 @@ export class LookEngine {
     return r;
   }
   _log(e) {
+    const who = e.who === undefined ? this.logContext?.() : null;
+    if (who) e.who = who;
     this.log.push(e);
     if (this.log.length > this.logSize) this.log.splice(0, this.log.length - this.logSize);
     this.onLog?.(e);
@@ -300,7 +304,8 @@ export class LookEngine {
   _edit(cmd, now) {
     if (!this.doc) return fail('SHOW NOT EDITABLE');
     const channelEdit = cmd.op === 'lookchannel' || cmd.op === 'lookchannels';
-    if (channelEdit && cmd.confirmOnAir !== true) {
+    // Panel batch re-record uses confirmedOnAir; CLI confirm answers use confirmOnAir.
+    if (channelEdit && cmd.confirmOnAir !== true && cmd.confirmedOnAir !== true) {
       const rt = this.rt(cmd.space);
       const live = cmd.kind === 'look' ? rt.base?.look === cmd.id
         : rt.overlays.some(inst => inst.overlay === cmd.id && !overlayDone(this.show.overlays[cmd.id], inst, now));

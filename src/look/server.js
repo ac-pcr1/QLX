@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { loadShowFile, writeJsonAtomic, readJson } from './showfile.js';
 import { loadShow } from './show.js';
@@ -58,6 +59,7 @@ import { listDemos, readDemo, emptyShow, isEmptyShow, prepareDemoShow, wizardSho
 import { inspectShowMode, profileCatalog, resolveQlxProfileBin } from './qlx-profile.js';
 import { applyPatch, resolveQlxPatchBin, reviewPatch } from './qlx-patch.js';
 import { APP_SETTINGS, appSettingsFrom, appSettingsEdit } from './app-settings.js';
+import { openTriggerLog, logCsv } from './log-file.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -111,7 +113,9 @@ export async function startLookServer(opts = {}) {
   const accessFile = `${base}.access.json`;
   const settingsFile = `${base}.settings.json`;
   let appSettings = appSettingsFrom(readJson(settingsFile));
-  const logStream = opts.log === false ? null : fs.createWriteStream(logFile, { flags: 'a' });
+  const triggerLog = opts.log === false ? null : openTriggerLog(logFile, { onError: e => warn(`Trigger log: ${e.message}`) });
+  // Who sent the request a command came in on (DIAGNOSTICS > TRIGGER LOG > DETAIL). Inputs (OSC, RossTalk) have none.
+  const requestWho = new AsyncLocalStorage();
   let hub = null, showSeq = 1;
   const instance = crypto.randomUUID();
   const libraryRevision = () => `${instance}:${showSeq}`;
@@ -160,8 +164,9 @@ export async function startLookServer(opts = {}) {
   let saveInfo = { at: (() => { try { return fs.statSync(showPath).mtime.toISOString(); } catch { return null; } })(), ok: true, message: null, ...revFields() };
   const engine = new LookEngine(loaded.show, {
     doc: loaded.doc,
+    logContext: () => requestWho.getStore(),
     onLog: e => {
-      logStream?.write(JSON.stringify({ ...e, at: new Date(e.at).toISOString() }) + '\n');
+      triggerLog?.write(e);
       hub?.broadcast({ type: 'event', event: logEntry(e) }, c => c.opts.events);
     },
     onShowChange: (d, w) => {
@@ -174,8 +179,11 @@ export async function startLookServer(opts = {}) {
       showChanged();
     },
   });
+  if (triggerLog) engine.log.push(...triggerLog.tail(engine.logSize));
   const saved = readJson(stateFile);
-  if (saved && engine.loadState(saved)) log(`Resumed state from ${stateFile}`);
+  const resumed = !!(saved && engine.loadState(saved));
+  if (resumed) log(`Resumed state from ${stateFile}`);
+  engine._log({ at: engine.now(), input: 'SYSTEM', by: 'system', cmd: null, ok: true, message: `QLX ${VERSION} STARTED${resumed ? ' · STATE RESUMED' : ''}` });
   let savedSeq = engine.runtime.seq;
   const saveState = () => { if (engine.runtime.seq !== savedSeq) { savedSeq = engine.runtime.seq; try { writeJsonAtomic(stateFile, engine.state()); } catch (e) { warn(`state: ${e.message}`); } } };
 
@@ -385,7 +393,9 @@ export async function startLookServer(opts = {}) {
     hub?.broadcast({ type: 'show', show: summary() });
     lastState = -1;
   }
-  const logEntry = e => ({ at: e.at, input: e.input, by: e.by, ok: e.ok, message: e.message || '', line: e.cmd ? safePrint(e.cmd) : '' });
+  const logEntry = e => ({ at: e.at, input: e.input, by: e.by, ok: e.ok, message: e.message || '', line: e.cmd ? safePrint(e.cmd) : '',
+    space: typeof e.cmd?.space === 'string' ? e.cmd.space : null, ...(e.who ? { who: e.who } : {}) });
+  const logEntries = () => (triggerLog ? triggerLog.all() : engine.log).map(logEntry);
   const safePrint = (cmd, ctx = {}) => { try { return printCommand(engine.show, cmd, ctx); } catch { return cmd.op || ''; } };
   const levels = (spaces, preview) => {
     const now = engine.now(), r = engine.resolved(now, preview ? { preview: true } : undefined), o = {};
@@ -516,6 +526,21 @@ export async function startLookServer(opts = {}) {
     },
     'GET /api/state': () => runtimeState(),
     'GET /api/log': (q) => engine.log.slice(-Math.min(500, +(q.get('n') || 200))).map(logEntry),
+    // DIAGNOSTICS > TRIGGER LOG > EXPORT: every entry still on disk (the rolled files too), as CSV or JSON.
+    'GET /api/log/export': (q) => {
+      const csv = q.get('format') === 'csv', rows = logEntries();
+      return { download: { name: `qlx-trigger-log-${stamp()}.${csv ? 'csv' : 'json'}`, type: csv ? 'text/csv; charset=utf-8' : undefined,
+        body: csv ? logCsv(rows) : JSON.stringify(rows, null, 1) } };
+    },
+    // DIAGNOSTICS > EXPORT: a report to keep or send. part: overview (health, spaces, warnings), sacn, or all (with the log).
+    'GET /api/diagnostics/export': (q) => {
+      const part = ['overview', 'sacn'].includes(q.get('part')) ? q.get('part') : 'all';
+      const report = { product: 'QLX', report: part, exportedAt: new Date().toISOString(), about: about(), health: routes['GET /api/health']() };
+      if (part !== 'sacn') Object.assign(report, { state: runtimeState(), warnings });
+      if (part !== 'overview') report.sacn = mon ? mon.snapshot({ universe: null }) : { disabled: true };
+      if (part === 'all') report.log = logEntries();
+      return { download: { name: `qlx-diagnostics-${part}-${stamp()}.json`, body: JSON.stringify(report, null, 1) } };
+    },
     'GET /api/levels': (q) => ({ spaces: levels((q.get('space') || Object.keys(engine.show.spaces).join(',')).split(','), q.get('stage') === '1') }),
     'GET /api/preview': (q) => {
       const sp = q.get('space'), look = q.get('look') || null;
@@ -548,7 +573,7 @@ export async function startLookServer(opts = {}) {
     // A trigger's stored commands as the line that types them (the TRIGGERS page shows lines, not JSON).
     'POST /api/print': (q, b) => ({ ok: true, lines: (Array.isArray(b.cmds) ? b.cmds.slice(0, 500) : []).map(c => (Array.isArray(c) ? c.map(x => safePrint(x)).join(' ; ') : safePrint(c))) }),
     'GET /api/health': () => ({ ...health, now: Date.now(), sacn: out ? { ...out.stats, universes: Object.values(engine.show.spaces).flatMap(S => Object.keys(S.universes).map(Number)), rateHz: engine.show.output.rateHz } : { disabled: true },
-      tsl: tsl ? { destinations: tsl.status } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
+      tsl: tsl ? { destinations: tsl.status, spaces: Object.values(engine.show.spaces).filter(S => S.tsl).map(S => S.id) } : { disabled: true }, clients: hub?.clients.size ?? 0, showFile: path.relative(ROOT, path.resolve(showPath)), warnings: warnings.length }),
     // Companion (generic HTTP / JSON): flat variables, one per thing a button wants to light up.
     // ---- Stream Decks (deck.js): a key press from Companion or RUN > DECK, the dials, the Companion build sheet ----
     'GET /api/deck/press': q => {
@@ -927,7 +952,25 @@ export async function startLookServer(opts = {}) {
     },
   };
 
-  const handler = async (req, res) => {
+  // The socket's address, not X-Forwarded-For: a header anyone can write would let a tablet sign as another.
+  // Operator and mode are what the panel says about itself (x-qlx-operator, x-qlx-mode); a label, not a login.
+  const MODES = new Set(['run', 'edit', 'setup']);
+  const headerText = (req, name, max) => {
+    const raw = req.headers[name];
+    if (typeof raw !== 'string' || !raw) return null;
+    let s = raw;
+    try { s = decodeURIComponent(raw); } catch {}
+    return s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) || null;
+  };
+  const whoFor = req => ({
+    ip: String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '') || null,
+    operator: headerText(req, 'x-qlx-operator', 40),
+    device: headerText(req, 'user-agent', 200),
+    mode: MODES.has(req.headers['x-qlx-mode']) ? req.headers['x-qlx-mode'] : null,
+    setup: isSetup(req),
+  });
+  const handler = (req, res) => requestWho.run(whoFor(req), () => handle(req, res));
+  const handle = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const key = `${req.method} ${url.pathname}`;
     try {
@@ -1085,7 +1128,7 @@ export async function startLookServer(opts = {}) {
   }
   const close = () => new Promise(ok => {
     clearInterval(pump); clearInterval(housekeeping); updates.stop(); saveState();
-    rt?.close(); cc?.close(); osc?.close(); out?.close(); mon?.close(); tsl?.close(); logStream?.end();
+    rt?.close(); cc?.close(); osc?.close(); out?.close(); mon?.close(); tsl?.close();
     for (const c of hub.clients) c.socket.destroy();
     secure?.closeAllConnections?.(); secure?.close();
     server.close(() => ok());
