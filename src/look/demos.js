@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../version.js';
 import { writeJsonAtomic } from './showfile.js';
+import { attachStarterBusRecipes, starterBusRecipes } from './bus-starters.js';
+export { attachStarterBusRecipes, starterBusRecipes } from './bus-starters.js';
 
 export const EXAMPLES = path.join(ROOT, 'examples');
 
@@ -41,8 +43,10 @@ export function listDemos(dir = EXAMPLES) {
     const presetList = Object.entries(doc.presets || {}).filter(([id]) => !id.startsWith('_')).slice(0, 16).map(([id, p]) => ({
       id, name: p.name || id, palette: p.palette || 'all', number: p.number ?? null,
     }));
+    const manifestId = e.id != null && String(e.id).trim() ? String(e.id).trim() : null;
     out.push({
-      id: idOf(e.file), file: e.file,
+      id: (manifestId || idOf(e.file)).replace(/(\.qlx)?\.json$/i, ''),
+      file: e.file,
       name: String(e.name || doc.name || idOf(e.file)).replace(/^demo:\s*/i, ''),
       description: String(e.description || describe(doc)),
       showKind: String(e.showKind || doc.showKind || ''),
@@ -159,6 +163,7 @@ export function wizardShow({ name, showKind = '', location = null, fromDemo = nu
   if (problem) return { ok: false, message: problem };
   const doc = emptyShow({ showName, showKind: kind, location: loc && Object.keys(loc).length ? loc : null, spaces });
   doc._about = `Made with the show wizard${kind ? ` (${kind})` : ''}. Patch fixtures, then record presets and looks.`;
+  attachStarterBusRecipes(doc);
   return { ok: true, doc, fromDemo: null };
 }
 

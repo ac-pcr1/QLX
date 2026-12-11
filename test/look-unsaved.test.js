@@ -140,7 +140,7 @@ test('custom dirty, a scope that left the page, and the browser leave warning', 
 test('Setup editors use the guard, and the deck SAVE bar can pin', () => {
   const setup = fs.readFileSync('public/look/setup.js', 'utf8'), deck = fs.readFileSync('public/look/deck.js', 'utf8');
   const css = fs.readFileSync('public/look/look.css', 'utf8');
-  for (const id of ['config:space', 'config:safe', 'config:output', 'patch:fixture', 'show:details', 'show:location', 'kiosk']) {
+  for (const id of ['config:space', 'config:safe', 'config:output', 'patch:fixture', 'show:location', 'kiosk']) {
     assert.match(setup, new RegExp(`id: '${id}'`), id);
   }
   assert.match(setup, /id: `trigger:/);

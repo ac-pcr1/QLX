@@ -12,11 +12,11 @@
 //
 // Help comes from src/look/cli/help.js, the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
 import { migrateShow, compileShow } from '/qlx-src/show.js';
-import { parse } from '/qlx-src/cli/parse.js';
+import { parse, normalizeTargetExpression } from '/qlx-src/cli/parse.js';
 import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/qlx-src/cli/help.js';
 import { ALIAS } from '/qlx-src/cli/aliases.js';
 import { previewLine, needsSecondEnter } from '/qlx-src/cli/preview.js';
-import { expandTargets } from '/qlx-src/targets.js';
+import { expandTargets, recipeTargetsFromSelection } from '/qlx-src/targets.js';
 
 const Q = window.QLX;
 const { h, $ } = Q;
@@ -77,6 +77,30 @@ Q.selectionFixtures = targets => {
   if (!compiled || !targets?.length) return compiled ? [] : null;
   try { return expandTargets(compiled, null, targets).fixtures.map(id => ({ id, label: compiled.fixtures[id]?.label || id })); }
   catch { return null; }
+};
+
+// Target field / recipe editor: same parser as the command line (compact unions and natural language).
+Q.parseTargetExpression = (text, space) => {
+  const raw = String(text ?? '').trim();
+  if (!raw) return { ok: true, selection: [], targets: [], fixtures: [], echo: '' };
+  if (!compiled || compiledSeq !== Q.show?.seq) { showFor(); if (!compiled) return { ok: false, message: 'SHOW NOT READY' }; }
+  const line = normalizeTargetExpression(raw);
+  const sp = space ?? Q.bar?.space ?? Q.space;
+  const ctx = { space: sp, mode: 'edit', selection: [], open: null };
+  let p;
+  try { p = parse(line, ctx, compiled); } catch (e) { return { ok: false, message: String(e.message || e) }; }
+  if (!p.ok) return { ok: false, message: p.message, at: p.at };
+  if (!p.selection?.length) return { ok: false, message: 'NO TARGETS' };
+  const { fixtures, errors } = expandTargets(compiled, sp, p.selection);
+  if (errors.length) return { ok: false, message: errors[0] };
+  return {
+    ok: true,
+    selection: p.selection,
+    targets: recipeTargetsFromSelection(compiled, sp, p.selection),
+    fixtures,
+    echo: p.echo,
+    line,
+  };
 };
 
 // ---------- the bar ----------

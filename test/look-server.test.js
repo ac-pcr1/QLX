@@ -26,6 +26,17 @@ test('panel pages and the show summary', async () => {
   assert.ok(body.show.looks.day && body.state.spaces.interview);
 });
 
+test('shared top bar: tab pack assumes VIEWS visible; link diagnostics tucks when cramped', async () => {
+  const app = (await get('/look/app.js')).body;
+  assert.match(app, /const packChrome = \(\) => \{[\s\S]*?if \(viewsBtn\) viewsBtn\.hidden = false;\s*packPrefix\(\)/,
+    'pack chrome with VIEWS shown so nav width is not measured too wide');
+  assert.match(app, /const tabsFullyVisible = \(slack = 0\) =>/, 'reject partially clipped tab labels');
+  assert.match(app, /LINK_BAR_HIDE_TOP|TAB_PACK_SLACK/, 'hysteresis avoids tuck/pack oscillation at width thresholds');
+  assert.match(app, /const linkDiagnosticsTucked = \(\) => !linkChipInBar/, 'LINK · DIAGNOSTICS tucks when the bar needs space');
+  assert.match(app, /\.\.\.\(linkDiagnosticsTucked\(\) \? \[linkDiagnosticsMenuItem\(\)\] : \[\]\)/,
+    'TOOLS lists diagnostics when tucked');
+});
+
 test('Library exposes numbered items and readable programmed channels and FX steps', async () => {
   assert.equal((await get('/qlx-src/library-numbers.js')).status, 200);
   const { body: { show } } = await get('/api/look');
@@ -215,10 +226,17 @@ test('playback blackout waits for confirmation before sending to the selected sp
   assert.doesNotMatch(css, /\.board\.blackout::after/, 'no full-board BLACKOUT watermark');
 });
 
-test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
+test('SETUP > SHOW: show-file bar groups OPEN SHOW and DOWNLOAD, and action bars stay on screen', async () => {
   const css = (await get('/look/look.css')).body, setup = (await get('/look/setup.js')).body, deck = (await get('/look/deck.js')).body;
+  assert.match(setup, /showfile showfile-pinned/);
+  assert.match(setup, /show-firstrun/);
+  assert.match(setup, /class: 'showhelp'/);
+  assert.doesNotMatch(setup, /showfile-actions[\s\S]*Q\.demos\(\)/);
+  assert.match(setup, /IMPORT · EXPORT/);
+  assert.match(setup, /class: 'show-io'/);
   assert.match(setup, /'OPEN SHOW…'/);
-  assert.match(setup, /'DOWNLOAD A COPY'/);
+  assert.match(setup, /'DOWNLOAD'/);
+  assert.doesNotMatch(setup, /'DOWNLOAD A COPY'/);
   assert.doesNotMatch(setup, /'DOWNLOAD SHOW'/, 'no button that reads like it loads a show');
   assert.match(css, /\.actbar\{position:sticky;bottom:0/);
   assert.match(setup, /impgo actbar/);
@@ -390,7 +408,8 @@ test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps 
   assert.ok(hist.some(x => x.named && x.why === 'before rehearsal'), 'a SAVE AS version is listed by name');
   assert.equal((await post('/api/show/saveas', { name: '  ' })).body.ok, false);
   const setup = (await get('/look/setup.js')).body;
-  assert.match(setup, /'THIS SHOW'/);
+  assert.match(setup, /showfile-meta/);
+  assert.match(setup, /'SAVE AS'/);
   assert.match(setup, /onclick: \(\) => Q\.saveShow\(\) \}, 'SAVE'\)/);
   const app = (await get('/look/app.js')).body;
   assert.match(app, /id: 'savebtn'/, 'SAVE is on the show chip');

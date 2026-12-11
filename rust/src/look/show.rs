@@ -950,6 +950,7 @@ pub fn load_show(raw: Value) -> ShowLoad {
             &cv,
             &mut errors,
             &mut warnings,
+            false,
         );
         if let Some(ref mut fx) = fx {
             fx.number = X.get("number").and_then(|v| v.as_f64()).or_else(|| {

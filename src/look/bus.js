@@ -50,7 +50,14 @@ export function compileRecipe(id, raw, ctx) {
     ? raw.type
     : kindToFxType(busKind);
   const merged = { ...defaults, ...raw, type, space: raw.space };
-  const fx = compileFx(id, merged, ctx);
+  if (raw.bpm != null || raw.rate != null) delete merged.period;
+  if (raw.period != null) { delete merged.bpm; delete merged.rate; }
+  if (raw.low != null || raw.high != null) delete merged.size;
+  if (raw.size != null) {
+    delete merged.low;
+    delete merged.high;
+  }
+  const fx = compileFx(id, merged, { ...ctx, busRecipe: true });
   if (!fx) return null;
   const merge = raw.merge ?? (busKind === 'pulse' ? 'htp' : 'ltp');
   if (!['ltp', 'htp'].includes(merge)) err(`${where}: merge must be ltp or htp`);
@@ -65,7 +72,24 @@ export function compileRecipe(id, raw, ctx) {
   };
 }
 
-// FXGM 0..100, same record shape as main GM. Default 100 when unset.
+// The recipe editor's edit ({ op: 'recipe', id, recipe | null }): one recipe written whole, or deleted. The engine
+// reloads the show from the result, so a bad recipe is refused with the compiler's message and nothing changes.
+export function recipeEdit(doc, cmd) {
+  const next = structuredClone(doc);
+  const bus = next.effectsBus = isObj(next.effectsBus) ? next.effectsBus : {};
+  const recipes = bus.recipes = isObj(bus.recipes) ? bus.recipes : {};
+  const word = String(cmd.recipe?.name || recipes[cmd.id]?.name || cmd.id).toUpperCase();
+  if (cmd.recipe === null) {
+    if (!isObj(recipes[cmd.id])) return { ok: false, message: `NO RECIPE ${String(cmd.id).toUpperCase()}` };
+    delete recipes[cmd.id];
+    return { ok: true, doc: next, message: `DELETED RECIPE ${word}` };
+  }
+  const isNew = !isObj(recipes[cmd.id]);
+  recipes[cmd.id] = structuredClone(cmd.recipe);
+  return { ok: true, doc: next, message: `${isNew ? 'RECORDED' : 'UPDATED'} RECIPE ${word}` };
+}
+
+// FXGM now (0..100). Blackout is the main GM's business: the bus goes dark with the stage there, not here.
 export function fxgmLevel(rt, now) {
   const g = rt?.fxgm;
   if (!g) return 100;

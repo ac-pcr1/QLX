@@ -206,8 +206,8 @@
           }) }, '+ SPACE')),
         h('div', {},
           h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(sid)}`, h('span', { class: 'r' }, 'HOME, HOME PALETTE: SHOW FILE')), spaceForm),
-          safePanel,
-          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'), outForm))));
+          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'), outForm),
+          safePanel)));
     }
   });
 
@@ -986,7 +986,7 @@
       spaces: [{ name: 'Remote', from: 1, to: 1 }] },
     { id: 'corporate', label: 'CORPORATE', blurb: 'Lobby / boardroom install.', demoId: 'corporate',
       spaces: [{ name: 'Floor', from: 1, to: 1 }] },
-    { id: 'other', label: 'OTHER', blurb: 'Custom format: describe it in ABOUT.', demoId: null,
+    { id: 'other', label: 'OTHER', blurb: 'Custom show format; patch and presets after CREATE.', demoId: null,
       spaces: [{ name: 'Space 1', from: 1, to: 1 }] },
   ];
   const kindLabel = id => SHOW_KINDS.find(k => k.id === id)?.label || (id ? U(id) : 'UNSET');
@@ -997,7 +997,6 @@
     return [loc.venue, loc.site].filter(Boolean).join(' · ') || loc.note || '';
   };
   const sectCount = (o) => Object.keys(o || {}).filter(k => !k.startsWith('_')).length;
-  const palTag = P => ({ color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette ?? 'all'] || 'PR');
   const presetReady = P => !!(P && ((P.values && Object.keys(P.values).length) || (P.profiles && Object.keys(P.profiles).length)));
   const jump = async (mode, pageId) => { if (Q.mode !== mode && !await Q.setMode(mode)) return; Q.go(pageId); };
   const saveShowField = async (key, value) => {
@@ -1019,7 +1018,7 @@
       spaces: (K.spaces || [{ name: 'Space 1', from: 1, to: 1 }]).map(s => ({ ...s })),
     };
   };
-  let wizardOpen = false, wizardStep = 0, wiz = kindDefaults('tv-studio'), wizDemos = null, wizBusy = false;
+  let wizardOpen = false, wizardStep = 0, wiz = kindDefaults('tv-studio'), wizDemos = null, wizBusy = false, wizErr = null;
   const WIZ_STEPS = [
     { id: 'kind', label: 'KIND' },
     { id: 'start', label: 'START' },
@@ -1041,6 +1040,9 @@
     return K?.demoId ? items.filter(x => x.id === K.demoId || x.id.startsWith(K.demoId)) : items;
   };
   const uniLabel = (from, to) => (Number(from) === Number(to) ? String(from) : `${from}–${to}`);
+  // AC (Dec 11): each space row may be one universe or a FROM–TO range (e.g. Studio 1 → 1–3). Confusion was labeling
+  // only (“multi-universe” vs multi-location), not validation — see docs/design/2026-12-11-show-wizard-universes.md.
+  // SINGLE = one location row (one universe); MULTI = multiple rows, each row may still use a range.
   const applyUniMode = mode => {
     wiz.uniMode = mode;
     if (mode === 'single') {
@@ -1062,21 +1064,43 @@
     if (g('wizvenue')) wiz.venue = g('wizvenue').value;
     if (g('wizsite')) wiz.site = g('wizsite').value;
     if (wiz.start === 'empty') {
-      wiz.spaces = [...document.querySelectorAll('[data-wiz-space]')].map(row => ({
-        name: row.querySelector('[data-k=name]')?.value || '',
-        from: Number(row.querySelector('[data-k=from]')?.value) || 1,
-        to: Number(row.querySelector('[data-k=to]')?.value) || Number(row.querySelector('[data-k=from]')?.value) || 1,
-      }));
-      if (wiz.uniMode === 'single' && wiz.spaces[0]) wiz.spaces[0].to = wiz.spaces[0].from;
+      const rows = [...document.querySelectorAll('[data-wiz-space]')];
+      if (rows.length) {
+        wiz.spaces = rows.map(row => ({
+          name: row.querySelector('[data-k=name]')?.value || '',
+          from: Number(row.querySelector('[data-k=from]')?.value) || 1,
+          to: Number(row.querySelector('[data-k=to]')?.value) || Number(row.querySelector('[data-k=from]')?.value) || 1,
+        }));
+        if (wiz.uniMode === 'single' && wiz.spaces[0]) wiz.spaces[0].to = wiz.spaces[0].from;
+      } else if (!wiz.spaces?.length) {
+        wiz.spaces = kindDefaults(wiz.kind).spaces;
+      }
     }
   };
-  const createFromWizard = async () => {
+  const wizardCreateCheck = () => {
     syncWizFields();
-    if (!String(wiz.name || '').trim()) return Q.toast('NAME THE SHOW', true);
-    if (wiz.start === 'empty' && !wiz.spaces.length) return Q.toast('ADD AT LEAST ONE SPACE', true);
-    if (wiz.start === 'demo' && !wiz.demoId) return Q.toast('PICK A DEMO TEMPLATE', true);
-    if (!(Q.show?.firstStart || Q.setupOk)) return Q.toast('SETUP LOCKED', true);
-    wizBusy = true; redrawShow();
+    if (!String(wiz.name || '').trim()) return 'NAME THE SHOW (STEP: NAME / PLACE)';
+    if (wiz.start === 'empty') {
+      if (!wiz.spaces.length) return 'ADD AT LEAST ONE SPACE';
+      const bad = wiz.spaces.find(s => !String(s.name || '').trim());
+      if (bad) return 'EVERY SPACE NEEDS A NAME (STEP: UNIVERSES)';
+    }
+    if (wiz.start === 'demo' && !wiz.demoId) return 'PICK A DEMO TEMPLATE';
+    if (!(Q.show?.firstStart || Q.setupOk)) return 'SETUP LOCKED — UNLOCK SETUP (TOP RIGHT) TO CREATE A NEW SHOW';
+    return null;
+  };
+  const createFromWizard = async () => {
+    const block = wizardCreateCheck();
+    if (block) {
+      wizErr = block;
+      Q.toast(block, true);
+      Q.feedback(block);
+      redrawShow();
+      return;
+    }
+    wizErr = null;
+    wizBusy = true;
+    redrawShow();
     const body = {
       name: wiz.name.trim(),
       showKind: wiz.kind,
@@ -1085,12 +1109,32 @@
       fromDemo: wiz.start === 'demo' ? wiz.demoId : null,
       spaces: wiz.start === 'empty' ? wiz.spaces : undefined,
     };
-    const r = await Q.call('POST', '/api/show/wizard', body);
-    wizBusy = false;
-    if (!r.ok) { redrawShow(); return Q.toast(r.message || 'WIZARD FAILED', true); }
-    Q.toast(r.message || 'SHOW CREATED');
-    wizardOpen = false; wizardStep = 0; Q.doc = null; Q.render(true); redrawShow();
+    try {
+      const r = await Q.call('POST', '/api/show/wizard', body);
+      if (!r.ok) {
+        wizErr = r.message || 'WIZARD FAILED';
+        Q.toast(wizErr, true);
+        Q.feedback(wizErr);
+        return;
+      }
+      await Q.refreshLook?.();
+      Q.feedback(r.message || 'SHOW CREATED');
+      Q.toast(r.message || 'SHOW CREATED');
+      wizardOpen = false;
+      wizardStep = 0;
+      wizErr = null;
+      Q.render(true);
+      redrawShow();
+    } catch (e) {
+      wizErr = String(e.message || e);
+      Q.toast(wizErr, true);
+      Q.feedback(wizErr);
+    } finally {
+      wizBusy = false;
+      redrawShow();
+    }
   };
+  const fmtSavedAt = at => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const redrawShow = page('show', async root => {
     const doc = await Q.loadDoc();
     const hist = (await Q.call('GET', '/api/show/history')).items || [];
@@ -1106,13 +1150,11 @@
       impFile = { name: f.name, size: f.size, data: await readFile(f) }; impNames = {}; e.target.value = '';
       readImport();
     } });
-    const panel = h('div', { class: 'panel showimp' },
-      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'OPEN OR IMPORT'),
-        h('button', { class: 'act' + (impFile && impOpen ? ' sel' : ''), title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: () => { impOpen = true; chooser.click(); } }, 'OPEN SHOW…'),
-        h('button', { class: impFile && !impOpen ? 'sel' : '', title: 'Add or update parts of the show from a file', onclick: () => { impOpen = false; chooser.click(); } }, 'IMPORT INTO THIS SHOW…'), chooser,
-        h('button', { title: 'Replace the show with a copy of a demo. Current show saved to HISTORY.', onclick: () => Q.demos() }, 'OPEN DEMO…'),
-        h('span', { class: 'count' }, impFile ? `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}` : ''),
-        h('span', { class: 'tbsp' }), impBusy ? h('span', { class: 'dim m' }, 'READING…') : null),
+    const pickOpenShow = () => { impOpen = true; chooser.click(); };
+    const pickImport = () => { impOpen = false; chooser.click(); };
+    const panel = h('div', { class: 'panel showimp' + (imp ? ' active' : '') },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, imp ? 'IMPORT REVIEW' : 'IMPORT FROM FILE'),
+        !imp ? h('span', { class: 'dim m' }, 'USE IMPORT · EXPORT IN SHOW FILE TO PICK A FILE; REVIEW APPEARS HERE.') : null),
       !imp ? h('div', { class: 'dim m imphint' },
         h('p', {}, 'OPEN SHOW: REPLACE THE SHOW. IMPORT: ADD OR UPDATE PATCH, FIXTURE TYPES, LOOKS.'),
         h('p', {}, 'QLX SHOW (.QLX.JSON) · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON). APPLIED ON APPLY; UNDO WITH HISTORY > RESTORE.')) : null);
@@ -1190,31 +1232,12 @@
         h('span', { class: 'dim m' }, nothing ? 'NOTHING WOULD CHANGE' : R.errorCount ? 'ERRORS ABOVE' : impMode === 'new' && !String(impNames.space || '').trim() ? 'SPACE NAME REQUIRED' : '')));
     }
 
-    // ---- SHOW OVERVIEW: kind / format, counts ----
-    const nameInp = inp(doc.name || '', { placeholder: 'SHOW NAME' });
-    const aboutInp = h('textarea', { class: 'm showabout', rows: 2, placeholder: 'WHAT THIS SHOW IS FOR (ONE OR TWO LINES)', value: doc._about || '' });
-    const saveDetails = async () => {
-      let r = { ok: true };
-      if (nameInp.value.trim() !== String(doc.name || '')) r = await saveShowField('name', nameInp.value);
-      if (r.ok && aboutInp.value.trim() !== String(doc._about || '')) r = await saveShowField('about', aboutInp.value);
-      return r;
-    };
-    const detailsBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => detailsGuard.save() }, 'SAVE DETAILS'));
+    // ---- SHOW OVERVIEW: read-only summary (name/kind/about/location via wizard CREATE or pinned SHOW FILE bar) ----
     const overview = h('div', { class: 'panel showoverview' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SHOW'), h('span', { class: 'tag' }, kindLabel(doc.showKind)),
-        h('span', { class: 'count' }, `${spaces.length} SP · ${sectCount(doc.fixtures)} FIX · ${presets.length} PRE · ${sectCount(doc.looks)} LK`),
-        h('span', { class: 'tbsp' }),
-        h('button', { class: wizardOpen ? 'sel' : 'act', title: 'Guided new show: kind, location, universes, presets', onclick: () => Q.leaving(() => { wizardOpen = !wizardOpen; if (wizardOpen) wizardStep = 0; redrawShow(); }) }, wizardOpen ? 'CLOSE WIZARD' : 'NEW SHOW…')),
-      h('div', { class: 'form showmeta' },
-        field('NAME', nameInp),
-        field('KIND', h('div', { class: 'showkinds' }, SHOW_KINDS.map(k => h('button', {
-          class: 'chip' + (doc.showKind === k.id ? ' sel' : ''), title: k.blurb,
-          onclick: () => saveShowField('showKind', k.id),
-        }, k.label)))),
-        field('ABOUT', aboutInp),
-        detailsBar,
-        kindBlurb(doc.showKind) ? h('div', { class: 'full dim m' }, kindBlurb(doc.showKind)) : null));
-    const detailsGuard = Q.watchForm({ id: 'show:details', label: 'SHOW DETAILS', scope: overview, bar: detailsBar, save: saveDetails });
+        h('span', { class: 'count' }, `${spaces.length} SP · ${sectCount(doc.fixtures)} FIX · ${presets.length} PRE · ${sectCount(doc.looks)} LK`)),
+      h('p', { class: 'm' }, U(doc.name || 'UNTITLED')),
+      doc._about ? h('p', { class: 'dim m showabout-ro' }, U(doc._about)) : null);
 
     // ---- LOCATION: venue/site + spaces as stage locations ----
     const L0 = doc.location && typeof doc.location === 'object'
@@ -1250,32 +1273,40 @@
       else byKind[P.palette || 'all'].push([id, P]);
     }
     const readyN = presets.filter(([, P]) => presetReady(P)).length;
+    const emptyN = Math.max(0, presets.length - readyN);
+    const tallyCell = (n, label) => h('div', { class: 'tcell' }, h('b', {}, String(n)), h('span', {}, label));
     const presetsPanel = h('div', { class: 'panel showpresets' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'PRESETS'),
-        h('span', { class: 'count' }, `${readyN}/${presets.length} REBUILT`),
-        h('span', { class: 'tbsp' }),
-        h('button', { title: 'Open EDIT > PALETTES', onclick: () => jump('edit', 'palettes') }, 'PALETTES…')),
+        h('span', { class: 'count' }, presets.length ? `${readyN}/${presets.length} REBUILT` : 'EMPTY')),
       h('div', { class: 'showpreset-kinds' },
         [['home', 'HOME'], ['color', 'CP'], ['intensity', 'IP'], ['all', 'PR']].map(([k, l]) =>
           h('span', { class: 'chip' + (byKind[k].length ? '' : ' dim') }, `${l} ${byKind[k].length}`))),
-      h('p', { class: 'dim m' }, 'PALETTES REBUILT INTO THIS SHOW (HOME + CP/IP/PR). EDIT CONTENTS ON PALETTES; HOME PALETTE SETS REST COLOUR.'),
-      h('div', { class: 'showpreset-list' },
-        presets.length ? h('table', { class: 't' },
-          h('tr', {}, h('th', {}, '#'), h('th', {}, 'PRESET'), h('th', {}, 'KIND'), h('th', {}, 'STATUS')),
-          presets.slice(0, 24).map(([id, P]) => h('tr', { class: 'rowtap', onclick: () => jump('edit', 'palettes') },
-            h('td', { class: 'bignum' }, P.number != null ? String(P.number) : '—'),
-            h('td', { class: 'rowname' }, U(P.name || id), homeIds.has(id) ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, 'HOME') : null),
-            h('td', {}, h('span', { class: 'tag' }, homeIds.has(id) ? 'HOME' : palTag(P))),
-            h('td', { class: presetReady(P) ? 'ok' : 'dim' }, presetReady(P) ? 'REBUILT' : 'EMPTY'))))
-          : h('div', { class: 'dim m' }, 'NO PRESETS YET — RECORD CP / IP / PR FROM THE PROGRAMMER, OR OPEN A DEMO.'),
-        presets.length > 24 ? h('div', { class: 'dim m' }, `+${presets.length - 24} MORE ON PALETTES`) : null),
-      doc.homePalette ? h('div', { class: 'dim m' }, `SHOW HOME PALETTE: ${U(doc.presets?.[doc.homePalette]?.name || doc.homePalette)}`) : null);
+      h('div', { class: 'showpreset-tally' },
+        tallyCell(presets.length, 'PRESETS'),
+        tallyCell(readyN, 'REBUILT'),
+        tallyCell(emptyN, 'EMPTY'),
+        tallyCell(sectCount(doc.groups), 'GROUPS'),
+        tallyCell(sectCount(doc.looks), 'LOOKS'),
+        tallyCell(sectCount(doc.overlays), 'OVERLAYS'),
+        tallyCell(sectCount(doc.fx), 'FX')),
+      h('p', { class: 'dim m showpreset-hint' },
+        'INVENTORY ONLY — COUNTS FROM THIS SHOW FILE. RECORD AND EDIT ON ',
+        h('button', { type: 'button', class: 'helplink', onclick: () => jump('edit', 'palettes') }, 'EDIT · PALETTES'),
+        '; APPLY FROM ',
+        h('button', { type: 'button', class: 'helplink', onclick: () => jump('edit', 'programmer') }, 'EDIT · PROGRAMMER'),
+        '.'),
+      doc.homePalette ? h('div', { class: 'dim m' }, `SHOW HOME PALETTE: ${U(doc.presets?.[doc.homePalette]?.name || doc.homePalette)}`) : null,
+      presets.length ? null : h('div', { class: 'dim m' },
+        'NO PRESETS YET — OPEN A DEMO OR RECORD CP / IP / PR ON ',
+        h('button', { type: 'button', class: 'helplink', onclick: () => jump('edit', 'palettes') }, 'EDIT · PALETTES'),
+        '.'));
 
     // ---- SHOW WIZARD: guided new-show creation ----
     wizardStep = Math.max(0, Math.min(wizardStep, WIZ_STEPS.length - 1));
     const W = WIZ_STEPS[wizardStep];
     const kindDemos = demosForKind(wizDemos || [], wiz.kind);
-    const pickedDemo = (wizDemos || []).find(x => x.id === wiz.demoId) || null;
+    const pickedDemo = (wizDemos || []).find(x => x.id === wiz.demoId) || kindDemos[0] || null;
+    if (wiz.start === 'demo' && pickedDemo && wiz.demoId !== pickedDemo.id) wiz.demoId = pickedDemo.id;
     const setKind = id => {
       const keepName = wiz.name, keepVenue = wiz.venue, keepSite = wiz.site;
       wiz = kindDefaults(id);
@@ -1286,6 +1317,22 @@
       }
       redrawShow();
     };
+    const canNext = () => {
+      syncWizFields();
+      if (W.id === 'kind') return !!wiz.kind;
+      if (W.id === 'start') return wiz.start === 'empty' || !!wiz.demoId;
+      if (W.id === 'identity') return !!String(wiz.name || '').trim();
+      if (W.id === 'universes') return wiz.start === 'demo' || wiz.spaces.every(s => s.name && s.from >= 1);
+      return true;
+    };
+    const refreshWizNext = () => {
+      syncWizFields();
+      const btn = document.getElementById('wiznext');
+      if (btn) btn.disabled = !canNext();
+    };
+    const wizInp = (value, attrs = {}) => inp(value, { oninput: refreshWizNext, ...attrs });
+    const createBlock = W.id === 'create' ? wizardCreateCheck() : null;
+    const canCreate = W.id === 'create' && !wizBusy;
     const wizardBody = () => {
       if (W.id === 'kind') {
         return h('div', { class: 'wizbody' },
@@ -1312,11 +1359,12 @@
         return h('div', { class: 'wizbody' },
           h('p', { class: 'dim m' }, 'Show name and where it lives (venue / site). Spaces are named on the next step.'),
           h('div', { class: 'form' },
-            field('SHOW NAME', inp(wiz.name, { id: 'wizname', placeholder: 'KGO · STUDIO 1' })),
-            field('VENUE', inp(wiz.venue, { id: 'wizvenue', placeholder: 'BUILDING / PLANT' })),
-            field('SITE', inp(wiz.site, { id: 'wizsite', placeholder: 'CITY / SITE' }))));
+            field('SHOW NAME', wizInp(wiz.name, { id: 'wizname', placeholder: 'KGO · STUDIO 1' })),
+            field('VENUE', wizInp(wiz.venue, { id: 'wizvenue', placeholder: 'BUILDING / PLANT' })),
+            field('SITE', wizInp(wiz.site, { id: 'wizsite', placeholder: 'CITY / SITE' }))));
       }
       if (W.id === 'universes') {
+        // Universe allocation UI — ranges per space are valid; terminology notes in 2026-12-11-show-wizard-universes.md.
         if (wiz.start === 'demo') {
           const rows = pickedDemo?.spaceList || [];
           return h('div', { class: 'wizbody' },
@@ -1324,20 +1372,27 @@
             h('table', { class: 't' },
               h('tr', {}, h('th', {}, 'SPACE / LOCATION'), h('th', {}, 'UNIVERSES')),
               rows.length ? rows.map(s => h('tr', {}, h('td', { class: 'rowname' }, U(s.name)), h('td', { class: 'm' }, (s.universes || []).join(', ') || '—')))
-                : [h('tr', {}, h('td', { class: 'dim m', colspan: 2 }, 'LOADING DEMO SPACES…'))]));
+                : [h('tr', {}, h('td', { class: 'dim m', colspan: 2 },
+                  pickedDemo ? 'NO SPACES IN THIS DEMO FILE' : (wizDemos?.length ? 'PICK A DEMO TEMPLATE ON THE START STEP' : 'COULD NOT LOAD DEMOS')))]));
         }
         return h('div', { class: 'wizbody' },
           h('p', { class: 'dim m' }, 'Allocate DMX universes to physical locations. Each universe belongs to one space.'),
           h('div', { class: 'seg' },
             h('button', { class: wiz.uniMode === 'single' ? 'sel' : '', title: 'One location, one universe (USB / Enttec-style)', onclick: () => { syncWizFields(); applyUniMode('single'); redrawShow(); } }, 'SINGLE UNIVERSE'),
             h('button', { class: wiz.uniMode === 'multi' ? 'sel' : '', title: 'Studios and remotes each get a universe or range', onclick: () => { syncWizFields(); applyUniMode('multi'); redrawShow(); } }, 'MULTI-LOCATION')),
-          h('div', { class: 'wizunis' },
-            h('div', { class: 'wizuni-hd' }, h('span', {}, 'LOCATION'), h('span', {}, 'FROM'), h('span', {}, 'TO'), h('span', {}, '')),
-            wiz.spaces.map((s, i) => h('div', { class: 'wizuni-row', 'data-wiz-space': String(i) },
-              inp(s.name, { 'data-k': 'name', placeholder: 'STUDIO / FLASH' }),
-              inp(s.from, { 'data-k': 'from', type: 'number', min: 1, max: 63999 }),
-              inp(wiz.uniMode === 'single' ? s.from : s.to, { 'data-k': 'to', type: 'number', min: 1, max: 63999, disabled: wiz.uniMode === 'single' }),
-              wiz.uniMode === 'multi' ? h('button', { class: 'mini danger', title: 'Remove', onclick: () => { syncWizFields(); wiz.spaces.splice(i, 1); if (!wiz.spaces.length) wiz.spaces = [{ name: 'Space 1', from: 1, to: 1 }]; redrawShow(); } }, '×') : h('span', {})))),
+          wiz.uniMode === 'single'
+            ? h('div', { class: 'wizunis wizunis-single' },
+              h('div', { class: 'wizuni-hd' }, h('span', {}, 'LOCATION'), h('span', {}, 'UNIVERSE')),
+              (wiz.spaces[0] ? [wiz.spaces[0]] : [{ name: 'Space 1', from: 1, to: 1 }]).map((s, i) => h('div', { class: 'wizuni-row', 'data-wiz-space': String(i) },
+                wizInp(s.name, { 'data-k': 'name', placeholder: 'STUDIO / KIT' }),
+                wizInp(s.from, { 'data-k': 'from', type: 'number', min: 1, max: 63999, title: 'DMX universe number', placeholder: '8' }))))
+            : h('div', { class: 'wizunis' },
+              h('div', { class: 'wizuni-hd' }, h('span', {}, 'LOCATION'), h('span', {}, 'FROM'), h('span', {}, 'TO'), h('span', {}, '')),
+              wiz.spaces.map((s, i) => h('div', { class: 'wizuni-row', 'data-wiz-space': String(i) },
+                wizInp(s.name, { 'data-k': 'name', placeholder: 'STUDIO / FLASH' }),
+                wizInp(s.from, { 'data-k': 'from', type: 'number', min: 1, max: 63999 }),
+                wizInp(s.to, { 'data-k': 'to', type: 'number', min: 1, max: 63999 }),
+                h('button', { class: 'mini danger', title: 'Remove', onclick: () => { syncWizFields(); wiz.spaces.splice(i, 1); if (!wiz.spaces.length) wiz.spaces = [{ name: 'Space 1', from: 1, to: 1 }]; redrawShow(); } }, '×')))),
           wiz.uniMode === 'multi' ? h('div', { class: 'row' }, h('button', { onclick: () => {
             syncWizFields();
             const last = wiz.spaces[wiz.spaces.length - 1];
@@ -1371,28 +1426,20 @@
         : wiz.spaces.map(s => `${U(s.name)} ${uniLabel(s.from, s.to)}`).join(' · ');
       return h('div', { class: 'wizbody' },
         h('p', { class: 'dim m' }, 'Create replaces the current show (saved to HISTORY when it has content).'),
+        !(Q.show?.firstStart || Q.setupOk) ? h('p', { class: 'wizwarn m' }, 'SETUP IS LOCKED. UNLOCK FROM THE TOP BAR, THEN CREATE SHOW.') : null,
+        wizErr ? h('div', { class: 'wizerr m', role: 'alert' }, wizErr) : null,
         h('div', { class: 'kv wizsum' },
           h('span', {}, 'KIND'), h('b', {}, kindLabel(wiz.kind)),
           h('span', {}, 'NAME'), h('b', {}, U(wiz.name || '—')),
           h('span', {}, 'LOCATION'), h('b', {}, U([wiz.venue, wiz.site].filter(Boolean).join(' · ') || '—')),
           h('span', {}, 'START'), h('b', {}, wiz.start === 'demo' ? `DEMO ${U(pickedDemo?.name || wiz.demoId || '')}` : 'EMPTY SKELETON'),
           h('span', {}, 'UNIVERSES'), h('b', {}, spaceSummary || '—'),
-          h('span', {}, 'PRESETS'), h('b', {}, wiz.start === 'demo' ? `${pickedDemo?.presets || 0} FROM DEMO` : 'NONE YET')),
-        h('button', { class: 'on', disabled: wizBusy, onclick: () => createFromWizard() }, wizBusy ? 'CREATING…' : 'CREATE SHOW'));
+          h('span', {}, 'PRESETS'), h('b', {}, wiz.start === 'demo' ? `${pickedDemo?.presets || 0} FROM DEMO` : 'NONE YET')));
     };
-    const canNext = () => {
-      syncWizFields();
-      if (W.id === 'kind') return !!wiz.kind;
-      if (W.id === 'start') return wiz.start === 'empty' || !!wiz.demoId;
-      if (W.id === 'identity') return !!String(wiz.name || '').trim();
-      if (W.id === 'universes') return wiz.start === 'demo' || wiz.spaces.every(s => s.name && s.from >= 1);
-      return true;
-    };
+    const toggleWizard = () => Q.leaving(() => { wizardOpen = !wizardOpen; if (wizardOpen) wizardStep = 0; redrawShow(); });
     const wizard = h('div', { class: 'panel showwizard' + (wizardOpen ? ' open' : '') },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SHOW WIZARD'),
-        h('span', { class: 'count' }, 'NEW SHOW'),
-        h('span', { class: 'tbsp' }),
-        h('button', { class: wizardOpen ? 'sel act' : 'act', onclick: () => { wizardOpen = !wizardOpen; if (wizardOpen) wizardStep = 0; redrawShow(); } }, wizardOpen ? 'HIDE' : 'NEW SHOW…')),
+        h('span', { class: 'count' }, wizardOpen ? `STEP ${wizardStep + 1}/${WIZ_STEPS.length}` : 'USE NEW SHOW… IN SHOW FILE')),
       h('div', { class: 'wizsteps' }, WIZ_STEPS.map((s, i) => h('button', {
         class: 'wizstep' + (wizardOpen && i === wizardStep ? ' sel' : '') + (i < wizardStep ? ' ok' : ''),
         onclick: () => { syncWizFields(); wizardOpen = true; wizardStep = i; redrawShow(); },
@@ -1402,29 +1449,25 @@
         wizardBody(),
         h('div', { class: 'row actbar' },
           h('button', { disabled: wizardStep === 0 || wizBusy, onclick: () => { syncWizFields(); wizardStep--; redrawShow(); } }, 'BACK'),
-          W.id === 'create' ? h('button', { class: 'on', disabled: wizBusy, onclick: () => createFromWizard() }, wizBusy ? 'CREATING…' : 'CREATE SHOW')
-            : h('button', { class: 'on', disabled: !canNext(), onclick: () => { if (!canNext()) return Q.toast('FINISH THIS STEP', true); syncWizFields(); wizardStep++; redrawShow(); } }, 'NEXT'),
+          W.id === 'create' ? h('button', { class: 'on', disabled: !canCreate, title: createBlock || (wizBusy ? 'CREATING…' : ''), onclick: () => createFromWizard() }, wizBusy ? 'CREATING…' : 'CREATE SHOW')
+            : h('button', { id: 'wiznext', class: 'on', disabled: !canNext(), onclick: () => { if (!canNext()) return Q.toast('FINISH THIS STEP', true); syncWizFields(); wizardStep++; redrawShow(); } }, 'NEXT'),
           h('button', { disabled: wizBusy, onclick: () => { wizardOpen = false; redrawShow(); } }, 'CLOSE'))) : null,
       !wizardOpen ? h('p', { class: 'dim m' }, Q.show?.firstStart
-        ? 'NEW STATION: RUN THE WIZARD TO PICK KIND, LOCATION, UNIVERSES AND PRESETS — OR OPEN A DEMO.'
+        ? 'NEW STATION: SEE GETTING STARTED ABOVE, OR RUN THE WIZARD STEP BY STEP.'
         : 'CREATE ANOTHER SHOW: KIND → START → NAME/PLACE → UNIVERSES → PRESETS → CREATE.') : null);
 
-    // ---- THIS SHOW / DOWNLOAD / HISTORY ----
+    const showHelp = h('div', { class: 'panel showhelp showhelp-info' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'FIRST-TIME HELP'), h('span', { class: 'tag' }, 'OPTIONAL')),
+      h('p', { class: 'dim m' }, 'BUILT-IN DEMO SHOWS ARE STARTER FILES (PATCH, PRESETS, LOOKS). OPENING ONE REPLACES THE SHOW; THE CURRENT FILE IS SAVED TO HISTORY FIRST.'),
+      h('button', { class: 'helplink', type: 'button', title: 'Browse built-in demo shows', onclick: () => Q.demos() }, 'BROWSE DEMO SHOWS…'));
+
+    // ---- THIS SHOW / HISTORY ----
     const side = h('div', { class: 'showside' },
       wizard,
-      h('div', { class: 'panel thisshow' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'THIS SHOW'), h('span', { class: 'tbsp' }),
-        h('button', { title: 'Save, and keep a named version in HISTORY (Ctrl+Shift+S)', onclick: () => Q.saveShowAs() }, 'SAVE AS…'),
-        h('button', { class: 'act', title: 'Write the show file now and keep a copy in HISTORY (Ctrl+S)', onclick: () => Q.saveShow() }, 'SAVE')),
-        h('div', { id: 'savedline', class: 'savedline m' }),
-        h('div', { class: 'kv' },
-          h('span', {}, 'NAME'), h('b', {}, U(doc.name || '')),
-          h('span', {}, 'KIND'), h('b', {}, kindLabel(doc.showKind)),
-          h('span', {}, 'LOCATION'), h('b', {}, U(locText(doc.location) || '—')),
-          h('span', {}, 'FILE'), h('b', { class: 'm' }, sv.file || '')),
-        h('p', { class: 'dim m' }, 'EVERY CHANGE IS SAVED TO THIS FILE AS IT IS MADE.')),
-      h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DOWNLOAD A COPY'), h('span', { class: 'tbsp' }),
-        h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Copy the show to this computer. The show file above is unchanged.' }, 'DOWNLOAD')),
-        h('p', { class: 'dim m' }, 'DATED COPY TO THIS COMPUTER.')),
+      showHelp,
+      h('div', { class: 'panel thisshow' }, h('div', { class: 'toolbar showpath-bar' }, h('span', { class: 'ttl' }, 'ON DISK'),
+        h('span', { class: 'count m path-clip', title: sv.file || '' }, sv.file || '—')),
+        h('p', { class: 'dim m' }, 'SHOW NAME, KIND, LOCATION, VERSION, AND LAST SAVED ARE IN THE PINNED SHOW FILE BAR.')),
       h('div', { class: 'panel' }, h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'HISTORY'), h('span', { class: 'count' }, `${hist.length} COPIES`)),
         h('p', { class: 'dim m' }, 'SAVE AS VERSIONS ARE KEPT. COPIES BEFORE EDITS, IMPORTS AND RESTORES: LAST 100.'),
         h('div', { class: 'histlist' }, h('table', { class: 't' }, hist.length ? [...hist.filter(x => x.named), ...hist.filter(x => !x.named)].map(x => h('tr', { class: x.named ? 'named' : '' },
@@ -1440,17 +1483,91 @@
               Q.toast(r.message); Q.doc = null; redrawShow();
             } }])))) : [h('tr', {}, h('td', { class: 'dim m' }, 'NO COPIES YET'))]))));
 
+    const lastNamed = hist.find(x => x.named);
+    const diskFile = sv.file ? String(sv.file).replace(/^.*[/\\]/, '') : '';
+    const saved0 = Q.state?.saved || {};
+    const savedLabel = saved0.ok === false ? saved0.message
+      : saved0.at ? fmtSavedAt(saved0.at)
+      : sv.at ? fmtSavedAt(sv.at)
+      : '—';
+    const openImportExport = () => {
+      const exportTable = h('table', { class: 't ioexp' },
+        h('tr', {}, h('th', {}, 'SECTION'), h('th', {}, 'IN THIS SHOW')),
+        Object.keys(SECT_LABEL).map(k => h('tr', {}, h('td', { class: 'rowname' }, SECT_LABEL[k]), h('td', { class: 'dim' }, String(sectCount(doc[k]))))));
+      const importPreview = imp && impFile
+        ? h('div', { class: 'ioimp-prev' },
+          h('p', { class: 'm' }, `${impFile.name} · ${fmtSize(impFile.size)} · ${String(imp.label || 'FILE').toUpperCase()}`),
+          h('p', { class: 'dim m' }, (imp.report || []).slice(0, 2).join(' · ') || 'FILE READ'),
+          imp.review ? h('table', { class: 't ioexp' },
+            h('tr', {}, h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHG'), h('th', {}, 'DEL')),
+            Object.keys(SECT_LABEL).filter(k => imp.sections?.includes(k) || imp.review.sections?.[k]).map(k => {
+              const c = imp.review.sections?.[k]?.counts || {};
+              return h('tr', {}, h('td', { class: 'rowname' }, SECT_LABEL[k]), h('td', { class: 'add' }, String(c.added || 0)),
+                h('td', { class: 'chg' }, String(c.changed || 0)), h('td', { class: 'del' }, String(c.removed || 0)));
+            })) : h('p', { class: 'dim m' }, 'READING…'))
+        : h('p', { class: 'dim m' }, 'NO FILE YET. CHOOSE A FILE TO SEE WHAT IT CONTAINS AND HOW IT DIFFERS FROM THIS SHOW.');
+      const d = h('dialog', { class: 'show-io', 'aria-label': 'Import and export show file' },
+        h('div', { class: 'hd' }, 'IMPORT · EXPORT'),
+        h('div', { class: 'iopane' },
+          h('div', { class: 'k' }, 'EXPORT'),
+          h('p', { class: 'dim m' }, 'DOWNLOAD IS A DATED QLX SHOW COPY (.QLX.JSON) WITH THE SECTIONS BELOW. THE LIVE SHOW FILE ON DISK IS UNCHANGED.'),
+          h('p', { class: 'm' }, `${U(doc.name || 'UNTITLED')} · ${diskFile || '—'}`),
+          exportTable,
+          h('div', { class: 'row actbar' },
+            h('a', { class: 'btn on', href: '/api/show/export', download: '', title: 'Copy the show to this computer', onclick: () => d.close() }, 'DOWNLOAD'))),
+        h('div', { class: 'iopane' },
+          h('div', { class: 'k' }, 'IMPORT'),
+          h('p', { class: 'dim m' }, 'OPEN SHOW REPLACES THIS SHOW. IMPORT MERGES PATCH, TYPES, LOOKS, AND MORE. YOU REVIEW NEW / CHANGED / REMOVED BEFORE APPLY.'),
+          h('p', { class: 'dim m' }, 'QLX SHOW · STATION FILE · EOS ASCII (.ASC) · CSV PATCH · GDTF · MVR · OPEN FIXTURE LIBRARY (.JSON).'),
+          importPreview,
+          h('div', { class: 'row iopick' },
+            h('button', { class: 'act', title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: () => { d.close(); pickOpenShow(); } }, 'OPEN SHOW…'),
+            h('button', { class: 'act', title: 'Add or update parts of the show from a file', onclick: () => { d.close(); pickImport(); } }, 'IMPORT…'),
+            imp ? h('button', { onclick: () => d.close() }, 'REVIEW ON PAGE…') : null)),
+        h('menu', {}, h('button', { type: 'button', onclick: () => d.close() }, 'CLOSE')));
+      d.onclose = () => d.remove();
+      document.body.append(d);
+      d.showModal();
+    };
+    const showFile = h('div', { class: 'panel showfile showfile-pinned' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SHOW FILE'),
+        impBusy ? h('span', { class: 'dim m' }, 'READING FILE…') : null,
+        impFile ? h('span', { class: 'count' }, `${impFile.name} · ${fmtSize(impFile.size)}${imp ? ` · ${imp.label.toUpperCase()}` : ''}`) : null),
+      h('div', { class: 'showfile-row' },
+        h('div', { class: 'showfile-meta' },
+          h('span', { class: 'sf-name', title: doc.name || '' }, U(doc.name || 'UNTITLED')),
+          h('span', { class: 'tag sf-kind', title: 'Show kind' }, kindLabel(doc.showKind)),
+          h('span', { class: 'sf-bit dim m', title: locText(doc.location) ? `Location · ${locText(doc.location)}` : 'Location' }, U(locText(doc.location) || '—')),
+          h('span', { class: 'sf-bit dim m', title: sv.file ? `Show file · ${sv.file}` : 'Show file' }, diskFile || '—'),
+          h('span', { class: 'sf-bit dim m', title: lastNamed ? `Named version · ${lastNamed.why} · ${lastNamed.file}` : 'Named SAVE AS version' },
+            lastNamed ? String(lastNamed.why || '').toUpperCase() : '—'),
+          h('span', { id: 'savedline', class: `savedline sf-saved m ${saved0.ok === false ? 'bad' : 'ok'}`, title: saved0.ok === false ? '' : 'Last saved to disk' }, savedLabel)),
+        h('div', { class: 'showfile-actions' },
+          h('button', { class: 'act' + (wizardOpen ? ' sel' : ''), title: 'Guided new show: kind, location, universes, presets', onclick: toggleWizard }, wizardOpen ? 'CLOSE WIZARD' : 'NEW SHOW…'),
+          h('button', { class: 'act' + (impFile && impOpen ? ' sel' : ''), title: 'Replace the show with a file. Current show saved to HISTORY.', onclick: pickOpenShow }, 'OPEN SHOW…'),
+          h('button', { class: 'act' + (impFile || imp ? ' sel' : ''), title: 'Import from another file or download a copy of this show', onclick: openImportExport }, 'IMPORT · EXPORT…'),
+          h('button', { class: 'act on', title: 'Write the show file now and keep a copy in HISTORY (Ctrl+S)', onclick: () => Q.saveShow() }, 'SAVE'),
+          h('button', { class: 'act', title: 'Save, and keep a named version in HISTORY (Ctrl+Shift+S)', onclick: () => Q.saveShowAs() }, 'SAVE AS…'),
+          h('a', { class: 'btn', href: '/api/show/export', download: '', title: 'Copy the show to this computer. The show file on the station is unchanged.' }, 'DOWNLOAD'),
+          chooser)));
+    const firstRun = Q.show?.firstStart ? h('div', { class: 'panel show-firstrun showhelp-info' },
+      h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'NEW STATION'), h('span', { class: 'tag' }, 'INFO')),
+      h('p', { class: 'dim m' }, 'THIS SHOW FILE IS EMPTY. PICK A DEMO STARTER OR RUN THE WIZARD TO CREATE AN EMPTY SHOW. NOTHING RUNS UNTIL YOU CHOOSE.'),
+      h('div', { class: 'row actbar' },
+        h('button', { class: 'act', type: 'button', title: 'Browse built-in demo shows (replaces this empty show)', onclick: () => Q.demos(true) }, 'BROWSE DEMO SHOWS…'),
+        h('button', { type: 'button', onclick: toggleWizard }, 'NEW SHOW WIZARD…'))) : null;
     const main = h('div', { class: 'showmain' }, overview, locations, presetsPanel, panel);
-    root.replaceChildren(h('div', { class: 'pad showpage' }, main, side));
+    root.replaceChildren(h('div', { class: 'pad showpage' }, showFile, firstRun, h('div', { class: 'showpage-grid' }, main, side)));
     savedLine(true);
   });
-  // The saved line follows the live state: SAVED 10:46:12 AM, or NOT SAVED with the reason, in red.
+  // The saved line follows the live state: time stamp, or the failure reason in red.
   let savedKey = '';
   const savedLine = (force = false) => {
     const el = document.getElementById('savedline'), s = Q.state?.saved; if (!el || !s) return;
     const key = `${s.at}|${s.ok}|${s.message}`; if (!force && key === savedKey) return; savedKey = key;
-    el.className = `savedline m ${s.ok ? 'ok' : 'bad'}`;
-    el.textContent = s.ok ? (s.at ? `SAVED ${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'SAVED') : s.message;
+    el.className = `savedline sf-saved m ${s.ok ? 'ok' : 'bad'}`;
+    el.title = s.ok ? 'Last saved to disk' : '';
+    el.textContent = s.ok ? (s.at ? fmtSavedAt(s.at) : '—') : s.message;
   };
   Q.pages.show.render = () => savedLine();
   Q.pages.show.saved = () => redrawShow();

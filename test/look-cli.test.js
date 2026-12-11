@@ -7,7 +7,8 @@ import { loadShowFile } from '../src/look/showfile.js';
 import { loadShow } from '../src/look/show.js';
 import { LookEngine } from '../src/look/engine.js';
 import { allFrames } from '../src/look/output.js';
-import { parse, tokenize } from '../src/look/cli/parse.js';
+import { parse, tokenize, normalizeTargetExpression } from '../src/look/cli/parse.js';
+import { expandTargets, recipeTargetsFromSelection } from '../src/look/targets.js';
 import { printCommand } from '../src/look/cli/print.js';
 import { CommandLine } from '../src/look/cli/commandline.js';
 import { showFromStation } from '../src/look/import-station.js';
@@ -115,6 +116,8 @@ test('tokens: keypad shorthand and glued strings', () => {
   assert.deepEqual(tokenize('@50').tokens, ['@', '50']);
   assert.deepEqual(tokenize('keys AF').tokens, ['keys', 'AT', 'FULL']);
   assert.equal(tokenize('TAKE day!').force, true);
+  assert.deepEqual(tokenize('1-5+23-30+G3').tokens, ['1-5', '+', '23-30', '+', 'GROUP', '3']);
+  assert.equal(normalizeTargetExpression('channels 1 through 5 plus 23 to 30 plus group 3'), '1-5+23-30+G3');
 });
 
 // ---------- channel numbers (an imported station: fixture ids are the Eos channel numbers) ----------
@@ -148,6 +151,22 @@ test('channel numbers: THRU skips numbers with no fixture, a single missing one 
   }
   assert.equal(parse(`${hi} TT`, ctx, kgo).echo, `CH ${hi} THRU ${hi}`);
   assert.deepEqual(parse('GROUP 12 + 12', ctx, e.show).selection, ['group:g12', 'group:g12']);
+  const [ra, rb, rc, rd] = [nums[0], nums[3], nums[10], nums[13]];
+  const union = parse(`${ra}-${rb}+${rc}-${rd}+G12`, ctx, e.show);
+  assert.equal(union.ok, true, union.message);
+  assert.equal(union.selection.at(-1), 'group:g12');
+  assert.equal(union.selection.filter(s => s.startsWith('-')).length, 0);
+  const targets = recipeTargetsFromSelection(e.show, 'main', union.selection);
+  const { fixtures } = expandTargets(e.show, 'main', union.selection);
+  assert.equal(fixtures.length, targets.length);
+  assert.ok(fixtures.length > 5);
+  const numeric = parse('1-5+23-30+G3', { space: 'studio', mode: 'edit', selection: [], open: null }, {
+    fixtures: Object.fromEntries([...Array(35)].map((_, i) => [String(i + 1), { space: 'studio', params: ['intensity'], mode: { footprint: 1, slots: [] }, universe: 1, address: i, profile: 'p' }])),
+    groups: { g3: { id: 'g3', name: 'G3', number: 3, members: ['1'] } },
+    spaces: { studio: {} },
+  });
+  assert.equal(numeric.ok, true, numeric.message);
+  assert.deepEqual(numeric.selection, ['range:1-5', 'range:23-30', 'group:g3']);
 });
 
 // ---------- the bar ----------

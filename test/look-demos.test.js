@@ -50,7 +50,7 @@ test('first start: no PIN to open a demo or make an empty show; after that OPEN 
 
 test('web: OPEN DEMO… on SETUP > SHOW, and the first-start dialog', async () => {
   const app = fs.readFileSync('public/look/app.js', 'utf8'), setup = fs.readFileSync('public/look/setup.js', 'utf8');
-  assert.match(setup, /onclick: \(\) => Q\.demos\(\) \}, 'OPEN DEMO…'/);
+  assert.match(setup, /onclick: \(\) => Q\.demos\(\)/);
   assert.match(app, /if \(Q\.show\.firstStart && !session\.get\('qlx\.firstStartSeen'\)\)/);
   assert.match(app, /'\/api\/show\/new', \{ name: showName\.value, space: spaceName\.value \}/);
 });
