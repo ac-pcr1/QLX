@@ -378,7 +378,7 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .ch-pagination{display:grid;grid-template-columns:32px 7ch 32px;align-items:center;text-align:center;font-size:11px}
 .ch-pagination button[aria-disabled=true]{opacity:.45;cursor:default}
 .chgrid{display:grid;grid-template-columns:repeat(var(--ch-columns,8),minmax(0,1fr));gap:6px}
-.chgrid .ch{display:grid;grid-template-rows:19px 29px 15px 20px;gap:1px;min-width:0;padding:4px 6px;border:1px solid var(--ln);border-radius:5px;background:var(--p2)}
+.chgrid .ch{display:grid;grid-template-rows:19px 29px 15px 20px;gap:1px;min-width:0;padding:4px 6px;border:1px solid var(--cell-line);border-radius:5px;background:var(--p2)}
 .chgrid .ch button,.chgrid .ch input{height:100%;min-height:0;min-width:0}
 .chgrid .ch button{background:transparent;border:0;padding:0;text-align:left;color:inherit;font:inherit;width:100%}
 .chgrid .ch button:hover{text-decoration:underline;text-underline-offset:2px}
