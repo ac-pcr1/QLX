@@ -1,6 +1,6 @@
 # Live effects bus (chase / pulse / wash overlay)
 
-Status: IMPLEMENTED (Node look engine / SEA `qlx-engine`, 2026-12-10). Rust port not yet mirrored.
+Status: IMPLEMENTED (Node look engine / SEA `qlx-engine` + Rust `rust/src/look/`, 2026-12-10). Node↔Rust parity required for FX layer / qlx-engine going forward.
 Queued originally on the build list with soft-patch and the Rust cue stack (`2026-12-10-rust-build-list.md`).  
 Does **not** edit the cue-stack SPEC, soft-patch SPEC, fixture libraries, RDM SPEC, show creation wizard, or other in-flight Rust port jobs.
 

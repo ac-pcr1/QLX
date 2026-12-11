@@ -7,6 +7,7 @@ use std::path::Path;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
+use super::bus::{compile_recipe, BusRecipe};
 use super::fx::{compile_fx, FxDef};
 use super::params::{range_of, Timing, TimingVal, PARAMS};
 use super::profile::{mode_params, norm_mode, Mode};
@@ -122,6 +123,11 @@ pub struct OutputCfg {
     pub strobe: String,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct EffectsBus {
+    pub recipes: IndexMap<String, BusRecipe>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Show {
     pub name: String,
@@ -133,6 +139,7 @@ pub struct Show {
     pub looks: IndexMap<String, Look>,
     pub overlays: IndexMap<String, Overlay>,
     pub fx: IndexMap<String, FxDef>,
+    pub effects_bus: EffectsBus,
 }
 
 pub struct ShowLoad {
@@ -283,6 +290,7 @@ pub fn load_show(raw: Value) -> ShowLoad {
         looks: IndexMap::new(),
         overlays: IndexMap::new(),
         fx: IndexMap::new(),
+        effects_bus: EffectsBus::default(),
     };
 
     let mut uni_owner: HashMap<u16, String> = HashMap::new();
@@ -938,11 +946,86 @@ pub fn load_show(raw: Value) -> ShowLoad {
         }
     }
 
+    // Live effects bus recipes (SPEC 2026-12-10 / Node effectsBus.recipes).
+    if let Some(bus_raw) = raw.get("effectsBus") {
+        if !bus_raw.is_object() {
+            errors.push("\"effectsBus\" must be an object".into());
+        } else if let Some(recipes) = bus_raw.get("recipes") {
+            if !recipes.is_object() {
+                errors.push("\"effectsBus.recipes\" must be an object".into());
+            } else {
+                let id_re = regex_id();
+                for (id, R) in recipes.as_object().unwrap() {
+                    if id.starts_with('_') {
+                        continue;
+                    }
+                    if !id_re(id) {
+                        errors.push(format!("Bus recipe id \"{id}\" is not a plain name"));
+                        continue;
+                    }
+                    let tf = |t: &str, where_: &str, errors: &mut Vec<String>| -> Option<Vec<String>> {
+                        if show.fixtures.contains_key(t) {
+                            return Some(vec![t.to_string()]);
+                        }
+                        if let Some(g) = show.groups.get(t) {
+                            return Some(g.members.clone());
+                        }
+                        errors.push(format!("{where_}: no fixture or group \"{t}\""));
+                        None
+                    };
+                    let cs = |set: &Value,
+                              space_id: &str,
+                              where_: &str,
+                              errors: &mut Vec<String>,
+                              warnings: &mut Vec<String>|
+                     -> Vec<Entry> {
+                        compile_set(set, space_id, where_, None, &show, errors, warnings)
+                    };
+                    let cv = |where_: &str, param: &str, v: f64, errors: &mut Vec<String>| {
+                        let ok_name = PARAMS.contains(&param)
+                            || (param.starts_with(|c: char| c.is_ascii_lowercase())
+                                && param.chars().all(|c| {
+                                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'
+                                }));
+                        if !ok_name {
+                            errors.push(format!("{where_}: \"{param}\" is not a parameter name"));
+                        }
+                        let _ = v;
+                    };
+                    if let Some(recipe) = compile_recipe(
+                        id,
+                        R,
+                        &show,
+                        &tf,
+                        &cs,
+                        &cv,
+                        &mut errors,
+                        &mut warnings,
+                    ) {
+                        show.effects_bus.recipes.insert(id.clone(), recipe);
+                    }
+                }
+            }
+        }
+    }
+
     ShowLoad {
         show,
         doc,
         errors,
         warnings,
+    }
+}
+
+fn regex_id() -> impl Fn(&str) -> bool {
+    |id: &str| {
+        let mut chars = id.chars();
+        match chars.next() {
+            Some(c) if c.is_ascii_alphanumeric() => chars.all(|c| {
+                c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-'
+            }),
+            _ => false,
+        }
     }
 }
 

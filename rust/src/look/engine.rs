@@ -5,6 +5,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
+use super::bus::{
+    bus_done, bus_inst_level, bus_rate_hz, bus_release_at, bus_status_row, fxgm_level, BusInst,
+    BusRecipe,
+};
 use super::fx::{
     fx_done, fx_level, fx_release_at, rate_hz, reanchor, FxAnchor, FxDef, FxInst, RateSpec,
 };
@@ -113,6 +117,17 @@ fn fx_run(X: &FxDef, inst: &FxInst, now: f64) -> Option<Value> {
     }
 }
 
+fn bus_run(R: &BusRecipe, inst: &BusInst, now: f64) -> Option<Value> {
+    let p0 = inst.p0;
+    let r = bus_release_at(R, inst);
+    let in_ms = (1.0 - p0) * R.fx.inn * 1000.0;
+    match r {
+        None => running(inst.at, in_ms, now, "in"),
+        Some(r) if now < r => running(inst.at, in_ms, now, "in"),
+        Some(r) => running(r, R.fx.out * 1000.0, now, "out"),
+    }
+}
+
 pub struct LookEngine {
     pub show: Show,
     now_fn: Box<dyn Fn() -> f64 + Send>,
@@ -204,6 +219,16 @@ impl LookEngine {
                 rt.fx = keep_fx;
                 changed = true;
             }
+            let keep_bus: Vec<_> = rt
+                .bus
+                .iter()
+                .filter(|i| !bus_done(self.show.effects_bus.recipes.get(&i.recipe), i, now))
+                .cloned()
+                .collect();
+            if keep_bus.len() != rt.bus.len() {
+                rt.bus = keep_bus;
+                changed = true;
+            }
         }
         if changed {
             self.runtime.seq += 1;
@@ -290,10 +315,36 @@ impl LookEngine {
                 }
                 set.len()
             };
+            let fxgm = fxgm_level(rt, now);
+            let bus: Vec<Value> = rt
+                .bus
+                .iter()
+                .filter_map(|i| {
+                    let R = self.show.effects_bus.recipes.get(&i.recipe)?;
+                    let mut o = bus_status_row(R, i, now, fxgm);
+                    let run = bus_run(R, i, now);
+                    let level = o.get("level").and_then(|v| v.as_i64()).unwrap_or(0);
+                    let keep = level > 0
+                        || run
+                            .as_ref()
+                            .and_then(|r| r.get("dir"))
+                            .and_then(|d| d.as_str())
+                            == Some("in");
+                    if !keep {
+                        return None;
+                    }
+                    if let Some(run) = run {
+                        o.as_object_mut().unwrap().insert("run".into(), run);
+                    }
+                    Some(o)
+                })
+                .collect();
             let mut st = json!({
                 "look": rt.base.as_ref().and_then(|b| b.look.clone()),
                 "overlays": overlays,
                 "fx": fx,
+                "bus": bus,
+                "fxgm": fxgm.round() as i64,
                 "gm": gm_level(rt, now).round() as i64,
                 "blackout": rt.blackout,
                 "safe": rt.safe,
@@ -417,6 +468,34 @@ impl LookEngine {
                 }
             }
             "fxrate" => self._fx_rate(cmd, at),
+            "bus" => {
+                let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                if on {
+                    self._bus_on(cmd, at)
+                } else {
+                    self._bus_off(cmd, at)
+                }
+            }
+            "fxgm" => {
+                let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
+                let level = cmd.get("level").and_then(|v| v.as_f64()).unwrap_or(100.0);
+                let time = cmd.get("time").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                for s in self.spaces_of(space) {
+                    let from = {
+                        let rt = self.runtime.spaces.get(&s).cloned().unwrap_or_default();
+                        fxgm_level(&rt, at)
+                    };
+                    let rt = self.rt(&s);
+                    rt.fxgm = Some(GmRec {
+                        from,
+                        level,
+                        at,
+                        time,
+                    });
+                }
+                ok_msg(format!("FXGM {level} {}", space.to_uppercase()))
+            }
+            "buskill" => self._bus_kill(cmd, at),
             other => fail(format!("UNKNOWN OP {}", other.to_uppercase())),
         };
         if r.ok && !r.ignored {
@@ -897,5 +976,217 @@ impl LookEngine {
             format!("FX {} RATE {rounded} HZ", up(&X.name))
         };
         ok_msg(msg)
+    }
+
+    // ---- live effects bus ----
+    fn _bus_live(&self, recipe: &str, now: f64) -> Vec<BusInst> {
+        let Some(R) = self.show.effects_bus.recipes.get(recipe) else {
+            return vec![];
+        };
+        let Some(rt) = self.rt_ref(&R.fx.space) else {
+            return vec![];
+        };
+        rt.bus
+            .iter()
+            .filter(|i| i.recipe == recipe && !bus_done(Some(R), i, now))
+            .cloned()
+            .collect()
+    }
+
+    fn _bus_on(&mut self, cmd: &Value, now: f64) -> ExecResult {
+        let recipe = cmd.get("recipe").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(R) = self.show.effects_bus.recipes.get(recipe).cloned() else {
+            return fail(format!("NO BUS RECIPE {recipe}"));
+        };
+        let level_opt = cmd.get("level").and_then(|v| v.as_f64());
+        let exclusive = R.fx.exclusive.clone();
+        let space = R.fx.space.clone();
+        let name = R.fx.name.clone();
+
+        if let Some(ex) = &exclusive {
+            let idxs: Vec<(usize, f64)> = self
+                .rt_ref(&space)
+                .map(|rt| {
+                    rt.bus
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, i)| {
+                            i.recipe != recipe
+                                && self
+                                    .show
+                                    .effects_bus
+                                    .recipes
+                                    .get(&i.recipe)
+                                    .and_then(|o| o.fx.exclusive.as_ref())
+                                    == Some(ex)
+                        })
+                        .map(|(idx, i)| {
+                            let r = self
+                                .show
+                                .effects_bus
+                                .recipes
+                                .get(&i.recipe)
+                                .and_then(|o| bus_release_at(o, i))
+                                .unwrap_or(now);
+                            (idx, r.min(now))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let rt = self.rt(&space);
+            for (idx, r) in idxs {
+                if let Some(i) = rt.bus.get_mut(idx) {
+                    if i.rel.is_none() {
+                        i.rel = Some(r);
+                    }
+                }
+            }
+        }
+
+        let live = self._bus_live(recipe, now);
+        if let Some(run) = live.iter().find(|i| {
+            i.rel.is_none() && !bus_release_at(&R, i).is_some_and(|r| r <= now)
+        }) {
+            if let Some(level) = level_opt {
+                let id = run.id.clone();
+                let rt = self.rt(&space);
+                if let Some(i) = rt.bus.iter_mut().find(|i| i.id == id) {
+                    i.level = level;
+                }
+                return ok_msg(format!("BUS {} LEVEL {level}", up(&name)));
+            }
+            return ok_ignored(format!("BUS {} ALREADY RUNNING", up(&name)));
+        }
+
+        let old = live.last().cloned();
+        let p0 = old
+            .as_ref()
+            .map(|o| bus_inst_level(&R, o, now))
+            .unwrap_or(0.0);
+        let live_ids: Vec<String> = live.iter().map(|i| i.id.clone()).collect();
+        let rt = self.rt(&space);
+        rt.bus.retain(|i| !live_ids.contains(&i.id));
+        rt.bus_seq += 1;
+        let inst = BusInst {
+            id: rt.bus_seq.to_string(),
+            recipe: recipe.to_string(),
+            at: now,
+            p0,
+            rel: None,
+            anchor: old
+                .as_ref()
+                .map(|o| o.anchor.clone())
+                .unwrap_or_else(|| FxAnchor {
+                    at: now,
+                    cycles: 0.0,
+                    hz: bus_rate_hz(&R, None),
+                }),
+            rate: old.as_ref().and_then(|o| o.rate.clone()),
+            level: level_opt.unwrap_or(R.level),
+        };
+        rt.bus.push(inst);
+        ok_msg(format!("BUS {} ON", up(&name)))
+    }
+
+    fn _bus_off(&mut self, cmd: &Value, now: f64) -> ExecResult {
+        let recipe = cmd.get("recipe").and_then(|v| v.as_str()).unwrap_or("");
+        let cut = cmd.get("cut").and_then(|v| v.as_bool()).unwrap_or(false);
+        let (spaces, what): (Vec<String>, String) = if recipe == "all" {
+            let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
+            (self.spaces_of(space), format!("BUS {}", up(space)))
+        } else {
+            let Some(R) = self.show.effects_bus.recipes.get(recipe) else {
+                return fail(format!("NO BUS RECIPE {recipe}"));
+            };
+            (
+                vec![R.fx.space.clone()],
+                format!("BUS {}", up(&R.fx.name)),
+            )
+        };
+
+        let mut hit = 0;
+        for space in spaces {
+            let live_idxs: Vec<(usize, f64)> = self
+                .rt_ref(&space)
+                .map(|rt| {
+                    rt.bus
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, i)| (recipe == "all" || i.recipe == recipe) && i.rel.is_none())
+                        .filter(|(_, i)| {
+                            !self
+                                .show
+                                .effects_bus
+                                .recipes
+                                .get(&i.recipe)
+                                .and_then(|R| bus_release_at(R, i))
+                                .is_some_and(|r| r <= now)
+                        })
+                        .map(|(idx, i)| {
+                            let r = self
+                                .show
+                                .effects_bus
+                                .recipes
+                                .get(&i.recipe)
+                                .and_then(|R| bus_release_at(R, i))
+                                .unwrap_or(now);
+                            (idx, r.min(now))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if live_idxs.is_empty() {
+                continue;
+            }
+            hit += 1;
+            let rt = self.rt(&space);
+            if cut {
+                let drop: std::collections::HashSet<usize> =
+                    live_idxs.iter().map(|(idx, _)| *idx).collect();
+                let mut kept = Vec::new();
+                for (idx, i) in rt.bus.iter().enumerate() {
+                    if !drop.contains(&idx) {
+                        kept.push(i.clone());
+                    }
+                }
+                rt.bus = kept;
+            } else {
+                for (idx, r) in live_idxs {
+                    if let Some(i) = rt.bus.get_mut(idx) {
+                        if i.rel.is_none() {
+                            i.rel = Some(r);
+                        }
+                    }
+                }
+            }
+        }
+        if hit == 0 {
+            return ok_ignored(format!("{what} NOT RUNNING"));
+        }
+        ok_msg(format!("{what} {}", if cut { "CUT" } else { "OFF" }))
+    }
+
+    fn _bus_kill(&mut self, cmd: &Value, _now: f64) -> ExecResult {
+        let id = cmd.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        if id.is_empty() {
+            return fail("BUSKILL NEEDS AN INSTANCE OR RECIPE ID");
+        }
+        let spaces = match cmd.get("space").and_then(|v| v.as_str()) {
+            Some(sp) => self.spaces_of(sp),
+            None => self.runtime.spaces.keys().cloned().collect(),
+        };
+        let mut hit = 0;
+        for space in spaces {
+            let rt = self.rt(&space);
+            let before = rt.bus.len();
+            rt.bus.retain(|i| i.id != id && i.recipe != id);
+            if rt.bus.len() != before {
+                hit += 1;
+            }
+        }
+        if hit == 0 {
+            return ok_ignored(format!("BUS {} NOT RUNNING", up(id)));
+        }
+        ok_msg(format!("KILL BUS {}", up(id)))
     }
 }
