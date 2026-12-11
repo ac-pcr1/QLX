@@ -87,6 +87,12 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'onair': return `${pre}ONAIR${all}${cmd.on ? '' : ' OFF'}`;
     case 'gm': return `${pre}GM${all} ${cmd.level === 100 ? 'FULL' : fmt(cmd.level)}${cmd.time != null ? ` TIME ${fmt(cmd.time)}` : ''}`;
+    case 'talent': {
+      const cli = s => String(s ?? '').replace(/[^a-zA-Z0-9]+/g, '').toUpperCase();
+      const pos = show.spaces?.[sp]?.talentPositions?.[cmd.position];
+      const who = cmd.person == null || String(cmd.person).toUpperCase() === 'NONE' ? 'NONE' : cli(show.talent?.[cmd.person]?.short || show.talent?.[cmd.person]?.name || cmd.person);
+      return `${pre}TALENT ${cli(pos?.name || cmd.position)} ${who}`;
+    }
     case 'set': {
       const parts = [printTargets(show, cmd.targets)];
       const vals = Object.entries(cmd.values || {}).sort(([a], [b]) => (a === 'intensity' ? -1 : b === 'intensity' ? 1 : 0));
