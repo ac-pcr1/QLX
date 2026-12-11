@@ -1,0 +1,26 @@
+QLX — End User License Agreement (draft)
+
+This is a draft placeholder for legal review. It is not final counsel-approved terms.
+
+1. License. Subject to this agreement, you may install and use QLX on computers you
+   control for operating studio lighting and related show control at your facility.
+
+2. No warranty. QLX is provided “as is,” without warranty of any kind, express or
+   implied, including merchantability, fitness for a particular purpose, and
+   non-infringement. You use it at your own risk, including on-air risk.
+
+3. Limitation of liability. To the maximum extent permitted by law, the authors and
+   distributors are not liable for any indirect, incidental, special, consequential,
+   or production-interruption damages arising from use of QLX.
+
+4. Network and safety. QLX opens local network ports (HTTP, HTTPS, sACN, RossTalk,
+   OSC, and related services). You are responsible for firewall rules, network
+   isolation, and show safety procedures at your site.
+
+5. Updates. Optional update checks only report newer releases; nothing is downloaded
+   or installed automatically. You choose when to install a new build.
+
+6. Acceptance. Installing or running QLX means you accept these terms. If you do not
+   accept them, do not install or use QLX.
+
+Replace this file with the station’s approved license text before a public 1.0 cut.
