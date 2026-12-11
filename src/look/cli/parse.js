@@ -280,6 +280,7 @@ export function parse(line, ctx, show) {
     // ---- run and housekeeping words ----
     gluedLabel();
     const w = pw();
+    const SLASH_SCALE = /^\/(\d+(?:\.\d*)?|\.\d+)$/;
     const scaleOfCurrent = tok => {
       if (tok == null || !NUM.test(tok)) fail('AT / NEEDS A MULTIPLIER');
       const scale = +tok;
@@ -290,8 +291,15 @@ export function parse(line, ctx, show) {
       if ((typeof v === 'number' || (v && typeof v === 'object' && v.relPercent != null)) && pw() === '%') next();
       return v;
     };
-    const levelAfterAt = () => swallowOptionalPercentSuffix(
-      pw() === '/' ? (next(), scaleOfCurrent(next())) : level(next()));
+    const levelAfterAt = () => {
+      const glued = peek();
+      if (glued != null && SLASH_SCALE.test(glued)) {
+        next();
+        return swallowOptionalPercentSuffix(scaleOfCurrent(glued.slice(1)));
+      }
+      return swallowOptionalPercentSuffix(
+        pw() === '/' ? (next(), scaleOfCurrent(next())) : level(next()));
+    };
     const level = (tok, allowRel = true) => {
       const u = word(tok);
       if (u === 'FULL') return 100;

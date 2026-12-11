@@ -63,6 +63,8 @@ test('Eos AT / scale parses and prints with slash; same engine effect as signed 
     ['AT / 80', { relPercent: -20, scaleOf: true }, 'AT / 80'],
     ['AT / 200', { relPercent: 100, scaleOf: true }, 'AT / 200'],
     ['A/50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
+    ['CH 1 A /50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
+    ['CH 1 A / 50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
     ['GROUP talent AT / 50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
   ]) {
     const parsed = parse(line, line.startsWith('GROUP') ? { ...ctx, selection: [] } : ctx, show);

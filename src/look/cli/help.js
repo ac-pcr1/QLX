@@ -16,8 +16,9 @@ export const TOPICS = [
   },
   {
     id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
-    syntax: ['[selection] AT level | FULL | OUT', '[selection] AT [TIME t]   (no level: take it out of the layer)', 'level: 0-100 (absolute), +n/-n (percentage points), +n%/-n% (proportional)', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
+    syntax: ['[selection] AT level | FULL | OUT', '[selection] AT [TIME t]   (no level: take it out of the layer)', 'level: 0-100 (absolute), +n/-n (percentage points), +n%/-n% (proportional), AT / n (scale to n% of each fixture’s current level)', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
     examples: [['GROUP keys AT 70', 'keys to 70%'], ['AT +10', 'add 10 percentage points: 40% becomes 50%'],
+      ['AT / 50', 'scale each fixture to 50% of its own level (Eos AT /)'], ['CH 101 A /50', 'channel 101 to half its current level (A keypad, slash glued)'],
       ['AT +10%', 'raise each fixture by 10% of its own level: 40% becomes 44%'], ['AT -10%', 'lower each fixture by 10% of its own level: 40% becomes 36%'],
       ['101 FULL', 'channel 101 to full'], ['CCT 5600', 'selection to 5600 K'],
       ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy'],
