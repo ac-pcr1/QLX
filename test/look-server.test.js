@@ -186,7 +186,7 @@ test('playback prioritizes shots over the compact status, channel preview and se
   assert.match(css, /body\.full #(?:chrome|top),body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
-  assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx, parts\.foot\)/);
+  assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx, parts\.bus, parts\.foot\)/);
   assert.match(run, /class: 'shot-status'[\s\S]*?'PROGRAM'[\s\S]*?'NEXT'/);
   assert.match(run, /'aria-current': onProgram[\s\S]*?'aria-pressed': String\(isQueued\)/);
   assert.match(run, /onProgram \? h\('span', \{ class: 'shot-badge program' \}, 'PGM'\)[\s\S]*?isQueued \? h\('span', \{ class: 'shot-badge next' \}, 'NEXT'\)/);
@@ -272,6 +272,9 @@ test('command line: one faint example per page, no running suggestions while typ
     assert.match(editJs, new RegExp(`^    (async )?${method}\\(`, 'm'), `the library page has ${method}(), which app.js calls`);
   }
   const gridJs = (await get('/look/channel-grid.js')).body;
+  for (const source of ['show.groups[g].name', 'F.type, F.profile, ...(F.tags', 'S.talentPositions', '`${F.universe}/${F.address}`']) {
+    assert.ok(gridJs.includes(source), `the channel search reads ${source}`);
+  }
   assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
   assert.match(css, /\.ssec \.hd \.sum::after\{content:'24 LIT · AVG 100%';display:block;height:0;/, 'a stage section summary reserves its widest text');

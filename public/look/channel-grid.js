@@ -9,11 +9,43 @@
   const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
   const TILE_MAX_PX = 120;   // about as wide as a tile is tall: room for "CCT 5150 K  +2"
   const TILE_GAP_PX = 6;     // .chgrid gap
+  // What else a channel answers to: its groups, type and profile, tags, talent positions ("chair 1 key") and patch.
+  // Built once per show; a channel search reads it as one lower-case string.
+  let indexShow = null, searchIndex = new Map();
+  const groupMembers = (show, ref, seen = new Set()) => {
+    if (seen.has(ref)) return [];
+    seen.add(ref);
+    const G = show.groups[ref];
+    if (!G) return show.fixtures[ref] ? [ref] : [];
+    return (G.members || []).flatMap(m => groupMembers(show, m, seen));
+  };
+  const indexFor = id => {
+    const show = Q.show;
+    if (!show) return { text: '', patch: '' };
+    if (indexShow !== show) {
+      indexShow = show; searchIndex = new Map();
+      const extra = new Map();
+      const add = (fixtureId, words) => { if (!extra.has(fixtureId)) extra.set(fixtureId, []); extra.get(fixtureId).push(words); };
+      const groupIds = new Map(Object.keys(show.groups).map(g => [g, [...new Set(groupMembers(show, g))]]));
+      for (const [g, members] of groupIds) for (const f of members) add(f, show.groups[g].name || g);
+      for (const S of show.spaces) for (const P of Object.values(S.talentPositions || {})) {
+        for (const role of ['key', 'fill', 'back', 'side']) for (const f of groupIds.get(P[role]) || []) add(f, `${P.name} ${role}`);
+      }
+      for (const [fixtureId, F] of Object.entries(show.fixtures)) {
+        const words = [F.type, F.profile, ...(F.tags || []), ...(extra.get(fixtureId) || [])].filter(Boolean);
+        searchIndex.set(fixtureId, { text: words.join(' · ').toLowerCase(), patch: F.universe != null && F.address != null ? `${F.universe}/${F.address}` : '' });
+      }
+    }
+    return searchIndex.get(id) || { text: '', patch: '' };
+  };
   const matches = (tile, query) => {
     if (!query) return true;
     const range = query.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
     if (range) return Number(tile.number) >= Math.min(+range[1], +range[2]) && Number(tile.number) <= Math.max(+range[1], +range[2]);
-    return String(tile.number).toLowerCase().startsWith(query) || tile.id.toLowerCase().startsWith(query) || tile.label.toLowerCase().includes(query);
+    if (String(tile.number).toLowerCase().startsWith(query) || tile.id.toLowerCase().startsWith(query) || tile.label.toLowerCase().includes(query)) return true;
+    if (/^\d+$/.test(query)) return false;
+    const index = indexFor(tile.id);
+    return /^\d+\/\d+$/.test(query) ? index.patch === query : index.text.includes(query);
   };
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   // A level's unit (%, °, K) is set apart so it can sit back from the number.
@@ -27,7 +59,7 @@
   Q.channelGrid = ({ title, note }) => {
     let model, page = 0, pageSize = 32, columns = 8, cursor, edit, inspection, previousQuery = '';
     const tiles = new Map();
-    const search = h('input', { type: 'search', class: 'm', placeholder: 'Find channel or name', 'aria-label': `Find ${title.toLowerCase()}`, oninput: () => draw() });
+    const search = h('input', { type: 'search', class: 'm', placeholder: 'Channel, name, group, type…', title: 'Channel number or range (1-20), name, group, fixture type, tag, talent position (chair 1 key) or patch (2/41)', 'aria-label': `Find ${title.toLowerCase()}`, oninput: () => draw() });
     const count = h('span', { class: 'm dim' });
     const status = h('p', { class: 'ch-status m dim', role: 'status' }, note);
     const list = h('div', { class: 'chgrid', role: 'group', 'aria-label': title });
