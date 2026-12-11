@@ -806,6 +806,15 @@ table.t tr.refused td{color:#ff8a80}
 /* Action bars (SAVE, APPLY…): pinned to the bottom of the page while a long form or table scrolls under them. */
 .actbar{position:sticky;bottom:0;z-index:4;background:var(--p1);border-top:1px solid var(--ln);margin-top:12px;padding:10px 0 2px;box-shadow:0 -8px 12px -8px #0009}
 .form .actbar{margin-top:4px}
+/* Unsaved changes (Q.watchForm): amber bar, SAVE lit; clean, SAVE quiet and ALL CHANGES SAVED. */
+.actbar .savestate{margin-left:auto;align-self:center;font:700 10px var(--mono);letter-spacing:.06em;color:var(--dim);white-space:nowrap}
+.actbar.unsaved{border-top:2px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--p1))}
+.actbar.unsaved .savestate{color:var(--warn)}
+.actbar.guarded:not(.unsaved) > button.on{opacity:.6}
+.actbar.unsaved > button.on,tr.unsaved td.acts button.on{background:var(--warn);border-color:var(--warn);color:#111}
+table.t tr.unsaved > td{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+table.t tr.unsaved > td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.toolbar .count.warn{color:var(--warn)}
 .imphint p{margin:0 0 4px}
 @media print{.actbar{position:static;box-shadow:none}}
 @media print{#chrome,#cmd{display:none}#page{height:auto}}
@@ -893,7 +902,7 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 .ddial .ptr{width:110px;height:2.4em;overflow:hidden;text-overflow:ellipsis;color:var(--next);font:600 10px/1.2 var(--mono)}
 .ddial .turn{display:flex;gap:4px} .ddial .turn button{padding:3px 8px;font:11px var(--mono)}
 .dnote{margin-top:4px}
-#page .pad:has(.drack.studio){overflow-x:auto}
+#dbody{overflow-x:auto}
 .deckpage{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;align-items:start}
 .dedit .dmeta,.dedit .dpages{gap:10px;margin-bottom:8px}
 .dedit .dmeta input{width:220px;height:32px}
@@ -905,7 +914,8 @@ table.t.paltab tr[class*=pk-].sel td{background:color-mix(in srgb,var(--pk) 24%,
 .dinsp .form{grid-template-columns:90px 1fr}
 .dinsp select,.dinsp input.m{height:32px;font:600 11px var(--mono)}
 .dedit input[type=color]{width:48px;height:30px;padding:2px;border:1px solid var(--ln);border-radius:4px;background:var(--bg)}
-@media (max-width:1200px){.deckpage,.dlower{grid-template-columns:1fr}}
+@media (max-width:1200px){.deckpage,.dlower{grid-template-columns:minmax(0,1fr)}}
+.deckpage > *{min-width:0}
 .drackwrap{overflow-x:auto}
 .dedit .drack.studio{min-width:1240px}
 .dkey b{overflow-wrap:normal;word-break:normal}
