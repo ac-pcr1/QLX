@@ -580,8 +580,9 @@
     if (show.seq !== Q.show?.seq) resetLevels();
     Q.show = show;
     // Refresh CLI chips once looks land (typing before /api/look returned left the list empty).
-    const i = $('#cmdline');
-    if (i && document.activeElement === i) i.dispatchEvent(new Event('input'));
+    // Guard $ — intensity unit tests eval this helper without the DOM/$ harness.
+    const i = typeof $ === 'function' ? $('#cmdline') : null;
+    if (i && typeof document !== 'undefined' && document.activeElement === i) i.dispatchEvent(new Event('input'));
   }
   const connect = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);

@@ -464,7 +464,7 @@ test('help: cheat sheet, help API and the browser modules for the live check', a
   assert.match(sheet.body, /<h2>Effects<\/h2>/);
   assert.equal((await get('/api/help?topic=take')).body.ok, true);
   assert.equal((await get('/api/help?topic=zzz')).body.ok, false);
-  for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js'])
+  for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js', 'deck.js', 'library-numbers.js', 'talent.js'])
     assert.equal((await get(`/qlx-src/${m}`)).status, 200, m);
   for (const m of ['server.js', 'engine.js', '../server.js', 'showfile.js']) assert.equal((await get(`/qlx-src/${m}`)).status, 404, m);
 });
