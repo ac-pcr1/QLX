@@ -73,11 +73,21 @@ function wire() {
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
   };
-  const ac = $('#cmdac');
+  // #cmdac is a body-level fixed host so PLAYBACK boards / chrome never clip or cover chips.
+  const acEl = () => {
+    let el = $('#cmdac');
+    if (el && el.parentElement === document.body) return el;
+    if (el) el.remove();
+    el = h('div', { id: 'cmdac', hidden: true, role: 'listbox', 'aria-label': 'Command suggestions' });
+    document.body.append(el);
+    return el;
+  };
+  let acIndex = -1;
   const suggestions = line => {
     const q = String(line || '').trim().toUpperCase();
+    let names = [];
+    try { names = Q.nameHints?.(line) || []; } catch { names = []; }
     const page = Q.hints?.(line) || [];
-    const names = Q.nameHints?.(line) || [];
     const syn = [];
     if (q) for (const t of TOPICS) for (const s of t.syntax) {
       const one = String(s).split('\n')[0].trim();
@@ -93,19 +103,41 @@ function wire() {
     }
     return out;
   };
-  const fillAc = () => {
-    if (!ac) return;
-    const items = document.activeElement === inp ? suggestions(inp.value) : [];
-    ac.hidden = !items.length;
-    ac.replaceChildren(...items.map(s => h('button', { type: 'button', onmousedown: e => {
-      e.preventDefault(); inp.value = s; inp.dispatchEvent(new Event('input')); inp.focus();
-    } }, s)));
+  const acButtons = () => { const ac = acEl(); return ac ? [...ac.querySelectorAll('button')] : []; };
+  const paintAcSel = () => {
+    const buttons = acButtons();
+    buttons.forEach((b, i) => b.setAttribute('aria-selected', String(i === acIndex)));
+    buttons[acIndex]?.scrollIntoView?.({ block: 'nearest' });
   };
-  inp.addEventListener('focus', fillAc);
-  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; });
-  inp.addEventListener('input', paint);
+  const acceptAc = i => {
+    const ac = acEl();
+    const buttons = acButtons();
+    const pick = buttons[i] ?? buttons[0];
+    if (!pick || ac?.hidden) return false;
+    inp.value = pick.textContent;
+    acIndex = -1;
+    inp.dispatchEvent(new Event('input'));
+    inp.focus();
+    return true;
+  };
+  const fillAc = () => {
+    const ac = acEl();
+    if (!ac) return;
+    const focused = document.activeElement === inp || inp.contains(document.activeElement);
+    const items = focused ? suggestions(inp.value) : [];
+    ac.hidden = !items.length;
+    acIndex = items.length ? Math.min(Math.max(acIndex, 0), items.length - 1) : -1;
+    if (!items.length) acIndex = -1;
+    ac.replaceChildren(...items.map((s, i) => h('button', {
+      type: 'button', 'aria-selected': String(i === acIndex),
+      onmousedown: e => { e.preventDefault(); acceptAc(i); },
+    }, s)));
+  };
+  inp.addEventListener('focus', () => { acIndex = 0; fillAc(); });
+  inp.addEventListener('blur', () => { const ac = acEl(); if (ac) ac.hidden = true; acIndex = -1; });
+  inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
-  // Runs before app.js's Enter handler (capture): a wrong or unfinished line doesn't send.
+  // Runs before app.js (capture): chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
     if (e.key === '?') {
@@ -113,6 +145,21 @@ function wire() {
       const words = inp.value.trim().split(/\s+/).filter(Boolean);
       const known = w => { const u = w.toUpperCase(), m = ALIAS[u] || u; return findTopic(m) ? m : (findTopic(u) ? u : null); };
       openHelp(words.map(known).find(Boolean) || '');
+      return;
+    }
+    const ac = acEl();
+    const chipsOpen = ac && !ac.hidden && acButtons().length;
+    if (chipsOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const n = acButtons().length;
+      acIndex = e.key === 'ArrowDown' ? (acIndex + 1) % n : (acIndex <= 0 ? n - 1 : acIndex - 1);
+      paintAcSel();
+      return;
+    }
+    // Plain Tab accepts the highlighted (or first) chip when the list is open; Shift+Tab stays previous-field.
+    if (chipsOpen && e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      acceptAc(acIndex < 0 ? 0 : acIndex);
       return;
     }
     if (e.key !== 'Enter') return;
@@ -127,10 +174,10 @@ function wire() {
     if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(r.topic || ''); inp.value = ''; paint(); }
   }, true);
   // After app.js clears or recalls the line.
-  inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });
+  inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace'].includes(e.key)) paint(); });
   paint();
 }
-new MutationObserver(wire).observe(document.body, { childList: true });
+new MutationObserver(wire).observe(document.body, { childList: true, subtree: true });
 wire();
 
 // Typing from anywhere on a page goes to the command line (v2 panel rule).

@@ -92,8 +92,10 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 /* ONE / ADD / THRU are for a finger. A mouse already has click, Ctrl and Shift, so the desktop hides them. */
 .selmode{display:none}
 
-/* command bar: context on the row above the field, the field itself only what you type. */
-#cmd{height:86px;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px}
+/* command bar: context on the row above the field, the field itself only what you type.
+   Chips (#cmdac) are position:fixed (not absolute-in-#cmd) so PLAYBACK boards / BLACKOUT veils
+   cannot cover TAKE LOOK name hints that sit just above the bar. */
+#cmd{position:fixed;left:0;right:0;bottom:0;height:86px;z-index:200;overflow:visible;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px;background:#07090b;border-top:1px solid var(--ln)}
 #cmd .cmdinfo{display:flex;align-items:center;gap:16px;height:18px;min-width:0;font:11px var(--mono)}
 #cmd .cmdinfo > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #cmd .cmdinfo #cmdlayer{flex:0 0 28ch;max-width:28ch}
@@ -106,9 +108,11 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
   padding:4px 8px;background:var(--bar);color:var(--tx2);font-size:11px;text-align:right;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #cmdcompact.bad{color:#ff8a80}
-#cmdac{position:absolute;left:14px;right:14px;bottom:calc(100% + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:60}
+#cmdac{position:fixed;left:14px;right:14px;bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:210;max-height:min(40vh,280px);overflow-y:auto;box-shadow:0 8px 24px #000a}
 #cmdac[hidden]{display:none}
-#cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px}
+#cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px;cursor:pointer}
+#cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
+#cmdac button:last-child{border-bottom:0}
 #cmd #cmdspace{height:32px;max-width:160px;font:700 11px var(--mono)}
 #cmd .cmdrow{display:flex;align-items:center;gap:10px;min-width:0}
 #page{height:calc(100% - var(--chrome-h) - var(--cmd-h))}
@@ -149,9 +153,12 @@ body.phone #chrome{--chrome-h:52px}
 /* playback boards */
 /* auto-fit: the boards share the width (one space fills it), not one 420 px box in the corner of a big monitor. */
 .boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:12px}
-.board{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;container-type:inline-size;min-width:0}
+.board{position:relative;background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;container-type:inline-size;min-width:0}
 .board.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
 .board.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
+/* BLACKOUT: same glanceable stripe treatment as WORK LIGHTS (SAFE), air-red tint — no full-board veil. */
+.board.blackout{border-color:var(--air);background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a1510 14px 28px)}
+.board.blackout.safe{background:repeating-linear-gradient(-45deg,#2a2110 0 14px,#2a1510 14px 28px)}
 .board .bh{display:flex;gap:8px;align-items:center;font:600 13px var(--mono);min-width:0}
 .board .bh > b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board .airbtn{flex:none;width:9ch;text-align:center}
@@ -163,6 +170,7 @@ body.phone #chrome{--chrome-h:52px}
 .k{font:700 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .playpage .board{--play-accent:var(--sel)}
 .playpage .board.air{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
+.playpage .board.blackout{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
 .shot-status{display:grid;grid-template-columns:repeat(2,minmax(0,22rem));gap:4px 16px;padding:3px 0;font:clamp(14px,1.3cqi,18px) var(--mono)}
 .shot-status > span{min-width:0;display:flex;align-items:baseline;gap:8px}
 .shot-status b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -235,11 +243,13 @@ body.phone #chrome{--chrome-h:52px}
 .shot-badge{align-self:start;border:1px solid var(--play-accent);border-radius:3px;padding:1px 5px;font:700 10px/13px var(--mono);letter-spacing:.05em}
 .shot-badge.program{background:var(--play-accent);color:var(--bg)}
 .shot-badge.next{color:color-mix(in srgb,var(--play-accent) 62%,var(--tx))}
-.board .go{display:flex;gap:6px}
-.board .go button{flex:1;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
-.board .go .take{flex:2}
+/* TAKE / BACK / RELEASE: left cluster with a stable footprint (same 12-28rem band as GM slider).
+   Wide boards stop at 28rem; multi-studio boards shrink with the column instead of full-bleed. */
+.board .go{display:flex;gap:6px;justify-content:flex-start;width:100%;min-width:min(12rem,100%);max-width:min(28rem,100%)}
+.board .go button{flex:1 1 5rem;min-width:0;padding:12px;font:700 13px var(--mono);letter-spacing:.08em}
+.board .go .take{flex:2 1 8rem}
 .board .go .take.armed{background:var(--play-accent);border-color:var(--play-accent);color:var(--bg)}
-.board .go .danger{flex:0 0 auto;color:#ffb4ae;border-color:#5a2a27}
+.board .go .danger{flex:0 1 auto;min-width:0;color:#ffb4ae;border-color:#5a2a27}
 .play-secondary{display:grid;gap:10px;border-top:1px solid var(--ln);padding-top:10px}
 .board .sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .board .sub .k{display:inline-flex;justify-content:space-between;gap:4px;width:78px}
@@ -249,15 +259,27 @@ body.phone #chrome{--chrome-h:52px}
 .board .overlay-controls{--layer-color:#e3ca72}
 .board .fx-controls{--layer-color:#c5aafb}
 .board .sub:is(.overlay-controls,.fx-controls) .k{color:var(--layer-color)}
+.board .sub:is(.overlay-controls,.fx-controls) .k .n:not(:empty){color:var(--tx);font-weight:700}
 .board .sub .run-layer{color:var(--layer-color);border-color:color-mix(in srgb,var(--layer-color) 45%,var(--ln));background:color-mix(in srgb,var(--layer-color) 6%,var(--p2))}
 .board .sub .run-layer:hover{border-color:var(--layer-color);background:color-mix(in srgb,var(--layer-color) 12%,var(--p2))}
-.board .sub .run-layer.on{box-shadow:inset 3px 0 var(--layer-color);background:color-mix(in srgb,var(--layer-color) 20%,var(--p2))}
+/* Active overlay / FX: thicker rail + fuller fill so live layers read at a glance. */
+.board .sub .run-layer.on{box-shadow:inset 4px 0 var(--layer-color);background:color-mix(in srgb,var(--layer-color) 28%,var(--p2));border-color:var(--layer-color);color:#f4edff}
+.board .overlay-controls .run-layer.on{color:#fff6d6}
+/* FX running: keep the purple family, add a quiet LIVE mark — no flash. */
+.board .fx-controls .run-layer.on{background:color-mix(in srgb,var(--layer-color) 34%,var(--p2));box-shadow:inset 5px 0 var(--layer-color),inset 0 0 0 1px color-mix(in srgb,var(--layer-color) 55%,transparent)}
+.board .fx-controls .run-layer.on .fx-name::after{content:' · LIVE';font:700 9px/1.2 var(--mono);letter-spacing:.08em;color:color-mix(in srgb,var(--layer-color) 75%,#fff);margin-left:4px}
+.board .fx-controls .run-layer.on .lv{color:color-mix(in srgb,var(--layer-color) 70%,var(--tx))}
 .board .sub button .lv,.board .fxb .lv{margin-left:6px;color:var(--dim);font-weight:400;display:inline-block;min-width:4ch;text-align:right}
 .board .fxb .lv.fxlv{display:block;margin:2px 0 0;min-width:0;font-size:10px;text-align:left;overflow-wrap:anywhere}
 .board .fxb{display:inline-flex;gap:2px;max-width:min(100%,272px)}
 .board .fxb > button:first-child{min-width:0;max-width:224px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .board .fxb .fx-name{display:block}
 .board .fxb > .mini{flex:none}
+/* STOP ALL FX: quiet when idle; armed (FX live) reads as the kill control without flashing. */
+.board .fx-controls .stop-fx{min-height:34px;padding:0 12px;font:700 10px var(--mono);letter-spacing:.08em;border-color:color-mix(in srgb,var(--layer-color) 35%,var(--ln));color:var(--dim);background:transparent}
+.board .fx-controls .stop-fx:disabled{opacity:.35}
+.board .fx-controls .stop-fx.armed{border-color:var(--layer-color);color:#1a1028;background:var(--layer-color);box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 18%,transparent)}
+.board .fx-controls .stop-fx.armed:hover{filter:brightness(1.06)}
 .mini{padding:5px 8px;font:600 10px var(--mono)}
 .mini.on.danger{background:var(--air);border-color:var(--air);color:#fff}
 .board .gm{display:flex;gap:8px;align-items:center}
