@@ -140,3 +140,19 @@ test('news studio demo: the full studio rig, three universes, operator looks and
   assert.equal(r.e.status().studio.fx.length, 1);
   ok(r.e.exec(r.show.triggers.rosstalk['macro on STUDIO-HITSTOP']));
 });
+
+test('news studio demo: anonymized talent on the desk chairs, weather and interactive positions', () => {
+  const r = rig('examples/news-studio.qlx.json');
+  const people = Object.values(r.show.talent);
+  assert.ok(people.length >= 6, `${people.length} talent`);
+  assert.ok(people.every(p => /^(Anchor [A-Z]|Weather \d|Sports \d|Guest|Fill-in anchor)$/.test(p.name)), 'placeholder names only');
+  assert.deepEqual(Object.keys(r.show.spaces.studio.talentPositions), ['chair_1', 'chair_2', 'chair_3', 'chair_4', 'weather', 'interactive']);
+  // Anchor A in chair 1 brings the chair 1 key (Lustr 699, intensity on ch 4) from 18 to 8
+  ok(r.e.exec({ op: 'fire', look: 'mid-morning' })); r.at(10_000);
+  const before = bytes(r, '699');
+  assert.equal(before[3], Math.round(0.18 * 255));
+  ok(r.e.exec({ op: 'talent', space: 'studio', position: 'chair_1', person: 'anchor-a' })); r.at(20_000);
+  assert.equal(bytes(r, '699')[3], Math.round(0.08 * 255));
+  ok(r.e.exec({ op: 'talent', space: 'studio', position: 'chair_1', person: 'NONE' })); r.at(30_000);
+  assert.deepEqual(bytes(r, '699'), before);
+});
