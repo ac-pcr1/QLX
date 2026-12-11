@@ -18,6 +18,11 @@ Each release may include `QLX-<version>-windows-x64-setup.exe` (Inno Setup). Run
 Node.js is built into the engine; the installer does not add a separate Node runtime. Windows Firewall may ask on first
 start — allow **Private networks** if tablets on the LAN need the panel. Shows stay in `%USERPROFILE%\QLX\shows`.
 
+**Upgrading:** Run the new Setup.exe. It reuses the previous install folder (same AppId), replaces `QLX.exe` /
+`qlx-engine.exe` under Programs\QLX, and cleans leftover prior Setup binaries when it can. Shows, TLS certificates, and
+other files under `%USERPROFILE%\QLX` are never removed. If an older copy under Program Files needs elevation, uninstall
+it from Settings > Apps or re-run Setup as administrator.
+
 Build the Setup.exe yourself after a SEA build (and optionally a desktop shell build):
 
 ```bat

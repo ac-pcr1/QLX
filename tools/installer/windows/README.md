@@ -4,9 +4,11 @@ Wraps the SEA single-file look server in an Inno Setup 6 installer so end users 
 
 - License (TOS) page — edit `license.txt` before a public cut (legal review)
 - “What you are installing” page — `info-before.txt`
-- Choose install folder (default `Program Files\QLX`)
+- Choose install folder (default `%LOCALAPPDATA%\Programs\QLX`; all-users via elevation dialog)
 - Start Menu shortcut; optional Desktop shortcut; optional “start when I sign in”
 - Launch QLX after setup
+- Same-AppId upgrade: reuses the previous install dir, deletes known `{app}` leftovers before copy, and silently
+  removes a prior Inno uninstall / known binaries under Program Files when possible — never `%USERPROFILE%\QLX`
 
 ## Build
 

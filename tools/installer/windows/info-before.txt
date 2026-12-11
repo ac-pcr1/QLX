@@ -6,6 +6,12 @@ What gets installed
 - qlx-engine.exe — the look server (when the native shell is included)
 - Start Menu shortcut (and optional Desktop shortcut)
 
+Upgrading / reinstalling
+- Setup reuses the previous install folder when present and replaces the app
+  binaries there. A leftover prior Setup under Program Files is removed when
+  possible (or you are told to uninstall it / re-run as administrator).
+- Shows, TLS certs, and other files under %USERPROFILE%\QLX are never removed.
+
 Where your data lives (kept across upgrades)
 - Shows: %USERPROFILE%\QLX\shows
 - HTTPS certificates: %USERPROFILE%\QLX\tls
