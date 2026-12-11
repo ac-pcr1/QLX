@@ -2,6 +2,10 @@
 
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
+## 0.5.6 (2026-12-11)
+- Windows/Mac desktop shell: `QLX.exe` now matches `qlx-engine` version at release time (0.5.5’s Setup installer shipped a 0.5.2 shell, which quit immediately with no window).
+- `release.js` and CI version test keep Tauri `Cargo.toml` / `tauri.conf.json` aligned with the engine.
+
 ## 0.5.5 (2026-12-11)
 - FX BUS: wash STEP COLOURS no longer jumps back to DRIFT when dismissing the step colour picker.
 - Command line (Eos): `AT / n` scales intensity to *n*% of each channel’s current level; `AT n` and `AT n %` remain absolute; `AT ±n%` proportional syntax is unchanged.
@@ -12,8 +16,6 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Look engine: bus recipe compile (`satLow`/`satHigh`, rate key merge, wash→chase steps on save); Rust parity for hue wash saturation, random fixture order, recipe `op`, and bus merge defaults.
 
 ## Unreleased
-
-- Desktop: `release.js` now bumps Tauri `Cargo.toml` / `tauri.conf.json` with the engine version so the Windows shell opens against a matching `qlx-engine`.
 
 - VIEWER: packs bind to station / showName (`tools/kgo3d-viewer-pack.js --station=<id>` stamps the pack, default
   out `~/QLX/viewer/<id>`). PACK / PLAIN (M) toggles the show-map floor without renaming the pack folder. Plain path

@@ -12,6 +12,8 @@ test('one version: package.json, rust/Cargo.toml and Cargo.lock agree', () => {
   assert.match(fs.readFileSync('rust/Cargo.toml', 'utf8'), new RegExp(`^version = "${VERSION}"`, 'm'));
   assert.match(fs.readFileSync('rust/Cargo.lock', 'utf8'), new RegExp(`name = "studio-lx"\\r?\\nversion = "${VERSION}"`));
   assert.match(fs.readFileSync('rust/src/server.rs', 'utf8'), /VERSION: &str = env!\("CARGO_PKG_VERSION"\)/);
+  assert.match(fs.readFileSync('desktop/src-tauri/Cargo.toml', 'utf8'), new RegExp(`^version = "${VERSION}"`, 'm'), 'Tauri shell matches engine');
+  assert.match(fs.readFileSync('desktop/src-tauri/tauri.conf.json', 'utf8'), new RegExp(`"version": "${VERSION}"`), 'tauri.conf matches engine');
   assert.match(fs.readFileSync('CHANGELOG.md', 'utf8'), new RegExp(`## ${VERSION.replace(/\./g, '\\.')} `), 'CHANGELOG has this version');
 });
 

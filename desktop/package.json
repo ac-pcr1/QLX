@@ -1,7 +1,7 @@
 {
   "name": "qlx-desktop",
   "private": true,
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "QLX native desktop shell (path B) — webview around the local look server",
   "type": "module",
   "scripts": {
