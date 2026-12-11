@@ -190,7 +190,7 @@ test('playback prioritizes shots over the compact status, channel preview and se
 });
 
 test('playback blackout waits for confirmation before sending to the selected space', async () => {
-  const run = (await get('/look/run.js')).body;
+  const run = (await get('/look/run.js')).body, css = (await get('/look/look.css')).body;
   assert.match(run, /if \(on && !await Q\.confirm\([^;\n]*'CONFIRM BLACKOUT'[^;\n]*\)\) return;[\s\S]*?Q\.send\(\{ op: 'blackout', space: space\.id, on \}\)/);
   assert.match(run, /Work lights stay on while WORK LIGHTS is active/);
   assert.match(run, /if \(boardPointer !== null\) \{ redrawAfterPress = true; return; \}/);
@@ -198,6 +198,9 @@ test('playback blackout waits for confirmation before sending to the selected sp
   assert.match(run, /function paintBoard\(/);
   assert.match(run, /data-shot/);
   assert.match(run, /canPaint/);
+  assert.match(run, /st\.blackout \? ' blackout' : ''/, 'board gets blackout class while active');
+  assert.match(css, /\.board\.blackout::after\{content:'BLACKOUT'/, 'board-level BLACKOUT veil while active');
+  assert.match(css, /\.board\.blackout::after\{[^}]*pointer-events:none/, 'veil does not steal the BLACKOUT press');
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {

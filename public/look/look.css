@@ -149,9 +149,13 @@ body.phone #chrome{--chrome-h:52px}
 /* playback boards */
 /* auto-fit: the boards share the width (one space fills it), not one 420 px box in the corner of a big monitor. */
 .boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:12px}
-.board{background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;container-type:inline-size;min-width:0}
+.board{position:relative;background:var(--p1);border:1px solid var(--ln);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;container-type:inline-size;min-width:0}
 .board.air{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air)}
 .board.safe{background:repeating-linear-gradient(-45deg,var(--p1) 0 14px,#2a2110 14px 28px)}
+/* BLACKOUT active: board-level veil (Design Book air red). pointer-events none so BLACKOUT mid-press hold still works. */
+.board.blackout{border-color:var(--air);box-shadow:inset 0 0 0 1px var(--air);background:color-mix(in srgb,#050203 72%,var(--p1))}
+.board.blackout.safe{background:repeating-linear-gradient(-45deg,color-mix(in srgb,#050203 72%,var(--p1)) 0 14px,#2a1510 14px 28px)}
+.board.blackout::after{content:'BLACKOUT';position:absolute;inset:0;z-index:5;display:grid;place-items:center;border-radius:inherit;pointer-events:none;background:color-mix(in srgb,#000 42%,transparent);font:700 clamp(22px,8cqi,64px)/1 var(--mono);letter-spacing:.14em;color:color-mix(in srgb,var(--air) 78%,#fff);text-shadow:0 0 1px #000,0 2px 18px #000}
 .board .bh{display:flex;gap:8px;align-items:center;font:600 13px var(--mono);min-width:0}
 .board .bh > b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board .airbtn{flex:none;width:9ch;text-align:center}
@@ -163,6 +167,8 @@ body.phone #chrome{--chrome-h:52px}
 .k{font:700 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .playpage .board{--play-accent:var(--sel)}
 .playpage .board.air{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
+.playpage .board.blackout{border-color:var(--ln);border-inline-start-color:var(--air);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.board.blackout::after{text-shadow:none}}
 .shot-status{display:grid;grid-template-columns:repeat(2,minmax(0,22rem));gap:4px 16px;padding:3px 0;font:clamp(14px,1.3cqi,18px) var(--mono)}
 .shot-status > span{min-width:0;display:flex;align-items:baseline;gap:8px}
 .shot-status b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

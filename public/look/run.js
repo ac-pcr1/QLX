@@ -247,6 +247,14 @@
     if (gmInput && document.activeElement !== gmInput) gmInput.value = String(st.gm ?? 100);
     if (gmLabel) gmLabel.textContent = pct(st.gm ?? 100);
 
+    el.classList.toggle('blackout', !!st.blackout);
+    if (st.blackout) {
+      el.dataset.blackout = 'true';
+      el.setAttribute('aria-label', `${S.name} · BLACKOUT`);
+    } else {
+      delete el.dataset.blackout;
+      el.removeAttribute('aria-label');
+    }
     const blackout = el.querySelector('.gm .blackout');
     if (blackout) {
       const busy = blackoutRequests.has(sid);
@@ -376,8 +384,14 @@
         h('button', { class: 'mini', disabled: !st.manual, onclick: () => send({ op: 'clear', layer: 'manual' }) }, 'CLEAR MANUAL'),
         S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
     };
-    const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '');
-    const section = h('section', { class: cls, 'data-space': sid, 'data-structure': boardStructure(S) }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
+    const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '') + (st.blackout ? ' blackout' : '');
+    const section = h('section', {
+      class: cls,
+      'data-space': sid,
+      'data-structure': boardStructure(S),
+      'data-blackout': st.blackout ? 'true' : null,
+      'aria-label': st.blackout ? `${S.name} · BLACKOUT` : null,
+    }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
       h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.foot));
     return section;
   }
