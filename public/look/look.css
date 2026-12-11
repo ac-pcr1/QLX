@@ -88,6 +88,8 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #chrome[data-mode="edit"]{box-shadow:inset 0 -2px 0 #f0b429}
 #chrome[data-mode="setup"]{box-shadow:inset 0 -2px 0 #8b97a3}
 #top[data-mode]{box-shadow:none}
+/* The RUN divider is the selection blue, so the active view tab needs its own colour to read against it. */
+#chrome[data-mode="run"] #nav button.sel{border-bottom-color:#fff}
 .tabs .hd{margin:0 8px 0 0}
 /* ONE / ADD / THRU are for a finger. A mouse already has click, Ctrl and Shift, so the desktop hides them. */
 .selmode{display:none}
