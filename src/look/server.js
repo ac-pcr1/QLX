@@ -208,9 +208,12 @@ export async function startLookServer(opts = {}) {
   out?.start();
   // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
   // same level feed as any client. Off with --no-viewer, or when public/viewer is not installed (a build without it).
-  // Viewer pack (its 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
+  // Viewer pack: --viewer-pack=dir, QLX_VIEWER_PACK, <--data>/viewer, ~/QLX/viewer/<station>, or ~/QLX/viewer.
+  // Packs may stamp station / showName so e.g. the KGO Studio pack only applies on the KGO station.
   const viewerOn = opts.viewer !== false && fs.existsSync(path.join(PUBLIC, 'viewer', 'index.html'));
-  const packDir = viewerOn ? viewerPackDir(opts) : null;
+  const packCtx = () => ({ station, showName: engine.show?.name });
+  const resolvePackDir = () => (viewerOn ? viewerPackDir({ ...opts, station }, packCtx()) : null);
+  let packDir = resolvePackDir();
   const tsl = opts.tsl === false ? null : new TslOut();
   let tslForce = 0;
   const tslTargets = () => {
@@ -373,6 +376,11 @@ export async function startLookServer(opts = {}) {
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number })),
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, number: O.number, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, number: X.number, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
+      effectsBus: {
+        recipes: pick(s.effectsBus?.recipes || {}, R => ({
+          name: R.name, space: R.space, kind: R.kind, type: R.type, exclusive: R.exclusive || null, param: R.param || null,
+        })),
+      },
       talent: pick(s.talent || {}, P => ({ name: P.name, short: P.short, tags: P.tags || [], archived: !!P.archived, rundown: P.rundown, cct: P.cct, trims: P.trims || {}, overrides: P.overrides || {}, more: P.more })),
       // Lightweight deck list so RUN can offer a multi-deck selector without a full show-doc fetch.
       decks: pick(s.decks || {}, D => ({ name: D.name, model: D.model, pages: (D.pages || []).length })),
@@ -390,6 +398,7 @@ export async function startLookServer(opts = {}) {
   };
   function showChanged() {
     showSeq++; summaryCache = null;
+    packDir = resolvePackDir();
     if (out) out.show = engine.show;
     if (mon) for (const u of showUniverses()) mon.watch(u);
     hub?.broadcast({ type: 'show', show: summary() });
@@ -433,7 +442,7 @@ export async function startLookServer(opts = {}) {
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
   // Panel live-check (check.js) imports show.js and its graph; keep this list in sync with those relative imports.
-  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'bus.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
     'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js', 'cli/preview.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
@@ -621,10 +630,14 @@ export async function startLookServer(opts = {}) {
         v[`${id}_onair`] = s.onAir ? 1 : 0; v[`${id}_safe`] = s.safe ? 1 : 0; v[`${id}_blackout`] = s.blackout ? 1 : 0; v[`${id}_gm`] = s.gm;
         v[`${id}_programmer`] = s.programmer; v[`${id}_manual`] = s.manual;
         v[`${id}_overlays`] = s.overlays.map(o => o.overlay).join(' '); v[`${id}_fx`] = s.fx.map(o => o.fx).join(' ');
+        v[`${id}_bus`] = (s.bus || []).map(o => o.recipe).join(' '); v[`${id}_fxgm`] = s.fxgm ?? 100;
       }
       for (const [id, L] of Object.entries(engine.show.looks)) v[`look_${id}`] = st[L.space].look === id ? 1 : 0;
       for (const [id, O] of Object.entries(engine.show.overlays)) v[`overlay_${id}`] = st[O.space].overlays.some(o => o.overlay === id) ? 1 : 0;
       for (const [id, X] of Object.entries(engine.show.fx)) v[`fx_${id}`] = st[X.space].fx.some(o => o.fx === id) ? 1 : 0;
+      for (const [id, R] of Object.entries(engine.show.effectsBus?.recipes || {})) {
+        v[`bus_${id}`] = st[R.space].bus?.some(o => o.recipe === id) ? 1 : 0;
+      }
       return v;
     },
     'POST /api/command': (q, b, req) => {
@@ -923,7 +936,38 @@ export async function startLookServer(opts = {}) {
       if (mon.watched.size >= 64 && !mon.watched.has(u)) return { ok: false, message: 'WATCH LIMIT 64 UNIVERSES' };
       return mon.watch(u) ? { ok: true } : { ok: false, message: 'UNIVERSE 1-63999' };
     },
-    'GET /api/viewer': () => (viewerOn ? { ok: true, pack: viewerPackInfo(packDir) } : { ok: false, message: 'VIEWER OFF' }),
+    'GET /api/viewer': () => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      packDir = resolvePackDir();
+      return { ok: true, pack: viewerPackInfo(packDir), station: station != null ? String(station) : null, plain: true };
+    },
+    // STAGE plan placement on the show file: map { x, y } plus optional trim (ft, head height) and aim (degrees).
+    // Setup PIN required. 3D drag in the viewer is deferred; this is the supported edit path.
+    'POST /api/viewer/map': (q, b, req) => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP PIN' };
+      const maps = b?.fixtures && typeof b.fixtures === 'object' && !Array.isArray(b.fixtures) ? b.fixtures
+        : (b?.id != null && b.map ? { [b.id]: b.map } : null);
+      if (!maps || !Object.keys(maps).length) return { ok: false, message: 'fixtures: { <id>: { x, y, trim?, aim? } }' };
+      const doc = structuredClone(engine.doc);
+      for (const [id, raw] of Object.entries(maps)) {
+        if (!doc.fixtures?.[id]) return { ok: false, message: `NO FIXTURE ${String(id).toUpperCase()}` };
+        if (raw == null) { delete doc.fixtures[id].map; continue; }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: `FIXTURE ${String(id).toUpperCase()}: map must be { x, y, trim?, aim? }` };
+        const cur = doc.fixtures[id].map || {};
+        doc.fixtures[id].map = {
+          x: raw.x != null ? raw.x : cur.x,
+          y: raw.y != null ? raw.y : cur.y,
+          ...(raw.trim != null || cur.trim != null ? { trim: raw.trim != null ? raw.trim : cur.trim } : {}),
+          ...(raw.aim != null || cur.aim != null ? { aim: raw.aim != null ? raw.aim : cur.aim } : {}),
+        };
+        if (raw.trim === null) delete doc.fixtures[id].map.trim;
+        if (raw.aim === null) delete doc.fixtures[id].map.aim;
+      }
+      const r = engine.replaceDoc(doc, 'VIEWER MAP', { keepUndo: true });
+      if (!r.ok) return r;
+      return { ok: true, message: r.message || 'MAP SAVED', fixtures: Object.fromEntries(Object.keys(maps).map(id => [id, engine.show.fixtures[id]?.map || null])) };
+    },
     'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -1138,7 +1182,7 @@ export async function startLookServer(opts = {}) {
   });
   log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, sACN monitor ${mon ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
+  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig from show map · plain toggle in HUD'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
   return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 

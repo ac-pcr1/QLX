@@ -1,8 +1,9 @@
-//! Resolver: home → base → overlays → FX → manual/programmer → GM → safe
+//! Resolver: home → base → overlays → FX → bus → manual/programmer → GM → safe
 //! (port of `src/look/resolve.js`).
 
 use std::collections::HashMap;
 
+use super::bus::{apply_bus, fxgm_level, BusInst};
 use super::colour::native_xy;
 use super::fx::{apply_fx, FxInst};
 use super::params::{
@@ -55,6 +56,9 @@ pub struct SpaceRuntime {
     pub prev: Option<Option<String>>,
     pub overlays: Vec<OverlayInst>,
     pub fx: Vec<FxInst>,
+    pub bus: Vec<BusInst>,
+    pub bus_seq: u64,
+    pub fxgm: Option<GmRec>,
     pub manual: Vec<LayerEntry>,
     pub programmer: Vec<LayerEntry>,
     pub on_air: bool,
@@ -74,6 +78,7 @@ pub struct ResolveOpts {
     pub preview: bool,
     pub masters: bool,
     pub fx: bool,
+    pub bus: bool,
 }
 
 impl Default for ResolveOpts {
@@ -82,6 +87,7 @@ impl Default for ResolveOpts {
             preview: false,
             masters: true,
             fx: true,
+            bus: true,
         }
     }
 }
@@ -385,6 +391,9 @@ pub fn resolve_space(
     apply_overlays(show, &mut st, &rt.overlays, now);
     if opts.fx && !rt.fx.is_empty() {
         apply_fx(show, &mut st, &rt.fx, now);
+    }
+    if opts.bus && !rt.bus.is_empty() {
+        apply_bus(show, &mut st, &rt.bus, now, fxgm_level(rt, now));
     }
     if !rt.manual.is_empty() {
         apply_layer(show, &mut st, &rt.manual, now);

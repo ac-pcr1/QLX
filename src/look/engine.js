@@ -14,6 +14,7 @@ import { rangeOf, clamp } from './params.js';
 import { record, housekeeping, paletteValue, lookChannel } from './program.js';
 import { configEdit, homeEdit, placeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
+import { fxgmLevel, busDone, busReleaseAt, busRateHz, busReanchor, busInstLevel, busStatusRow } from './bus.js';
 import { findTalent, findPosition } from './talent.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
@@ -29,12 +30,18 @@ const layerRun = (O, inst, release, now) => {
   return running(r, (O.out || 0) * 1000, now, { dir: 'out' });
 };
 const releaseFx = (X, i, now) => { if (i.rel == null) i.rel = Math.min(now, (X && fxReleaseAt(X, i)) ?? now); };
+const releaseBus = (R, i, now) => { if (i.rel == null) i.rel = Math.min(now, (R && busReleaseAt(R, i)) ?? now); };
 
 // prev: the base look before the last TAKE or RELEASE ({ look: id | null }), for BACK. null: nothing to go back to.
 // fx: running FX instances { fx, at, p0, rel, anchor: { at, cycles, hz }, rate? } (see fx.js).
-const blankSpace = () => ({ base: null, prev: null, overlays: [], fx: [], manual: [], programmer: [], talentAssign: {}, talentRecent: {}, onAir: false, gm: null, blackout: false, safe: false });
+// bus: live effects-bus instances { id, recipe, at, p0, rel, anchor, rate?, level? }; fxgm: effects grand master.
+const blankSpace = () => ({
+  base: null, prev: null, overlays: [], fx: [], bus: [], busSeq: 0, fxgm: null,
+  manual: [], programmer: [], talentAssign: {}, talentRecent: {}, onAir: false, gm: null, blackout: false, safe: false,
+});
 const fail = message => ({ ok: false, message });
 const up = s => String(s).toUpperCase();
+const recipesOf = show => show.effectsBus?.recipes || {};
 
 export class LookEngine {
   // doc: the show document the compiled show came from (loadShow(...).doc). Without it the show can't be edited.
@@ -88,6 +95,7 @@ export class LookEngine {
       if (rt.prev?.look && !this.show.looks[rt.prev.look]) rt.prev = null;
       rt.overlays = rt.overlays.filter(i => this.show.overlays[i.overlay]);
       rt.fx = (rt.fx || []).filter(i => this.show.fx[i.fx]?.space === sid);
+      rt.bus = (rt.bus || []).filter(i => recipesOf(this.show)[i.recipe]?.space === sid);
       // Layer entries whose fixture, parameter or palette has gone.
       const ok = e => this.show.fixtures[e.f]?.params.has(e.p) && (typeof e.v === 'number' || this.show.presets[e.v?.preset]?.values[e.f]?.[e.p] != null);
       rt.manual = (rt.manual || []).filter(ok);
@@ -111,6 +119,8 @@ export class LookEngine {
       if (keep.length !== rt.overlays.length) { rt.overlays = keep; changed = true; }
       const fx = (rt.fx || []).filter(i => !fxDone(this.show.fx[i.fx], i, now));
       if (fx.length !== (rt.fx || []).length) { rt.fx = fx; changed = true; }
+      const bus = (rt.bus || []).filter(i => !busDone(recipesOf(this.show)[i.recipe], i, now));
+      if (bus.length !== (rt.bus || []).length) { rt.bus = bus; changed = true; }
     }
     if (changed) this.runtime.seq++;
     return changed;
@@ -125,6 +135,12 @@ export class LookEngine {
         overlays: rt.overlays.map(i => ({ overlay: i.overlay, level: Math.round(overlayLevel(this.show.overlays[i.overlay], i, now) * 100), ...opt('run', layerRun(this.show.overlays[i.overlay], i, overlayReleaseAt, now)) })).filter(o => o.level > 0 || o.run?.dir === 'in' || o.run?.dir === 'hit'),
         fx: (rt.fx || []).filter(i => this.show.fx[i.fx]).map(i => ({ fx: i.fx, level: Math.round(fxLevel(this.show.fx[i.fx], i, now) * 100),
           hz: Math.round(i.anchor.hz * 1000) / 1000, ...(i.rate ? { rate: i.rate } : {}), ...opt('run', layerRun(this.show.fx[i.fx], i, fxReleaseAt, now)) })).filter(o => o.level > 0 || o.run?.dir === 'in'),
+        bus: (rt.bus || []).filter(i => recipesOf(this.show)[i.recipe]).map(i => {
+          const R = recipesOf(this.show)[i.recipe];
+          const row = busStatusRow(R, i, now, fxgmLevel(rt, now));
+          return { ...row, ...opt('run', layerRun(R, i, busReleaseAt, now)) };
+        }).filter(o => o.level > 0 || o.run?.dir === 'in'),
+        fxgm: Math.round(fxgmLevel(rt, now)),
         ...opt('fade', rt.base && running(rt.base.at, baseDuration(this.show, this.show.spaces[id], rt.base) * 1000, now, { look: rt.base.look ?? null, via: rt.base.via || 'take' })),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
         manual: rt.manual.filter(e => !e.out).length, programmer: rt.programmer.filter(e => !e.out).length,
@@ -170,6 +186,14 @@ export class LookEngine {
       case 'back': return this._back(cmd, now);
       case 'fx': return cmd.on === false ? this._fxOff(cmd, now) : this._fxOn(cmd.fx, now);
       case 'fxrate': return this._fxRate(cmd, now);
+      case 'bus': return cmd.on === false ? this._busOff(cmd, now) : this._busOn(cmd, now);
+      case 'fxgm':
+        for (const s of this._spaces(cmd.space)) {
+          const rt = this.rt(s);
+          rt.fxgm = { from: fxgmLevel(rt, now), level: cmd.level, at: now, time: cmd.time ?? 0 };
+        }
+        return { ok: true, message: `FXGM ${cmd.level} ${String(cmd.space).toUpperCase()}` };
+      case 'buskill': return this._busKill(cmd, now);
       case 'panic': for (const s of this._spaces(cmd.space)) this.rt(s).safe = cmd.on !== false; return { ok: true, message: `SAFE ${cmd.on === false ? 'OFF' : 'ON'} ${String(cmd.space).toUpperCase()}` };
       case 'gm':
         for (const s of this._spaces(cmd.space)) { const rt = this.rt(s); rt.gm = { from: gmLevel({ gm: rt.gm }, now), level: cmd.level, at: now, time: cmd.time ?? 0 }; }
@@ -463,6 +487,71 @@ export class LookEngine {
       if (cmd.rate) i.rate = cmd.rate; else delete i.rate;
     }
     return { ok: true, message: `FX ${up(X.name)} ${cmd.rate ? `RATE ${Math.round(hz * 1000) / 1000} HZ` : 'RATE FROM SHOW'}` };
+  }
+
+  // ---- live effects bus ----
+  _busLive(recipe, now) {
+    const R = recipesOf(this.show)[recipe];
+    return this.rt(R.space).bus.filter(i => i.recipe === recipe && !busDone(R, i, now));
+  }
+  _busOn(cmd, now) {
+    const R = recipesOf(this.show)[cmd.recipe];
+    const rt = this.rt(R.space);
+    rt.bus ||= [];
+    if (R.exclusive) for (const i of rt.bus) {
+      const o = recipesOf(this.show)[i.recipe];
+      if (i.recipe !== cmd.recipe && o?.exclusive === R.exclusive) releaseBus(o, i, now);
+    }
+    const live = this._busLive(cmd.recipe, now);
+    const run = live.find(i => i.rel == null && !(busReleaseAt(R, i) != null && busReleaseAt(R, i) <= now));
+    if (run) {
+      if (cmd.level != null) { run.level = cmd.level; return { ok: true, message: `BUS ${up(R.name)} LEVEL ${cmd.level}` }; }
+      return { ok: true, ignored: true, message: `BUS ${up(R.name)} ALREADY RUNNING` };
+    }
+    const old = live[live.length - 1];
+    const p0 = old ? busInstLevel(R, old, now) : 0;
+    rt.bus = rt.bus.filter(i => !live.includes(i));
+    rt.busSeq = (rt.busSeq || 0) + 1;
+    const inst = {
+      id: String(rt.busSeq),
+      recipe: cmd.recipe,
+      at: now,
+      p0,
+      rel: null,
+      anchor: old ? old.anchor : { at: now, cycles: 0, hz: busRateHz(R) },
+      level: cmd.level ?? R.level ?? 1,
+    };
+    if (old?.rate) inst.rate = old.rate;
+    rt.bus.push(inst);
+    return { ok: true, message: `BUS ${up(R.name)} ON` };
+  }
+  _busOff(cmd, now) {
+    const spaces = cmd.recipe === 'all' ? this._spaces(cmd.space) : [recipesOf(this.show)[cmd.recipe].space];
+    let hit = 0;
+    for (const space of spaces) {
+      const rt = this.rt(space);
+      const live = (rt.bus || []).filter(i => (cmd.recipe === 'all' || i.recipe === cmd.recipe) && i.rel == null
+        && !(busReleaseAt(recipesOf(this.show)[i.recipe], i) != null && busReleaseAt(recipesOf(this.show)[i.recipe], i) <= now));
+      if (!live.length) continue;
+      hit++;
+      if (cmd.cut) rt.bus = rt.bus.filter(i => !live.includes(i));
+      else for (const i of live) releaseBus(recipesOf(this.show)[i.recipe], i, now);
+    }
+    const what = cmd.recipe === 'all' ? `BUS ${up(cmd.space)}` : `BUS ${up(recipesOf(this.show)[cmd.recipe].name)}`;
+    if (!hit) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
+    return { ok: true, message: `${what} ${cmd.cut ? 'CUT' : 'OFF'}` };
+  }
+  _busKill(cmd, now) {
+    const spaces = cmd.space != null ? this._spaces(cmd.space) : Object.keys(this.runtime.spaces);
+    let hit = 0;
+    for (const space of spaces) {
+      const rt = this.rt(space);
+      const before = (rt.bus || []).length;
+      rt.bus = (rt.bus || []).filter(i => i.id !== cmd.id && i.recipe !== cmd.id);
+      if (rt.bus.length !== before) hit++;
+    }
+    if (!hit) return { ok: true, ignored: true, message: `BUS ${up(cmd.id)} NOT RUNNING` };
+    return { ok: true, message: `KILL BUS ${up(cmd.id)}` };
   }
 
   _overlayOff(id, now) {

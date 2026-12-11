@@ -15,6 +15,7 @@
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
 //     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 },
+//                             "map": { "x", "y", "trim?", "aim?" } (plan %; optional head height ft + aim ° for /viewer),
 //                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
@@ -23,6 +24,7 @@
 //     "overlays": { "<id>": { "name", "space", "set", "priority": 0, "merge": "ltp"|"htp", "in": 0.5, "out": 1,
 //                             "exclusive": "<name>", "hit": { "hold": 2, "retrigger": "restart"|"ignore"|"stack" } } },
 //     "fx":       { "<id>": { "name", "space", "type": "wave"|"chase"|"random", "targets": [...], ... see fx.js } },
+//     "effectsBus": { "recipes": { "<id>": { "name", "space", "kind": "pulse"|"wash"|"chase", ... fx.js fields } } },
 //     "triggers": { "gpi": { "1": <command> }, "rosstalk": { "<exact text>": <command> }, "closures": { "3": <command> } } }
 //   (a trigger may also be a list of commands, run in order; a closure may carry "onOpen": <command or list>)
 // A <target> is a fixture id or a group id (one name space). A value is a number in physical units or
@@ -36,6 +38,7 @@ import { normMode, modeParams } from './profile.js';
 import { PARAMS, rangeOf, classOf } from './params.js';
 import { checkCommand, PLAYBACK_OPS, ALL_OPS } from './commands.js';
 import { compileFx } from './fx.js';
+import { compileRecipe } from './bus.js';
 import { deckProblems } from './deck.js';
 import { fillLibraryNumbers, libraryNumberOk } from './library-numbers.js';
 import { compileTalent, compileTalentPositions } from './talent.js';
@@ -104,7 +107,9 @@ export function compileShow(raw) {
   const err = m => errors.push(m), warn = m => warnings.push(m);
   const show = { name: raw.name || 'Untitled', output: { rateHz: 40, sourceName: 'QLX', priority: 150, strobe: 'lock', ...(raw.output || {}) },
     showKind: null, location: null,
-    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {}, triggers: { gpi: {}, rosstalk: {}, closures: {} }, talent: {} };
+    spaces: {}, fixtures: {}, groups: {}, presets: {}, looks: {}, overlays: {}, fx: {},
+    effectsBus: { recipes: {} },
+    triggers: { gpi: {}, rosstalk: {}, closures: {} }, talent: {} };
   if (!['lock', 'allow'].includes(show.output.strobe)) err(`output.strobe must be "lock" or "allow", got ${JSON.stringify(show.output.strobe)}`);
   if (!(show.output.rateHz > 0 && show.output.rateHz <= 44)) err(`output.rateHz must be 1..44 (sACN allows up to 44 frames a second), got ${show.output.rateHz}`);
   // Optional show meta (SETUP > SHOW). Unknown kinds stay as text so older files and hand edits still load.
@@ -209,8 +214,22 @@ export function compileShow(raw) {
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
     // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
-    const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
-    if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+    // Optional trim (head height in ft) and aim (plan degrees) feed the plain /viewer floor view; intensity trim stays on f.trim.
+    let map = null;
+    if (f.map != null) {
+      if (!isObj(f.map) || !num(f.map.x) || !num(f.map.y)) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+      else {
+        map = { x: f.map.x, y: f.map.y };
+        if (f.map.trim != null) {
+          if (!num(f.map.trim) || !(f.map.trim > 0 && f.map.trim < 200)) err(`Fixture ${id}: map.trim is head height in ft (0..200)`);
+          else map.trim = f.map.trim;
+        }
+        if (f.map.aim != null) {
+          if (!num(f.map.aim) || !Number.isFinite(f.map.aim)) err(`Fixture ${id}: map.aim is plan degrees`);
+          else map.aim = f.map.aim;
+        }
+      }
+    }
     const curve = curveProblem(f.curve);
     if (curve) err(`Fixture ${id}: curve ${curve}`);
     show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim,
@@ -427,6 +446,22 @@ export function compileShow(raw) {
     if (fx) show.fx[id] = { ...fx, number: libraryNumber(X, `FX ${id}`) };
   });
   dupes(Object.values(show.fx), X => X.space, 'FX number');
+
+  // Live effects bus recipes (SPEC 2026-12-10): templates only; live instances are runtime.
+  const busRaw = raw.effectsBus;
+  if (busRaw != null) {
+    if (!isObj(busRaw)) err('"effectsBus" must be an object');
+    else if (busRaw.recipes != null && !isObj(busRaw.recipes)) err('"effectsBus.recipes" must be an object');
+    else {
+      const fxCtx = { show, err, warn, targetFixtures, compileSet: (set, space, where) => compileSet(set, space, where, null, true), checkValue };
+      for (const [id, R] of Object.entries(busRaw.recipes || {})) {
+        if (id.startsWith('_')) continue;
+        if (!ID.test(id)) { err(`Bus recipe id "${id}" is not a plain name`); continue; }
+        const recipe = compileRecipe(id, R, fxCtx);
+        if (recipe) show.effectsBus.recipes[id] = recipe;
+      }
+    }
+  }
 
   const t = raw.triggers ?? {};
   if (!isObj(t)) err('"triggers" must be an object');

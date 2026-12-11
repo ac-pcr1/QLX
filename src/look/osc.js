@@ -4,6 +4,7 @@
 //   /qlx/cmd  "interview" "GM 50"        the same, in that space
 //   /qlx/cmd/edit ...                    typed into the PROGRAMMER instead
 //   /qlx/fire "day"   /qlx/overlay "goal" 1|0   /qlx/fx "win" 1|0   /qlx/release "interview"|"all"
+//   /qlx/bus "cyc-pulse" 1|0   /qlx/fxgm "interview" 50   /qlx/busoff "interview"|"all"
 //   /qlx/back "interview"   /qlx/safe "interview" 1|0   /qlx/gm "interview" 50   /qlx/onair "interview" 1|0
 // A bundle is unpacked and each message run in order. Pure JavaScript: Buffer only (Node's global).
 
@@ -80,6 +81,9 @@ export function oscRequest(msg) {
     case 'fire': return s0 ? { cmd: { op: 'fire', look: s0, ...(a[1] != null ? { fade: +a[1] } : {}) } } : { error: 'WHICH LOOK?' };
     case 'overlay': return s0 ? { cmd: { op: 'overlay', overlay: s0, on: truthy(a[1]) } } : { error: 'WHICH OVERLAY?' };
     case 'fx': return s0 ? { cmd: { op: 'fx', fx: s0, on: truthy(a[1]) } } : { error: 'WHICH FX?' };
+    case 'bus': return s0 ? { cmd: { op: 'bus', recipe: s0, on: truthy(a[1]) } } : { error: 'WHICH BUS RECIPE?' };
+    case 'busoff': return { cmd: { op: 'bus', space: s0 || 'all', recipe: 'all', on: false } };
+    case 'fxgm': return a.length >= 2 ? { cmd: { op: 'fxgm', space: s0, level: +a[1] } } : { error: 'FXGM NEEDS SPACE AND LEVEL' };
     case 'release': return { cmd: { op: 'release', space: s0 || 'all' } };
     case 'back': return { cmd: { op: 'back', space: s0 || 'all' } };
     case 'safe': return { cmd: { op: 'panic', space: s0 || 'all', on: truthy(a[1]) } };
