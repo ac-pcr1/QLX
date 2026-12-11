@@ -1,4 +1,4 @@
-; QLX Windows installer — wraps the SEA single-file look server.
+; QLX Windows installer — SEA engine + optional native desktop shell (Tauri).
 ; Built by: node tools/installer/windows/build.mjs
 ; Requires Inno Setup 6 (ISCC.exe).
 
@@ -11,11 +11,18 @@
 #ifndef QlxOutDir
   #define QlxOutDir "..\..\..\dist"
 #endif
+#ifndef QlxShellExe
+  #define QlxShellExe "UNUSED"
+#endif
+#ifndef QlxHasShell
+  #define QlxHasShell "0"
+#endif
 
 #define MyAppName "QLX"
 #define MyAppPublisher "QLX"
 #define MyAppURL "https://github.com/ac-pcr1/QLX"
 #define MyAppExeName "QLX.exe"
+#define MyEngineExeName "qlx-engine.exe"
 
 [Setup]
 AppId={{A8F3C2E1-5B6D-4A91-9E2F-7C4D1B0A8E33}
@@ -37,7 +44,6 @@ SetupIconFile=
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; Per-user install avoids mixing admin Setup with {userstartup}.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
@@ -55,14 +61,18 @@ Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription
 Name: "startup"; Description: "Start QLX when I sign in to Windows"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]
-; SEA binary renamed to a stable QLX.exe so shortcuts survive version bumps.
+#if QlxHasShell == "1"
+Source: "{#QlxShellExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "{#QlxSourceExe}"; DestDir: "{app}"; DestName: "{#MyEngineExeName}"; Flags: ignoreversion
+#else
 Source: "{#QlxSourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Parameters: "--no-open"; Tasks: startup
+Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startup
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch QLX now"; Flags: nowait postinstall skipifsilent
