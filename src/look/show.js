@@ -15,6 +15,7 @@
 //                                  "home": { <target>: { <param>: value } }, "safe": { <target>: {...} } } },
 //     "profiles": { "<id>": { "name", "modes": { "<mode>": { ... see profile.js } } } },
 //     "fixtures": { "<id>": { "label", "profile", "mode", "space", "universe", "address", "also": ["1/101"], "trim": { "intensity": 90 },
+//                             "map": { "x", "y", "trim?", "aim?" } (plan %; optional head height ft + aim ° for /viewer),
 //                             "curve": "linear"|"s"|"square"|"log" or [[in, out], ...] 0..100 (custom) } },
 //     "groups":   { "<id>": { "name", "members": ["<fixture or group id>", ...] } },
 //     "presets":  { "<id>": { "name", "profiles": { "<profile id>": { <param>: number } },
@@ -209,8 +210,22 @@ export function compileShow(raw) {
     for (const [p, v] of Object.entries(f.trim || {})) { if (num(v)) trim[p] = v; else err(`Fixture ${id}: trim ${p} must be a number`); }
     if (trim.intensity != null && !(trim.intensity >= 0 && trim.intensity <= 100)) err(`Fixture ${id}: trim intensity is a scale 0..100 %`);
     // map: where the fixture sits on the stage map (x, y in % of the space's plan). Optional; the web UI lays out the rest.
-    const map = isObj(f.map) && num(f.map.x) && num(f.map.y) ? { x: f.map.x, y: f.map.y } : null;
-    if (f.map != null && !map) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+    // Optional trim (head height in ft) and aim (plan degrees) feed the plain /viewer floor view; intensity trim stays on f.trim.
+    let map = null;
+    if (f.map != null) {
+      if (!isObj(f.map) || !num(f.map.x) || !num(f.map.y)) err(`Fixture ${id}: map must be { x, y } in % of the plan`);
+      else {
+        map = { x: f.map.x, y: f.map.y };
+        if (f.map.trim != null) {
+          if (!num(f.map.trim) || !(f.map.trim > 0 && f.map.trim < 200)) err(`Fixture ${id}: map.trim is head height in ft (0..200)`);
+          else map.trim = f.map.trim;
+        }
+        if (f.map.aim != null) {
+          if (!num(f.map.aim) || !Number.isFinite(f.map.aim)) err(`Fixture ${id}: map.aim is plan degrees`);
+          else map.aim = f.map.aim;
+        }
+      }
+    }
     const curve = curveProblem(f.curve);
     if (curve) err(`Fixture ${id}: curve ${curve}`);
     show.fixtures[id] = { id, label: f.label || id, profile: f.profile, space: f.space, universe: u, address: a, also: patches.slice(1).map(P => ({ universe: P.universe, address: P.address })), mode, params: modeParams(mode), trim,

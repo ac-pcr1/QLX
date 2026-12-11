@@ -58,7 +58,7 @@ export function rigFromKgo3d({ labels, fixtures }) {
   // footprint (12 ft round the fixtures, floor to just over the steel) so the roof and the other rooms drop away.
   const P = Object.values(out).map(f => f.pos);
   const clip = P.length ? { min: [Math.min(...P.map(q => q[0])) - 12, -2, Math.min(...P.map(q => q[2])) - 12].map(r2), max: [Math.max(...P.map(q => q[0])) + 12, Math.max(...P.map(q => q[1])) + 12, Math.max(...P.map(q => q[2])) + 12].map(r2) } : null;
-  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft',
+  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft', station: 'kgo',
     show: ['Studio1_', 'SET_', 'F1_slab', 'F1_studio_walls', 'F1_walls', 'F1_glazing', 'F1_door', 'Columns'],
     hide: ['SET_fixtures', 'SET_greenscreen', 'SET_proposal_talent_prep', 'SET_proposal_prep_shelf', 'SET_proposal_prep_table', 'SET_proposal_prep_mirror', 'SET_proposal_prep_bulbs', 'SET_proposal_prep_chairs'],
     // HUD toggles, and what X-RAY makes see-through (walls and scenery; the floor and desks stay solid so the light on them shows).

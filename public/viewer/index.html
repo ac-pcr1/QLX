@@ -16,9 +16,18 @@
   <div class="row"><select id="space" aria-label="Space"></select>
     <div class="seg" id="src"><button data-v="live" title="What goes out">LIVE</button><button data-v="stage" title="With the programmer">STAGE</button></div></div>
   <div class="row"><button id="beams" title="Beams (B)">BEAMS</button><button id="pools" title="Fixtures light the set (L)">LIGHT</button><button id="frame" title="Frame the rig (F)">FRAME</button></div>
+  <div class="row" id="viewmode" hidden>
+    <div class="seg" id="mode"><button data-v="pack" title="Studio pack">PACK</button><button data-v="plain" title="Show map floor/grid (M)">PLAIN</button></div>
+  </div>
   <div class="row" id="layers" hidden><button id="xray" title="See through the set walls (X)">X-RAY</button></div>
   <label class="row">AMB <input type="range" id="amb" min="0" max="100" value="35"></label>
   <label class="row">EXP <input type="range" id="exp" min="0" max="100" value="50" title="Exposure"></label>
+  <div id="edit" class="edit" hidden>
+    <div class="row dim" id="editid">—</div>
+    <label class="row">TRIM <input type="number" id="trim" min="1" max="199" step="0.1" title="Head height in feet"> FT</label>
+    <label class="row">AIM <input type="number" id="aim" step="1" title="Plan aim in degrees"> °</label>
+    <div class="row"><button id="savepos" title="Save trim/aim to the show map (Setup)">SAVE</button><span id="editsay" class="dim"></span></div>
+  </div>
   <div id="info" class="m dim"></div>
   <div class="row links"><a href="/sacn">SACN</a><a href="/status">STATUS</a><a href="/">PANEL</a></div>
 </div>

@@ -207,9 +207,12 @@ export async function startLookServer(opts = {}) {
   out?.start();
   // Studio viewer: an optional add-on. Nothing in the engine or the panel depends on it; it is a page that reads the
   // same level feed as any client. Off with --no-viewer, or when public/viewer is not installed (a build without it).
-  // Viewer pack (its 3D model and rig positions): --viewer-pack=dir, QLX_VIEWER_PACK, or ~/QLX/viewer.
+  // Viewer pack: --viewer-pack=dir, QLX_VIEWER_PACK, <--data>/viewer, ~/QLX/viewer/<station>, or ~/QLX/viewer.
+  // Packs may stamp station / showName so e.g. the KGO Studio pack only applies on the KGO station.
   const viewerOn = opts.viewer !== false && fs.existsSync(path.join(PUBLIC, 'viewer', 'index.html'));
-  const packDir = viewerOn ? viewerPackDir(opts) : null;
+  const packCtx = () => ({ station, showName: engine.show?.name });
+  const resolvePackDir = () => (viewerOn ? viewerPackDir({ ...opts, station }, packCtx()) : null);
+  let packDir = resolvePackDir();
   const tsl = opts.tsl === false ? null : new TslOut();
   let tslForce = 0;
   const tslTargets = () => {
@@ -388,6 +391,7 @@ export async function startLookServer(opts = {}) {
   };
   function showChanged() {
     showSeq++; summaryCache = null;
+    packDir = resolvePackDir();
     if (out) out.show = engine.show;
     if (mon) for (const u of showUniverses()) mon.watch(u);
     hub?.broadcast({ type: 'show', show: summary() });
@@ -921,7 +925,38 @@ export async function startLookServer(opts = {}) {
       if (mon.watched.size >= 64 && !mon.watched.has(u)) return { ok: false, message: 'WATCH LIMIT 64 UNIVERSES' };
       return mon.watch(u) ? { ok: true } : { ok: false, message: 'UNIVERSE 1-63999' };
     },
-    'GET /api/viewer': () => (viewerOn ? { ok: true, pack: viewerPackInfo(packDir) } : { ok: false, message: 'VIEWER OFF' }),
+    'GET /api/viewer': () => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      packDir = resolvePackDir();
+      return { ok: true, pack: viewerPackInfo(packDir), station: station != null ? String(station) : null, plain: true };
+    },
+    // STAGE plan placement on the show file: map { x, y } plus optional trim (ft, head height) and aim (degrees).
+    // Setup PIN required. 3D drag in the viewer is deferred; this is the supported edit path.
+    'POST /api/viewer/map': (q, b, req) => {
+      if (!viewerOn) return { ok: false, message: 'VIEWER OFF' };
+      if (!isSetup(req, true)) return { ok: false, setup: false, message: 'SETUP PIN' };
+      const maps = b?.fixtures && typeof b.fixtures === 'object' && !Array.isArray(b.fixtures) ? b.fixtures
+        : (b?.id != null && b.map ? { [b.id]: b.map } : null);
+      if (!maps || !Object.keys(maps).length) return { ok: false, message: 'fixtures: { <id>: { x, y, trim?, aim? } }' };
+      const doc = structuredClone(engine.doc);
+      for (const [id, raw] of Object.entries(maps)) {
+        if (!doc.fixtures?.[id]) return { ok: false, message: `NO FIXTURE ${String(id).toUpperCase()}` };
+        if (raw == null) { delete doc.fixtures[id].map; continue; }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: `FIXTURE ${String(id).toUpperCase()}: map must be { x, y, trim?, aim? }` };
+        const cur = doc.fixtures[id].map || {};
+        doc.fixtures[id].map = {
+          x: raw.x != null ? raw.x : cur.x,
+          y: raw.y != null ? raw.y : cur.y,
+          ...(raw.trim != null || cur.trim != null ? { trim: raw.trim != null ? raw.trim : cur.trim } : {}),
+          ...(raw.aim != null || cur.aim != null ? { aim: raw.aim != null ? raw.aim : cur.aim } : {}),
+        };
+        if (raw.trim === null) delete doc.fixtures[id].map.trim;
+        if (raw.aim === null) delete doc.fixtures[id].map.aim;
+      }
+      const r = engine.replaceDoc(doc, 'VIEWER MAP', { keepUndo: true });
+      if (!r.ok) return r;
+      return { ok: true, message: r.message || 'MAP SAVED', fixtures: Object.fromEntries(Object.keys(maps).map(id => [id, engine.show.fixtures[id]?.map || null])) };
+    },
     'POST /api/about/check': async () => { await updates.check(); return { ok: true, ...about() }; },
     'GET /api/setup/whoami': (q, b, req) => ({ setup: isSetup(req), pinSet: pinSet() }),
     'POST /api/setup/unlock': (q, b, req) => {
@@ -1136,7 +1171,7 @@ export async function startLookServer(opts = {}) {
   });
   log(`QLX look server ${VERSION}: ${engine.show.name} on http://localhost:${port}/${secure ? ` and https://localhost:${secure.address().port}/` : ''}`);
   log(`  RossTalk TCP ${rtPort || 'off'}, closures UDP ${ccPort || 'off'}, OSC UDP ${oscPort || 'off'}, sACN ${out ? 'on' : 'off'}, sACN monitor ${mon ? 'on' : 'off'}, TSL ${tsl ? 'on' : 'off'}`);
-  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig drawn from the show'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
+  log(viewerOn ? `  Viewer /viewer (pack: ${packDir || 'none, rig from show map · plain toggle in HUD'}), sACN view /sacn` : '  Viewer off, sACN view /sacn');
   return { server, secure, httpsPort: secure?.address()?.port ?? null, engine, port, close, reload, handleOsc, remoteLine };
 }
 
