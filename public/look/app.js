@@ -298,6 +298,7 @@
     const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel', mode: Q.mode, space: Q.space });
     if (k) mark(k, r.ok === false ? 'bad' : 'sent', r.ok === false ? 1200 : 600);
     if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
+    if (r.ok) flushRemount();
     return r;
   };
 
@@ -448,7 +449,7 @@
     const ph = $('#phspace');
     if (ph && ph.value !== next) ph.value = next;
     if (sync) Q.syncBar({ space: next });
-    Q.render(true);
+    remount();
     if (announce && changed) Q.feedback(`HOME SPACE · ${Q.spaceOf()?.name || next}`);
   };
   Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
@@ -614,6 +615,88 @@
     d.onclose = () => { res(d.returnValue === 'ok' ? inp.value.trim() : null); d.remove(); };
     document.body.append(d); d.showModal(); inp.focus(); inp.select();
   });
+  // A question with several answers: options [{ id, label, cls? }], resolves to the id picked (Escape gives the first).
+  Q.choose = (text, options) => new Promise(res => {
+    const d = h('dialog', {}, h('div', { class: 'm' }, text),
+      h('menu', {}, options.map(o => h('button', { class: o.cls || '', onclick: () => d.close(o.id) }, o.label))));
+    d.onclose = () => { res(options.some(o => o.id === d.returnValue) ? d.returnValue : options[0].id); d.remove(); };
+    document.body.append(d); d.showModal(); d.querySelector('button.on')?.focus();
+  });
+
+  // ---- Unsaved changes (AC, Dec 10) ----
+  // A Setup editor registers its form with Q.watchForm. While it differs from what it last saved, its pinned action
+  // bar turns amber with UNSAVED CHANGES (ALL CHANGES SAVED once it matches). Leaving the page, changing mode or
+  // picking another item (Q.leaving) asks SAVE / DISCARD / KEEP EDITING; a reload or tab close gets the browser's own
+  // warning. A show change or a reconnect does not redraw a page with unsaved edits: that waits until they are saved
+  // or discarded.
+  const guards = new Map();      // id -> guard
+  let heldRemount = false;
+  const formState = scope => JSON.stringify([...scope.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'file' && el.type !== 'search' && !el.closest('[data-nosave]'))
+    .map(el => (el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value)));
+  Q.unsaved = () => {
+    for (const [id, g] of guards) if (g.seen && !g.scope.isConnected) guards.delete(id);
+    return [...guards.values()].filter(g => g.dirty());
+  };
+  function flushRemount() {
+    requestAnimationFrame(() => { if (heldRemount && !Q.unsaved().length) { heldRemount = false; Q.render(true); } });
+  }
+  // Redraw the page from the show, unless an editor on it has unsaved edits.
+  function remount() {
+    if (Q.unsaved().length) { heldRemount = true; Q.render(); } else Q.render(true);
+  }
+  // opts: id (one guard per id; a redraw replaces it), label (named in the question), scope (the form's element),
+  // bar (turns amber; gets the status text unless compact), save () => result with ok, discard? (drop a kept draft),
+  // dirty? () => bool for an editor whose draft is not in its inputs (by default: any input, select or textarea in
+  // scope, except file and search inputs and anything inside [data-nosave], differs from when it was drawn).
+  // Wire the editor's SAVE button to the returned guard's save(), so a good save counts as the new baseline.
+  Q.watchForm = ({ id, label, scope, bar = null, compact = false, save, discard = null, dirty = null }) => {
+    const status = bar && !compact ? h('span', { class: 'savestate m' }) : null;
+    if (bar) bar.classList.add('guarded');
+    if (status) bar.append(status);
+    let base = dirty ? null : formState(scope), dropped = false;
+    const g = {
+      id, label, scope, seen: false,
+      dirty: () => !dropped && scope.isConnected && (dirty ? dirty() : formState(scope) !== base),
+      paint: () => {
+        const d = g.dirty();
+        bar?.classList.toggle('unsaved', d);
+        if (status) status.textContent = d ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED';
+      },
+      rebase: () => { if (!dirty) base = formState(scope); g.paint(); flushRemount(); },
+      save: async () => { const r = await save(); if (r?.ok) g.rebase(); else g.paint(); return r; },
+      discard: () => { dropped = true; discard?.(); g.paint(); heldRemount = true; flushRemount(); },
+    };
+    guards.set(id, g);
+    scope.addEventListener('input', g.paint);
+    scope.addEventListener('change', g.paint);
+    scope.addEventListener('click', () => setTimeout(g.paint));
+    requestAnimationFrame(() => { g.seen = true; g.paint(); });
+    g.paint();
+    return g;
+  };
+  // Ask about every editor with unsaved edits. Resolves true to go on (saved or discarded), false to stay.
+  Q.resolveUnsaved = async () => {
+    const list = Q.unsaved();
+    if (!list.length) return true;
+    const what = list.map(g => g.label).join(' · ');
+    const a = await Q.choose(`Unsaved changes: ${what}. Save them before you go?`, [
+      { id: 'keep', label: 'KEEP EDITING' },
+      { id: 'discard', label: 'DISCARD', cls: 'danger' },
+      { id: 'save', label: list.length > 1 ? 'SAVE ALL' : 'SAVE', cls: 'on' }]);
+    if (a === 'save') {
+      for (const g of list) { const r = await g.save(); if (!r?.ok) { Q.feedback(`UNSAVED · ${g.label} NOT SAVED`, true); return false; } }
+      return true;
+    }
+    if (a === 'discard') { for (const g of list) g.discard(); Q.feedback(`UNSAVED · ${what} DISCARDED`); flushRemount(); return true; }
+    return false;
+  };
+  // Run fn (a page change, another item picked) once unsaved edits are saved or discarded; not at all on KEEP EDITING.
+  Q.leaving = fn => {
+    if (!Q.unsaved().length) return fn();
+    Q.resolveUnsaved().then(ok => { if (ok) fn(); });
+  };
+  addEventListener('beforeunload', e => { if (Q.unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
   // Demo shows (examples/): a list to open as a copy. On a first start (no show given, nothing in it yet) the same
   // dialog also offers an empty show, named here; the Setup PIN is not asked then.
   Q.demos = async (first = false) => {
@@ -639,7 +722,7 @@
         r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
       first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
         h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE'),
-        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(() => { Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
+        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(ok => { if (!ok) return; Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
@@ -707,7 +790,7 @@
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
-      else if (m.type === 'show') { setShow(m.show); Q.doc = null; Q.render(true); }
+      else if (m.type === 'show') { setShow(m.show); Q.doc = null; remount(); }
       else if (m.type === 'settings') {
         Q.appSettings = { ...Q.appSettings, ...m.settings };
         Q.applyCmdChipStyle(); document.dispatchEvent(new Event('qlx-cmdchips')); Q.render();
@@ -728,7 +811,9 @@
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     Q.spaceCommitted = Q.space;
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
-    built = false; Q.syncBar(); Q.render(true);
+    Q.doc = null;
+    if (Q.unsaved().length) { Q.syncBar(); remount(); }
+    else { built = false; Q.syncBar(); Q.render(true); }
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
   }
   // The show document (setup pages and field forms); fetched when a page needs it, dropped on every show change.
@@ -738,13 +823,20 @@
   Q.setMode = async mode => {
     const changed = Q.mode !== mode;
     const page = pageFor(mode);
-    if (!changed && Q.page === page) return;
+    if (!changed && Q.page === page) return true;
+    if (!await Q.resolveUnsaved()) { Q.syncBar(); Q.render(); return false; }
     Q.mode = mode; session.set('qlx.mode', mode);
     Q.page = page;
     built = false; Q.syncBar(); Q.render(true);
     Q.feedback(changed ? `MODE · ${mode}` : `VIEW · ${page}`);
+    return true;
   };
   Q.go = id => {
+    const changed = Q.page !== id;
+    if (!changed) return remount();
+    Q.leaving(() => goTo(id));
+  };
+  const goTo = id => {
     const changed = Q.page !== id;
     Q.page = id;
     if (isModePage(Q.mode, id)) session.set(`qlx.page.${Q.mode}`, id);
@@ -777,6 +869,7 @@
   Q.full = store.get('qlx.full') === '1';
   Q.setFull = on => {
     if (Q.full === !!on) return;
+    if (on && Q.unsaved().length) return void Q.resolveUnsaved().then(ok => { if (ok) Q.setFull(true); });
     Q.full = !!on; store.set('qlx.full', Q.full ? '1' : '0');
     if (Q.full) { if (Q.mode !== 'run') { Q.mode = 'run'; session.set('qlx.mode', 'run'); built = false; } Q.page = 'playback'; session.set('qlx.page.run', 'playback'); document.documentElement.requestFullscreen?.().catch(() => {}); }
     else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -997,7 +1090,7 @@
       safe.length ? `WORK ${safe.join(' ')}` : '— WORK');
     const progSlot = progFix
       ? h('span', { class: 'stat-slot on progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
-        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
+        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit' && !await Q.setMode('edit')) return; Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
         h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×'))
       : h('span', { class: 'stat-slot ghost', title: 'Programmer empty' }, '— PROG');
     const manSlot = h('span', { class: 'stat-slot' + (man ? ' on chipm' : ' ghost') }, man ? `M ${man}` : '— M');
@@ -1441,7 +1534,7 @@
           ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
         ]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
+          h('button', { onclick: async () => { if (Q.mode !== 'edit' && !await Q.setMode('edit')) return; Q.go('talent'); } }, 'EDIT · TALENT')));
     },
   });
 
