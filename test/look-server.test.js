@@ -266,6 +266,10 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /Q\.postSelection = [\s\S]*?Q\.cmdEngaged = false;/, 'a tile click focuses the line without engaging it');
   const editJs = (await get('/look/edit.js')).body;
   assert.match(editJs, /Q\.levelNudge = n =>/, 'the programmer nudges the selected level');
+  const appJs = (await get('/look/app.js')).body;
+  for (const [, method] of appJs.matchAll(/Q\.pages\.library\?\.(\w+)\(/g)) {
+    assert.match(editJs, new RegExp(`^    (async )?${method}\\(`, 'm'), `the library page has ${method}(), which app.js calls`);
+  }
   const gridJs = (await get('/look/channel-grid.js')).body;
   assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
