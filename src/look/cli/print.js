@@ -95,6 +95,12 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'onair': return `${pre}ONAIR${all}${cmd.on ? '' : ' OFF'}`;
     case 'gm': return `${pre}GM${all} ${cmd.level === 100 ? 'FULL' : fmt(cmd.level)}${cmd.time != null ? ` TIME ${fmt(cmd.time)}` : ''}`;
+    case 'talent': {
+      const cli = s => String(s ?? '').replace(/[^a-zA-Z0-9]+/g, '').toUpperCase();
+      const pos = show.spaces?.[sp]?.talentPositions?.[cmd.position];
+      const who = cmd.person == null || String(cmd.person).toUpperCase() === 'NONE' ? 'NONE' : cli(show.talent?.[cmd.person]?.short || show.talent?.[cmd.person]?.name || cmd.person);
+      return `${pre}TALENT ${cli(pos?.name || cmd.position)} ${who}`;
+    }
     case 'set': {
       const parts = [printTargets(show, cmd.targets)];
       const vals = Object.entries(cmd.values || {}).sort(([a], [b]) => (a === 'intensity' ? -1 : b === 'intensity' ? 1 : 0));
@@ -107,10 +113,11 @@ export function printCommand(show, cmd, ctx = {}) {
       return pre + layerWord(cmd.layer, ctx) + parts.join(' ');
     }
     case 'clear':
-      if (cmd.targets?.length) return `${pre}${layerWord(cmd.layer, ctx)}${printTargets(show, cmd.targets)} AT`;
+      if (cmd.targets?.length) return `${pre}${layerWord(cmd.layer, ctx)}${printTargets(show, cmd.targets)} AT${cmd.time != null ? ` TIME ${timeText(cmd.time)}` : ''}`;
       return `${pre}CLEAR${cmd.layer === layerOf(ctx) ? '' : ` ${cmd.layer.toUpperCase()}`}`;
     case 'record': {
       const sel = cmd.targets?.length ? `${printTargets(show, cmd.targets)} ` : '';
+      if (cmd.kind === 'safe') return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} SAFE${cmd.replace ? ' REPLACE' : ''}`;
       const mods = [cmd.type ? cmd.type.toUpperCase() : '', cmd.param ? cmd.param.toUpperCase() : '', cmd.replace ? 'REPLACE' : '', cmd.stage ? 'STAGE' : '', cmd.presets === 'preset' ? 'PALETTE' : cmd.presets === 'look' ? 'ONLY' : ''].filter(Boolean);
       return `${pre}${sel}${cmd.mode === 'update' ? 'UPDATE' : 'RECORD'} ${objectText(show, cmd.kind, cmd.id, cmd)}${mods.length ? ` ${mods.join(' ')}` : ''}${cmd.name ? ` LABEL ${cmd.name}` : ''}`;
     }
@@ -130,6 +137,7 @@ export function printCommand(show, cmd, ctx = {}) {
     case 'redo': return 'REDO';
     case 'label': return `LABEL ${objectText(show, cmd.kind, cmd.id)} ${cmd.name}`;
     // Setup edits (CONFIG, TRIGGERS, PATCH, KIOSKS pages): what changed, not the command's JSON.
+    case 'place': { const n = Object.keys(cmd.positions || {}).length; return `PLACE ${n} FIXTURE${n === 1 ? '' : 'S'}`; }
     case 'config': return `SETUP ${String(cmd.section).toUpperCase()}${cmd.key != null ? ` ${[cmd.key].flat().join(' ').toUpperCase()}` : ''}${cmd.value === null ? ' DELETE' : ''}`;
     case 'fields': return `${objectText(show, cmd.kind, cmd.id)} ${cmd.kind === 'fx' ? fxFieldsText(show, cmd.set) : fieldsText(cmd.set)}`.trim();
   }

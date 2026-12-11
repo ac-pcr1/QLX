@@ -31,7 +31,7 @@
     if (!id) return;
     if (runDeck !== id) { runDeck = id; runPage = 0; Q.store.set('qlx.deck', id); }
     if (go) {
-      if (Q.mode !== 'run') Q.setMode('run').then(() => Q.go('deck'));
+      if (Q.mode !== 'run') Q.setMode('run').then(ok => { if (ok) Q.go('deck'); });
       else Q.go('deck');
     }
     Q.render(true);
@@ -105,8 +105,8 @@
       };
       const list = h('table', { class: 't' }, h('tr', {}, ['DECK', 'MODEL', 'PAGES'].map(x => h('th', {}, x))),
         Object.entries(decks).map(([id, d]) => h('tr', { class: 'rowtap' + (id === sDeck ? ' sel' : ''), onclick: () => {
-          if (sDeck !== id || sPage !== 0 || sKey != null) Q.feedback(`DECK EDITOR · ${d.name || id}`);
-          sDeck = id; sPage = 0; sKey = null; redraw();
+          if (id === sDeck) { if (sPage !== 0 || sKey != null) { sPage = 0; sKey = null; redraw(); } return; }
+          Q.leaving(() => { Q.feedback(`DECK EDITOR · ${d.name || id}`); sDeck = id; sPage = 0; sKey = null; redraw(); });
         } },
           h('td', { class: 'rowname' }, U(d.name || id)), h('td', { class: 'dim' }, U(L.MODELS[d.model]?.name || d.model)), h('td', { class: 'dim' }, String((d.pages || []).length)))),
         Object.keys(decks).length ? null : h('tr', {}, h('td', { colspan: 3, class: 'dim m' }, 'NO DECKS YET')));
@@ -168,8 +168,13 @@
           d.dials ||= []; d.dials[i] = e.target.value || null; draftChange(`DIAL ${i + 1} · ${doc.spaces?.[d.dials[i]]?.name || 'NOT USED'}`);
         } },
           h('option', { value: '' }, 'NOT USED'), spaces.map(([sid, S]) => h('option', { value: sid, selected: d.dials?.[i] === sid }, `${U(S.name || sid)} LOOKS`)))) : [];
+        const did = sDeck;
+        const bar = h('div', { class: 'row actbar' },
+          h('button', { class: 'on', disabled: !dirty, onclick: () => guard.save() }, 'SAVE'),
+          h('button', { disabled: !dirty, onclick: () => { delete drafts[did]; sKey = null; Q.feedback('DECK DRAFT · CHANGES DISCARDED'); redraw(); } }, 'UNDO CHANGES'),
+          h('span', { class: 'dim m' }, 'COMPANION MAP AND RUN > DECK USE THE SAVED LAYOUT'));
         editor = h('div', { class: 'panel dedit' },
-          h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `DECK · ${U(d.name || sDeck)}`), h('span', { class: 'count' }, dirty ? 'NOT SAVED' : 'SAVED'), h('span', { class: 'tbsp' }),
+          h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `DECK · ${U(d.name || sDeck)}`), h('span', { class: 'count' + (dirty ? ' warn' : '') }, dirty ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED'), h('span', { class: 'tbsp' }),
             h('a', { class: 'btn', href: `/api/deck/companion?deck=${encodeURIComponent(sDeck)}`, title: 'Per key: the GET Companion sends and the variable that lights it (as saved)' }, 'COMPANION MAP'),
             Q.more(d.name || sDeck, [{ label: 'DELETE DECK…', danger: true, run: async () => {
               if (!await Q.confirm(`Delete deck ${U(d.name || sDeck)}? Companion keys pointing at it stop working.`, 'DELETE', true)) return;
@@ -208,14 +213,15 @@
                 d.pages = L.autoFill(show, autoSp.value, d.model); sPage = 0; sKey = null; draftChange('AUTO FILL');
               } }, 'AUTO FILL')),
               M.dials ? h('div', {}, h('div', { class: 'hd', style: { marginTop: '10px' } }, 'DIALS: TURN = SELECT LOOK, PUSH = TAKE'), ...dialSel.map((s, i) => h('div', { class: 'row' }, h('span', { class: 'k' }, `DIAL ${i + 1}`), s))) : null)),
-          h('div', { class: 'row actbar' },
-            h('button', { class: 'on', disabled: !dirty, onclick: async () => { const r = await save(sDeck, d, `DECK ${U(sDeck)}`); if (r.ok) { delete drafts[sDeck]; Q.doc = null; redraw(); } } }, 'SAVE'),
-            h('button', { disabled: !dirty, onclick: () => { delete drafts[sDeck]; sKey = null; Q.feedback('DECK DRAFT · CHANGES DISCARDED'); redraw(); } }, 'UNDO CHANGES'),
-            h('span', { class: 'dim m' }, 'COMPANION MAP AND RUN > DECK USE THE SAVED LAYOUT')));
+          bar);
+        const guard = Q.watchForm({ id: 'deck', label: `DECK ${U(d.name || did)}`, scope: editor, bar,
+          dirty: () => !!drafts[did] && JSON.stringify(drafts[did]) !== JSON.stringify(decks[did]),
+          save: async () => { const r = await save(did, drafts[did], `DECK ${U(did)}`); if (r.ok) { delete drafts[did]; Q.doc = null; redraw(); } return r; },
+          discard: () => { delete drafts[did]; } });
       }
       root.append(h('div', { class: 'pad' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DECKS'), h('span', { class: 'count' }, `${Object.keys(decks).length} DECK${Object.keys(decks).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
-          h('button', { class: 'act', title: 'Stream Deck layout: model, pages, key actions', onclick: newDeck }, 'NEW DECK…')),
+          h('button', { class: 'act', title: 'Stream Deck layout: model, pages, key actions', onclick: () => Q.leaving(newDeck) }, 'NEW DECK…')),
         h('div', { class: 'deckpage' }, h('div', { class: 'panel' }, list), editor)));
     },
   });

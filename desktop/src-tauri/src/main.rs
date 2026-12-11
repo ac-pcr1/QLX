@@ -10,13 +10,54 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::{DownloadEvent, NewWindowResponse};
+use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 
 struct EngineState(Mutex<Option<Child>>);
 
 const DEFAULT_PORT: u16 = 8080;
 const HTTPS_PORT: u16 = 8443;
 const SHELL_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAIN_WINDOW: &str = "main";
+// Only web links leave the app; file:, javascript: and the like are dropped.
+const BROWSER_SCHEMES: [&str; 2] = ["http", "https"];
+
+// The webview drops target="_blank" links (Help > PRINT CHEAT SHEET) unless the shell handles them.
+fn open_in_browser(url: &url::Url) {
+  if !BROWSER_SCHEMES.contains(&url.scheme()) {
+    return;
+  }
+  #[cfg(target_os = "windows")]
+  let result = Command::new("explorer").arg(url.as_str()).spawn();
+  #[cfg(target_os = "macos")]
+  let result = Command::new("open").arg(url.as_str()).spawn();
+  #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+  let result = Command::new("xdg-open").arg(url.as_str()).spawn();
+  if let Err(e) = result {
+    eprintln!("QLX: could not open {url} in the browser: {e}");
+  }
+}
+
+// A finished download (CSV, JSON export) is shown selected in Explorer / Finder.
+fn reveal_in_file_manager(path: &Path) {
+  #[cfg(target_os = "windows")]
+  let result = {
+    use std::os::windows::process::CommandExt;
+    Command::new("explorer")
+      .raw_arg(format!("/select,\"{}\"", path.display()))
+      .spawn()
+  };
+  #[cfg(target_os = "macos")]
+  let result = Command::new("open").arg("-R").arg(path).spawn();
+  #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+  let result = match path.parent() {
+    Some(dir) => Command::new("xdg-open").arg(dir).spawn(),
+    None => return,
+  };
+  if let Err(e) = result {
+    eprintln!("QLX: could not show {}: {e}", path.display());
+  }
+}
 
 fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
   let mut out = Vec::new();
@@ -174,16 +215,40 @@ fn main() {
         }
       }
 
-      let url = format!("http://127.0.0.1:{port}/");
-      // Replace the boot window content by navigating the main webview.
-      if let Some(win) = handle.get_webview_window("main") {
-        let _ = win.navigate(url.parse().map_err(|e: url::ParseError| e.to_string())?);
-      } else {
-        WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-          .title("QLX")
-          .inner_size(1440.0, 900.0)
-          .build()?;
-      }
+      let url: url::Url = format!("http://127.0.0.1:{port}/").parse()?;
+      // The main window is "create": false in tauri.conf.json so the link and download handlers can be attached here.
+      let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN_WINDOW)
+        .ok_or("tauri.conf.json has no main window")?
+        .clone();
+      let downloads_dir = app.path().download_dir().ok();
+      let win = WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(|target, _features| {
+          open_in_browser(&target);
+          NewWindowResponse::Deny
+        })
+        .on_download(move |_webview, event| {
+          match event {
+            DownloadEvent::Requested { destination, .. } => {
+              if !destination.is_absolute() {
+                if let (Some(dir), Some(name)) = (&downloads_dir, destination.file_name()) {
+                  *destination = dir.join(name);
+                }
+              }
+            }
+            DownloadEvent::Finished { path: Some(path), success: true, .. } => {
+              reveal_in_file_manager(&path);
+            }
+            _ => {}
+          }
+          true
+        })
+        .build()?;
+      win.navigate(url)?;
       Ok(())
     })
     .build(tauri::generate_context!())

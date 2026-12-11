@@ -16,11 +16,13 @@ export const TOPICS = [
   },
   {
     id: 'set', title: 'Set levels and colour', words: ['SET', 'AT', 'FULL', 'OUT', 'LEVEL', 'TIME', 'CCT', 'TINT', 'HUE', 'SAT', 'XY', 'PARAM', 'PARAMS'],
-    syntax: ['[selection] AT level | FULL | OUT', 'level: 0-100 (absolute), +n/-n (percentage points), +n%/-n% (proportional)', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
+    syntax: ['[selection] AT level | FULL | OUT', '[selection] AT [TIME t]   (no level: take it out of the layer)', 'level: 0-100 (absolute), +n/-n (percentage points), +n%/-n% (proportional)', '[selection] param value   (CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE)', '[selection] XY x y   (CIE 1931; each fixture makes the nearest it can)', '... TIME t'],
     examples: [['GROUP keys AT 70', 'keys to 70%'], ['AT +10', 'add 10 percentage points: 40% becomes 50%'],
       ['AT +10%', 'raise each fixture by 10% of its own level: 40% becomes 44%'], ['AT -10%', 'lower each fixture by 10% of its own level: 40% becomes 36%'],
       ['101 FULL', 'channel 101 to full'], ['CCT 5600', 'selection to 5600 K'],
-      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy']],
+      ['GROUP keys AT 80 CCT 3200 TIME 3', 'level and colour in 3 seconds'], ['GROUP keys XY 0.3127 0.329', 'D65 white as CIE xy'],
+      ['GROUP keys AT', 'take the keys out of the layer (Eos AT ENTER); the panel asks for Enter twice'],
+      ['GROUP keys AT TIME 3', 'the keys fade to what is underneath in 3 seconds, then leave the layer']],
     notes: 'EDIT types into the PROGRAMMER (reaches stage only while the space is off air). RUN types into MANUAL (live). Proportional intensity uses each fixture’s current level in that layer, before masters and FX; zero stays zero and results clamp to 0–100%. In Library, AT changes the programmer, not stored levels.',
   },
   {
@@ -32,10 +34,11 @@ export const TOPICS = [
   {
     id: 'record', title: 'Record and update', words: ['RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY'],
     syntax: ['RECORD LOOK name [STAGE] [REPLACE]', 'RECORD OVERLAY name | FX name [WAVE|CHASE|RANDOM] [param]', 'RECORD CP n | IP n | PR n | PALETTE name | GROUP n|name',
-      'UPDATE [object] [PALETTE | ONLY]'],
+      'UPDATE [object] [PALETTE | ONLY]', 'RECORD SAFE [REPLACE] | UPDATE SAFE'],
     examples: [['RECORD LOOK day', 'the programmer into look DAY'], ['RECORD LOOK day STAGE', 'what is on stage now, programmer included'],
       ['RECORD GROUP keys', 'the selection as group KEYS'], ['RECORD GROUP 999 LABEL Test groups', 'record and name it in one line (LABEL goes last)'], ['RECORD GROUP 1!', 'replace group 1 without asking'], ['UPDATE', 'the open look from the programmer'],
-      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection']],
+      ['UPDATE!', 'over a palette: change the palette without asking'], ['RECORD FX pulse WAVE', 'an intensity wave on the selection'],
+      ['RECORD SAFE', 'the programmer as this space\'s work lights (WORK LIGHTS button)'], ['UPDATE SAFE', 'add the programmer to the work lights']],
     notes: 'Looks, overlays and FX recorded by name get an available number in their space. Record by number to pick one. Recording over something that exists asks REPLACE? first; UPDATE over palette values asks PALETTE or THIS LOOK ONLY. End the line with ! to skip the question and take the first answer (REPLACE, PALETTE), or tap an answer on the bar.',
   },
   {
@@ -61,7 +64,7 @@ export const TOPICS = [
     id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],
     syntax: ['SAFE [ALL] [OFF]   (PANIC = SAFE)', 'GM [ALL] level [TIME t]', 'BLACKOUT [ALL] [OFF]', 'ONAIR [ALL] [OFF]'],
     examples: [['SAFE', 'the work look on this space'], ['SAFE ALL OFF', 'SAFE off everywhere'], ['GM 80 TIME 2', 'grand master to 80% in 2 s'], ['ONAIR', 'mark the space on air']],
-    notes: 'SAFE wins only where the work look has values. While a space is on air the PROGRAMMER stays off stage.',
+    notes: 'SAFE wins only where the work look has values: set them with RECORD SAFE, or in Setup > Config. While a space is on air the PROGRAMMER stays off stage.',
   },
   {
     id: 'house', title: 'Clear, delete, copy, move, label', words: ['CLEAR', 'DELETE', 'COPY', 'MOVE', 'LABEL', 'TO'],

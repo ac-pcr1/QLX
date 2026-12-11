@@ -17,6 +17,8 @@ pub mod bus;
 pub mod resolve;
 pub mod output;
 pub mod engine;
+pub mod edit;
+pub mod live;
 pub mod server;
 pub mod triggers;
 pub mod osc;

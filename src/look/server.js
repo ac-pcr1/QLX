@@ -45,6 +45,7 @@ import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
 import { SacnMonitor } from '../sacn-monitor.js';
 import { viewerPackDir, viewerPackInfo, VIEWER_PACK_FILES } from './viewer-pack.js';
+import { liveFixtures } from './live.js';
 import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
@@ -350,13 +351,14 @@ export async function startLookServer(opts = {}) {
     // A colour palette's display colour: the first fixture in it that has one (for the PALETTES list).
     const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
+    const live = liveFixtures(engine.doc);
     return {
       name: s.name, seq: showSeq, warnings, firstStart: firstStart(), strobe: s.output.strobe,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
         ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
-        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
+        profile: F.profile, type: engine.doc?.profiles?.[F.profile]?.name || F.profile, params: [...F.params], ...(live.has(F.id) ? { live: true } : {}), ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
         ranges: Object.fromEntries([...F.params].flatMap(p => {
           const slots = F.mode.slots.filter(slot => slot.param === p && slot.fixed == null);
           const ranges = slots.map(slot => [slot.min, slot.max]);
@@ -437,7 +439,7 @@ export async function startLookServer(opts = {}) {
   });
   // Panel live-check (check.js) imports show.js and its graph; keep this list in sync with those relative imports.
   const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'bus.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
-    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
+    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js', 'cli/preview.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
     const file = path.normalize(path.join(PUBLIC, rel));
@@ -563,7 +565,8 @@ export async function startLookServer(opts = {}) {
         const value = engine.layerValue(e);
         return { f: e.f, p: e.p, v: Number.isFinite(value) ? Math.round(value * 10) / 10 : null, ...(e.v?.preset ? { preset: e.v.preset } : {}) };
       };
-      return { ok: true, space: sp, programmer: rt.programmer.map(row), manual: rt.manual.map(row) };
+      const kept = e => !e.out;
+      return { ok: true, space: sp, programmer: rt.programmer.filter(kept).map(row), manual: rt.manual.filter(kept).map(row) };
     },
     // A line to commands without running it: the trigger editor types a trigger the way the command line does.
     'POST /api/parse': (q, b) => {

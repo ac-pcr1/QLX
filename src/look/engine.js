@@ -8,11 +8,11 @@
 // guards config, triggers, TSL, universes and patch on the server.
 import { checkCommand, needsSetup } from './commands.js';
 import { loadShow } from './show.js';
-import { baseState, baseDuration, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue } from './resolve.js';
+import { baseState, baseDuration, resolve, resolveSpace, overlayLevel, overlayDone, overlayReleaseAt, gmLevel, programmerOnStage, layerValue, layerOutDone } from './resolve.js';
 import { expandTargets } from './targets.js';
 import { rangeOf, clamp } from './params.js';
 import { record, housekeeping, paletteValue, lookChannel } from './program.js';
-import { configEdit, homeEdit } from './config.js';
+import { configEdit, homeEdit, placeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
 import { fxgmLevel, busDone, busReleaseAt, busRateHz, busReanchor, busInstLevel, busStatusRow } from './bus.js';
 import { findTalent, findPosition } from './talent.js';
@@ -106,10 +106,15 @@ export class LookEngine {
   // ---- output ----
   // opts.preview: the stage map, where the programmer shows even on air.
   resolved(now = this.now(), opts) { return resolve(this.show, this.runtime, now, opts); }
-  // Drop hits and released overlays that have finished. Output is the same either way; this keeps the state short.
+  // Drop hits, released overlays and timed take-outs that have finished. Output is the same either way; this keeps
+  // the state short.
   tick(now = this.now()) {
     let changed = false;
     for (const rt of Object.values(this.runtime.spaces)) {
+      for (const layer of ['manual', 'programmer']) {
+        const list = rt[layer] || [], kept = list.filter(e => !layerOutDone(e, now));
+        if (kept.length !== list.length) { rt[layer] = kept; changed = true; }
+      }
       const keep = rt.overlays.filter(i => !overlayDone(this.show.overlays[i.overlay], i, now));
       if (keep.length !== rt.overlays.length) { rt.overlays = keep; changed = true; }
       const fx = (rt.fx || []).filter(i => !fxDone(this.show.fx[i.fx], i, now));
@@ -138,7 +143,8 @@ export class LookEngine {
         fxgm: Math.round(fxgmLevel(rt, now)),
         ...opt('fade', rt.base && running(rt.base.at, baseDuration(this.show, this.show.spaces[id], rt.base) * 1000, now, { look: rt.base.look ?? null, via: rt.base.via || 'take' })),
         gm: Math.round(gmLevel(rt, now)), blackout: rt.blackout, safe: rt.safe, onAir: !!rt.onAir,
-        manual: rt.manual.length, programmer: rt.programmer.length, programmerFixtures: new Set(rt.programmer.map(e => e.f)).size, onStage: programmerOnStage(rt),
+        manual: rt.manual.filter(e => !e.out).length, programmer: rt.programmer.filter(e => !e.out).length,
+        programmerFixtures: new Set(rt.programmer.filter(e => !e.out).map(e => e.f)).size, onStage: programmerOnStage(rt),
         talentAssign: { ...(rt.talentAssign || {}) }, talentRecent: { ...(rt.talentRecent || {}) },
       };
     }
@@ -196,8 +202,8 @@ export class LookEngine {
       case 'onair': for (const s of this._spaces(cmd.space)) this.rt(s).onAir = !!cmd.on; return { ok: true, message: `${cmd.on ? 'ON AIR' : 'OFF AIR'} ${up(cmd.space)}` };
       case 'talent': return this._talent(cmd);
       case 'set': return this._set(cmd, now);
-      case 'clear': return this._clear(cmd);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': return this._edit(cmd, now);
+      case 'clear': return this._clear(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': case 'place': return this._edit(cmd, now);
       case 'undo': return this._undo(this.undoStack, this.redoStack, 'UNDONE', 'NOTHING TO UNDO');
       case 'redo': return this._undo(this.redoStack, this.undoStack, 'REDONE', 'NOTHING TO REDO');
     }
@@ -307,7 +313,8 @@ export class LookEngine {
   }
 
   // Empty a layer, or take some fixtures out of it. With release, the only way out of the programmer.
-  _clear(cmd) {
+  // With a time (GROUP keys AT TIME 3) each entry fades from what it shows now to what is underneath, then goes.
+  _clear(cmd, now) {
     if (!cmd.targets?.length) { this.rt(cmd.space)[cmd.layer] = []; return { ok: true, message: `CLEARED ${up(cmd.layer)}` }; }
     const { fixtures, errors } = expandTargets(this.show, null, cmd.targets);
     if (errors.length) return fail(errors[0]);
@@ -317,11 +324,17 @@ export class LookEngine {
       if (!by.has(sp)) by.set(sp, []);
       by.get(sp).push(f);
     }
+    const timed = cmd.time != null && !(typeof cmd.time === 'number' && cmd.time <= 0);
     for (const [sp, fx] of by) {
       const rt = this.rt(sp);
-      rt[cmd.layer] = rt[cmd.layer].filter(e => !fx.includes(e.f));
+      if (!timed) { rt[cmd.layer] = rt[cmd.layer].filter(e => !fx.includes(e.f)); continue; }
+      const under = cmd.layer === 'programmer' ? rt : { ...rt, programmer: [] };
+      const cur = resolveSpace(this.show, this.show.spaces[sp], under, now, { preview: true, masters: false, fx: false });
+      rt[cmd.layer] = rt[cmd.layer].map(e => (fx.includes(e.f) && !e.out
+        ? { f: e.f, p: e.p, v: e.v, out: true, from: cur[e.f]?.[e.p] ?? layerValue(this.show, e, now) ?? 0, at: now, t: cmd.time }
+        : e));
     }
-    return { ok: true, message: `${up(cmd.layer)} ${fixtures.length} OUT` };
+    return { ok: true, message: `${up(cmd.layer)} ${fixtures.length} OUT${timed ? ' (FADING)' : ''}` };
   }
 
   // Show-file edits: worked out on the document, reloaded and checked like a file from disk, then swapped in.
@@ -344,7 +357,7 @@ export class LookEngine {
       }
     }
     const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
-      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'place' ? placeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
       : channelEdit ? lookChannel(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);

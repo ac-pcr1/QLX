@@ -5,6 +5,7 @@
   const Q = window.QLX, { h, $ } = Q;
   const ROWS = [
     { key: 'cmdChips', label: 'COMMAND CHIPS', hint: 'Name suggestions above the command line', kind: 'bool', on: 'ON', off: 'OFF' },
+    { key: 'cmdPanel', label: 'COMMAND DETAILS', hint: 'SEL, RECENT, DOES and NEXT beside the command line on a wide screen (‹ at the end of the bar)', kind: 'bool', on: 'MORE', off: 'SIMPLE' },
     { key: 'chipPrefix', label: 'CHIP PREFIX FADE', hint: 'How light the command words (TAKE LOOK) read beside the bold name', kind: 'pct', min: 15, max: 100 },
     { key: 'popupOpacity', label: 'POPUP OPACITY', hint: 'Dialogs, menus, command chips and messages', kind: 'pct', min: 50, max: 100 },
     { key: 'wheelFine', label: 'LEVEL WHEEL STEP', hint: 'Programmer level wheel: points per click', kind: 'bool', on: 'FINE 1', off: 'COARSE 5' },
@@ -15,9 +16,10 @@
   };
   const sayValue = (row, v) => (row.kind === 'bool' ? (v ? row.on : row.off) : `${v}%`);
 
-  const userValue = key => ({ cmdChips: Q.cmdChipsOn(), chipPrefix: Q.cmdChipsPrefix(), popupOpacity: Q.popupOpacity(), wheelFine: Q.progFine() }[key]);
+  const userValue = key => ({ cmdChips: Q.cmdChipsOn(), cmdPanel: Q.cmdPanelOn(), chipPrefix: Q.cmdChipsPrefix(), popupOpacity: Q.popupOpacity(), wheelFine: Q.progFine() }[key]);
   const setUser = (key, v) => {
     if (key === 'cmdChips') Q.setCmdChipsOn(v);
+    else if (key === 'cmdPanel') Q.setCmdPanelOn(v);
     else if (key === 'chipPrefix') Q.setCmdChipsPrefix(v);
     else if (key === 'popupOpacity') Q.setPopupOpacity(v);
     else if (key === 'wheelFine') { Q.store.set('qlx.prog.fine', v ? '1' : '0'); Q.feedback(`LEVEL WHEEL STEP · ${v ? 'FINE 1' : 'COARSE 5'}`); }

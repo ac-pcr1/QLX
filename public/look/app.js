@@ -68,7 +68,7 @@
   const PAGE_HINT = {
     playback: 'TAKE LOOK · RELEASE · RELEASE FX', stage: 'TAKE LOOK', deck: 'TAKE LOOK',
     programmer: 'CH 101 THRU 110 AT 50 · GROUP AT FULL', library: 'RECORD LOOK · TAKE LOOK',
-    talent: 'TALENT DESK_A JANE · TALENT DESK_A NONE',
+    talent: 'TALENT',
     groups: 'GROUP · RECORD GROUP', palettes: 'CP · IP · PRESET · RECORD CP',
     redundancy: 'SIMULATE A→B · BREAK BEFORE MAKE',
   };
@@ -85,7 +85,7 @@
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
   // Panel prefs (TOOLS > SETTINGS). USER is this browser (localStorage); APP is the server's default for every
   // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
-  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false };
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false };
   Q.appSettingDefs = null;
   const storedInt = (key, min, max) => {
     const raw = store.get(key);
@@ -96,17 +96,34 @@
   const storedBool = key => { const raw = store.get(key); return raw === '1' ? true : raw === '0' ? false : null; };
   Q.USER_PREFS = {
     cmdChips: 'qlx.cmdchips', chipPrefix: 'qlx.cmdchips.prefix', popupOpacity: 'qlx.popup.opacity', wheelFine: 'qlx.prog.fine',
+    cmdPanel: 'qlx.cmdpanel',
   };
   Q.userPrefSet = key => store.get(Q.USER_PREFS[key]) != null;
   Q.cmdChipsOn = () => storedBool('qlx.cmdchips') ?? Q.appSettings.cmdChips;
   Q.cmdChipsPrefix = () => storedInt('qlx.cmdchips.prefix', 15, 100) ?? Q.appSettings.chipPrefix;
   Q.popupOpacity = () => storedInt('qlx.popup.opacity', 50, 100) ?? Q.appSettings.popupOpacity;
   Q.progFine = () => storedBool('qlx.prog.fine') ?? Q.appSettings.wheelFine;
+  Q.cmdPanelOn = () => storedBool('qlx.cmdpanel') ?? Q.appSettings.cmdPanel;
+  // The details open to the right of the line, so the chevron points the way they come from or go.
+  const cmdMoreMark = on => (on ? '›' : '‹');
+  const cmdMoreTitle = on => `${on ? 'Hide' : 'Show'} command details: SEL, RECENT, DOES and NEXT`;
   Q.applyCmdChipStyle = () => {
     const root = document.documentElement;
     root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
     root.style.setProperty('--pop', `${Q.popupOpacity()}%`);
     root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+    const panelOn = Q.cmdPanelOn();
+    root.dataset.cmdpanel = panelOn ? 'on' : 'off';
+    const more = document.getElementById('cmdmore');
+    if (more) { more.textContent = cmdMoreMark(panelOn); more.title = cmdMoreTitle(panelOn); more.setAttribute('aria-pressed', String(panelOn)); }
+  };
+  // The details beside the command line (SEL, RECENT, DOES, NEXT): off is the simple bar. The ‹ on the bar and
+  // TOOLS > SETTINGS both set this browser's choice.
+  Q.setCmdPanelOn = on => {
+    store.set('qlx.cmdpanel', on ? '1' : '0');
+    Q.applyCmdChipStyle();
+    Q.feedback(`COMMAND DETAILS · ${on ? 'MORE' : 'SIMPLE'}`);
+    Q.render?.();
   };
   Q.setPopupOpacity = pct => {
     const n = Number(pct);
@@ -298,6 +315,7 @@
     const r = await Q.call('POST', '/api/command', { cmds: list, by: 'panel', mode: Q.mode, space: Q.space });
     if (k) mark(k, r.ok === false ? 'bad' : 'sent', r.ok === false ? 1200 : 600);
     if (!quiet || r.ok === false) Q.showResult(r.echo || '', r);
+    if (r.ok) flushRemount();
     return r;
   };
 
@@ -448,7 +466,7 @@
     const ph = $('#phspace');
     if (ph && ph.value !== next) ph.value = next;
     if (sync) Q.syncBar({ space: next });
-    Q.render(true);
+    remount();
     if (announce && changed) Q.feedback(`HOME SPACE · ${Q.spaceOf()?.name || next}`);
   };
   Q.spaceOf = () => Q.show?.spaces.find(S => S.id === Q.space) || Q.show?.spaces[0];
@@ -526,6 +544,8 @@
     // page after every tap. A tap on the line opens it when wanted.
     if (Q.touch) return;
     i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+    // Focus from a tile click isn't the operator in the line: Up/Down stay level changes until they click or type.
+    Q.cmdEngaged = false;
   };
   Q.select = async line => { const r = await Q.line(line); if (r.ok !== false) Q.postSelection(); return r; };
   // How a tap selects. Click replaces. Ctrl toggles one. Shift selects from the last tap through this one.
@@ -614,6 +634,88 @@
     d.onclose = () => { res(d.returnValue === 'ok' ? inp.value.trim() : null); d.remove(); };
     document.body.append(d); d.showModal(); inp.focus(); inp.select();
   });
+  // A question with several answers: options [{ id, label, cls? }], resolves to the id picked (Escape gives the first).
+  Q.choose = (text, options) => new Promise(res => {
+    const d = h('dialog', {}, h('div', { class: 'm' }, text),
+      h('menu', {}, options.map(o => h('button', { class: o.cls || '', onclick: () => d.close(o.id) }, o.label))));
+    d.onclose = () => { res(options.some(o => o.id === d.returnValue) ? d.returnValue : options[0].id); d.remove(); };
+    document.body.append(d); d.showModal(); d.querySelector('button.on')?.focus();
+  });
+
+  // ---- Unsaved changes (AC, Dec 10) ----
+  // A Setup editor registers its form with Q.watchForm. While it differs from what it last saved, its pinned action
+  // bar turns amber with UNSAVED CHANGES (ALL CHANGES SAVED once it matches). Leaving the page, changing mode or
+  // picking another item (Q.leaving) asks SAVE / DISCARD / KEEP EDITING; a reload or tab close gets the browser's own
+  // warning. A show change or a reconnect does not redraw a page with unsaved edits: that waits until they are saved
+  // or discarded.
+  const guards = new Map();      // id -> guard
+  let heldRemount = false;
+  const formState = scope => JSON.stringify([...scope.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'file' && el.type !== 'search' && !el.closest('[data-nosave]'))
+    .map(el => (el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value)));
+  Q.unsaved = () => {
+    for (const [id, g] of guards) if (g.seen && !g.scope.isConnected) guards.delete(id);
+    return [...guards.values()].filter(g => g.dirty());
+  };
+  function flushRemount() {
+    requestAnimationFrame(() => { if (heldRemount && !Q.unsaved().length) { heldRemount = false; Q.render(true); } });
+  }
+  // Redraw the page from the show, unless an editor on it has unsaved edits.
+  function remount() {
+    if (Q.unsaved().length) { heldRemount = true; Q.render(); } else Q.render(true);
+  }
+  // opts: id (one guard per id; a redraw replaces it), label (named in the question), scope (the form's element),
+  // bar (turns amber; gets the status text unless compact), save () => result with ok, discard? (drop a kept draft),
+  // dirty? () => bool for an editor whose draft is not in its inputs (by default: any input, select or textarea in
+  // scope, except file and search inputs and anything inside [data-nosave], differs from when it was drawn).
+  // Wire the editor's SAVE button to the returned guard's save(), so a good save counts as the new baseline.
+  Q.watchForm = ({ id, label, scope, bar = null, compact = false, save, discard = null, dirty = null }) => {
+    const status = bar && !compact ? h('span', { class: 'savestate m' }) : null;
+    if (bar) bar.classList.add('guarded');
+    if (status) bar.append(status);
+    let base = dirty ? null : formState(scope), dropped = false;
+    const g = {
+      id, label, scope, seen: false,
+      dirty: () => !dropped && scope.isConnected && (dirty ? dirty() : formState(scope) !== base),
+      paint: () => {
+        const d = g.dirty();
+        bar?.classList.toggle('unsaved', d);
+        if (status) status.textContent = d ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED';
+      },
+      rebase: () => { if (!dirty) base = formState(scope); g.paint(); flushRemount(); },
+      save: async () => { const r = await save(); if (r?.ok) g.rebase(); else g.paint(); return r; },
+      discard: () => { dropped = true; discard?.(); g.paint(); heldRemount = true; flushRemount(); },
+    };
+    guards.set(id, g);
+    scope.addEventListener('input', g.paint);
+    scope.addEventListener('change', g.paint);
+    scope.addEventListener('click', () => setTimeout(g.paint));
+    requestAnimationFrame(() => { g.seen = true; g.paint(); });
+    g.paint();
+    return g;
+  };
+  // Ask about every editor with unsaved edits. Resolves true to go on (saved or discarded), false to stay.
+  Q.resolveUnsaved = async () => {
+    const list = Q.unsaved();
+    if (!list.length) return true;
+    const what = list.map(g => g.label).join(' · ');
+    const a = await Q.choose(`Unsaved changes: ${what}. Save them before you go?`, [
+      { id: 'keep', label: 'KEEP EDITING' },
+      { id: 'discard', label: 'DISCARD', cls: 'danger' },
+      { id: 'save', label: list.length > 1 ? 'SAVE ALL' : 'SAVE', cls: 'on' }]);
+    if (a === 'save') {
+      for (const g of list) { const r = await g.save(); if (!r?.ok) { Q.feedback(`UNSAVED · ${g.label} NOT SAVED`, true); return false; } }
+      return true;
+    }
+    if (a === 'discard') { for (const g of list) g.discard(); Q.feedback(`UNSAVED · ${what} DISCARDED`); flushRemount(); return true; }
+    return false;
+  };
+  // Run fn (a page change, another item picked) once unsaved edits are saved or discarded; not at all on KEEP EDITING.
+  Q.leaving = fn => {
+    if (!Q.unsaved().length) return fn();
+    Q.resolveUnsaved().then(ok => { if (ok) fn(); });
+  };
+  addEventListener('beforeunload', e => { if (Q.unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
   // Demo shows (examples/): a list to open as a copy. On a first start (no show given, nothing in it yet) the same
   // dialog also offers an empty show, named here; the Setup PIN is not asked then.
   Q.demos = async (first = false) => {
@@ -639,7 +741,7 @@
         r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
       first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
         h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE'),
-        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(() => { Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
+        h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(ok => { if (!ok) return; Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
     d.onclose = () => d.remove();
     document.body.append(d); d.showModal();
@@ -707,7 +809,7 @@
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
-      else if (m.type === 'show') { setShow(m.show); Q.doc = null; Q.render(true); }
+      else if (m.type === 'show') { setShow(m.show); Q.doc = null; remount(); }
       else if (m.type === 'settings') {
         Q.appSettings = { ...Q.appSettings, ...m.settings };
         Q.applyCmdChipStyle(); document.dispatchEvent(new Event('qlx-cmdchips')); Q.render();
@@ -728,7 +830,9 @@
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     Q.spaceCommitted = Q.space;
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
-    built = false; Q.syncBar(); Q.render(true);
+    Q.doc = null;
+    if (Q.unsaved().length) { Q.syncBar(); remount(); }
+    else { built = false; Q.syncBar(); Q.render(true); }
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
   }
   // The show document (setup pages and field forms); fetched when a page needs it, dropped on every show change.
@@ -738,13 +842,20 @@
   Q.setMode = async mode => {
     const changed = Q.mode !== mode;
     const page = pageFor(mode);
-    if (!changed && Q.page === page) return;
+    if (!changed && Q.page === page) return true;
+    if (!await Q.resolveUnsaved()) { Q.syncBar(); Q.render(); return false; }
     Q.mode = mode; session.set('qlx.mode', mode);
     Q.page = page;
     built = false; Q.syncBar(); Q.render(true);
     Q.feedback(changed ? `MODE · ${mode}` : `VIEW · ${page}`);
+    return true;
   };
   Q.go = id => {
+    const changed = Q.page !== id;
+    if (!changed) return remount();
+    Q.leaving(() => goTo(id));
+  };
+  const goTo = id => {
     const changed = Q.page !== id;
     Q.page = id;
     if (isModePage(Q.mode, id)) session.set(`qlx.page.${Q.mode}`, id);
@@ -777,6 +888,7 @@
   Q.full = store.get('qlx.full') === '1';
   Q.setFull = on => {
     if (Q.full === !!on) return;
+    if (on && Q.unsaved().length) return void Q.resolveUnsaved().then(ok => { if (ok) Q.setFull(true); });
     Q.full = !!on; store.set('qlx.full', Q.full ? '1' : '0');
     if (Q.full) { if (Q.mode !== 'run') { Q.mode = 'run'; session.set('qlx.mode', 'run'); built = false; } Q.page = 'playback'; session.set('qlx.page.run', 'playback'); document.documentElement.requestFullscreen?.().catch(() => {}); }
     else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -997,7 +1109,7 @@
       safe.length ? `WORK ${safe.join(' ')}` : '— WORK');
     const progSlot = progFix
       ? h('span', { class: 'stat-slot on progchip' + (live ? ' live' : ''), title: `Programmer: ${progFix} fixture${progFix > 1 ? 's' : ''}${live ? ', on stage' : ''}. Kept until RECORD, CLEAR or RELEASE.` },
-        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
+        h('button', { class: 'pc', onclick: async () => { if (Q.mode !== 'edit' && !await Q.setMode('edit')) return; Q.go('programmer'); } }, `PROG ${progFix}${live ? ' · LIVE' : ''}`),
         h('button', { class: 'px', title: 'CLEAR the programmer', onclick: () => Q.send(progSpaces.map(sp => ({ op: 'clear', space: sp, layer: 'programmer' }))) }, '×'))
       : h('span', { class: 'stat-slot ghost', title: 'Programmer empty' }, '— PROG');
     const manSlot = h('span', { class: 'stat-slot' + (man ? ' on chipm' : ' ghost') }, man ? `M ${man}` : '— M');
@@ -1103,6 +1215,21 @@
   // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
+  // RECENT (the bar's panel): the last few lines sent and how each went. Up/Down still walk qlx.hist.
+  const RECENT_MAX = 5;
+  const recent = (() => {
+    try {
+      const saved = JSON.parse(store.get('qlx.recent') || '[]');
+      return Array.isArray(saved) ? saved.filter(x => typeof x?.line === 'string').slice(0, RECENT_MAX) : [];
+    } catch { return []; }
+  })();
+  const noteRecent = (line, r) => {
+    if (!line.trim() || !r) return;
+    recent.unshift({ line, ok: r.ok !== false, message: String(r.message || '').slice(0, 120) });
+    recent.length = Math.min(recent.length, RECENT_MAX);
+    store.set('qlx.recent', JSON.stringify(recent));
+    paintRecent();
+  };
   // While true, Up/Down walk local command history and check.js keeps chips closed.
   Q.cmdHistNav = false;
   Q.selIds = () => {
@@ -1163,7 +1290,7 @@
         if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
         const scope = draft?.page === Q.page && draft?.space === Q.space ? draft : null;
         hIdx = -1; Q.cmdHistNav = false; inp.value = ''; draft = null;
-        await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
+        noteRecent(line, await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq }));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         if (hIdx < hist.length - 1) {
@@ -1189,12 +1316,16 @@
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('input', paintCmdClear);
     inp.addEventListener('keyup', () => showSelection());
-    // The line is only what you type. Context sits above it, on the left: where it will land, which space,
-    // and the selection it will use. Command echoes, results and display-only actions share that row.
+    // The line is only what you type, about 40 characters (most lines are three or four words). Context sits above
+    // it: where it will land, the home space's state, and the selection. With COMMAND DETAILS on (MORE…, wide screens
+    // only) the rest of the strip is the panel: SEL (the fixtures), RECENT (lines sent and how they went), DOES (what
+    // this line will do) and NEXT (the grammar being typed). Otherwise the line takes the width.
     // #cmdac lives on document.body (check.js): fixed above the bar so PLAYBACK boards never cover it.
-    return h('div', { id: 'cmd' },
+    const cell = (label, id, extra = '') => h('div', { class: 'cpcell' }, h('span', { class: 'cplbl' }, label), h('span', { id, class: `cpval ${extra}` }));
+    return h('div', { id: 'cmd' }, h('div', { class: 'cmdmain' },
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
+        h('span', { id: 'cmdtally' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
         h('span', { class: 'res', id: 'cmdres', role: 'status' })),
@@ -1202,15 +1333,73 @@
         h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { id: 'cmdclear', onclick: () => {
+        h('button', { id: 'cmdclear', class: 'cmdsub', onclick: () => {
           if (!inp.value) { clearSel(); return; }
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
         } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
-        h('button', { onclick: () => Q.help?.() }, 'F1')));
+        h('button', { id: 'cmdhelp', class: 'cmdsub', title: 'Help (F1)', 'aria-label': 'Help', onclick: () => Q.help?.() }, '?'),
+        h('button', { id: 'cmdmore', 'aria-label': 'Command details', 'aria-pressed': String(Q.cmdPanelOn()), 'aria-controls': 'cmdpanel', title: cmdMoreTitle(Q.cmdPanelOn()),
+          onclick: () => Q.setCmdPanelOn(!Q.cmdPanelOn()) }, cmdMoreMark(Q.cmdPanelOn())))),
+      h('div', { id: 'cmdpanel', 'aria-label': 'Command details' },
+        cell('SEL', 'cpsel'), cell('RECENT', 'cprecent'), cell('DOES', 'cpdoes'), cell('NEXT', 'cpnext', 'dim')));
+  }
+  const EMPTY_CELL = '—';
+  function paintRecent() {
+    const el = $('#cprecent'); if (!el) return;
+    if (!recent.length) { el.replaceChildren(h('span', { class: 'dim' }, EMPTY_CELL)); return; }
+    el.replaceChildren(...recent.map(item => h('button', {
+      type: 'button', class: `cprun ${item.ok ? 'ok' : 'bad'}`, title: `${item.line}${item.message ? ` · ${item.message}` : ''}\nTap to put it back on the line`,
+      onclick: () => { const inp = $('#cmdline'); if (!inp) return; inp.value = item.line; inp.dispatchEvent(new Event('input')); inp.focus(); },
+    }, `${item.ok ? '✓' : '✗'} ${item.line.toUpperCase()}`)));
+  }
+  function paintSelPanel() {
+    const el = $('#cpsel'); if (!el) return;
+    const targets = Q.bar?.targets || [];
+    if (!targets.length) { el.textContent = 'NOTHING SELECTED'; el.title = ''; el.classList.add('dim'); return; }
+    el.classList.remove('dim');
+    const fixtures = Q.selectionFixtures?.(targets);
+    if (!fixtures) { el.textContent = Q.bar.selection || EMPTY_CELL; el.title = el.textContent; return; }
+    const SHOWN = 8, labels = fixtures.map(f => f.label);
+    el.textContent = `${fixtures.length} · ${labels.slice(0, SHOWN).join(' · ')}${labels.length > SHOWN ? ` +${labels.length - SHOWN}` : ''}`;
+    el.title = `${Q.bar.selection}\n${labels.join(', ')}`;
+  }
+  // From check.js on every change to the line: DOES says what Enter will do, NEXT the grammar being typed.
+  let lastCheck = { state: 'empty', line: '' };
+  Q.paintCmdPanel = (r = lastCheck) => {
+    lastCheck = r;
+    const does = $('#cpdoes'), nxt = $('#cpnext'); if (!does || !nxt) return;
+    // A take-out line (GROUP keys AT) needs a second Enter (check.js): DOES says so in amber before and after the first.
+    const text = r.state === 'ok' ? (r.help != null ? 'OPEN HELP'
+      : r.armed ? `ENTER AGAIN: ${r.preview}` : r.confirm ? `→ ${r.preview} · ENTER TWICE`
+      : r.preview ? `→ ${r.preview}` : EMPTY_CELL)
+      : r.state === 'error' ? 'WON\u2019T RUN · FIX THE MARKED WORD' : r.state === 'incomplete' ? '… NOT FINISHED' : EMPTY_CELL;
+    does.textContent = text;
+    does.title = r.state === 'error' ? r.message || '' : text;
+    does.className = `cpval ${r.state === 'ok' && r.confirm ? 'warn' : r.state === 'ok' && r.preview ? 'ok' : r.state === 'error' ? 'bad' : 'dim'}`;
+    const syntax = Q.nextSyntax?.(r.line) || '';
+    nxt.textContent = syntax || (r.line ? EMPTY_CELL : 'F1 FOR HELP · ↑ FOR THE LAST LINE');
+    nxt.title = syntax;
+  };
+  function paintTally() {
+    const el = $('#cmdtally'); if (!el) return;
+    const st = Q.spaceState(Q.space), tags = [];
+    if (st.onAir) tags.push(['ON AIR', 'air']);
+    if (st.safe) tags.push(['SAFE', 'warn']);
+    if (st.blackout) tags.push(['BLACKOUT', 'air']);
+    if (st.programmer) tags.push([`PROG ${st.programmer}`, st.onStage ? 'prev' : '']);
+    if (st.manual) tags.push([`MAN ${st.manual}`, 'man']);
+    const key = tags.map(t => t.join(':')).join('|');
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.replaceChildren(...tags.map(([label, kind]) => h('span', { class: `tag ${kind}` }, label)));
   }
   function renderBar() {
     paintCmdClear();
+    paintTally();
+    paintSelPanel();
+    if ($('#cprecent') && !$('#cprecent').childElementCount) paintRecent();
+    if ($('#cpdoes') && !$('#cpdoes').textContent) Q.paintCmdPanel();
     const el = $('#cmdlayer');
     if (el && Q.bar) {
       el.textContent = Q.bar.text;
@@ -1369,7 +1558,7 @@
           ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
         ]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
+          h('button', { onclick: async () => { if (Q.mode !== 'edit' && !await Q.setMode('edit')) return; Q.go('talent'); } }, 'EDIT · TALENT')));
     },
   });
 

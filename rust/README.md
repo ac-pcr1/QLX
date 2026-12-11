@@ -66,13 +66,15 @@ Differs: the binary prints "(Rust)" after the version on start-up. Everything a 
 gamut, show compile including FX + live effects bus, resolve stack with FX/bus/FXGM, playback
 including `fx` / `fxrate` / `bus` / `fxgm` / `buskill`, RossTalk/OSC command parsers for those verbs,
 and a look HTTP server for the engine API surface). It loads `examples/sample-show.qlx.json` and
-matches the Node golden Day frame plus FX / bus / colour / HTTP parity tests.
+matches the Node golden Day frame plus FX / bus / colour / HTTP parity tests. The one show edit
+ported so far is `place` (STAGE plan positions, saved to the show file), and `/api/look` sends
+fixtures with their type and plan position.
 
 **Parity rule:** for the FX layer and qlx-engine look runtime, Node (`src/look/`) and Rust
 (`rust/src/look/`) must stay at parity.
 
 Still Node-ahead for now: full look-server UDP OSC / TCP RossTalk listeners (parsers exist),
-show-edit commands (record / undo), and the full panel static-asset surface.
+the other show-edit commands (record / undo), and the full panel static-asset surface.
 
 ```
 cd rust

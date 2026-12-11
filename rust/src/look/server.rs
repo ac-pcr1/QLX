@@ -19,7 +19,8 @@ use super::fx::fx_level;
 use super::output::all_frames;
 use super::params::range_of;
 use super::resolve::{entry_value, gm_level, overlay_level, ResolveOpts};
-use super::show::{load_show_file, EntryVal, ShowLoad};
+use super::edit::{check_place, place_edit};
+use super::show::{load_show, load_show_file, EntryVal, ShowLoad};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -314,7 +315,7 @@ fn dispatch(
     let (path, q) = query_map(path_full);
     let key = format!("{method} {path}");
     match key.as_str() {
-        "GET /api/look" => (200, api_look(engine, show_seq)),
+        "GET /api/look" => (200, api_look(engine, doc, show_seq)),
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
         "GET /api/state" => (200, api_state(engine)),
         "GET /api/health" => {
@@ -376,7 +377,7 @@ fn dispatch(
             let start = eng.log.len().saturating_sub(n);
             (200, Value::Array(eng.log[start..].to_vec()))
         }
-        "POST /api/command" => (200, api_command(engine, &body)),
+        "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, show_path, &body)),
         "POST /api/about/check" => {
             (
                 200,
@@ -394,9 +395,39 @@ fn now_ms() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn api_look(engine: &Arc<Mutex<LookEngine>>, show_seq: &Arc<Mutex<u64>>) -> Value {
+fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>) -> Value {
     let eng = engine.lock().unwrap();
     let seq = *show_seq.lock().unwrap();
+    let (profile_names, live) = {
+        let d = doc.lock().unwrap();
+        (d.get("profiles").cloned().unwrap_or(Value::Null), super::live::live_fixtures(&d))
+    };
+    let fixtures: Map<String, Value> = eng
+        .show
+        .fixtures
+        .iter()
+        .map(|(id, F)| {
+            let mut params: Vec<&String> = F.params.iter().collect();
+            params.sort();
+            let mut o = json!({
+                "label": F.label,
+                "space": F.space,
+                "universe": F.universe,
+                "address": F.address,
+                "footprint": F.mode.footprint,
+                "profile": F.profile,
+                "type": profile_names.get(&F.profile).and_then(|p| p.get("name")).and_then(|v| v.as_str()).unwrap_or(&F.profile),
+                "params": params,
+            });
+            if live.contains(id) {
+                o.as_object_mut().unwrap().insert("live".into(), Value::Bool(true));
+            }
+            if let Some((x, y)) = F.map {
+                o.as_object_mut().unwrap().insert("map".into(), json!({ "x": x, "y": y }));
+            }
+            (id.clone(), o)
+        })
+        .collect();
     let spaces: Vec<Value> = eng
         .show
         .spaces
@@ -495,6 +526,7 @@ fn api_look(engine: &Arc<Mutex<LookEngine>>, show_seq: &Arc<Mutex<u64>>) -> Valu
             "name": eng.show.name,
             "seq": seq,
             "spaces": spaces,
+            "fixtures": fixtures,
             "looks": looks,
             "overlays": overlays,
             "fx": fx,
@@ -641,7 +673,56 @@ fn api_library(engine: &Arc<Mutex<LookEngine>>, kind: &str, id: &str, seq: u64) 
     }
 }
 
-fn api_command(engine: &Arc<Mutex<LookEngine>>, body: &Value) -> Value {
+/// `place`: the show document with the new plan positions, checked by compiling it, swapped in and saved (as Node's
+/// engine edit + onShowChange). Playback state carries on: no space, fixture or look changes.
+fn run_place(
+    eng: &mut LookEngine,
+    cmd: &Value,
+    doc: &Arc<Mutex<Value>>,
+    show_seq: &Arc<Mutex<u64>>,
+    warnings: &Arc<Mutex<Vec<String>>>,
+    show_path: &Path,
+) -> ExecResult {
+    let refuse = |message: String| ExecResult { ok: false, message, ignored: false };
+    if let Some(problem) = check_place(&eng.show, cmd) {
+        return refuse(problem.to_uppercase());
+    }
+    let positions = cmd.get("positions").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+    let current = doc.lock().unwrap().clone();
+    let (next, mut message) = match place_edit(&current, &positions) {
+        Ok(r) => r,
+        Err(m) => return refuse(m),
+    };
+    let loaded = load_show(next);
+    if let Some(e) = loaded.errors.first() {
+        return refuse(format!("REFUSED: {}", e.to_uppercase()));
+    }
+    eng.show = loaded.show;
+    eng.runtime.seq += 1;
+    *show_seq.lock().unwrap() += 1;
+    *warnings.lock().unwrap() = loaded.warnings;
+    if let Err(e) = write_json_atomic(show_path, &loaded.doc) {
+        message = format!("{message} · NOT SAVED: {e}");
+    }
+    *doc.lock().unwrap() = loaded.doc;
+    ExecResult { ok: true, message, ignored: false }
+}
+
+fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn api_command(
+    engine: &Arc<Mutex<LookEngine>>,
+    doc: &Arc<Mutex<Value>>,
+    show_seq: &Arc<Mutex<u64>>,
+    warnings: &Arc<Mutex<Vec<String>>>,
+    show_path: &Path,
+    body: &Value,
+) -> Value {
     let cmds: Vec<Value> = if let Some(arr) = body.get("cmds").and_then(|v| v.as_array()) {
         arr.clone()
     } else if let Some(c) = body.get("cmd") {
@@ -659,7 +740,11 @@ fn api_command(engine: &Arc<Mutex<LookEngine>>, body: &Value) -> Value {
         ignored: false,
     };
     for c in &cmds {
-        last = eng.exec(c);
+        last = if c.get("op").and_then(|v| v.as_str()) == Some("place") {
+            run_place(&mut eng, c, doc, show_seq, warnings, show_path)
+        } else {
+            eng.exec(c)
+        };
         if !last.ok {
             break;
         }

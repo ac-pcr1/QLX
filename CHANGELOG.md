@@ -7,6 +7,43 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- PROGRAMMER channel details with several channels selected read the Eos way: `CH 1 THRU 4 + 9 · 5 SELECTED`, then
+  each parameter's shared value, or `INTENSITY *` / `CCT *` where the selected channels differ (channels without the
+  parameter don't count). Mixed programmer / preview channels say `Mixed sources`.
+- Channel search (PROGRAMMER, EDIT > PLAYBACK) also finds a channel by the groups it is in (`key` finds Desk keys),
+  fixture type or profile (`astra`), tags, talent position (`chair 1`, `chair 1 key`) and patch (`2/41`). A plain
+  number still means a channel number, and `1-20` a range.
+- Channel tiles: the channel number is a little larger (15 px) on a small raised badge, and the level a little lighter
+  (600, 20 px) in light blue-grey (`--ch-level-ink`) with its % / ° / K smaller (0.625×) at 30 % grey, a few pixels below the number.
+- Channel tiles (PROGRAMMER, EDIT > PLAYBACK): a wide window adds columns instead of stretching tiles, so a tile
+  stays at most 120 px wide (close to square), and a page holds more channels.
+- Command bar: ENTER is the one full-size button. CLEAR LINE / CLEAR SEL is a smaller secondary button, F1 is a
+  small ? (Help, F1 in its tooltip), and MORE… / LESS is a slim chevron at the end of the bar (‹ opens the
+  SEL · RECENT · DOES · NEXT details, › closes them).
+- STAGE: PLACE (and FROM VIEWER / CLEAR PLAN while placing) is sized like the PLAN · GROUPS · TYPES switch and
+  hangs off its end with a dashed outline, a tool for the plan rather than a big separate action.
+- STAGE: the page always opens on the STAGE view. NEXT (the stage after TAKE, with Manual and the programmer
+  cleared) is no longer remembered, since a forgotten NEXT reads as live levels that never move.
+- EDIT > PLAYBACK: reloading the panel on that page no longer leaves it stuck at CONNECTING…, and a command line
+  that opens a look (LOOK 5) opens it in the editor again. The shared channel grid had dropped two page hooks.
+- STAGE GROUPS / TYPES: section boxes keep their size as levels change, so the layout no longer jumps when a
+  summary goes from ALL OUT to 12 LIT · AVG 100%.
+- Command line: the simple bar is the default again. The SEL / RECENT / DOES / NEXT panel on wide screens is opt-in:
+  MORE… on the bar (LESS to hide it), or TOOLS > SETTINGS > COMMAND DETAILS (USER per tablet, APP for every tablet).
+- PROGRAMMER: Up/Down change the selected level again (the wheel step, FINE 1 / COARSE 5) after a tile click, even
+  though the click puts the selection on the command line. Once you click or type in the command line, Up/Down walk
+  its history; leaving the line or clicking another tile hands them back to the level.
+- Channel tiles: a click anywhere on a tile selects it (Ctrl / Shift for multi-select); only the value text itself
+  (level, CCT and other attributes, a few pixels around it) opens an edit, so fast tile clicks never land in a field.
+- Channel tiles show at most two decimals mid-fade (CIE x/y keep four).
+- `GROUP keys AT TIME 3` fades the keys out of the layer in 3 seconds (to whatever is underneath, following a TAKE
+  during the fade), then they leave it. Before, the time was dropped and they snapped out. Fading fixtures are not
+  recorded and don't count in PROG n.
+- Command line (panel): a line that takes fixtures out of a layer (`GROUP keys AT`, `GROUP keys AT TIME 3`, the Eos
+  AT ENTER) needs Enter twice. The first only arms it: DOES turns amber and says `ENTER AGAIN: TAKE 2 FIXTURES OUT OF
+  PROGRAMMER`; changing the line or Escape disarms it. The terminal CLI is unchanged. Help lists the form.
+- Desktop shell: links that open a new tab (Help > PRINT CHEAT SHEET) open in the system browser instead of doing
+  nothing; downloads (Help CSV, Diagnostics exports) save to Downloads and show the file in Explorer / Finder.
 
 ## 0.5.2 (2026-12-10)
 - Windows Setup.exe ships a native desktop shell (`QLX.exe`, Tauri/WebView2) plus `qlx-engine.exe`. Setup launches the shell; the shell starts the engine and opens the panel in-app (no browser).

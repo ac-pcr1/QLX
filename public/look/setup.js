@@ -3,7 +3,7 @@
 // reloads the whole show as if from disk and refuses the edit with the first error (a patch overlap, a trigger that
 // points nowhere), so a bad save never reaches the stage.
 //
-// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE) and sACN output.
+// CONFIG:   spaces (name, universes and sACN priority, sync, fades, MANUAL on TAKE, work lights) and sACN output.
 // TRIGGERS: GPI, RossTalk and closure inputs, each typed as a command line (TAKE LOOK DAY ; TAKE OVERLAY BG-RED).
 // TSL:      the multiviewer tally (UMD) target per space.
 // PATCH:    a 512-address grid per universe and the fixtures on it. BY ADDRESS: type 6/14 and see the channel,
@@ -47,54 +47,167 @@
         sync: inp(S.sync, { type: 'number', min: 1 }), fi: inp(S.fade?.intensity, { type: 'number', step: 0.1, min: 0 }), fc: inp(S.fade?.color, { type: 'number', step: 0.1, min: 0 }),
         fo: inp(S.fade?.other, { type: 'number', step: 0.1, min: 0 }), bf: inp(S.backFade, { type: 'number', step: 0.1, min: 0, placeholder: '2' }), mot: sel(S.manualOnTake || 'clear', [['clear', 'CLEAR (default)'], ['keep', 'KEEP']]),
       };
+      const sid = cfgSpace;
+      // Saves start from the show as it is now (another editor on this page may have saved since it was drawn).
       const saveSpace = async () => {
         const universes = {};
         for (const part of f.universes.value.split(/[,\s]+/).filter(Boolean)) {
           const [u, p] = part.split(':');
           universes[u] = p != null && p !== '' ? { priority: Number(p) } : {};
         }
-        const value = { ...S, name: f.name.value.trim() || cfgSpace, universes };
+        const cur = (await Q.loadDoc()).spaces?.[sid] || S;
+        const value = { ...cur, name: f.name.value.trim() || sid, universes };
         const set = (k, v) => { if (v == null || Number.isNaN(v)) delete value[k]; else value[k] = v; };
         set('priority', num(f.priority.value)); set('sync', num(f.sync.value)); set('backFade', num(f.bf.value));
-        value.fade = { ...(S.fade || {}) };
+        value.fade = { ...(cur.fade || {}) };
         for (const [k, el] of [['intensity', f.fi], ['color', f.fc], ['other', f.fo]]) { const v = num(el.value); if (v == null) delete value.fade[k]; else value.fade[k] = v; }
         if (f.mot.value === 'keep') value.manualOnTake = 'keep'; else delete value.manualOnTake;
-        await save('spaces', cfgSpace, value, U(cfgSpace));
+        return save('spaces', sid, value, U(sid));
       };
       const O = doc.output || {};
       const o = { rate: inp(O.rateHz ?? 40, { type: 'number', min: 1, max: 44 }), src: inp(O.sourceName ?? 'QLX'), pr: inp(O.priority ?? 150, { type: 'number', min: 0, max: 200 }),
         strobe: sel(O.strobe || 'lock', [['lock', 'LOCKED: SHUTTER OPEN (default)'], ['allow', 'ALLOWED']]) };
+      // Work lights (SAFE): what WORK LIGHTS brings up over everything in this space. Edited as a draft until SAVE SAFE;
+      // RECORD FROM PROGRAMMER replaces them with the programmer (the RECORD SAFE command).
+      const P = await import('/qlx-src/params.js');
+      const fixtureOf = id => Q.show?.fixtures?.[id];
+      const fixIds = Object.keys(Q.show?.fixtures || {}).filter(id => fixtureOf(id).space === cfgSpace);
+      const grpIds = Object.entries(Q.show?.groups || {}).filter(([, G]) => G.members.length && G.members.every(m => fixtureOf(m)?.space === cfgSpace)).map(([id]) => id);
+      const targetName = t => (Q.show?.groups?.[t] ? `GROUP ${U(Q.show.groups[t].name || t)}` : U(fixtureOf(t)?.label || t));
+      const paramsOf = t => [...new Set((Q.show?.groups?.[t]?.members ?? [t]).flatMap(m => fixtureOf(m)?.params || []))].filter(p => !P.isStrobe(p));
+      const savedSafe = S.safe || {};
+      const safeDraft = structuredClone(savedSafe);
+      const safeRows = h('table', { class: 't' });
+      const safeStatus = h('span', { class: 'r' });
+      const safeSaveBtn = h('button', { class: 'on' }, 'SAVE SAFE');
+      const safeUndoBtn = h('button', {}, 'UNDO CHANGES');
+      const paintSafeStatus = () => {
+        const dirty = JSON.stringify(safeDraft) !== JSON.stringify(savedSafe);
+        safeStatus.textContent = dirty ? 'UNSAVED CHANGES' : Object.keys(savedSafe).length ? 'SAVED' : 'NONE: NO WORK LIGHTS BUTTON';
+        safeStatus.classList.toggle('warn', dirty);
+        safeSaveBtn.disabled = !dirty; safeUndoBtn.disabled = !dirty;
+      };
+      const valueIn = (t, p, v) => {
+        const [lo, hi] = P.rangeOf(p);
+        const el = inp(v, { type: 'number', min: lo, max: hi, step: 'any', style: { width: '110px' } });
+        el.addEventListener('input', () => {
+          const n = Number(el.value), ok = el.value !== '' && Number.isFinite(n) && n >= lo && n <= hi;
+          el.classList.toggle('bad', !ok);
+          if (ok) safeDraft[t][p] = n;
+          paintSafeStatus();
+        });
+        return el;
+      };
+      const removeSafe = (t, p) => { if (p == null) delete safeDraft[t]; else { delete safeDraft[t][p]; if (!Object.keys(safeDraft[t]).length) delete safeDraft[t]; } paintSafe(); };
+      const addTarget = sel('', [['', 'TARGET…'], ...grpIds.map(id => [id, targetName(id)]), ...fixIds.map(id => [id, targetName(id)])]);
+      const addParam = sel('', []);
+      const addValue = inp(100, { type: 'number', step: 'any', style: { width: '110px' } });
+      const fillParams = () => {
+        const ps = addTarget.value ? paramsOf(addTarget.value) : [];
+        addParam.replaceChildren(...ps.map(p => h('option', { value: p }, U(p))));
+        if (ps.includes('intensity')) addParam.value = 'intensity';
+        addValue.value = P.HOME_DEFAULT[addParam.value] != null && addParam.value !== 'intensity' ? P.HOME_DEFAULT[addParam.value] : 100;
+      };
+      addTarget.addEventListener('change', fillParams);
+      addParam.addEventListener('change', () => { addValue.value = addParam.value === 'intensity' ? 100 : P.HOME_DEFAULT[addParam.value] ?? 0; });
+      const addSafe = () => {
+        const t = addTarget.value, p = addParam.value, n = Number(addValue.value);
+        if (!t || !p) return Q.toast('PICK A TARGET AND A PARAMETER', true);
+        const [lo, hi] = P.rangeOf(p);
+        if (addValue.value === '' || !Number.isFinite(n) || n < lo || n > hi) return Q.toast(`${U(p)} MUST BE ${lo}..${hi}`, true);
+        if (typeof safeDraft[t]?.preset === 'string') return Q.toast(`${targetName(t)} TAKES A WHOLE PALETTE: REMOVE THAT ROW FIRST`, true);
+        (safeDraft[t] ||= {})[p] = n;
+        paintSafe();
+      };
+      const paintSafe = () => {
+        const rows = [];
+        for (const [t, block] of Object.entries(safeDraft)) {
+          const known = Q.show?.groups?.[t] || fixtureOf(t) ? '' : ' (NOT IN THIS SHOW)';
+          if (typeof block?.preset === 'string') {
+            rows.push(h('tr', {}, h('td', {}, targetName(t) + known), h('td', { class: 'dim' }, 'ALL'), h('td', { class: 'dim m' }, `PALETTE ${U(Q.show?.presets?.[block.preset]?.name || block.preset)}`),
+              h('td', { class: 'acts' }, h('button', { onclick: () => removeSafe(t) }, 'REMOVE'))));
+            continue;
+          }
+          for (const [p, v] of Object.entries(block || {})) {
+            const unit = P.parameterSpec(p).unit;
+            rows.push(h('tr', {}, h('td', {}, targetName(t) + known), h('td', {}, `${U(p)}${unit ? ` ${unit}` : ''}`),
+              h('td', {}, typeof v === 'number' ? valueIn(t, p, v) : h('span', { class: 'dim m' }, v?.preset ? `PALETTE ${U(Q.show?.presets?.[v.preset]?.name || v.preset)}` : JSON.stringify(v))),
+              h('td', { class: 'acts' }, h('button', { onclick: () => removeSafe(t, p) }, 'REMOVE'))));
+          }
+        }
+        safeRows.replaceChildren(h('tr', {}, ['TARGET', 'PARAMETER', 'VALUE', ''].map(x => h('th', {}, x))),
+          ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'dim' }, 'NO WORK LIGHTS IN THIS SPACE YET. ADD A ROW BELOW, OR SET LEVELS AND RECORD FROM PROGRAMMER.'))]),
+          h('tr', {}, h('td', {}, addTarget), h('td', {}, addParam), h('td', {}, addValue), h('td', { class: 'acts' }, h('button', { onclick: addSafe }, '+ ADD'))));
+        paintSafeStatus();
+      };
+      const resetSafe = () => { for (const k of Object.keys(safeDraft)) delete safeDraft[k]; Object.assign(safeDraft, structuredClone(savedSafe)); };
+      safeUndoBtn.onclick = () => { resetSafe(); paintSafe(); };
+      const recordSafe = async () => {
+        const cmd = { op: 'record', space: cfgSpace, kind: 'safe', mode: 'record' };
+        let r = await Q.send(cmd, { quiet: true });
+        if (r.ask && await Q.confirm(`Replace the work lights in ${U(S.name || cfgSpace)} with the programmer?`, 'REPLACE', true)) r = await Q.send({ ...cmd, replace: true }, { quiet: true });
+        if (r.ok) { Q.toast(r.message); safeGuard.discard(); }
+      };
+      const testBtn = h('button', { title: 'SAFE on this space now, with the saved values' });
+      const paintTest = on => { testBtn.textContent = on ? 'TEST: WORK LIGHTS OFF' : 'TEST: WORK LIGHTS ON'; testBtn.classList.toggle('warn', on); };
+      testBtn.onclick = async () => {
+        const on = !Q.spaceState(cfgSpace).safe;
+        const r = await Q.send({ op: 'panic', space: cfgSpace, on }, { quiet: true });
+        if (r.ok) paintTest(on);
+      };
+      paintTest(!!Q.spaceState(cfgSpace).safe);
+      paintSafe();
       f.mot.addEventListener('change', () => Q.feedback(`SPACE DRAFT · MANUAL ON TAKE ${f.mot.value}`));
       o.strobe.addEventListener('change', () => Q.feedback(`OUTPUT DRAFT · STROBE ${o.strobe.value === 'allow' ? 'ALLOWED' : 'LOCKED'}`));
+      const saveOutput = async () => {
+        const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
+        const cur = (await Q.loadDoc()).output || O;
+        if (strobe === 'allow' && cur.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return { ok: false };
+        return save('output', null, { ...cur, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value), strobe }, 'OUTPUT');
+      };
+      const spaceBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => spaceGuard.save() }, 'SAVE SPACE'),
+        h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(sid)}? Remove its fixtures, looks and triggers first.`, 'DELETE', true)) save('spaces', sid, null, U(sid)); } }, 'DELETE SPACE'));
+      const spaceForm = h('div', { class: 'form' },
+        field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
+        field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot), spaceBar);
+      const spaceGuard = Q.watchForm({ id: 'config:space', label: `SPACE ${U(sid)}`, scope: spaceForm, bar: spaceBar, save: saveSpace });
+      const safeBar = h('div', { class: 'row actbar' }, safeSaveBtn, safeUndoBtn,
+        h('button', { onclick: recordSafe, title: 'RECORD SAFE: the programmer becomes the work lights' }, 'RECORD FROM PROGRAMMER'),
+        testBtn,
+        Object.keys(savedSafe).length ? h('button', { class: 'danger', onclick: async () => {
+          if (!await Q.confirm(`Clear the work lights in ${U(S.name || sid)}? The WORK LIGHTS button goes away.`, 'CLEAR', true)) return;
+          const r = await save('spaces', [sid, 'safe'], null, `${U(sid)} SAFE`); if (r.ok) safeGuard.discard();
+        } }, 'CLEAR SAFE') : null);
+      const safePanel = h('div', { class: 'panel safecfg', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'WORK LIGHTS (SAFE)', safeStatus),
+        h('p', { class: 'dim', style: { margin: '0 0 8px' } }, 'WORK LIGHTS puts these values over everything in this space, with no fade, and holds strobes open. GM and BLACKOUT do not dim them. Typed: RECORD SAFE · UPDATE SAFE.'),
+        safeRows, safeBar);
+      const safeGuard = Q.watchForm({ id: 'config:safe', label: `WORK LIGHTS ${U(sid)}`, scope: safePanel, bar: safeBar,
+        dirty: () => JSON.stringify(safeDraft) !== JSON.stringify(savedSafe),
+        save: () => save('spaces', [sid, 'safe'], Object.keys(safeDraft).length ? safeDraft : null, `${U(sid)} SAFE`), discard: resetSafe });
+      safeSaveBtn.onclick = () => safeGuard.save();
+      const outBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => outGuard.save() }, 'SAVE OUTPUT'));
+      const outForm = h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
+        h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
+        h('div', { class: 'full row' },
+          h('button', { onclick: () => Q.openStatus('sacn') }, 'sACN MONITOR'),
+          h('button', { onclick: () => Q.openStatus('log') }, 'TRIGGER LOG')),
+        outBar);
+      const outGuard = Q.watchForm({ id: 'config:output', label: 'SACN OUTPUT', scope: outForm, bar: outBar, save: saveOutput });
       root.replaceChildren(h('div', { class: 'pad setup2' },
         h('div', { class: 'panel list' }, h('div', { class: 'hd' }, 'SPACES'),
           Object.entries(spaces).filter(([id]) => !id.startsWith('_')).map(([id, x]) => h('button', { class: id === cfgSpace ? 'sel' : '', onclick: () => {
-            if (cfgSpace !== id) Q.feedback(`CONFIG SPACE · ${x.name || id}`);
-            cfgSpace = id; redrawConfig();
+            if (cfgSpace === id) return;
+            Q.leaving(() => { Q.feedback(`CONFIG SPACE · ${x.name || id}`); cfgSpace = id; redrawConfig(); });
           } }, U(x.name || id))),
-          h('button', { onclick: async () => {
+          h('button', { onclick: () => Q.leaving(async () => {
             const id = await Q.prompt('Space ID (letters, digits, - _ .)'); if (!id) return;
             const u = await Q.prompt('Universe'); if (!u) return;
             const r = await save('spaces', id, { name: id, universes: { [u]: {} } }, U(id)); if (r.ok) cfgSpace = id;
-          } }, '+ SPACE')),
+          }) }, '+ SPACE')),
         h('div', {},
-          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(cfgSpace)}`, h('span', { class: 'r' }, 'HOME, SAFE, HOME PALETTE: SHOW FILE')),
-            h('div', { class: 'form' },
-              field('NAME', f.name), field('UNIVERSES', f.universes), field('SACN PRIORITY', f.priority), field('SYNC UNIVERSE', f.sync),
-              field('FADE INTENSITY S', f.fi), field('FADE COLOUR S', f.fc), field('FADE OTHER S', f.fo), field('BACK FADE S', f.bf), field('MANUAL ON TAKE', f.mot),
-              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: saveSpace }, 'SAVE SPACE'),
-                h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Delete space ${U(cfgSpace)}? Remove its fixtures, looks and triggers first.`, 'DELETE', true)) save('spaces', cfgSpace, null, U(cfgSpace)); } }, 'DELETE SPACE')))),
-          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'),
-            h('div', { class: 'form' }, field('FRAMES A SECOND', o.rate), field('SOURCE NAME', o.src), field('DEFAULT PRIORITY', o.pr), field('STROBE', o.strobe),
-              h('div', { class: 'full dim m' }, 'STROBE LOCKED: EVERY STROBE AND SHUTTER HELD OPEN, WHATEVER LOOKS, PRESETS, FX OR THE PROGRAMMER SET. SAFE ALWAYS HOLDS THEM OPEN.'),
-              h('div', { class: 'full row' },
-                h('button', { onclick: () => Q.openStatus('sacn') }, 'sACN MONITOR'),
-                h('button', { onclick: () => Q.openStatus('log') }, 'TRIGGER LOG')),
-              h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: async () => {
-                const strobe = o.strobe.value === 'allow' ? 'allow' : 'lock';
-                if (strobe === 'allow' && O.strobe !== 'allow' && !(await Q.confirm('Allow strobe? Looks, presets, FX and the programmer can then strobe fixtures.', 'ALLOW STROBE', true))) return;
-                save('output', null, { ...O, rateHz: num(o.rate.value), sourceName: o.src.value.trim() || 'QLX', priority: num(o.pr.value), strobe }, 'OUTPUT');
-              } }, 'SAVE OUTPUT')))))));
+          h('div', { class: 'panel' }, h('div', { class: 'hd' }, `SPACE ${U(sid)}`, h('span', { class: 'r' }, 'HOME, HOME PALETTE: SHOW FILE')), spaceForm),
+          safePanel,
+          h('div', { class: 'panel', style: { marginTop: '12px' } }, h('div', { class: 'hd' }, 'SACN OUTPUT'), outForm))));
     }
   });
 
@@ -141,13 +254,15 @@
           let open = null;
           if (openIn?.value.trim() && r.cmds.length > 1) return Q.toast('ON OPEN NEEDS ONE COMMAND ON CLOSE', true);
           if (openIn?.value.trim()) { const o = await parseTrigger(openIn.value, space); if (!o.ok) return Q.toast(`ON OPEN: ${o.message}`, true); open = o.cmds; }
-          await save('triggers', [kind, k], open ? { ...r.cmds[0], onOpen: open.length === 1 ? open[0] : open } : (r.cmds.length === 1 ? r.cmds[0] : r.cmds), `${U(kind)} ${U(k)}`);
+          return save('triggers', [kind, k], open ? { ...r.cmds[0], onOpen: open.length === 1 ? open[0] : open } : (r.cmds.length === 1 ? r.cmds[0] : r.cmds), `${U(kind)} ${U(k)}`);
         };
         if (line) check();
         // New-input rows always show; saved ones carry their name and line for FIND.
-        return h('tr', { class: 'trow', ...(isNew ? {} : { 'data-q': `${kind} ${key} ${line || ''} ${openLine || ''}`.toLowerCase() }) }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
-          h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
+        const tr = h('tr', { class: 'trow', ...(isNew ? {} : { 'data-q': `${kind} ${key} ${line || ''} ${openLine || ''}`.toLowerCase() }) }, h('td', {}, keyIn), h('td', {}, lineIn, openIn, echo),
+          h('td', { class: 'acts' }, h('button', { class: 'on', onclick: () => guard.save() }, 'SAVE'),
             isNew ? null : Q.more(`${kind} ${key}`, [{ label: 'DELETE…', danger: true, run: async () => { if (await Q.confirm(`Delete ${U(kind)} ${U(key)}?`, 'DELETE', true)) save('triggers', [kind, key], null); } }])));
+        const guard = Q.watchForm({ id: `trigger:${kind}:${isNew ? '+new' : key}`, label: `${U(kind)} ${isNew ? 'NEW INPUT' : U(key)}`, scope: tr, bar: tr, compact: true, save: go });
+        return tr;
       };
       const count = h('span', { class: 'dim m' }, '');
       const runFind = () => { const [n, all] = filterRows('trigs', trigQ); count.textContent = trigQ ? `${n} OF ${all}` : `${all} TRIGGERS`; };
@@ -177,10 +292,15 @@
             const t = S.tsl || {};
             const f = { protocol: sel(t.protocol || 'udp', [['udp', 'UDP'], ['tcp', 'TCP']]), host: inp(t.host, { placeholder: '10.0.0.20' }), port: inp(t.port, { type: 'number', style: { width: '90px' } }),
               version: sel(t.version ?? 5, [[5, '5.0'], [3.1, '3.1']]), index: inp(t.index ?? 0, { type: 'number', style: { width: '80px' } }) };
-            const go = () => save('spaces', [id, 'tsl'], { ...t, protocol: f.protocol.value, host: f.host.value.trim(), port: num(f.port.value), version: Number(f.version.value), index: num(f.index.value) }, `${U(id)} TSL`);
-            return h('tr', {}, h('td', {}, U(S.name || id)), h('td', {}, f.protocol), h('td', {}, f.host), h('td', {}, f.port), h('td', {}, f.version), h('td', {}, f.index),
+            const go = async () => {
+              const cur = (await Q.loadDoc()).spaces?.[id]?.tsl || t;
+              return save('spaces', [id, 'tsl'], { ...cur, protocol: f.protocol.value, host: f.host.value.trim(), port: num(f.port.value), version: Number(f.version.value), index: num(f.index.value) }, `${U(id)} TSL`);
+            };
+            const tr = h('tr', {}, h('td', {}, U(S.name || id)), h('td', {}, f.protocol), h('td', {}, f.host), h('td', {}, f.port), h('td', {}, f.version), h('td', {}, f.index),
               h('td', { class: 'dim', id: `tslst-${id}` }, S.tsl ? '' : 'OFF'),
-              h('td', { class: 'acts' }, h('button', { class: 'on', onclick: go }, 'SAVE'), S.tsl ? h('button', { class: 'danger', onclick: () => save('spaces', [id, 'tsl'], null, `${U(id)} TSL`) }, 'OFF') : null));
+              h('td', { class: 'acts' }, h('button', { class: 'on', onclick: () => guard.save() }, 'SAVE'), S.tsl ? h('button', { class: 'danger', onclick: () => save('spaces', [id, 'tsl'], null, `${U(id)} TSL`) }, 'OFF') : null));
+            const guard = Q.watchForm({ id: `tsl:${id}`, label: `${U(S.name || id)} TSL`, scope: tr, bar: tr, compact: true, save: go });
+            return tr;
           }))));
       const hl = await Q.call('GET', '/api/health');
       for (const d of Object.values(hl.tsl?.destinations || {})) { const el = d.space && $(`#tslst-${CSS.escape(d.space)}`); if (el) el.textContent = d.ok ? `SENDING · ${U(d.text)}` : `ERR ${U(d.error)}`; }
@@ -444,7 +564,9 @@
         problemList ? h('div', { class: 'full' }, problemList) : null,
         actions));
   };
-  const redrawPatch = page('patch', async root => {
+  // Every patch redraw comes from a pick, a tab or the review panel; with the fixture form edited, it asks first.
+  const redrawPatch = () => Q.leaving(drawPatch);
+  const drawPatch = page('patch', async root => {
     {
       const doc = await Q.loadDoc();
       const owner = {};
@@ -599,7 +721,8 @@
           if (!x.profile.value) return Q.toast('PICK A PROFILE', true);
           const u = Number(x.universe.value);
           if (!id && range().length > 1) return goRange(u);
-          const value = { ...(id ? doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
+          const cur = (await Q.loadDoc()).fixtures || {};
+          const value = { ...(id ? cur[id] || doc.fixtures[id] : {}), label: x.label.value.trim() || fid, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: num(x.address.value) };
           if (x.curve.value === 'linear') delete value.curve;
           else if (x.curve.value !== 'custom') value.curve = x.curve.value;
           else {
@@ -610,6 +733,7 @@
           if (x.mx.value !== '' && x.my.value !== '') value.map = { x: Number(x.mx.value), y: Number(x.my.value) }; else delete value.map;
           if (!value.label) delete value.label;
           const r = await save('fixtures', fid, value, U(fid)); if (r.ok) pick = fid;
+          return r;
         };
         const curveOf = () => {
           if (x.curve.value === 'linear') return undefined;
@@ -626,7 +750,7 @@
           const clash = list.find(r => slots.slice(r.address, r.last + 1).some(Boolean));
           if (Number(u) === uni && clash) return Q.toast(`${U(clash.id)} AT ${clash.address} OVERLAPS ${U(slots.slice(clash.address, clash.last + 1).find(Boolean))}`, true);
           if (!await Q.confirm(`Patch ${list.length} × ${U(profiles[x.profile.value]?.name || x.profile.value)} on universe ${u}, addresses ${list[0].address}-${list[list.length - 1].last}?`, 'PATCH')) return;
-          const all = { ...(doc.fixtures || {}) };
+          const all = { ...((await Q.loadDoc()).fixtures || {}) };
           for (const r of list) {
             all[r.id] = { label: r.label || r.id, profile: x.profile.value, mode: x.mode.value, space: owner[u], universe: u, address: r.address };
             if (curve !== undefined) all[r.id].curve = curve;
@@ -634,7 +758,11 @@
           // One save of the whole section: the server checks the lot and takes all of it or none.
           const res = await save('fixtures', null, all, `${list.length} FIXTURES`);
           if (res.ok) { pick = list[0].id; newAt = null; }
+          return res;
         }
+        const formBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => guard.save() }, 'SAVE'),
+          id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Remove it from looks and groups first.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) { guard.discard(); pick = null; } } } }, 'DELETE') : null,
+          h('button', { onclick: () => { pick = null; newAt = null; Q.feedback('PATCH · NEW FIXTURE FORM'); redrawPatch(); } }, 'NEW'));
         form.replaceChildren(h('div', { class: 'hd' }, id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', h('span', { class: 'r' }, 'SPACE FROM UNIVERSE')),
           h('div', { class: 'form' }, field('ID', x.id), field('LABEL', x.label),
             field('FIND', h('span', { class: 'row' }, x.find, x.found)), field('PROFILE', x.profile), field('MODE', x.mode), field('UNIVERSE', x.universe), field('ADDRESS', x.address),
@@ -643,9 +771,8 @@
             field('DIMMER CURVE', h('span', { class: 'row' }, x.curve, x.points)),
             id ? null : field('', h('span', { class: 'dim m' }, 'MAP X / Y: PER FIXTURE, AFTER PATCHING')),
             field('MAP X / Y %', h('span', { class: 'row' }, x.mx, x.my)),
-            h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
-              id ? h('button', { class: 'danger', onclick: async () => { if (await Q.confirm(`Unpatch ${U(id)}? Remove it from looks and groups first.`, 'DELETE', true)) { const r = await save('fixtures', id, null, U(id)); if (r.ok) pick = null; } } }, 'DELETE') : null,
-              h('button', { onclick: () => { pick = null; newAt = null; Q.feedback('PATCH · NEW FIXTURE FORM'); redrawPatch(); } }, 'NEW'))));
+            formBar));
+        const guard = Q.watchForm({ id: 'patch:fixture', label: id ? `FIXTURE ${U(id)}` : 'NEW FIXTURE', scope: form, bar: formBar, save: go });
       };
       const covering = (u, a) => {
         const hits = [];
@@ -872,10 +999,10 @@
   const sectCount = (o) => Object.keys(o || {}).filter(k => !k.startsWith('_')).length;
   const palTag = P => ({ color: 'CP', intensity: 'IP', all: 'PR' }[P?.palette ?? 'all'] || 'PR');
   const presetReady = P => !!(P && ((P.values && Object.keys(P.values).length) || (P.profiles && Object.keys(P.profiles).length)));
-  const jump = async (mode, pageId) => { if (Q.mode !== mode) await Q.setMode(mode); Q.go(pageId); };
+  const jump = async (mode, pageId) => { if (Q.mode !== mode && !await Q.setMode(mode)) return; Q.go(pageId); };
   const saveShowField = async (key, value) => {
     const r = await Q.send({ op: 'config', section: 'show', key, value });
-    if (r.ok) { Q.doc = null; redrawShow(); }
+    if (r.ok) { Q.doc = null; if (!Q.unsaved().length) redrawShow(); }
     return r;
   };
   // Creation wizard draft (guided new show). Defaults follow the selected kind.
@@ -1066,11 +1193,18 @@
     // ---- SHOW OVERVIEW: kind / format, counts ----
     const nameInp = inp(doc.name || '', { placeholder: 'SHOW NAME' });
     const aboutInp = h('textarea', { class: 'm showabout', rows: 2, placeholder: 'WHAT THIS SHOW IS FOR (ONE OR TWO LINES)', value: doc._about || '' });
+    const saveDetails = async () => {
+      let r = { ok: true };
+      if (nameInp.value.trim() !== String(doc.name || '')) r = await saveShowField('name', nameInp.value);
+      if (r.ok && aboutInp.value.trim() !== String(doc._about || '')) r = await saveShowField('about', aboutInp.value);
+      return r;
+    };
+    const detailsBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => detailsGuard.save() }, 'SAVE DETAILS'));
     const overview = h('div', { class: 'panel showoverview' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'SHOW'), h('span', { class: 'tag' }, kindLabel(doc.showKind)),
         h('span', { class: 'count' }, `${spaces.length} SP · ${sectCount(doc.fixtures)} FIX · ${presets.length} PRE · ${sectCount(doc.looks)} LK`),
         h('span', { class: 'tbsp' }),
-        h('button', { class: wizardOpen ? 'sel' : 'act', title: 'Guided new show: kind, location, universes, presets', onclick: () => { wizardOpen = !wizardOpen; if (wizardOpen) wizardStep = 0; redrawShow(); } }, wizardOpen ? 'CLOSE WIZARD' : 'NEW SHOW…')),
+        h('button', { class: wizardOpen ? 'sel' : 'act', title: 'Guided new show: kind, location, universes, presets', onclick: () => Q.leaving(() => { wizardOpen = !wizardOpen; if (wizardOpen) wizardStep = 0; redrawShow(); }) }, wizardOpen ? 'CLOSE WIZARD' : 'NEW SHOW…')),
       h('div', { class: 'form showmeta' },
         field('NAME', nameInp),
         field('KIND', h('div', { class: 'showkinds' }, SHOW_KINDS.map(k => h('button', {
@@ -1078,13 +1212,9 @@
           onclick: () => saveShowField('showKind', k.id),
         }, k.label)))),
         field('ABOUT', aboutInp),
-        h('div', { class: 'full row actbar' },
-          h('button', { class: 'on', onclick: async () => {
-            if (nameInp.value.trim() !== String(doc.name || '')) await saveShowField('name', nameInp.value);
-            if (aboutInp.value.trim() !== String(doc._about || '')) await saveShowField('about', aboutInp.value);
-            else redrawShow();
-          } }, 'SAVE DETAILS')),
+        detailsBar,
         kindBlurb(doc.showKind) ? h('div', { class: 'full dim m' }, kindBlurb(doc.showKind)) : null));
+    const detailsGuard = Q.watchForm({ id: 'show:details', label: 'SHOW DETAILS', scope: overview, bar: detailsBar, save: saveDetails });
 
     // ---- LOCATION: venue/site + spaces as stage locations ----
     const L0 = doc.location && typeof doc.location === 'object'
@@ -1093,12 +1223,14 @@
     const venueInp = inp(L0.venue || '', { placeholder: 'VENUE / BUILDING' });
     const siteInp = inp(L0.site || '', { placeholder: 'SITE / CITY' });
     const noteInp = inp(L0.note || '', { placeholder: 'NOTE (OPTIONAL)' });
+    const locBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => locGuard.save() }, 'SAVE LOCATION'));
+    const locForm = h('div', { class: 'form' }, field('VENUE', venueInp), field('SITE', siteInp), field('NOTE', noteInp), locBar);
+    const locGuard = Q.watchForm({ id: 'show:location', label: 'SHOW LOCATION', scope: locForm, bar: locBar,
+      save: () => saveShowField('location', { venue: venueInp.value, site: siteInp.value, note: noteInp.value }) });
     const locations = h('div', { class: 'panel showlocs' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'LOCATION'), h('span', { class: 'count' }, locText(doc.location) ? U(locText(doc.location)) : 'UNSET'),
         h('span', { class: 'tbsp' }), h('button', { onclick: () => jump('setup', 'config') }, 'SPACES…')),
-      h('div', { class: 'form' },
-        field('VENUE', venueInp), field('SITE', siteInp), field('NOTE', noteInp),
-        h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => saveShowField('location', { venue: venueInp.value, site: siteInp.value, note: noteInp.value }) }, 'SAVE LOCATION'))),
+      locForm,
       h('table', { class: 't' },
         h('tr', {}, h('th', {}, 'SPACE'), h('th', {}, 'UNIVERSES'), h('th', {}, 'FIXTURES'), h('th', {}, '')),
         spaces.length ? spaces.map(([id, S]) => {
@@ -1353,15 +1485,15 @@
     };
     const list = h('table', { class: 't' }, h('tr', {}, ['KIOSK', 'SPACE', 'ITEMS', 'LINK'].map(x => h('th', {}, x))),
       Object.entries(K).map(([id, k]) => h('tr', { class: 'rowtap' + (id === kPick ? ' sel' : ''), onclick: () => {
-        if (kPick !== id) Q.feedback(`KIOSK EDITOR · ${k.name || id}`);
-        kPick = id; kLink = null; redrawKiosks();
+        if (kPick === id) return;
+        Q.leaving(() => { Q.feedback(`KIOSK EDITOR · ${k.name || id}`); kPick = id; kLink = null; redrawKiosks(); });
       } },
         h('td', { class: 'rowname' }, U(k.name || id)), h('td', { class: 'dim' }, U(doc.spaces?.[k.space]?.name || k.space)),
         h('td', { class: 'dim' }, `${(k.items || []).length}${k.release ? ' + ALL OFF' : ''}`), h('td', { class: keys[id] ? '' : 'dim' }, keys[id] ? 'SET' : 'NONE'))),
       Object.keys(K).length ? null : h('tr', {}, h('td', { colspan: 4, class: 'dim m' }, 'NO KIOSKS YET')));
     let editor = h('div', { class: 'panel' }, h('div', { class: 'dim m' }, 'NO KIOSKS'));
     if (kPick) {
-      const k = K[kPick];
+      const k = K[kPick], kid = kPick;
       const f = { name: inp(k.name || kPick), space: sel(k.space, spaces.map(([id, S]) => [id, `${U(S.name || id)} (${id})`])), release: h('input', { type: 'checkbox', checked: !!k.release }) };
       // The kiosk being edited: its tiles in order (with their own labels) and its layout and branding.
       const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
@@ -1424,7 +1556,7 @@
         if (file.size > 250_000) return Q.toast('LOGO TOO BIG (250 KB MAX)', true);
         S.logo = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(file); });
         logoImg.src = S.logo; logoImg.hidden = false;
-        Q.feedback('KIOSK DRAFT · LOGO SELECTED');
+        Q.feedback('KIOSK DRAFT · LOGO SELECTED'); guard.paint();
       } });
       const go = async () => {
         const items = d.items.map(it => ({ [it.kind]: it.id }));
@@ -1432,8 +1564,9 @@
         for (const key of ['title', 'subtitle']) if (!String(style[key] || '').trim()) delete style[key];
         if (!Object.keys(style.labels).length) delete style.labels;
         if (!style.logo) delete style.logo;
-        const r = await save('kiosks', kPick, { ...k, name: f.name.value.trim() || kPick, space: f.space.value, items, release: f.release.checked, style }, `KIOSK ${kPick.toUpperCase()}`);
+        const r = await save('kiosks', kid, { ...k, name: f.name.value.trim() || kid, space: f.space.value, items, release: f.release.checked, style }, `KIOSK ${kid.toUpperCase()}`);
         if (r.ok) { Q.doc = null; redrawKiosks(); }
+        return r;
       };
       const makeLink = async () => {
         if (keys[kPick] && !await Q.confirm(`New link for ${U(k.name || kPick)}? The current link stops working.`, 'NEW LINK', true)) return;
@@ -1450,6 +1583,13 @@
           catch { Q.feedback('KIOSK LINK · COPY FAILED', true); Q.toast('COPY FAILED: SELECT AND COPY', true); }
         } }, 'COPY'),
           h('a', { class: 'btn', href: kLink, target: '_blank', rel: 'noopener' }, 'OPEN'))) : null;
+      const kBar = h('div', { class: 'row actbar' }, h('button', { class: 'on', onclick: () => guard.save() }, 'SAVE'),
+        h('button', { onclick: () => Q.leaving(makeLink) }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
+        keys[kPick] ? h('button', { class: 'danger', onclick: () => Q.leaving(async () => {
+          const r = await Q.call('POST', '/api/kiosk/revoke', { id: kid });
+          Q.actionResult('REVOKE KIOSK LINK', r); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks();
+        }) }, 'REVOKE LINK') : null,
+        h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · LOCKS ON AIR' : 'NO LINK'));
       editor = h('div', { class: 'panel kedit' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `KIOSK · ${U(k.name || kPick)}`), h('span', { class: 'count' }, `/kiosk/${kPick}`), h('span', { class: 'tbsp' }),
           Q.more(k.name || kPick, [{ label: 'DELETE KIOSK…', danger: true, run: async () => {
@@ -1467,18 +1607,15 @@
             h('button', { class: 'mini', onclick: () => { if (!S.logo) return; delete S.logo; logoImg.hidden = true; Q.feedback('KIOSK DRAFT · LOGO CLEARED'); } }, 'CLEAR'), h('span', { class: 'dim m' }, 'PNG, JPEG, SVG · 250 KB'))),
           field('ACCENT', colour('accent', '#2fd17c')), field('BACKGROUND', colour('bg', '#07090b')),
           field('TILE SIZE', tileSeg), field('COLUMNS', cols), field('HEADINGS', h('label', { class: 'chk' }, heads, ' LOOKS / ON-OFF HEADINGS'))),
-        h('div', { class: 'row actbar' }, h('button', { class: 'on', onclick: go }, 'SAVE'),
-          h('button', { onclick: makeLink }, keys[kPick] ? 'NEW LINK…' : 'MAKE LINK'),
-          keys[kPick] ? h('button', { class: 'danger', onclick: async () => {
-            const r = await Q.call('POST', '/api/kiosk/revoke', { id: kPick });
-            Q.actionResult('REVOKE KIOSK LINK', r); Q.toast(r.message, !r.ok); kLink = null; redrawKiosks();
-          } }, 'REVOKE LINK') : null,
-          h('span', { class: 'dim m' }, keys[kPick] ? 'LINK SET · LOCKS ON AIR' : 'NO LINK')),
+        kBar,
         linkBox);
+      const snapshot = () => JSON.stringify({ name: f.name.value, space: f.space.value, release: f.release.checked, items: d.items, style: d.style });
+      const base = snapshot();
+      const guard = Q.watchForm({ id: 'kiosk', label: `KIOSK ${U(k.name || kid)}`, scope: editor, bar: kBar, save: go, dirty: () => snapshot() !== base });
     }
     root.replaceChildren(h('div', { class: 'pad' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'KIOSKS'), h('span', { class: 'count' }, `${Object.keys(K).length} KIOSK${Object.keys(K).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
-        h('button', { class: 'act', title: 'Locked playback page for one space', onclick: newKiosk }, 'NEW KIOSK…')),
+        h('button', { class: 'act', title: 'Locked playback page for one space', onclick: () => Q.leaving(newKiosk) }, 'NEW KIOSK…')),
       h('div', { class: 'kioskpage' }, h('div', { class: 'kleft' }, h('div', { class: 'panel' }, list), kPick ? kioskPreview(kPick) : null), editor)));
   });
 })();
