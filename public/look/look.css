@@ -376,6 +376,28 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .smap .fx span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smap .fx em{font-style:normal;color:var(--intensity-ink,var(--mut));font-size:9px;min-height:10px;width:5ch;max-width:100%;overflow:hidden;text-align:center;white-space:nowrap}
 .smap .fx:hover span{color:var(--tx)}
+.smap[hidden],.stiles[hidden]{display:none}
+/* STAGE GROUPS / TYPES: compact tiles in foldable sections, and PLAN's strip of fixtures not on the plan */
+.stiles{--tile-w:38px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;margin-top:8px}
+.ssec{flex:0 1 auto;max-width:100%;border:1px solid var(--ln);border-radius:6px;padding:4px 6px 6px;background:#0b0e12}
+.ssec.wide{flex-basis:100%}
+.ssec .hd{display:flex;align-items:center;gap:6px;min-height:22px;font:600 10px var(--mono);color:var(--dim);white-space:nowrap}
+.ssec .hd .fold{width:20px;min-height:20px;padding:0;background:none;border:0;color:var(--dim)}
+.ssec .hd .name{padding:2px 4px;background:none;border:0;font:700 10px var(--mono);letter-spacing:.06em;color:var(--tx);cursor:pointer}
+.ssec .hd .name:hover{color:var(--grid)}
+.ssec .hd .n{color:var(--mut)}
+.ssec .hd .sum{color:var(--dim)}
+.ssec .hd .hint{color:var(--grid);margin-left:auto}
+.ssec.folded .hd{margin:0}
+.ssec .tiles{display:grid;gap:3px;margin-top:4px}
+.stile{width:var(--tile-w);height:30px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid #2a323b;border-radius:3px;
+  background:color-mix(in srgb,var(--c,#e8e8e8) calc(var(--a,.1) * 80%),#0b0e12)}
+.stile b{font:700 11px var(--mono);line-height:1;color:#fff;text-shadow:0 0 3px #000,0 0 1px #000}
+.stile em{font:600 9px var(--mono);font-style:normal;line-height:1;min-height:9px;color:#e8e8e8;text-shadow:0 0 3px #000}
+.stile.sel{outline:2px solid var(--grid);outline-offset:1px;border-color:var(--grid)}
+.smap.placing .fx,.stiles.placing .stile{cursor:grab;touch-action:none}
+.smap.placing{outline:1px dashed var(--grid);outline-offset:-1px}
+.stage-ghost{position:fixed;z-index:1000;transform:translate(-50%,-50%);pointer-events:none;padding:4px 8px;border-radius:12px;background:var(--grid);color:#000;font:700 11px var(--mono)}
 
 /* programmer, library, groups, palettes */
 .edit3{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,1fr) minmax(280px,1.2fr);gap:12px;padding:14px;align-items:start}

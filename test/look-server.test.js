@@ -271,9 +271,16 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
   const stageJs = (await get('/look/stage.js')).body;
   assert.match(stageJs, /width = `min\(\$\{FIXTURE_WIDTH_PX\}px, \$\{\(88 \/ cols\)\.toFixed\(3\)\}%\)`/, 'a stage fixture is no wider than its column');
-  assert.match(stageJs, /onclick: e => Q\.pick\(e, nearestFixture\(e, S, id\)/, 'a stage click picks the nearest fixture, not the button drawn on top');
-  assert.match(stageJs, /if \(!map \|\| !e\.detail\) return fallbackId;/, 'a keyboard click keeps the focused fixture');
+  assert.match(stageJs, /onclick: e => \{ if \(!placing\) Q\.pick\(e, nearestFixture\(e, id\), order\); \}/, 'a stage click picks the nearest fixture, not the button drawn on top');
+  assert.match(stageJs, /if \(!e\.detail\) return fallbackId;/, 'a keyboard click keeps the focused fixture');
   assert.match(css, /\.smap \.fx span\{max-width:100%;/, 'a stage label stays inside its fixture');
+  assert.match(stageJs, /layoutPick \|\| \(placedIn\(S\)\.length \|\| S\.fixtures\.length <= DENSE_FIXTURES \? 'plan' : 'groups'\)/, 'a big rig with nothing placed opens on GROUPS');
+  assert.match(stageJs, /\['plan', 'PLAN', [^\]]+\], \['groups', 'GROUPS', [^\]]+\], \['types', 'TYPES', [^\]]+\]/, 'PLAN / GROUPS / TYPES on the STAGE bar');
+  assert.match(stageJs, /Q\.send\(\{ op: 'place', positions \}\)/, 'placing saves with one place edit');
+  assert.match(stageJs, /layout === 'plan' && Q\.mode === 'edit' \? h\('button'/, 'PLACE only in EDIT');
+  assert.match(css, /\.smap\[hidden\],\.stiles\[hidden\]\{display:none\}/);
+  const summary = (await get('/api/look')).body;
+  assert.ok(Object.values(summary.show.fixtures).every(F => typeof F.type === 'string' && F.type), 'every fixture carries its type name for STAGE > TYPES');
   assert.match(css, /html\[data-cmdpanel=on\] #cmdpanel\{display:grid/, 'the details panel shows only when switched on');
   assert.doesNotMatch(css, /@media \(min-width:1100px\)\{\s*#cmd \.cmdmain/, 'the simple bar is the default on wide screens');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
