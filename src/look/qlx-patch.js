@@ -22,10 +22,13 @@ export function resolveQlxPatchBin({ bin, env = process.env, pathEnv = env.PATH 
     const resolved = path.resolve(candidate);
     try { if (fs.statSync(resolved).isFile()) return resolved; } catch { /* keep looking */ }
   }
+  const names = process.platform === 'win32' ? ['qlx-patch.exe', 'qlx-patch'] : ['qlx-patch'];
   for (const dir of String(pathEnv || '').split(path.delimiter)) {
     if (!dir) continue;
-    const found = path.join(dir, 'qlx-patch');
-    try { if (fs.statSync(found).isFile()) return found; } catch { /* keep looking */ }
+    for (const name of names) {
+      const found = path.join(dir, name);
+      try { if (fs.statSync(found).isFile()) return found; } catch { /* keep looking */ }
+    }
   }
   return null;
 }

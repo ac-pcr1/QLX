@@ -11,6 +11,6 @@
     "test": "node --test test/*.test.js",
     "demo": "node tools/build-demo.js",
     "headless": "node src/look/headless.js",
-    "look": "node src/look/server.js"
+    "look": "node tools/look-start.js"
   }
 }
