@@ -32,10 +32,122 @@ test('Library exposes numbered items and readable programmed channels and FX ste
   for (const section of ['looks', 'overlays', 'fx']) for (const item of Object.values(show[section])) assert.ok(item.number > 0);
   const { body: detail } = await get('/api/library?kind=look&id=day');
   assert.equal(detail.seq, show.seq);
-  assert.deepEqual(detail.channels.find(o => o.fixture === 'fill').params, [{ name: 'intensity', value: 40 }, { name: 'cct', value: 5600 }]);
-  assert.ok(detail.channels.find(o => o.fixture === 'key-l').params.some(p => p.palette));
+  assert.deepEqual(detail.channels.find(o => o.fixture === 'fill').params, [
+    { name: 'intensity', value: 40, source: { kind: 'fixture', id: 'fill' } },
+    { name: 'cct', value: 5600, source: { kind: 'fixture', id: 'fill' } },
+  ]);
+  const cct = detail.channels.find(o => o.fixture === 'key-l').params.find(p => p.name === 'cct');
+  assert.deepEqual(cct, { name: 'cct', value: 5600, source: { kind: 'group', id: 'keys' }, palette: 'Key day',
+    paletteRef: { id: 'key-day', number: null, kind: 'all' } });
   assert.ok((await get('/api/library?kind=fx&id=bg-wipe')).body.steps.length);
   assert.equal((await get('/api/library?kind=look&id=constructor')).body.ok, false);
+});
+
+test('Library reports the actual winning source per attribute, including palette misses and HTP', async t => {
+  const sourceFile = path.join(tmp, 'sources.qlx.json');
+  const raw = JSON.parse(fs.readFileSync('examples/sample-show.qlx.json', 'utf8'));
+  raw.presets['key-day'].number = 18;
+  raw.presets['key-day'].gel = 'Test gel';
+  raw.looks.day.set.talent = { intensity: 83 };
+  raw.looks.day.set['key-l'] = { intensity: 0, cct: { preset: 'bg-blue' } }; // No CCT in this palette: keys still wins.
+  raw.overlays.goal.set['bg-1'] = { intensity: 10, hue: 5 };
+  raw.overlays.goal.set.bg.hue = 40;
+  fs.writeFileSync(sourceFile, JSON.stringify(raw));
+  const isolated = await startLookServer({ show: sourceFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0,
+    sacn: false, tsl: false, quiet: true, log: false });
+  t.after(() => isolated.close());
+  const attrs = async (item, fixture) => {
+    const body = await (await fetch(`http://127.0.0.1:${isolated.port}/api/library?${item}`)).json();
+    return Object.fromEntries(body.channels.find(c => c.fixture === fixture).params.map(p => [p.name, p]));
+  };
+  const left = await attrs('kind=look&id=day', 'key-l');
+  assert.deepEqual(left.intensity, { name: 'intensity', value: 0, source: { kind: 'fixture', id: 'key-l' } });
+  assert.deepEqual(left.cct, { name: 'cct', value: 5600, source: { kind: 'group', id: 'keys' }, palette: 'Key day',
+    paletteRef: { id: 'key-day', number: 18, kind: 'all', gel: 'Test gel' } });
+  const right = await attrs('kind=look&id=day', 'key-r');
+  assert.deepEqual(right.intensity, { name: 'intensity', value: 83, source: { kind: 'group', id: 'talent' } });
+  const overlay = await attrs('kind=overlay&id=goal', 'bg-1');
+  assert.deepEqual(overlay.intensity, { name: 'intensity', value: 100, source: { kind: 'group', id: 'bg' } });
+  assert.deepEqual(overlay.hue, { name: 'hue', value: 5, source: { kind: 'fixture', id: 'bg-1' } });
+  isolated.engine.exec({ op: 'overlay', space: 'interview', overlay: 'goal', on: true });
+  assert.equal(isolated.engine.resolved().interview['bg-1'].intensity, 100, 'the Library reports the compiled HTP winner without changing output');
+});
+
+test('the panel command bar refuses stale contextual deletion and asks for on-air edits', async t => {
+  const commandFile = path.join(tmp, 'channel-commands.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', commandFile);
+  const isolated = await startLookServer({ show: commandFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0,
+    sacn: false, tsl: false, quiet: true, log: false });
+  t.after(() => isolated.close());
+  const origin = `http://127.0.0.1:${isolated.port}`;
+  const command = async fields => (await fetch(`${origin}/api/cmd`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client: 'library', space: 'interview', mode: 'edit', ...fields }) })).json();
+  const picked = await command({ line: 'LOOK day' });
+  const snapshot = { expectedOpen: picked.bar.openRevision, expectedShow: (await (await fetch(`${origin}/api/look`)).json()).show.seq };
+  await command({ line: 'LOOK night' });
+  assert.match((await command({ line: 'DELETE CHANNEL 1', ...snapshot })).message, /TARGET CHANGED/);
+  assert.equal((await command({ line: 'TAKE LOOK day' })).ok, true);
+  assert.equal((await command({ line: 'ONAIR' })).ok, true);
+  const fresh = await command({ line: 'LOOK day' });
+  const current = { ...snapshot, expectedOpen: fresh.bar.openRevision };
+  const removal = await command({ line: 'DELETE CHANNEL 1', ...current });
+  assert.equal(removal.ask.answers[0].label, 'SAVE ON AIR');
+  assert.ok(isolated.engine.show.looks.day.entries.some(p => p.f === 'key-l'));
+  await command({ clear: 'open' });
+  assert.match((await command({ answer: 0 })).message, /TARGET CHANGED/);
+  const explicit = await command({ line: 'LOOK day CHANNEL key-l REMOVE' });
+  assert.equal(explicit.ask.answers[0].label, 'SAVE ON AIR');
+  assert.equal((await command({ answer: 0 })).ok, true);
+  assert.ok(!isolated.engine.show.looks.day.entries.some(p => p.f === 'key-l'));
+  assert.ok(isolated.engine.show.fixtures['key-l']);
+});
+
+test('Library Grid posts noun-only targets and saves selected stored intensities separately', async t => {
+  const commandFile = path.join(tmp, 'library-grid-commands.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', commandFile);
+  const isolated = await startLookServer({ show: commandFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0,
+    sacn: false, tsl: false, quiet: true, log: false });
+  t.after(() => isolated.close());
+  const origin = `http://127.0.0.1:${isolated.port}`;
+  const send = async (path, body) => (await fetch(`${origin}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body) })).json();
+  const command = fields => send('/api/cmd', { client: 'library-grid', ...fields });
+  const scope = async () => ({ expectedOpen: (await command({})).bar.openRevision,
+    expectedShow: (await (await fetch(`${origin}/api/look`)).json()).show.seq });
+  const selected = { kind: 'look', id: 'day', space: 'interview', fixtures: ['key-r', 'fill'] };
+  const before = isolated.engine.doc;
+  assert.equal((await command({ line: 'LOOK day' })).ok, true);
+  const initial = await scope();
+  assert.match((await command({ ...initial, expectedShow: -1, librarySelection: selected })).message, /TARGET CHANGED/);
+  assert.match((await command({ ...initial, librarySelection: { ...selected, fixtures: ['key-r', 'work'] } })).message, /INVALID/);
+  const posted = await command({ ...initial, librarySelection: selected });
+  assert.deepEqual(posted.bar.targets, ['fix:key-r', 'fix:fill']);
+  assert.equal(posted.bar.selection, 'FIX key-r + FIX fill');
+  assert.equal(isolated.engine.doc, before);
+  assert.deepEqual(isolated.engine.rt('interview').programmer, []);
+  assert.equal((await command({ line: 'AT 37' })).ok, true);
+  const programmer = isolated.engine.rt('interview').programmer.map(({ f, p, v }) => [f, p, v]);
+  assert.deepEqual(programmer, [['key-r', 'intensity', 37], ['fill', 'intensity', 37]]);
+  assert.equal(isolated.engine.doc, before);
+  assert.equal(await send('/api/command', { cmd: { ...selected, op: 'lookchannels', level: 0, confirmOnAir: true } }).then(r => r.ok), false);
+  await command({ line: 'TAKE LOOK day' });
+  await command({ line: 'ONAIR' });
+  const libraryChannels = { ...selected, level: 0, confirmOnAir: true };
+  const ask = await command({ ...initial, libraryChannels });
+  assert.equal(ask.ask.answers[0].label, 'SAVE ON AIR');
+  await command({ clear: 'open' });
+  assert.match((await command({ answer: 0 })).message, /TARGET CHANGED/);
+  assert.equal(isolated.engine.doc, before);
+  assert.match((await command({ ...initial, librarySelection: selected })).message, /TARGET CHANGED/);
+  await command({ line: 'LOOK day' });
+  assert.ok((await command({ ...await scope(), libraryChannels })).ask);
+  assert.equal((await command({ answer: 0 })).ok, true);
+  for (const fixture of selected.fixtures) assert.equal(isolated.engine.doc.looks.day.set[fixture].intensity, 0);
+  assert.deepEqual(isolated.engine.rt('interview').programmer.map(({ f, p, v }) => [f, p, v]), programmer);
+  assert.equal(isolated.engine.undoInfo().steps, 1);
+  assert.equal((await command({ line: 'UNDO' })).ok, true);
+  assert.deepEqual(isolated.engine.doc, before);
+  assert.deepEqual((await command({ ...await scope(), librarySelection: { ...selected, fixtures: [] } })).bar.targets, []);
 });
 
 test('playback uses labeled purple FX and gold overlays without recoloring main looks', async () => {
@@ -61,7 +173,7 @@ test('tablets and phones: the panel loads the touch styles and the phone view', 
 test('playback prioritizes shots over the compact status, channel preview and secondary controls', async () => {
   const css = (await get('/look/look.css')).body, run = (await get('/look/run.js')).body, app = (await get('/look/app.js')).body;
   assert.match(css, /\.boards\{display:grid;grid-template-columns:repeat\(auto-fit,/, 'auto-fit: one space fills the width');
-  assert.match(css, /body\.full #top,body\.full #cmd\{display:none\}/);
+  assert.match(css, /body\.full #(?:chrome|top),body\.full #cmd\{display:none\}/);
   assert.match(run, /FULL SCREEN/);
   assert.match(app, /Q\.setFull = /);
   assert.match(run, /parts\.bh, parts\.status, parts\.lk, parts\.go, channelPreview\(S\),\s*h\('div', \{ class: 'play-secondary' }, parts\.gm, parts\.ov, parts\.fx, parts\.foot\)/);
@@ -113,7 +225,7 @@ test('PROGRAMMER channel tiles distinguish selection from layer ownership and li
   assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-state'[\s\S]*?class: 'ch-level quiet'[\s\S]*?class: 'ch-name'/);
   assert.match(css, /\.ch-level\{[^}]*font:700 21px\/22px/);
   assert.match(edit, /programmed \? h\('span', \{ class: 'ch-layer' \}, 'P'\)[\s\S]*?manual \? h\('span', \{ class: 'ch-layer' \}, 'M'\)[\s\S]*?selected \? h\('span', \{ class: 'ch-check' \}, '✓'\)/);
-  assert.match(css, /\.chgrid \.ch\.sel\{box-shadow:inset 3px 0 var\(--sel\)/);
+  assert.match(css, /\.chgrid \.ch\.sel\{[^}]*box-shadow:inset 3px 0 var\(--sel\)/);
 });
 
 test('command line: one faint example per page, no running suggestions while typing', async () => {
@@ -221,6 +333,17 @@ test('buttons send typed commands and get back the line they stand for', async (
   assert.equal(back.status, 200);
 });
 
+test('panel echo names a different space without dispatching the command again', async () => {
+  const before = s.engine.log.length;
+  const { body } = await post('/api/command', {
+    cmd: { op: 'gm', space: 'flash1', level: 93 }, mode: 'run', space: 'interview',
+  });
+  assert.equal(body.ok, true);
+  assert.equal(body.echo, 'SPACE flash1 GM 93');
+  assert.equal(s.engine.status().flash1.gm, 93);
+  assert.equal(s.engine.log.length, before + 1);
+});
+
 test('Setup PIN: config needs it; groups, palettes, looks and playback never do', async () => {
   const cfg = { op: 'config', section: 'output', key: 'sourceName', value: 'QLX TEST' };
   let r = await post('/api/command', { cmd: cfg });
@@ -258,11 +381,17 @@ test('Setup PIN: config needs it; groups, palettes, looks and playback never do'
   assert.equal((await get('/api/setup/whoami', key)).body.setup, false);
 });
 
-test('preview: what a look would be after TAKE, without taking it', async () => {
+test('preview returns Program and the proposed look at the same instant, without taking it', async t => {
   const live = s.engine.status().interview.look;
+  const preview = t.mock.method(s.engine, 'preview');
+  const program = t.mock.method(s.engine, 'space');
   const r = await get('/api/preview?space=interview&look=night');
   assert.equal(r.body.ok, true);
-  assert.equal(r.body.i.length, s.engine.show.spaces.interview.fixtures.length);
+  const fixtures = s.engine.show.spaces.interview.fixtures;
+  const [, , now] = preview.mock.calls[0].arguments;
+  assert.deepEqual(program.mock.calls[0].arguments, ['interview', now]);
+  assert.deepEqual(r.body.program, spaceSwatches(fixtures, program.mock.calls[0].result));
+  assert.deepEqual({ i: r.body.i, c: r.body.c }, spaceSwatches(fixtures, preview.mock.calls[0].result));
   assert.equal(s.engine.status().interview.look, live);
 });
 

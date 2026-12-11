@@ -17,13 +17,14 @@
 //   { op: 'onair',    space | 'all', on }                 tally: on air keeps the programmer off stage
 // Programming (milestone 2):
 //   { op: 'set',   space, layer: 'programmer'|'manual', targets, values?, presets?, time? }
-//        values: { <param>: number | { rel: n } | { preset: id } }; presets: [id, ...] = every parameter the
-//        preset holds for each fixture, as a reference (CP 5, PALETTE warm-key)
+//        values: { <param>: number | { rel: points } | { preset: id } }; intensity also accepts { relPercent: n }.
+//        presets: [id, ...] = every parameter the preset holds for each fixture, as a reference (CP 5, PALETTE warm-key)
 //   { op: 'clear', space, layer, targets? }              empty the layer, or take those fixtures out of it
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
 //   { op: 'delete', kind, id }   { op: 'copy', kind, id, to }   { op: 'label', kind, id, name }
 //   { op: 'fields', kind: 'look'|'overlay'|'fx', id, set: { ... } }
 //   { op: 'lookchannel', kind: 'look'|'overlay', id, space, fixture, level }  level 0..100, or null removes the channel
+//   { op: 'lookchannels', kind: 'look'|'overlay', id, space, fixtures, level }  one intensity edit to programmed channels
 //   { op: 'palvalue', id, fixtures, param | '*', value | null }   a palette's values, fixture by fixture
 //   { op: 'copy', kind, id, to, number?, replace? }   { op: 'move', kind, id, number, replace? }   (a new number)
 //   { op: 'undo' }   { op: 'redo' }   show edits only, never playback
@@ -36,9 +37,9 @@ import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 import { libraryNumberOk, LIBRARY_SECTIONS } from './library-numbers.js';
 
-export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair']);
+export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair', 'talent']);
 export const LAYER_OPS = new Set(['set', 'clear']);
-export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'config', 'home', 'palvalue', 'undo', 'redo']);
+export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'lookchannels', 'config', 'home', 'palvalue', 'undo', 'redo']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
 export const LAYERS = ['programmer', 'manual'];
 export const KINDS = ['look', 'overlay', 'preset', 'group', 'fx'];
@@ -50,7 +51,7 @@ export const FIELD_KINDS = ['look', 'overlay', 'fx'];
 export const PALETTE_KINDS = ['intensity', 'color', 'all'];
 // Show-file sections the Setup pages edit with { op: 'config' }.
 // "show" is show-level meta (name, showKind, location, about, homePalette), not a nested section.
-export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output', 'kiosks', 'decks', 'show'];
+export const CONFIG_SECTIONS = ['spaces', 'fixtures', 'profiles', 'triggers', 'output', 'kiosks', 'decks', 'show', 'talent'];
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -110,6 +111,13 @@ export function checkCommand(show, cmd) {
     }
     case 'back': return checkSpace(show, sp) || (cmd.fade == null || (num(cmd.fade) && cmd.fade >= 0) ? null : 'fade must be seconds, 0 or more');
     case 'onair': return checkSpace(show, sp) || (typeof cmd.on === 'boolean' ? null : 'onair needs on: true or false');
+    case 'talent': {
+      const e = checkSpace(show, sp, false);
+      if (e) return e;
+      if (typeof cmd.position !== 'string' || !cmd.position.trim()) return 'talent needs a position';
+      if (cmd.person != null && typeof cmd.person !== 'string') return 'talent person must be a name or NONE';
+      return null;
+    }
     case 'gm':
       return checkSpace(show, sp) || (num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'gm level must be 0..100')
         || (cmd.time == null || (num(cmd.time) && cmd.time >= 0) ? null : 'time must be seconds');
@@ -123,9 +131,13 @@ export function checkCommand(show, cmd) {
         // A profile's own parameter (zoom, gobo, fan…), as the OTHER section sets it, is fine where a fixture has it.
         if (!PARAMS.includes(p) && !Object.values(show.fixtures).some(F => F.space === sp && F.params?.has(p))) return `no parameter "${p}"`;
         if (num(v)) { const [lo, hi] = rangeOf(p); if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`; }
+        else if (isObj(v) && Object.hasOwn(v, 'relPercent')) {
+          if (p !== 'intensity') return 'proportional adjustment is only for intensity';
+          if (!num(v.relPercent) || Object.keys(v).length !== 1) return 'intensity: relPercent must be a finite number and the only value';
+        }
         else if (isObj(v) && num(v.rel)) { /* relative */ }
         else if (isObj(v) && typeof v.preset === 'string') { if (!show.presets[v.preset]) return `no preset "${v.preset}"`; }
-        else return `${p}: value must be a number, { rel } or { preset }`;
+        else return `${p}: value must be a number, { rel }, { preset }${p === 'intensity' ? ' or { relPercent }' : ''}`;
       }
       for (const id of cmd.presets || []) if (!show.presets[id]) return `no preset "${id}"`;
       if (cmd.time != null && !timeOk(cmd.time)) return 'time must be seconds, or { up, down }';
@@ -175,10 +187,24 @@ export function checkCommand(show, cmd) {
       }
       return null;
     }
-    case 'lookchannel': {
+    case 'lookchannel': case 'lookchannels': {
       if (cmd.kind !== 'look' && cmd.kind !== 'overlay') return 'channel edits need a look or overlay';
       const objects = show[SECTION[cmd.kind]];
       if (!Object.hasOwn(objects, cmd.id) || objects[cmd.id].space !== sp) return `no ${cmd.kind} "${cmd.id}" in ${sp}`;
+      if (cmd.op === 'lookchannels') {
+        const { fixtures, level } = cmd;
+        if (!Array.isArray(fixtures) || !fixtures.length) return 'select at least one programmed channel';
+        if (!num(level) || level < 0 || level > 100) return 'intensity must be 0..100';
+        const programmed = new Set(objects[cmd.id].entries.map(entry => entry.f));
+        if (fixtures.length > programmed.size || new Set(fixtures).size !== fixtures.length) return 'invalid programmed channel list';
+        for (const id of fixtures) {
+          if (typeof id !== 'string' || !programmed.has(id)) return 'all selected channels must be programmed in this item';
+          const fixture = show.fixtures[id];
+          if (!fixture || fixture.space !== sp) return `no fixture "${id}" in ${sp}`;
+          if (!fixture.params.has('intensity')) return `fixture "${id}" has no intensity`;
+        }
+        return null;
+      }
       const F = Object.hasOwn(show.fixtures, cmd.fixture) && show.fixtures[cmd.fixture];
       if (!F || F.space !== sp) return `no fixture "${cmd.fixture}" in ${sp}`;
       if (cmd.level === null) return null;
@@ -251,4 +277,5 @@ export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
 // Setup (the shared PIN) guards the config pages only (AC, Dec 6): config, triggers, TSL, universes and patch
 // (op 'config'). Groups and palettes need no PIN either (AC, Dec 6, 12:04). Recording and editing looks, overlays,
 // FX, groups and palettes, playback and typing levels never need it.
-export const needsSetup = cmd => cmd?.op === 'config';
+// Talent people-library edits are EDIT content (KD-15), not Setup config — no PIN.
+export const needsSetup = cmd => cmd?.op === 'config' && cmd.section !== 'talent';

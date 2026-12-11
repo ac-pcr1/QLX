@@ -197,6 +197,7 @@
     }).catch(() => { status.textContent = 'NATIVE PROFILE UNAVAILABLE'; });
   }
 
+  let selectTabFn = null;
   Q.addPage('diagnostics', {
     mount(root) {
       const heading = h('h1', { class: 'hd' }, 'Diagnostics');
@@ -206,15 +207,15 @@
       root.append(workspace);
       let active;
       const buttons = TABS.map(([id, label], index) => h('button', { type: 'button', role: 'tab', id: `diag-tab-${id}`,
-        'aria-controls': body.id, onclick: () => select(index), onkeydown: event => {
+        'aria-controls': body.id, onclick: () => select(index, true), onkeydown: event => {
           const target = { ArrowLeft: (index + TABS.length - 1) % TABS.length, ArrowRight: (index + 1) % TABS.length,
             Home: 0, End: TABS.length - 1 }[event.key];
           if (target == null) return;
           event.preventDefault();
-          select(target);
+          select(target, true);
           buttons[target].focus();
         } }, label));
-      function select(index) {
+      function select(index, announce = false) {
         if (index === active) return;
         active = activeTab = index;
         clearTab();
@@ -226,18 +227,23 @@
           button.setAttribute('aria-selected', String(n === index));
           button.tabIndex = n === index ? 0 : -1;
         });
-        const [id] = TABS[index];
+        const [id, label] = TABS[index];
+        if (announce) Q.feedback(`DIAGNOSTICS VIEW · ${label}`);
         if (id === 'overview') overview(body);
         else if (id === 'log') log(body);
         else if (id === 'profile') profile(body);
         else body.append(h('iframe', { class: 'diag-monitor', src: '/sacn?embed=1', title: 'sACN Monitor' }));
       }
+      selectTabFn = select;
       bar.append(...buttons);
       select(activeTab);
     },
+    selectTab(index) { selectTabFn?.(index, true); },
+    tabLabel() { return TABS[activeTab]?.[1]?.toUpperCase() || 'OVERVIEW'; },
     render() { if (workspace?.isConnected) renderOverview?.(); },
     leave() {
       clearTab();
+      selectTabFn = null;
       workspace = null;
       if (Q.page !== 'diagnostics') activeTab = 0;
     },

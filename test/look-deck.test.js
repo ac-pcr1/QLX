@@ -61,11 +61,15 @@ test('server: presses (look, toggle, page, command line), dials, the Companion s
   const s = await startLookServer({ show: showFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false });
   try {
     const get = async p => { const r = await fetch(`http://127.0.0.1:${s.port}${p}`); return r.headers.get('content-type')?.includes('json') ? r.json() : r.text(); };
-    assert.equal((await get('/api/deck/press?deck=pcr&page=0&key=0')).ok, true);
+    const take = await get('/api/deck/press?deck=pcr&page=0&key=0');
+    assert.equal(take.ok, true);
+    assert.equal(take.echo, 'TAKE LOOK night');
     assert.equal(s.engine.status().interview.look, 'night');
-    await get('/api/deck/press?deck=pcr&page=0&key=1');
+    assert.equal((await get('/api/deck/press?deck=pcr&page=0&key=1')).echo, 'TAKE OVERLAY bg-red');
     assert.ok(s.engine.runtime.spaces.interview.overlays.some(i => i.overlay === 'bg-red' && i.rel == null), 'overlay on');
-    assert.deepEqual((await get('/api/deck/press?deck=pcr&page=0&key=2')).page, 1);
+    const page = await get('/api/deck/press?deck=pcr&page=0&key=2');
+    assert.equal(page.page, 1);
+    assert.equal(page.echo, undefined, 'a page switch is not a playback command');
     assert.equal((await get('/api/deck/press?deck=pcr&page=0&key=3')).ok, true);
     assert.equal(s.engine.status().interview.look, 'day', 'the command line key ran');
     assert.equal((await get('/api/deck/press?deck=pcr&page=0&key=9')).ok, false);
@@ -73,7 +77,10 @@ test('server: presses (look, toggle, page, command line), dials, the Companion s
     const t = await get('/api/deck/dial?deck=pcr&dial=0&step=1');
     assert.equal(t.ok, true);
     assert.notEqual(t.look, 'day');
-    await get('/api/deck/dial?deck=pcr&dial=0&push=1');
+    assert.equal(t.echo, undefined, 'turning a dial only selects a look');
+    assert.equal(s.engine.status().interview.look, 'day');
+    const push = await get('/api/deck/dial?deck=pcr&dial=0&push=1');
+    assert.equal(push.echo, `TAKE LOOK ${t.look}`);
     assert.equal(s.engine.status().interview.look, t.look);
     const md = await get('/api/deck/companion?deck=pcr&base=http://10.0.0.20:8080');
     assert.match(md, /# Companion: PCR \(Stream Deck \+/);
