@@ -190,7 +190,11 @@ test('playback blackout waits for confirmation before sending to the selected sp
   const run = (await get('/look/run.js')).body;
   assert.match(run, /if \(on && !await Q\.confirm\([^;\n]*'CONFIRM BLACKOUT'[^;\n]*\)\) return;[\s\S]*?Q\.send\(\{ op: 'blackout', space: space\.id, on \}\)/);
   assert.match(run, /Work lights stay on while WORK LIGHTS is active/);
-  assert.match(run, /if \(blackoutPointer !== null\) \{ redrawAfterPress = true; return; \}/);
+  assert.match(run, /if \(boardPointer !== null\) \{ redrawAfterPress = true; return; \}/);
+  assert.match(run, /beginBoardPress/);
+  assert.match(run, /function paintBoard\(/);
+  assert.match(run, /data-shot/);
+  assert.match(run, /canPaint/);
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
