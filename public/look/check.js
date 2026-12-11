@@ -209,8 +209,19 @@ function wire() {
     if (e.target.closest?.('#cmdac, #cmd, #cmdline')) return;
     ac.hidden = true; acIndex = -1;
   }, true);
-  // Runs before app.js (capture): chips, help, and blocked Enter.
+  // The line is "engaged" once the operator clicks or types in it. Until then (a tile click filled and focused it)
+  // Up/Down change the selected level (Q.levelNudge, edit.js); after, they walk the history (app.js).
+  Q.cmdEngaged = false;
+  inp.addEventListener('pointerdown', () => { Q.cmdEngaged = true; });
+  inp.addEventListener('blur', () => { Q.cmdEngaged = false; });
+  // Runs before app.js (capture): level arrows, chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
+    const arrow = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+    if (arrow && !Q.cmdEngaged && !e.ctrlKey && !e.metaKey && !e.altKey && Q.levelNudge?.(arrow)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      return;
+    }
+    if (!arrow && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) Q.cmdEngaged = true;
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
     if (e.key === '?') {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -282,6 +293,7 @@ document.addEventListener('keydown', e => {
   if (!inp) return;
   if (e.key === '?' && !inp.value) { e.preventDefault(); openHelp(); return; }
   inp.focus();
+  Q.cmdEngaged = true;
 });
 
 // ---------- help panel ----------

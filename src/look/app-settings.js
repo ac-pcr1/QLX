@@ -6,6 +6,7 @@ export const APP_SETTINGS = {
   chipPrefix: { type: 'int', min: 15, max: 100, default: 40, label: 'CHIP PREFIX FADE' },
   popupOpacity: { type: 'int', min: 50, max: 100, default: 100, label: 'POPUP OPACITY' },
   wheelFine: { type: 'bool', default: false, label: 'LEVEL WHEEL FINE' },
+  cmdPanel: { type: 'bool', default: false, label: 'COMMAND DETAILS' },
 };
 
 export const appSettingDefaults = () => Object.fromEntries(Object.entries(APP_SETTINGS).map(([k, d]) => [k, d.default]));

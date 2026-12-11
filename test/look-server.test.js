@@ -260,6 +260,17 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(check, /r\.confirm && armed !== inp\.value[\s\S]*?armed = inp\.value/, 'GROUP keys AT: the first Enter only arms it');
   assert.match(check, /if \(armed !== line\) armed = null;/, 'changing the line disarms it');
   assert.match(app, /r\.armed \? `ENTER AGAIN: \$\{r\.preview\}`/, 'DOES says what the second Enter does');
+  assert.match(app, /id: 'cmdmore'[\s\S]*?Q\.setCmdPanelOn\(!Q\.cmdPanelOn\(\)\)/, 'MORE… on the bar toggles the details');
+  assert.match(check, /arrow && !Q\.cmdEngaged[\s\S]*?Q\.levelNudge\?\.\(arrow\)/, 'Up/Down change the level until the operator is in the line');
+  assert.match(check, /addEventListener\('pointerdown', \(\) => \{ Q\.cmdEngaged = true; \}\)/, 'a click in the line makes the arrows history');
+  assert.match(app, /Q\.postSelection = [\s\S]*?Q\.cmdEngaged = false;/, 'a tile click focuses the line without engaging it');
+  const editJs = (await get('/look/edit.js')).body;
+  assert.match(editJs, /Q\.levelNudge = n =>/, 'the programmer nudges the selected level');
+  const gridJs = (await get('/look/channel-grid.js')).body;
+  assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
+  assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
+  assert.match(css, /html\[data-cmdpanel=on\] #cmdpanel\{display:grid/, 'the details panel shows only when switched on');
+  assert.doesNotMatch(css, /@media \(min-width:1100px\)\{\s*#cmd \.cmdmain/, 'the simple bar is the default on wide screens');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
   assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
   assert.match(app, /Q\.cliName = name =>/, 'multi-word look names collapse to CLI realnames');

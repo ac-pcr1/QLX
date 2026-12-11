@@ -7,6 +7,14 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- Command line: the simple bar is the default again. The SEL / RECENT / DOES / NEXT panel on wide screens is opt-in:
+  MORE… on the bar (LESS to hide it), or TOOLS > SETTINGS > COMMAND DETAILS (USER per tablet, APP for every tablet).
+- PROGRAMMER: Up/Down change the selected level again (the wheel step, FINE 1 / COARSE 5) after a tile click, even
+  though the click puts the selection on the command line. Once you click or type in the command line, Up/Down walk
+  its history; leaving the line or clicking another tile hands them back to the level.
+- Channel tiles: a click anywhere on a tile selects it (Ctrl / Shift for multi-select); only the value text itself
+  (level, CCT and other attributes, a few pixels around it) opens an edit, so fast tile clicks never land in a field.
+- Channel tiles show at most two decimals mid-fade (CIE x/y keep four).
 - `GROUP keys AT TIME 3` fades the keys out of the layer in 3 seconds (to whatever is underneath, following a TAKE
   during the fade), then they leave it. Before, the time was dropped and they snapped out. Fading fixtures are not
   recorded and don't count in PROG n.
