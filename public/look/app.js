@@ -824,7 +824,6 @@
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
-      { label: 'DESIGN GALLERY', run: () => { location.href = '/look/design-gallery/index.html'; } },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
     Q.menu(anchor, items);
@@ -1281,10 +1280,8 @@
           ['EDIT · TALENT', talentCount ? `${talentCount} PEOPLE IN SHOW` : 'ROUTE LIVE · SEED SAMPLE SHOW'],
           ['SHARED CHROME', 'MODES · VIEW RAIL · CMD · STAT RAIL'],
           ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
-          ['GALLERY', '/look/design-gallery/index.html'],
         ]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('a', { class: 'btn', href: '/look/design-gallery/index.html' }, 'OPEN GALLERY'),
           h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
       $('#abdelta')?.replaceChildren(h('div', { class: 'hd' }, 'DELTA READOUT'), designBookDelta());
     },
