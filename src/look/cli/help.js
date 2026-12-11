@@ -51,11 +51,11 @@ export const TOPICS = [
     notes: 'Overlay fields: PRIORITY n, LTP, HTP, IN t, OUT t, EXCLUSIVE [name], HIT [hold], RETRIGGER RESTART|IGNORE|STACK, LABEL text.',
   },
   {
-    id: 'fx', title: 'Effects', words: ['FX', 'EFFECT', 'EFFECTS', 'RATE', 'BPM', 'WAVE', 'CHASE', 'RANDOM'],
-    syntax: ['TAKE FX name', 'RELEASE FX [name]', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
-    examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space'],
-      ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
-    notes: 'FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
+    id: 'fx', title: 'Effects', words: ['FX', 'EFFECT', 'EFFECTS', 'RATE', 'BPM', 'WAVE', 'CHASE', 'RANDOM', 'STOP'],
+    syntax: ['TAKE FX name', 'RELEASE FX', 'RELEASE FX name', 'STOP ALL FX', 'STOP FX', 'STOP FX name', 'STOP ALL FX!   (cut home space now)', 'STOP ALL FX!!  (cut every space now)', 'RATE FX name n | BPM n | PERIOD t | RESET   (n = Hz)', 'FX name field...'],
+    examples: [['TAKE FX pulse', 'start PULSE'], ['RATE FX pulse BPM 90', 'run it at 90 BPM'], ['RELEASE FX', 'stop every effect in the space (uses each FX OUT time)'],
+      ['STOP ALL FX!', 'cut every FX in this studio now'], ['STOP ALL FX!!', 'cut FX in every studio now'], ['FX pulse SHAPE SQUARE SPREAD 50', 'change its shape and spread']],
+    notes: 'RELEASE FX / STOP FX / STOP ALL FX stop effects in the home space (OUT fade). ! cuts that space immediately (no fade). !! cuts every space. The panel STOP ALL FX button cuts the board’s space. EFFECT/EFFECTS are accepted as FX. FX fields: WAVE CHASE RANDOM, PARAM p, SHAPE SINE|TRIANGLE|SQUARE|RAMP|SAW, LOW n, HIGH n, SIZE n, RATE n, BPM n, PERIOD t, SPREAD n, ORDER, DIRECTION, FADE n, SMOOTH n, SEED n, IN t, OUT t, PRIORITY n, DURATION t, LOOP, ONTAKE STOP|KEEP, EXCLUSIVE, STEPS ..., LABEL text.',
   },
   {
     id: 'safe', title: 'SAFE, GM, blackout, on air', words: ['SAFE', 'PANIC', 'GM', 'BLACKOUT', 'ONAIR', 'AIR'],
@@ -131,14 +131,51 @@ export function helpFor(word) {
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// The printable cheat sheet: one page, two columns, prints in black on white.
+const csvCell = s => {
+  const t = String(s ?? '');
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+// Flat spreadsheet rows: one per syntax line (+ short forms + keys). Used by F1, /help and /help.csv.
+export function commandCatalog() {
+  const rows = [];
+  for (const t of TOPICS) {
+    const example = t.examples?.[0] ? t.examples[0][0] : '';
+    const meaning = t.examples?.[0] ? t.examples[0][1] : (t.notes || '');
+    for (const syntax of t.syntax) {
+      rows.push({ kind: 'command', topic: t.title, id: t.id, command: syntax, example, meaning });
+    }
+  }
+  for (const [short, word] of SHORT) rows.push({ kind: 'short', topic: 'Short forms', id: 'short', command: short, example: word, meaning: `short for ${word}` });
+  for (const [key, meaning] of KEYS) rows.push({ kind: 'key', topic: 'Keys', id: 'keys', command: key, example: '', meaning });
+  return rows;
+}
+
+export function commandCatalogCsv() {
+  const header = ['kind', 'topic', 'command', 'example', 'meaning'];
+  const lines = [header.join(',')];
+  for (const r of commandCatalog()) {
+    lines.push([r.kind, r.topic, r.command, r.example, r.meaning].map(csvCell).join(','));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// The printable cheat sheet: spreadsheet index first, then topic detail, prints in black on white.
 export function cheatSheetHtml({ title = 'QLX command line' } = {}) {
+  const catalog = commandCatalog().filter(r => r.kind === 'command');
+  const catalogTable = `<table class="sheet"><thead><tr><th>Command</th><th>Topic</th><th>Example</th><th>Meaning</th></tr></thead><tbody>${
+    catalog.map(r => `<tr><td><code>${esc(r.command)}</code></td><td>${esc(r.topic)}</td><td><code>${esc(r.example)}</code></td><td>${esc(r.meaning)}</td></tr>`).join('')
+  }</tbody></table>`;
   const topic = t => `<section><h2>${esc(t.title)}</h2><pre>${t.syntax.map(esc).join('\n')}</pre><table>${t.examples.map(([l, d]) => `<tr><td><code>${esc(l)}</code></td><td>${esc(d)}</td></tr>`).join('')}</table>${t.notes ? `<p>${esc(t.notes)}</p>` : ''}</section>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-body{font:12px/1.35 system-ui,sans-serif;margin:16px;color:#000;background:#fff}h1{font-size:18px;margin:0 0 8px}
+body{font:12px/1.35 system-ui,sans-serif;margin:16px;color:#000;background:#fff}h1{font-size:18px;margin:0 0 8px}p.lead{margin:0 0 10px;color:#333}
+.sheet{width:100%;border-collapse:collapse;margin:0 0 16px;font-size:11px}.sheet th,.sheet td{border:1px solid #bbb;padding:3px 6px;text-align:left;vertical-align:top}.sheet th{background:#eee}
 main{columns:2;column-gap:24px}section{break-inside:avoid;margin:0 0 12px}h2{font-size:13px;margin:0 0 4px;border-bottom:1px solid #000}
 pre{margin:0 0 4px;font:11px/1.3 ui-monospace,monospace}table{border-collapse:collapse}td{padding:1px 8px 1px 0;vertical-align:top}code{font:11px ui-monospace,monospace;white-space:nowrap}
-p{margin:2px 0;color:#333}@media print{body{margin:0}}</style></head><body><h1>${esc(title)}</h1><main>
+p{margin:2px 0;color:#333}@media print{body{margin:0}.sheet{font-size:10px}}</style></head><body><h1>${esc(title)}</h1>
+<p class="lead">All commands (spreadsheet). Detail by topic below. CSV: <a href="/help.csv">/help.csv</a></p>
+${catalogTable}
+<main>
 ${TOPICS.map(topic).join('\n')}
 <section><h2>Short forms</h2><table>${SHORT.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</table></section>
 <section><h2>Keys</h2><table>${KEYS.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</table></section>

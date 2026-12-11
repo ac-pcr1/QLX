@@ -108,12 +108,21 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
   padding:4px 8px;background:var(--bar);color:var(--tx2);font-size:11px;text-align:right;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #cmdcompact.bad{color:#ff8a80}
-#cmdac{position:fixed;left:14px;right:14px;bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow:hidden;z-index:210;max-height:min(40vh,280px);overflow-y:auto;box-shadow:0 8px 24px #000a}
-#cmdac[hidden]{display:none}
-#cmdac button{height:32px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:600 12px var(--mono);padding:0 12px;cursor:pointer}
+/* Command chips: compact, left-anchored. Solid fill so playback tiles under the list
+   cannot peek through the bottom edge and look like more rows to scroll. */
+:root{--cmdac-prefix:.4}
+html[data-cmdchips=off] #cmdac{display:none!important}
+#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a;pointer-events:auto}
+#cmdac[hidden]{display:none!important;pointer-events:none!important}
+#cmdac button{flex:none;min-height:26px;height:auto;text-align:left;background:var(--p1);border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
 #cmdac button:last-child{border-bottom:0}
+#cmdac .ac-prefix{opacity:var(--cmdac-prefix);font-weight:500;text-transform:uppercase}
+#cmdac .ac-sug{font-weight:700}
+@media (max-width:700px),(max-height:700px){#cmdac{max-height:min(22vh,140px);width:min(22rem,calc(100vw - 24px));left:12px}}
 #cmd #cmdspace{height:32px;max-width:160px;font:700 11px var(--mono)}
+/* STUDIO select: amber until the next command runs against the new home space. */
+#cmd #cmdspace.pending,#phspace.pending{border-color:var(--edited);color:var(--edited);background:var(--edited-fill);box-shadow:inset 0 0 0 1px var(--edited)}
 #cmd .cmdrow{display:flex;align-items:center;gap:10px;min-width:0}
 #page{height:calc(100% - var(--chrome-h) - var(--cmd-h))}
 body.phone #chrome{--chrome-h:52px}
@@ -137,16 +146,21 @@ body.phone #chrome{--chrome-h:52px}
 @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 
 /* help panel (F1) */
-#help{width:min(900px,94vw);max-height:84vh;padding:0;overflow:hidden}
+#help{width:min(980px,96vw);max-height:84vh;padding:0;overflow:hidden}
 #help[open]{display:flex;flex-direction:column}
-#help .helphd{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ln)}
-#help .helphd input{flex:1;text-transform:uppercase}
+#help .helphd{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+#help .helphd input{flex:1;min-width:12rem;text-transform:uppercase}
 #help .helphd .navlink{font:600 11px var(--mono);color:var(--dim)}
 #help .helpbody{overflow:auto;padding:12px 14px;columns:2 380px;column-gap:24px}
 #help section{break-inside:avoid;margin:0 0 16px}
+#help section.helpcatalog{column-span:all;break-inside:auto}
 #help h3{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);margin:0 0 6px;border-bottom:1px solid var(--ln);padding-bottom:4px}
 #help pre{margin:0 0 6px;font-size:12px;color:var(--tx);white-space:pre-wrap}
-#help table.t td{padding:2px 6px;vertical-align:top}
+#help table.t td,#help table.t th{padding:2px 6px;vertical-align:top}
+#help table.helpsheet{width:100%;border-collapse:collapse;font:11px/1.3 var(--mono)}
+#help table.helpsheet th{text-align:left;color:var(--dim);border-bottom:1px solid var(--ln);letter-spacing:.06em}
+#help table.helpsheet td{border-bottom:1px solid color-mix(in srgb,var(--ln) 55%,transparent)}
+#help .helpsheet-wrap{overflow:auto;max-height:min(42vh,360px);border:1px solid var(--ln);border-radius:6px;background:var(--p1)}
 #help p{font-size:12px;margin:4px 0}
 #help button.ex{padding:2px 6px;font-size:11px;background:var(--p1);text-align:left}
 

@@ -11,7 +11,7 @@
 // Help comes from src/look/cli/help.js, the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
 import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
-import { TOPICS, KEYS, SHORT, findTopic } from '/qlx-src/cli/help.js';
+import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/qlx-src/cli/help.js';
 import { ALIAS } from '/qlx-src/cli/aliases.js';
 
 const Q = window.QLX;
@@ -83,23 +83,49 @@ function wire() {
     return el;
   };
   let acIndex = -1;
+  const asItem = s => {
+    if (s && typeof s === 'object' && s.line) return s;
+    const line = String(s || '');
+    const m = line.match(/^((?:TAKE(?:\s+LOOK|\s+OVERLAY|\s+FX)?|RELEASE(?:\s+OVERLAY|\s+FX)?|RECORD(?:\s+LOOK)?|CP|IP|PR|PRESET|PALETTE|GROUP|SPACE|TALENT|OVERLAY|FX|TRIGGER|ROSSTALK)\s+)(.+)$/i);
+    return m ? { line, prefix: m[1], sug: m[2] } : { line, prefix: '', sug: line };
+  };
+  // Help syntax is a grammar (RELEASE FX [name], TAKE FX name). Chips must only fill runnable text —
+  // strip optionals / cut at placeholders so we never put `[name]` or the word `name` on the line.
+  const syntaxChip = s => {
+    let one = String(s || '').split('\n')[0].split(/\s{2,}\(/)[0].split('|')[0].trim();
+    one = one.replace(/\s*\[[^\]]*\]/g, '').replace(/\s{2,}/g, ' ').trim();
+    one = one.replace(/\s+(?:name|level|text|param|field\.\.\.|word\.\.\.|n|t|id)(?:\s+.*)?$/i, '').trim();
+    if (!one || /[\[\]…]|\.\.\./.test(one)) return null;
+    // Reject leftover lowercase grammar tokens (e.g. still ending in `name`).
+    if (/\b(name|level|text|param)\b/i.test(one)) return null;
+    return one;
+  };
   const suggestions = line => {
+    if (Q.cmdChipsOn && !Q.cmdChipsOn()) return [];
+    // Empty line: no chips — Up/Down belong to command history (placeholder is the page hint).
     const q = String(line || '').trim().toUpperCase();
+    if (!q) return [];
+    // History browse (app.js ArrowUp/Down): keep chips closed so arrows keep walking hist.
+    if (Q.cmdHistNav) return [];
     let names = [];
     try { names = Q.nameHints?.(line) || []; } catch { names = []; }
     const page = Q.hints?.(line) || [];
     const syn = [];
-    if (q) for (const t of TOPICS) for (const s of t.syntax) {
-      const one = String(s).split('\n')[0].trim();
-      if (one.toUpperCase().startsWith(q)) syn.push(one);
+    for (const t of TOPICS) for (const s of t.syntax) {
+      const one = syntaxChip(s);
+      if (one && one.toUpperCase().startsWith(q)) syn.push(one);
     }
     const seen = new Set(), out = [];
+    const cap = (typeof innerWidth === 'number' && (innerWidth < 700 || innerHeight < 700)) ? 5 : 8;
     // Prefer show names/looks, then page examples, then syntax forms.
-    for (const s of [...names, ...page, ...syn]) {
-      const k = s.toUpperCase();
+    for (const raw of [...names, ...page, ...syn]) {
+      const it = asItem(raw);
+      const k = it.line.toUpperCase();
       if (seen.has(k) || (q && k === q)) continue;
-      seen.add(k); out.push(s);
-      if (out.length >= 8) break;
+      // Never put grammar templates on the line (RELEASE FX [name], TAKE LOOK name).
+      if (/[\[\]]/.test(it.line) || /(^|\s)NAME(\s|$)/.test(k)) continue;
+      seen.add(k); out.push(it);
+      if (out.length >= cap) break;
     }
     return out;
   };
@@ -114,7 +140,8 @@ function wire() {
     const buttons = acButtons();
     const pick = buttons[i] ?? buttons[0];
     if (!pick || ac?.hidden) return false;
-    inp.value = pick.textContent;
+    // data-line holds the CLI-safe realname (Afternoon2); label may show "Afternoon 2".
+    inp.value = pick.dataset.line || pick.textContent;
     acIndex = -1;
     inp.dispatchEvent(new Event('input'));
     inp.focus();
@@ -123,20 +150,29 @@ function wire() {
   const fillAc = () => {
     const ac = acEl();
     if (!ac) return;
+    Q.applyCmdChipStyle?.();
     const focused = document.activeElement === inp || inp.contains(document.activeElement);
     const items = focused ? suggestions(inp.value) : [];
     ac.hidden = !items.length;
     acIndex = items.length ? Math.min(Math.max(acIndex, 0), items.length - 1) : -1;
     if (!items.length) acIndex = -1;
-    ac.replaceChildren(...items.map((s, i) => h('button', {
-      type: 'button', 'aria-selected': String(i === acIndex),
+    ac.replaceChildren(...items.map((it, i) => h('button', {
+      type: 'button', 'aria-selected': String(i === acIndex), 'data-line': it.line, title: it.line,
       onmousedown: e => { e.preventDefault(); acceptAc(i); },
-    }, s)));
+    }, it.prefix ? [h('span', { class: 'ac-prefix' }, it.prefix), h('span', { class: 'ac-sug' }, it.sug)] : it.sug)));
   };
   inp.addEventListener('focus', () => { acIndex = 0; fillAc(); });
   inp.addEventListener('blur', () => { const ac = acEl(); if (ac) ac.hidden = true; acIndex = -1; });
   inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
+  document.addEventListener('qlx-cmdchips', () => { acIndex = 0; fillAc(); });
+  // Dismiss chips on a board/press outside the bar so the list cannot sit on WORK LIGHTS / BLACKOUT.
+  document.addEventListener('pointerdown', e => {
+    const ac = $('#cmdac');
+    if (!ac || ac.hidden) return;
+    if (e.target.closest?.('#cmdac, #cmd, #cmdline')) return;
+    ac.hidden = true; acIndex = -1;
+  }, true);
   // Runs before app.js (capture): chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
@@ -149,7 +185,9 @@ function wire() {
     }
     const ac = acEl();
     const chipsOpen = ac && !ac.hidden && acButtons().length;
-    if (chipsOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    // Empty line or history browse: never steal Up/Down from app.js command history.
+    const histArrows = Q.cmdHistNav || !String(inp.value || '').trim();
+    if (chipsOpen && !histArrows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault(); e.stopImmediatePropagation();
       const n = acButtons().length;
       acIndex = e.key === 'ArrowDown' ? (acIndex + 1) % n : (acIndex <= 0 ? n - 1 : acIndex - 1);
@@ -220,11 +258,29 @@ function openHelp(word = '') {
       h('td', {}, h('button', { class: 'ex m', title: 'Copy to command line', onclick: () => { const i = $('#cmdline'); panel.close(); if (i) { i.value = l; i.dispatchEvent(new Event('input')); i.focus(); } } }, l)),
       h('td', { class: 'dim' }, d)))),
     t.notes ? h('p', { class: 'dim' }, t.notes) : null);
+  const catalogSection = (rows) => h('section', { class: 'helpcatalog' },
+    h('h3', {}, 'ALL COMMANDS'),
+    h('p', { class: 'dim m' }, 'Spreadsheet of every syntax line. Tap a command to put it on the line.'),
+    h('div', { class: 'helpsheet-wrap' },
+      h('table', { class: 't helpsheet' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'COMMAND'), h('th', {}, 'TOPIC'), h('th', {}, 'EXAMPLE'), h('th', {}, 'MEANING'))),
+        h('tbody', {}, rows.map(r => h('tr', {},
+          h('td', {}, h('button', { class: 'ex m', title: r.example ? `Copy example: ${r.example}` : r.command, onclick: () => {
+            const i = $('#cmdline'); panel.close(); if (!i) return;
+            i.value = r.example || r.command; i.dispatchEvent(new Event('input')); i.focus();
+          } }, r.command)),
+          h('td', { class: 'dim' }, r.topic),
+          h('td', { class: 'm' }, r.example || '—'),
+          h('td', { class: 'dim' }, r.meaning || '')))))));
   const show = () => {
     const w = find.value.trim();
     const hit = w ? findTopic(w) : null;
     const list = hit ? [hit] : w ? TOPICS.filter(t => (t.title + ' ' + t.words.join(' ') + ' ' + t.syntax.join(' ')).toUpperCase().includes(w.toUpperCase())) : TOPICS;
-    body.replaceChildren(...(list.length ? list.map(topic) : [h('p', { class: 'dim m' }, `NO HELP FOR ${w.toUpperCase()}`)]),
+    const catalog = commandCatalog().filter(r => r.kind === 'command');
+    const filteredCatalog = !w ? catalog : catalog.filter(r => `${r.command} ${r.topic} ${r.example} ${r.meaning}`.toUpperCase().includes(w.toUpperCase()));
+    body.replaceChildren(
+      filteredCatalog.length ? catalogSection(filteredCatalog) : null,
+      ...(list.length ? list.map(topic) : filteredCatalog.length ? [] : [h('p', { class: 'dim m' }, `NO HELP FOR ${w.toUpperCase()}`)]),
       !w ? h('section', {}, h('h3', {}, 'SHORT FORMS'), h('table', { class: 't' }, SHORT.map(([a, b]) => h('tr', {}, h('td', { class: 'm' }, a), h('td', { class: 'dim' }, b))))) : null,
       !w ? h('section', {}, h('h3', {}, 'KEYS'), h('table', { class: 't' }, KEYS.map(([a, b]) => h('tr', {}, h('td', { class: 'm' }, a), h('td', { class: 'dim' }, b))))) : null);
   };
@@ -233,6 +289,7 @@ function openHelp(word = '') {
   panel.replaceChildren(
     h('div', { class: 'helphd' }, h('b', {}, 'HELP'), find,
       h('a', { href: '/help', target: '_blank', class: 'navlink' }, 'PRINT CHEAT SHEET'),
+      h('a', { href: '/help.csv', download: 'qlx-commands.csv', class: 'navlink' }, 'DOWNLOAD CSV'),
       h('button', { onclick: () => panel.close() }, 'CLOSE')),
     body);
   show();

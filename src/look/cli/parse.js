@@ -58,10 +58,12 @@ export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP 
 export function tokenize(line) {
   const out = [];
   const spans = []; // [start, end) of the typed word each token came from, for pointing at a bad token
-  let force = false;
+  let force = false, bangs = 0;
   let text = String(line);
   const t = text.trimEnd();
-  if (t.endsWith('!')) { force = true; text = t.slice(0, -1); }
+  // Trailing ! / !!: force asks; bang count steers FX cut scope (! = home, !! = every space).
+  const bang = t.match(/!+$/);
+  if (bang) { bangs = bang[0].length; force = true; text = t.slice(0, -bangs); }
   const push = (tok, a, b) => { out.push(tok); spans.push([a, b]); };
   let names = false; // after LABEL the rest is text: nothing is read as shorthand
   for (const m of text.matchAll(/"[^"]*"|\S+/g)) {
@@ -100,7 +102,7 @@ export function tokenize(line) {
   }
   // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
   for (let k = 0; k < out.length - 1; k++) if (/^(@|A)$/i.test(out[k]) && /^\d$/.test(out[k + 1])) out[k + 1] = String(+out[k + 1] * 10);
-  return { tokens: out, force, spans, text };
+  return { tokens: out, force, bangs, spans, text };
 }
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
 // The letters a glued keypad string may hold come from aliases.js (KEYPAD): G5, CP200, LK12, OV3, FX2, 101T110A80.
@@ -142,7 +144,7 @@ const fail = m => { throw new Fail(m); };
 
 // ---- the parser ----
 export function parse(line, ctx, show) {
-  const { tokens, force, spans, text } = tokenize(line);
+  const { tokens, force, bangs = 0, spans, text } = tokenize(line);
   let i = 0;
   // The Eos Label key with no space after it: LTEST GROUP is L TEST GROUP. Only where a label may come (line start,
   // after a selection, among RECORD's words) and only for a word that is no command word or the start of one (LO on
@@ -167,7 +169,19 @@ export function parse(line, ctx, show) {
   let layer = ctx.mode === 'run' ? 'manual' : 'programmer';
   const pctx = { ...ctx };
 
-  const out = c => ({ ok: true, force, commands: c, echo: c.map(x => printCommand(show, x, pctx)).join('; ') });
+  // Trailing !: FX offs cut now (no OUT fade). ! = home space; !! = every space. Also answers REPLACE/PALETTE.
+  const out = c => {
+    const commands = force
+      ? c.map(cmd => {
+        if (cmd.op !== 'fx' || cmd.on !== false) return cmd;
+        const next = { ...cmd, cut: true };
+        // !! → every space; mark stopAll so print echoes STOP ALL FX!! (round-trips with STOP).
+        if (bangs >= 2 && cmd.fx === 'all') { next.space = 'all'; next.stopAll = true; }
+        return next;
+      })
+      : c;
+    return { ok: true, force, commands, echo: commands.map(x => printCommand(show, x, pctx)).join('; ') };
+  };
   try {
     if (!tokens.length) return { ok: true, force, commands: [], echo: '' };
     if (pw() === 'HELP' || pw() === '?') {
@@ -222,7 +236,7 @@ export function parse(line, ctx, show) {
     const seconds = tok => { const t = time(tok); if (typeof t !== 'number') fail(`BAD TIME ${tok.toUpperCase()}`); return t; };
     const allOr = () => (pw() === 'ALL' ? (next(), 'all') : space);
     const onOff = () => { if (pw() === 'OFF') { next(); return false; } if (pw() === 'ON') next(); return true; };
-    const done = () => { if (!end()) fail(`BAD WORD ${peek().toUpperCase()}`); };
+    const done = () => { if (!end()) fail(`UNRECOGNIZED ${peek().toUpperCase()}`); };
     const channelIn = (sp, ref, scopedDelete = false) => {
       if (ref == null) fail('CHANNEL NEEDS A NUMBER OR NAME');
       const fixtures = show.spaces[sp].fixtures;
@@ -313,15 +327,31 @@ export function parse(line, ctx, show) {
       done();
       return out([{ op: 'fire', space: show.looks[id].space, look: id, ...(fade != null ? { fade } : {}) }]);
     }
+    const isFxWord = tok => ['FX', 'EFFECT', 'EFFECTS'].includes(String(tok || '').toUpperCase());
     if (w === 'RELEASE') {
       next();
       if (pw() === 'OVERLAY') { const o = object(); done(); return out([{ op: 'overlay', space: show.overlays[o.id].space, overlay: o.id, on: false }]); }
-      if (pw() === 'FX') {
+      if (isFxWord(pw())) {
         if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        tokens[i] = 'FX'; // EFFECT(S) → FX for object()
         const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
       }
       const sp = allOr(); done();
       return out([{ op: 'release', space: sp }]);
+    }
+    // STOP ALL FX: all FX in the home space (OUT fade). ! cuts home; !! cuts every space.
+    if (w === 'STOP') {
+      next();
+      if (pw() === 'ALL' && isFxWord(peek(1))) {
+        next(); next(); done();
+        return out([{ op: 'fx', space, fx: 'all', on: false, stopAll: true }]);
+      }
+      if (isFxWord(pw())) {
+        if (peek(1) == null) { next(); return out([{ op: 'fx', space, fx: 'all', on: false }]); }
+        tokens[i] = 'FX';
+        const o = object(); done(); return out([{ op: 'fx', space: show.fx[o.id].space, fx: o.id, on: false }]);
+      }
+      fail('SAY RELEASE FX — OR STOP ALL FX');
     }
     if (w === 'BACK') {
       next(); const sp = allOr();
@@ -401,7 +431,7 @@ export function parse(line, ctx, show) {
       const numbered = NUMBERED.includes(o.kind);
       const isNum = to != null && NUM.test(to);
       let replace = false;
-      while (!end()) { if (pw() === 'REPLACE') { next(); replace = true; } else fail(`BAD WORD ${peek().toUpperCase()}`); }
+      while (!end()) { if (pw() === 'REPLACE') { next(); replace = true; } else fail(`UNRECOGNIZED ${peek().toUpperCase()}`); }
       if (w === 'MOVE') {
         if (!numbered) fail('MOVE CHANGES A NUMBER (LABEL RENAMES)');
         if (!isNum || !(+to > 0)) fail(`MOVE ${objectText(show, o.kind, o.id).toUpperCase()} TO WHAT NUMBER`);
@@ -474,7 +504,7 @@ export function parse(line, ctx, show) {
       const opt = () => (!end() && !isField(pw()) ? next() : null);
       while (!end()) {
         const k = pw();
-        if (!isField(k)) fail(`BAD WORD ${peek().toUpperCase()}`);
+        if (!isField(k)) fail(`UNRECOGNIZED ${peek().toUpperCase()}`);
         next();
         if (k === 'LABEL') { set.name = rest(); i = tokens.length; if (!set.name) fail('LABEL NEEDS TEXT'); break; }
         if (k === 'TIME') {
@@ -510,7 +540,7 @@ export function parse(line, ctx, show) {
       const pick = (k, list) => { const v = word(next()); if (!list.includes(v)) fail(`BAD ${k} ${v ?? ''}`.trim()); return v.toLowerCase(); };
       while (!end()) {
         const k = pw();
-        if (!WORDS.includes(k)) fail(`BAD WORD ${peek().toUpperCase()}`);
+        if (!WORDS.includes(k)) fail(`UNRECOGNIZED ${peek().toUpperCase()}`);
         next();
         if (k === 'LABEL') { set.name = rest(); i = tokens.length; if (!set.name) fail('LABEL NEEDS TEXT'); break; }
         if (FX_TYPE_WORDS.includes(k)) set.type = k.toLowerCase();
@@ -615,7 +645,7 @@ export function parse(line, ctx, show) {
     const targets = selection ?? ctx.selection ?? [];
     const withSel = r => (selection ? { ...r, selection } : r);
     if (end()) {
-      if (!selection) fail(`BAD WORD ${String(tokens[0]).toUpperCase()}`);
+      if (!selection) fail(`UNRECOGNIZED ${String(tokens[0]).toUpperCase()}`);
       return { ok: true, force, commands: [], echo: printTargets(show, selection), selection };
     }
 
@@ -655,7 +685,7 @@ export function parse(line, ctx, show) {
         else if (o.kind === 'fx' && k === 'PARAM') {
           const v = word(next()); if (v !== 'INTENSITY' && !PARAM_WORDS.has(v)) fail(`BAD PARAM ${v ?? ''}`.trim()); cmd.param = v.toLowerCase();
         }
-        else fail(`BAD WORD ${k}`);
+        else fail(`UNRECOGNIZED ${k}`);
       }
       const T = o.kind === 'preset' || o.kind === 'group' || (o.kind === 'fx' && mode === 'record') ? targets : lineTargets;
       if (T?.length) cmd.targets = T;
@@ -714,7 +744,7 @@ export function parse(line, ctx, show) {
         any = true;
       } else if (isPal()) { presets.push(pal()); any = true; }
       else if (k === 'TIME') { next(); t = time(next()); }
-      else fail(`BAD WORD ${peek().toUpperCase()}`);
+      else fail(`UNRECOGNIZED ${peek().toUpperCase()}`);
     }
     if (!targets.length) fail('NOTHING SELECTED');
     if (outOf) {
