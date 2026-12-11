@@ -1,0 +1,190 @@
+// Edit channel tiles. An adapter supplies values and edit permissions; this component never calls the server.
+(() => {
+  const Q = window.QLX, { h } = Q;
+  const paramLabel = p => ({ intensity: 'INTENSITY', sat: 'SAT', cct: 'CCT' }[p] || p.toUpperCase());
+  const unit = p => ({ cct: ' K', hue: '°', x: '', y: '' }[p] ?? '%');
+  const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(5))}${unit(param)}`;
+  const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
+  const matches = (tile, query) => {
+    if (!query) return true;
+    const range = query.match(/^(\d+)\s*(?:-|thru)\s*(\d+)$/);
+    if (range) return Number(tile.number) >= Math.min(+range[1], +range[2]) && Number(tile.number) <= Math.max(+range[1], +range[2]);
+    return String(tile.number).toLowerCase().startsWith(query) || tile.id.toLowerCase().startsWith(query) || tile.label.toLowerCase().includes(query);
+  };
+  const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+
+  Q.channelGrid = ({ title, note }) => {
+    let model, page = 0, pageSize = 32, columns = 8, cursor, edit, inspection, previousQuery = '';
+    const tiles = new Map();
+    const search = h('input', { type: 'search', class: 'm', placeholder: 'Find channel or name', 'aria-label': `Find ${title.toLowerCase()}`, oninput: () => draw() });
+    const count = h('span', { class: 'm dim' });
+    const status = h('p', { class: 'ch-status m dim', role: 'status' }, note);
+    const list = h('div', { class: 'chgrid', role: 'group', 'aria-label': title });
+    const detailTitle = h('strong', { class: 'm' });
+    const detailFields = h('p', { class: 'm dim', tabindex: '0' });
+    const detail = h('div', { class: 'ch-detail', role: 'region', 'aria-label': `${title} source details` }, detailTitle, detailFields);
+    const shift = delta => { if (page + delta >= 0 && page + delta <= lastPage()) { page += delta; draw(); } };
+    const prev = h('button', { type: 'button', 'aria-label': 'Previous channel page', onclick: () => shift(-1) }, '‹');
+    const next = h('button', { type: 'button', 'aria-label': 'Next channel page', onclick: () => shift(1) }, '›');
+    const pageText = h('span', { class: 'm', 'aria-live': 'polite' });
+    const root = h('section', { class: 'channel-grid', 'aria-label': title },
+      h('div', { class: 'ch-toolbar' }, h('h3', { class: 'm' }, title), search, count,
+        h('div', { class: 'ch-pagination' }, prev, pageText, next)), list, detail, status);
+    const lastPage = () => Math.max(0, Math.ceil((cursor?.length || 0) / pageSize) - 1);
+    const resize = () => {
+      if (!root.isConnected) { observer.disconnect(); return; }
+      const width = root.clientWidth;
+      const cols = width >= 800 ? 8 : width >= 570 ? 6 : width >= 310 ? 4 : width >= 220 ? 3 : 2;
+      const size = cols * (innerHeight >= 780 && width >= 570 ? 4 : innerHeight >= 650 && width >= 450 ? 3 : 2);
+      if (cols === columns && size === pageSize) return;
+      page = Math.floor(page * pageSize / size);
+      columns = cols; pageSize = size;
+      list.style.setProperty('--ch-columns', cols);
+      draw();
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(root);
+
+    const select = (e, id) => {
+      inspection = id;
+      model.onSelect?.(e, id, cursor.map(tile => tile.id));
+      draw();
+    };
+    function finish(restoreFocus = false) {
+      if (!edit) return;
+      const { cell, control, input } = edit;
+      input.replaceWith(control);
+      edit = null;
+      if (restoreFocus && cell.isConnected) control.focus({ preventScroll: true });
+    }
+    function begin(cell, control, tile, field) {
+      if (edit?.busy) return;
+      finish();
+      inspection = tile.id;
+      text(status, model.editHint);
+      const input = h('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', autocomplete: 'off', value: field.value ?? '',
+        'aria-label': `Channel ${tile.number} ${paramLabel(field.param).toLowerCase()}${unit(field.param) ? ` (${unit(field.param).trim()})` : ''}` });
+      input.addEventListener('keydown', async e => {
+        if (!['Enter', 'Escape'].includes(e.key)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (edit?.busy) return;
+        if (e.key === 'Escape') { finish(true); text(status, 'Input canceled'); return; }
+        const [min, max] = field.range, raw = input.value.trim(), value = Number(raw);
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) || !Number.isFinite(value) || value < min || value > max) {
+          input.setAttribute('aria-invalid', 'true');
+          text(status, `${paramLabel(field.param)} must be ${min}–${max}${unit(field.param)}`);
+          return;
+        }
+        const current = edit;
+        current.busy = true; input.readOnly = true;
+        let result;
+        try { result = await model.onEdit(tile.id, field.param, value); }
+        catch { result = { ok: false, message: 'Not acknowledged · check connection' }; }
+        if (!root.isConnected) return;
+        text(status, result.message || (result.ok ? note : 'Not applied'));
+        if (edit !== current) return;
+        if (result.ok) { finish(true); draw(); }
+        else { current.busy = false; input.readOnly = false; input.focus(); }
+      });
+      input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
+      edit = { id: tile.id, param: field.param, cell, input, control };
+      control.replaceWith(input);
+      input.focus({ preventScroll: true });
+      input.select();
+      drawDetail();
+    }
+    function tileNode(id) {
+      const number = h('span', { class: 'ch-number' });
+      const state = h('span', { class: 'ch-state', 'aria-hidden': 'true' });
+      const pick = h('button', { class: 'ch-pick', type: 'button', onclick: e => select(e, id) }, number, state);
+      const level = h('div', { class: 'ch-level' });
+      const label = h('div', { class: 'ch-name' });
+      const attr = h('div', { class: 'ch-attr' });
+      const more = h('span', { class: 'ch-more', 'aria-hidden': 'true' });
+      return { node: h('article', { class: 'ch', 'data-id': id }, pick, level, label, h('div', { class: 'ch-attributes' }, attr, more)),
+        pick, number, state, level, label, attr, more };
+    }
+    function fieldNode(cell, tile, field, attribute = false) {
+      if (edit?.cell === cell) {
+        if (edit.param === field?.param && field.range) return;
+        finish();
+      }
+      const writable = !!field?.range && !!model.onEdit;
+      const key = `${field?.param}|${writable}`;
+      if (cell.dataset.field !== key) {
+        cell.dataset.field = key;
+        cell.replaceChildren(writable
+          ? h('button', { type: 'button', onclick: e => {
+            const current = tiles.get(tile.id)?.tile;
+            const f = current?.fields.find(f => f.param === field.param);
+            if (f?.range) begin(cell, e.currentTarget, current, f);
+          } })
+          : h('span'));
+      }
+      const control = cell.firstChild;
+      const display = field ? (attribute ? fieldText(field) : valueText(field.param, field.value)) : attribute ? '' : '—';
+      text(control, display);
+      control.title = field?.ref ? `${fieldText(field)} · ${field.ref}` : display;
+      if (writable) control.setAttribute('aria-label', `Edit channel ${tile.number} ${fieldText(field)}`);
+    }
+    function paint(view, tile) {
+      view.tile = tile;
+      const attrs = tile.fields.filter(f => f.param !== 'intensity');
+      const picked = model.localSelection === false ? !!tile.selected : tile.id === inspection;
+      view.node.classList.toggle('sel', picked);
+      view.node.classList.toggle('dirty', !!tile.dirty);
+      view.pick.setAttribute('aria-pressed', String(picked));
+      view.pick.setAttribute('aria-label', `Channel ${tile.number}, ${tile.label}${tile.mark ? `, ${tile.mark}` : ''}${attrs.length > 1 ? `, ${attrs.length - 1} more attributes` : ''}`);
+      text(view.number, String(tile.number)); text(view.state, tile.mark || '');
+      text(view.label, tile.label); view.label.title = tile.label;
+      fieldNode(view.level, tile, tile.fields.find(f => f.param === 'intensity'));
+      fieldNode(view.attr, tile, attrs.find(f => f.param === edit?.param && edit?.cell === view.attr) || attrs[0], true);
+      text(view.more, attrs.length > 1 ? `+${attrs.length - 1}` : '');
+    }
+    function drawDetail() {
+      const tile = model.tiles.find(t => t.id === inspection) || cursor[page * pageSize];
+      text(detailTitle, tile ? `CH ${tile.number} · ${tile.label}` : 'CHANNEL SOURCE');
+      detailTitle.title = detailTitle.textContent;
+      const fields = tile?.fields.filter(f => f.value != null || f.ref);
+      const description = fields?.map(f => `${fieldText(f)}${f.ref ? ` (${f.ref})` : ''}`).join(' · ');
+      text(detailFields, [tile?.source, description].filter(Boolean).join(' · ') || 'No value in this source');
+      model.onInspect?.(tile?.id);
+    }
+    function draw() {
+      if (!model) return;
+      const query = search.value.trim().toLowerCase();
+      if (query !== previousQuery) { page = 0; previousQuery = query; }
+      cursor = model.tiles.filter(tile => matches(tile, query));
+      page = Math.min(page, lastPage());
+      const shown = cursor.slice(page * pageSize, (page + 1) * pageSize);
+      const visible = new Set(shown.map(t => t.id));
+      if (edit && !visible.has(edit.id)) finish();
+      for (const [id, view] of tiles) if (!visible.has(id)) { view.node.remove(); tiles.delete(id); }
+      if (!shown.length) {
+        if (!list.firstChild) list.append(h('p', { class: 'ch-empty m dim' }, 'No matching channels'));
+      } else {
+        list.querySelector('.ch-empty')?.remove();
+        shown.forEach((tile, index) => {
+          if (!tiles.has(tile.id)) tiles.set(tile.id, tileNode(tile.id));
+          const view = tiles.get(tile.id);
+          if (list.children[index] !== view.node) list.insertBefore(view.node, list.children[index] ?? null);
+          paint(view, tile);
+        });
+      }
+      text(count, `${cursor.length} / ${model.total ?? model.tiles.length}`);
+      text(pageText, `${page + 1} / ${lastPage() + 1}`);
+      prev.setAttribute('aria-disabled', String(page === 0)); next.setAttribute('aria-disabled', String(page === lastPage()));
+      drawDetail();
+    }
+    return {
+      root,
+      get inspected() { return inspection; },
+      set(nextModel) {
+        if (model?.key !== nextModel.key) { finish(); inspection = undefined; page = 0; text(status, note); }
+        model = nextModel;
+        draw();
+      },
+    };
+  };
+  Q.channelValue = valueText;
+})();

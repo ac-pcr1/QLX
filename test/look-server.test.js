@@ -241,13 +241,13 @@ test('PROGRAMMER: RECORD first, a drag level wheel, CCT typed once, palettes in 
   assert.match(css, /\.precord\{[^}]*position:sticky/);
 });
 
-test('PROGRAMMER channel tiles distinguish selection from layer ownership and live level', async () => {
-  const edit = (await get('/look/edit.js')).body, css = (await get('/look/look.css')).body;
-  assert.match(edit, /'aria-pressed': String\(selected\)/);
-  assert.match(edit, /class: 'ch-number'[\s\S]*?class: 'ch-state'[\s\S]*?class: 'ch-level quiet'[\s\S]*?class: 'ch-name'/);
-  assert.match(css, /\.ch-level\{[^}]*font:700 21px\/22px/);
-  assert.match(edit, /programmed \? h\('span', \{ class: 'ch-layer' \}, 'P'\)[\s\S]*?manual \? h\('span', \{ class: 'ch-layer' \}, 'M'\)[\s\S]*?selected \? h\('span', \{ class: 'ch-check' \}, '✓'\)/);
-  assert.match(css, /\.chgrid \.ch\.sel\{[^}]*box-shadow:inset 3px 0 var\(--sel\)/);
+test('Programmer and Edit Playback mount the shared channel grid', async () => {
+  const html = (await get('/')).body, edit = (await get('/look/edit.js')).body, grid = await get('/look/channel-grid.js');
+  assert.equal(grid.status, 200);
+  assert.ok(html.indexOf('/look/channel-grid.js') < html.indexOf('/look/edit.js'));
+  assert.match(edit, /programmerGrid = Q\.channelGrid/);
+  assert.match(edit, /function storedChannels[\s\S]*const grid = Q\.channelGrid/);
+  assert.doesNotMatch(edit, /lib-channel-table/);
 });
 
 test('command line: one faint example per page, no running suggestions while typing', async () => {
@@ -265,8 +265,10 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /const lookCtx = /, 'TAKE LOOK MO offers look names');
   assert.match(app, /Q\.bar\?\.space \|\| Q\.space/, 'hints follow the STUDIO select / bar space');
   assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
-  assert.match(app, /COMMAND CHIPS ·/, 'Tools menu toggles command chips');
-  assert.match(app, /CHIP PREFIX FADE/, 'Tools menu sets prefix transparency');
+  assert.match(app, /label: 'SETTINGS'/, 'Tools menu opens SETTINGS');
+  const settingsPage = (await get('/look/settings.js')).body;
+  for (const label of ['COMMAND CHIPS', 'CHIP PREFIX FADE', 'POPUP OPACITY', 'LEVEL WHEEL STEP']) assert.ok(settingsPage.includes(label), `SETTINGS shows ${label}`);
+  assert.match(css, /dialog\{background:color-mix\(in srgb,var\(--p2\) var\(--pop\)/, 'popups follow POPUP OPACITY');
   assert.match(app, /spaceCommitted/, 'STUDIO select pending until a command runs');
   assert.match(app, /paintSpacePending/, 'space change lights the select');
   assert.match(app, /Q\.spaceCommitted = Q\.space/, 'Enter clears the pending space highlight');
@@ -441,6 +443,29 @@ test('Setup PIN: config needs it; groups, palettes, looks and playback never do'
   assert.deepEqual((await post('/api/print', { cmds: [p.body.commands[0]] })).body.lines, ['TAKE LOOK night']);
   await post('/api/setup/lock', {}, key);
   assert.equal((await get('/api/setup/whoami', key)).body.setup, false);
+});
+
+test('app settings: every tablet reads them, only Setup changes them, and they are kept beside the show', async () => {
+  const settingsFile = path.join(tmp, 'show.settings.json');
+  const first = await get('/api/settings');
+  assert.equal(first.body.ok, true);
+  assert.equal(first.body.settings.popupOpacity, 100);
+  assert.ok(first.body.defs.popupOpacity);
+  let r = await post('/api/settings', { set: { popupOpacity: 80 } });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.message, 'SETUP PIN');
+  const key = { 'x-qlx-setup': (await post('/api/setup/unlock', { pin: '1234' })).body.key };
+  r = await post('/api/settings', { set: { popupOpacity: 30 } }, key);
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.message, 'POPUP OPACITY 50–100');
+  r = await post('/api/settings', { set: { popupOpacity: 80, cmdChips: false } }, key);
+  assert.equal(r.body.ok, true, r.body.message);
+  assert.equal((await get('/api/settings')).body.settings.popupOpacity, 80);
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), r.body.settings);
+  r = await post('/api/settings', { set: { popupOpacity: null, cmdChips: null } }, key);
+  assert.equal(r.body.settings.popupOpacity, 100);
+  assert.equal(r.body.settings.cmdChips, true);
+  await post('/api/setup/lock', {}, key);
 });
 
 test('preview returns Program and the proposed look at the same instant, without taking it', async t => {

@@ -24,7 +24,7 @@
     for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(k));
     return el;
   };
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
   const session = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
   // A tab keeps its own command line on the server (selection, open look, history), keyed by this id.
   let client = session.get('qlx.client');
@@ -83,16 +83,51 @@
   // like "Afternoon 2" / "Weekend Morning" must autofill as Afternoon2 / WeekendMorning — a bare
   // space splits tokens (TAKE LOOK Afternoon 2 → UNRECOGNIZED 2).
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
-  // Command-chip prefs (Tools menu until a consolidated User Settings page exists).
-  Q.cmdChipsOn = () => store.get('qlx.cmdchips') !== '0';
-  Q.cmdChipsPrefix = () => {
-    const n = Number(store.get('qlx.cmdchips.prefix'));
-    return Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+  // Panel prefs (TOOLS > SETTINGS). USER is this browser (localStorage); APP is the server's default for every
+  // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false };
+  Q.appSettingDefs = null;
+  const storedInt = (key, min, max) => {
+    const raw = store.get(key);
+    if (raw == null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : null;
   };
+  const storedBool = key => { const raw = store.get(key); return raw === '1' ? true : raw === '0' ? false : null; };
+  Q.USER_PREFS = {
+    cmdChips: 'qlx.cmdchips', chipPrefix: 'qlx.cmdchips.prefix', popupOpacity: 'qlx.popup.opacity', wheelFine: 'qlx.prog.fine',
+  };
+  Q.userPrefSet = key => store.get(Q.USER_PREFS[key]) != null;
+  Q.cmdChipsOn = () => storedBool('qlx.cmdchips') ?? Q.appSettings.cmdChips;
+  Q.cmdChipsPrefix = () => storedInt('qlx.cmdchips.prefix', 15, 100) ?? Q.appSettings.chipPrefix;
+  Q.popupOpacity = () => storedInt('qlx.popup.opacity', 50, 100) ?? Q.appSettings.popupOpacity;
+  Q.progFine = () => storedBool('qlx.prog.fine') ?? Q.appSettings.wheelFine;
   Q.applyCmdChipStyle = () => {
     const root = document.documentElement;
     root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
+    root.style.setProperty('--pop', `${Q.popupOpacity()}%`);
     root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+  };
+  Q.setPopupOpacity = pct => {
+    const n = Number(pct);
+    const v = Number.isFinite(n) ? Math.min(100, Math.max(50, Math.round(n))) : 100;
+    store.set('qlx.popup.opacity', String(v));
+    Q.applyCmdChipStyle();
+    Q.feedback(`POPUP OPACITY · ${v}%`);
+  };
+  // Back to the APP value for one USER pref.
+  Q.resetUserPref = key => {
+    store.set(Q.USER_PREFS[key], null);
+    Q.applyCmdChipStyle();
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
+  Q.loadAppSettings = async () => {
+    const r = await Q.call('GET', '/api/settings').catch(() => null);
+    if (!r?.ok) return r;
+    Q.appSettings = { ...Q.appSettings, ...r.settings };
+    Q.appSettingDefs = r.defs || Q.appSettingDefs;
+    Q.applyCmdChipStyle();
+    return r;
   };
   Q.setCmdChipsOn = on => {
     store.set('qlx.cmdchips', on ? '1' : '0');
@@ -175,6 +210,16 @@
         if (out.length >= cap()) break;
       }
     }
+    else if (last === 'FIX') {
+      // The id goes on the line (FIX win-1): labels like "Key 700x" are not one token.
+      const fixtures = Object.entries(show.fixtures || {});
+      const local = fixtures.filter(([, F]) => F.space === space);
+      for (const [id, F] of local.length ? local : fixtures) {
+        if (up && !id.toUpperCase().startsWith(up) && !nameMatch(F.label || '')) continue;
+        push(`${prefix}${id}`, F.label && F.label !== id ? `${id} · ${F.label}` : id);
+        if (out.length >= cap()) break;
+      }
+    }
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
     else if (last === 'CP') fillAfter(presetNames('color'));
@@ -218,11 +263,13 @@
   };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'LIBRARY'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'PLAYBACK'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   // Only mode pages are remembered. About, Diagnostics and Redundancy are side trips.
-  const isModePage = (mode, id) => NAV[mode].some(([page]) => page === id);
+  // Phone EDIT keeps PROGRAMMER + PLAYBACK in the bottom nav; Talent and the rest stay on Views.
+  const phoneEditNav = NAV.edit.slice(0, 2);
+  const isModePage = (mode, id) => (Q.phone && mode === 'edit' ? phoneEditNav : NAV[mode]).some(([page]) => page === id);
   const pageFor = mode => {
     const id = session.get(`qlx.page.${mode}`);
     return isModePage(mode, id) ? id : NAV[mode][0][0];
@@ -609,10 +656,10 @@
 
   // ---------- live feed ----------
   let ws, wantLevels = null, levelKey = '';
-  const resetLevels = () => { Q.levels = {}; Q.priorLevels = {}; };
+  const resetLevels = () => { Q.levels = {}; Q.priorLevels = {}; Q.programmerLevels = null; };
   resetLevels();
-  Q.wantLevels = (spaces, stage = false) => {
-    const subscription = spaces?.length ? { spaces, stage } : null;
+  Q.wantLevels = (spaces, stage = false, programmer = false) => {
+    const subscription = spaces?.length ? { spaces, stage, programmer: !!programmer } : null;
     const key = subscription ? JSON.stringify(subscription) : '';
     if (key === levelKey) return;
     levelKey = key; wantLevels = subscription;
@@ -620,10 +667,17 @@
     sendLevelSubscription();
   };
   function sendLevelSubscription() {
-    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'levels', spaces: wantLevels?.spaces || [], stage: wantLevels?.stage ?? false }));
+    if (ws?.readyState === 1) {
+      ws.send(JSON.stringify({
+        type: 'levels',
+        spaces: wantLevels?.spaces || [],
+        stage: wantLevels?.stage ?? false,
+        programmer: wantLevels?.programmer === true,
+      }));
+    }
   }
   function receiveLevels(frame) {
-    if (!wantLevels || frame.stage !== wantLevels.stage) return false;
+    if (!wantLevels || wantLevels.programmer || frame.stage !== wantLevels.stage) return false;
     const spaces = Object.fromEntries(wantLevels.spaces.filter(id => Object.hasOwn(frame.spaces, id)).map(id => [id, frame.spaces[id]]));
     if (!Object.keys(spaces).length) return false;
     Q.priorLevels = Q.levels;
@@ -645,12 +699,21 @@
       const m = JSON.parse(e.data);
       if (m.type === 'state') { Q.state = m.state; Q.trackRuns(m.state); if (Q.show && m.state.showSeq !== Q.show.seq) load(); else Q.render(); }
       else if (m.type === 'show') { setShow(m.show); Q.doc = null; Q.render(true); }
+      else if (m.type === 'settings') {
+        Q.appSettings = { ...Q.appSettings, ...m.settings };
+        Q.applyCmdChipStyle(); document.dispatchEvent(new Event('qlx-cmdchips')); Q.render();
+      }
       else if (m.type === 'levels' && receiveLevels(m)) Q.pages[Q.page]?.onLevels?.();
+      else if (m.type === 'programmerLevels' && m.seq === Q.show?.seq && wantLevels?.programmer) {
+        Q.programmerLevels = m;
+        if (Q.page === 'programmer') Q.pages.programmer?.onLevels?.();
+      }
     };
     ws.onclose = () => { Q.connected = false; resetLevels(); Q.render(); setTimeout(connect, 1500); };
   };
   async function load() {
     const r = await Q.call('GET', '/api/look');
+    Q.loadAppSettings();
     setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
@@ -755,6 +818,7 @@
     Q.setupKey = r.key; Q.setupOk = true; session.set('qlx.setup', r.key); built = false; Q.render(true);
     return r;
   }
+  Q.unlock = unlock;
 
   // Show chip: SAVE and HISTORY. Ctrl+S still saves without opening this.
   async function openShow() {
@@ -816,15 +880,10 @@
     const items = [
       { label: 'ABOUT', run: () => Q.go('about') },
       { label: 'HELP', run: () => Q.help?.() },
-      { label: `COMMAND CHIPS · ${Q.cmdChipsOn() ? 'ON' : 'OFF'}`, title: 'Show name suggestions above the command line', run: () => Q.setCmdChipsOn(!Q.cmdChipsOn()) },
-      { label: `CHIP PREFIX FADE · ${Q.cmdChipsPrefix()}%…`, title: 'How light the command words (TAKE LOOK) appear vs the bold name', run: async () => {
-        const v = await Q.prompt('CHIP PREFIX OPACITY % (15–100)', String(Q.cmdChipsPrefix()));
-        if (v != null && String(v).trim()) Q.setCmdChipsPrefix(v);
-      } },
+      { label: 'SETTINGS', title: 'User (this browser) and app (every tablet) settings', run: () => Q.go('settings') },
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
-      { label: 'DESIGN GALLERY', run: () => { location.href = '/look/design-gallery/index.html'; } },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
     Q.menu(anchor, items);
@@ -840,16 +899,38 @@
   };
   function build() {
     document.title = `QLX · ${Q.show.name}`;
+    const phoneEdit = Q.phone && Q.mode === 'edit';
     document.body.classList.toggle('phone', Q.phone);
+    document.body.classList.toggle('phone-edit', phoneEdit);
     if (Q.phone && Q.pages.phone) {
-      // Phone Stage shell: intentional — no modes/cmd. Views ▾ / Tools cover the full catalog + side trips.
       const spaces = Q.show.spaces;
+      if (phoneEdit) {
+        // Phone EDIT: PROGRAMMER / PLAYBACK + command bar so the shared channel grid is usable.
+        document.body.replaceChildren(
+          h('div', { id: 'top', 'data-mode': 'edit' },
+            h('span', { class: 'appmark' }, 'QLX'),
+            spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
+              spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+            h('button', { class: 'phone-mode', onclick: () => Q.setMode('run') }, 'RUN'),
+            h('div', { id: 'stat' }),
+            diagnosticsButton(true),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS'),
+            h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾')),
+          h('nav', { id: 'nav', 'aria-label': 'Edit pages' }, phoneEditNav.map(([id, label]) => h('button', { 'data-p': id, onclick: () => Q.go(id) }, label))),
+          h('div', { id: 'page' }),
+          cmdBar(),
+          compactFeedback());
+        built = true;
+        return;
+      }
+      // Phone RUN shell: intentional — no modes/cmd. Views ▾ / Tools cover the full catalog + side trips.
       document.body.replaceChildren(
         h('div', { id: 'chrome' },
           h('div', { id: 'top' },
             h('span', { class: 'appmark' }, 'QLX'),
             spaces.length > 1 ? h('select', { id: 'phspace', 'aria-label': 'Space', onchange: e => Q.setSpace(e.target.value) },
               spaces.map(S => h('option', { value: S.id, selected: S.id === Q.space }, S.name.toUpperCase()))) : h('b', { class: 'm sp1' }, (spaces[0]?.name || '').toUpperCase()),
+            h('button', { class: 'phone-mode', onclick: () => Q.setMode('edit') }, 'EDIT'),
             diagnosticsButton(true),
             h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS'),
             h('button', { type: 'button', class: 'chrome-tool', id: 'viewsbtn', 'aria-haspopup': 'menu', onclick: e => openViewsMenu(e.currentTarget) }, 'VIEWS ▾'))),
@@ -928,10 +1009,11 @@
     if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const crumb = $('#viewcrumb');
     if (crumb) {
-      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : Q.page === 'redundancy' ? 'TOOLS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
+      const loc = Q.page === 'diagnostics' ? 'DIAGNOSTICS' : Q.page === 'redundancy' || Q.page === 'settings' ? 'TOOLS' : (modeLabel[Q.mode] || Q.mode.toUpperCase());
       const view = Q.page === 'diagnostics' ? (Q.pages.diagnostics?.tabLabel?.() || 'OVERVIEW')
         : Q.page === 'about' ? 'ABOUT'
         : Q.page === 'redundancy' ? 'REDUNDANCY'
+        : Q.page === 'settings' ? 'SETTINGS'
         : (NAV[Q.mode]?.find(([id]) => id === Q.page)?.[1] || String(Q.page).toUpperCase());
       crumb.textContent = `${loc} / ${view}`;
     }
@@ -962,8 +1044,9 @@
   Q.render = (f = false) => { force ||= f; if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; const ff = force; force = false; render(ff); }); } };
   function render(f) {
     if (!Q.show) return;
-    if (!['about', 'diagnostics', 'redundancy'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
-    if (!built || document.body.classList.contains('phone') !== Q.phone) {
+    if (!['about', 'diagnostics', 'redundancy', 'settings'].includes(Q.page) && !isModePage(Q.mode, Q.page)) Q.page = pageFor(Q.mode);
+    const phoneEdit = Q.phone && Q.mode === 'edit';
+    if (!built || document.body.classList.contains('phone') !== Q.phone || document.body.classList.contains('phone-edit') !== phoneEdit) {
       Q.pages[$('#page')?.dataset.p]?.leave?.();
       build();
     }
@@ -975,7 +1058,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.mode !== 'edit' && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();
@@ -1041,13 +1124,22 @@
     const a = Q.show?.fixtures?.[id]?.address;
     return a != null ? String(a) : s;
   };
+  Q.clearSelection = async () => {
+    const hadSelection = !!Q.bar?.targets?.length;
+    const r = await Q.syncBar({ clear: 'selection' });
+    if (hadSelection || !r?.ok) Q.actionResult('CLEAR SELECTION', r || { ok: false });
+    return r;
+  };
+  // The bar's clear button says what it will clear: the typed line first, then the selection.
+  const paintCmdClear = () => {
+    const b = $('#cmdclear'), inp = $('#cmdline'); if (!b || !inp) return;
+    const label = inp.value ? 'CLEAR LINE' : Q.bar?.targets?.length ? 'CLEAR SEL' : 'CLEAR LINE';
+    if (b.textContent !== label) b.textContent = label;
+    b.title = label === 'CLEAR SEL' ? 'Deselect everything (the line is empty)' : 'Clear what is typed (Esc)';
+  };
   function cmdBar() {
     const inp = h('input', { id: 'cmdline', autocomplete: 'off', spellcheck: 'false', placeholder: Q.pageHint() });
-    const clearSel = async () => {
-      const hadSelection = !!Q.bar?.targets?.length;
-      const r = await Q.syncBar({ clear: 'selection' });
-      if (hadSelection || !r.ok) Q.actionResult('CLEAR SELECTION', r);
-    };
+    const clearSel = Q.clearSelection;
     let draft = null;
     const trackDraft = () => {
       if (!inp.value.trim()) draft = null;
@@ -1086,6 +1178,7 @@
     // Typing or deleting leaves history-browse mode so chips can return.
     inp.addEventListener('beforeinput', () => { Q.cmdHistNav = false; hIdx = -1; });
     inp.addEventListener('input', trackDraft);
+    inp.addEventListener('input', paintCmdClear);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
     // and the selection it will use. Command echoes, results and display-only actions share that row.
@@ -1100,14 +1193,15 @@
         h('select', { id: 'cmdspace', 'aria-label': 'Home space', title: 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.', onchange: e => Q.setSpace(e.target.value) }),
         h('span', { class: 'cmdwrap' }, inp),
         h('span', { id: 'cmdask' }),
-        h('button', { onclick: () => {
+        h('button', { id: 'cmdclear', onclick: () => {
           if (!inp.value) { clearSel(); return; }
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
-        } }, 'CLEAR'),
+        } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
         h('button', { onclick: () => Q.help?.() }, 'F1')));
   }
   function renderBar() {
+    paintCmdClear();
     const el = $('#cmdlayer');
     if (el && Q.bar) {
       el.textContent = Q.bar.text;
@@ -1204,27 +1298,6 @@
   const ago = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}D ${hh}H` : hh ? `${hh}H ${m}M` : `${m}M`; };
   const kv = rows => h('div', { class: 'kv' }, ...rows.filter(r => r && r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('span', {}, k), h('b', {}, String(v))]));
   let abBusy = false;
-  // KD-16: Design Book catalog + approved compact delta readout on About (design surfaces).
-  const designBookDelta = () => {
-    const rows = [
-      { role: 'KEY', from: 85, to: 70, trim: -15 },
-      { role: 'FILL', from: 55, to: 45, trim: -10 },
-      { role: 'BACK', from: 70, to: 75, trim: 5 },
-      { role: 'SIDE', from: 40, to: 40, trim: 0 },
-    ];
-    const cls = t => (t < 0 ? 'neg' : t > 0 ? 'pos' : 'zero');
-    const fmt = t => (t === 0 ? '0' : (t > 0 ? '+' : '−') + Math.abs(t));
-    return h('div', { class: 'abdelta' },
-      h('div', { class: 'k' }, 'DESK A · NIGHT + JANE'),
-      h('div', { class: 'abtrimgrid' }, rows.map(r =>
-        h('div', { class: 'abtrim' }, h('span', { class: 'lab' }, r.role), h('span', { class: `num ${cls(r.trim)}` }, fmt(r.trim))))),
-      h('div', { class: 'abdeltagrid' }, rows.map(r =>
-        h('div', { class: 'abdeltarow' },
-          h('span', { class: 'role' }, r.role),
-          h('span', { class: 'swatch', 'aria-hidden': 'true' }),
-          h('span', { class: `vals ${cls(r.trim)}` }, `${r.from} → ${r.to}`)))),
-      h('div', { class: 'dim m', style: { marginTop: '8px' } }, 'SIGNED DELTA: NEGATIVE GREEN · POSITIVE BLUE · ZERO NEUTRAL. LIVE READOUT ALSO ON EDIT · TALENT.'));
-  };
   Q.addPage('about', {
     mount(root) {
       root.append(h('div', { class: 'pad about' },
@@ -1232,7 +1305,7 @@
           h('div', { class: 'panel', id: 'abver' }), h('div', { class: 'panel', id: 'abupd' }),
           h('div', { class: 'panel', id: 'abshow' }), h('div', { class: 'panel', id: 'abports' }),
           h('div', { class: 'panel', id: 'abapp' }),
-          h('div', { class: 'panel', id: 'abdesign' }), h('div', { class: 'panel', id: 'abdelta' }))));
+          h('div', { class: 'panel', id: 'abdesign' }))));
       Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     },
     render() {
@@ -1281,12 +1354,9 @@
           ['EDIT · TALENT', talentCount ? `${talentCount} PEOPLE IN SHOW` : 'ROUTE LIVE · SEED SAMPLE SHOW'],
           ['SHARED CHROME', 'MODES · VIEW RAIL · CMD · STAT RAIL'],
           ['DELTA READOUT', 'LOOK → LOOK + TALENT · FIXED 44×64 COLUMNS'],
-          ['GALLERY', '/look/design-gallery/index.html'],
         ]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('a', { class: 'btn', href: '/look/design-gallery/index.html' }, 'OPEN GALLERY'),
           h('button', { onclick: async () => { if (Q.mode !== 'edit') await Q.setMode('edit'); Q.go('talent'); } }, 'EDIT · TALENT')));
-      $('#abdelta')?.replaceChildren(h('div', { class: 'hd' }, 'DELTA READOUT'), designBookDelta());
     },
   });
 
