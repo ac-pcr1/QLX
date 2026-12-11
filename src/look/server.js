@@ -356,7 +356,7 @@ export async function startLookServer(opts = {}) {
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
         ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
-        profile: F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
+        profile: F.profile, type: engine.doc?.profiles?.[F.profile]?.name || F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
         ranges: Object.fromEntries([...F.params].flatMap(p => {
           const slots = F.mode.slots.filter(slot => slot.param === p && slot.fixed == null);
           const ranges = slots.map(slot => [slot.min, slot.max]);
