@@ -3,7 +3,9 @@
   const Q = window.QLX, { h } = Q;
   const paramLabel = p => ({ intensity: 'INTENSITY', sat: 'SAT', cct: 'CCT' }[p] || p.toUpperCase());
   const unit = p => ({ cct: ' K', hue: '°', x: '', y: '' }[p] ?? '%');
-  const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(5))}${unit(param)}`;
+  // Mid-fade values are fractions: two decimals at most, but CIE x/y need four to mean anything.
+  const decimals = p => (p === 'x' || p === 'y' ? 4 : 2);
+  const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(decimals(param)))}${unit(param)}`;
   const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
   const matches = (tile, query) => {
     if (!query) return true;

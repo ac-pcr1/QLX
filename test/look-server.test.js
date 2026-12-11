@@ -260,6 +260,9 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(check, /r\.confirm && armed !== inp\.value[\s\S]*?armed = inp\.value/, 'GROUP keys AT: the first Enter only arms it');
   assert.match(check, /if \(armed !== line\) armed = null;/, 'changing the line disarms it');
   assert.match(app, /r\.armed \? `ENTER AGAIN: \$\{r\.preview\}`/, 'DOES says what the second Enter does');
+  assert.match(app, /id: 'cmdmore'[\s\S]*?Q\.setCmdPanelOn\(!Q\.cmdPanelOn\(\)\)/, 'MORE… on the bar toggles the details');
+  assert.match(css, /html\[data-cmdpanel=on\] #cmdpanel\{display:grid/, 'the details panel shows only when switched on');
+  assert.doesNotMatch(css, /@media \(min-width:1100px\)\{\s*#cmd \.cmdmain/, 'the simple bar is the default on wide screens');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
   assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
   assert.match(app, /Q\.cliName = name =>/, 'multi-word look names collapse to CLI realnames');

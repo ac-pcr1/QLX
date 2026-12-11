@@ -102,11 +102,14 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 #cmdtally{display:flex;gap:4px;flex:0 0 auto!important;overflow:visible!important}
 #cmdtally:empty{display:none}
 #cmdpanel{display:none}
+/* The details panel is opt-in (SETTINGS > COMMAND DETAILS, or MORE… on the bar); the simple bar is the default. */
+#cmdmore{display:none}
 @media (min-width:1100px){
-  #cmd .cmdmain{flex:0 1 auto}
-  #cmd .cmdwrap{flex:0 0 auto;width:calc(40ch + 26px);font:700 15px var(--mono)}
-  #cmd .cmdinfo #cmdsel{display:none}
-  #cmdpanel{display:grid;flex:1 1 0;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-auto-rows:22px;column-gap:18px;row-gap:6px;align-content:center;padding-left:16px;border-left:1px solid var(--ln);font:11px var(--mono)}
+  #cmdmore{display:inline-block}
+  html[data-cmdpanel=on] #cmd .cmdmain{flex:0 1 auto}
+  html[data-cmdpanel=on] #cmd .cmdwrap{flex:0 0 auto;width:calc(40ch + 26px);font:700 15px var(--mono)}
+  html[data-cmdpanel=on] #cmd .cmdinfo #cmdsel{display:none}
+  html[data-cmdpanel=on] #cmdpanel{display:grid;flex:1 1 0;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-auto-rows:22px;column-gap:18px;row-gap:6px;align-content:center;padding-left:16px;border-left:1px solid var(--ln);font:11px var(--mono)}
 }
 #cmdpanel .cpcell{display:flex;align-items:center;gap:8px;min-width:0}
 #cmdpanel .cplbl{flex:0 0 6.5ch;color:var(--dim);font-size:10px;letter-spacing:.1em}

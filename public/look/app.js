@@ -85,7 +85,7 @@
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
   // Panel prefs (TOOLS > SETTINGS). USER is this browser (localStorage); APP is the server's default for every
   // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
-  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false };
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false };
   Q.appSettingDefs = null;
   const storedInt = (key, min, max) => {
     const raw = store.get(key);
@@ -96,17 +96,31 @@
   const storedBool = key => { const raw = store.get(key); return raw === '1' ? true : raw === '0' ? false : null; };
   Q.USER_PREFS = {
     cmdChips: 'qlx.cmdchips', chipPrefix: 'qlx.cmdchips.prefix', popupOpacity: 'qlx.popup.opacity', wheelFine: 'qlx.prog.fine',
+    cmdPanel: 'qlx.cmdpanel',
   };
   Q.userPrefSet = key => store.get(Q.USER_PREFS[key]) != null;
   Q.cmdChipsOn = () => storedBool('qlx.cmdchips') ?? Q.appSettings.cmdChips;
   Q.cmdChipsPrefix = () => storedInt('qlx.cmdchips.prefix', 15, 100) ?? Q.appSettings.chipPrefix;
   Q.popupOpacity = () => storedInt('qlx.popup.opacity', 50, 100) ?? Q.appSettings.popupOpacity;
   Q.progFine = () => storedBool('qlx.prog.fine') ?? Q.appSettings.wheelFine;
+  Q.cmdPanelOn = () => storedBool('qlx.cmdpanel') ?? Q.appSettings.cmdPanel;
   Q.applyCmdChipStyle = () => {
     const root = document.documentElement;
     root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
     root.style.setProperty('--pop', `${Q.popupOpacity()}%`);
     root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+    const panelOn = Q.cmdPanelOn();
+    root.dataset.cmdpanel = panelOn ? 'on' : 'off';
+    const more = document.getElementById('cmdmore');
+    if (more) { more.textContent = panelOn ? 'LESS' : 'MORE…'; more.setAttribute('aria-pressed', String(panelOn)); }
+  };
+  // The details beside the command line (SEL, RECENT, DOES, NEXT): off is the simple bar. MORE… on the bar and
+  // TOOLS > SETTINGS both set this browser's choice.
+  Q.setCmdPanelOn = on => {
+    store.set('qlx.cmdpanel', on ? '1' : '0');
+    Q.applyCmdChipStyle();
+    Q.feedback(`COMMAND DETAILS · ${on ? 'MORE' : 'SIMPLE'}`);
+    Q.render?.();
   };
   Q.setPopupOpacity = pct => {
     const n = Number(pct);
@@ -1298,9 +1312,9 @@
     inp.addEventListener('input', paintCmdClear);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type, about 40 characters (most lines are three or four words). Context sits above
-    // it: where it will land, the home space's state, and the selection. On a wide screen the rest of the strip is
-    // the panel: SEL (the fixtures), RECENT (lines sent and how they went), DOES (what this line will do) and NEXT
-    // (the grammar for the command word being typed). Narrow screens drop the panel and the line takes the width.
+    // it: where it will land, the home space's state, and the selection. With COMMAND DETAILS on (MORE…, wide screens
+    // only) the rest of the strip is the panel: SEL (the fixtures), RECENT (lines sent and how they went), DOES (what
+    // this line will do) and NEXT (the grammar being typed). Otherwise the line takes the width.
     // #cmdac lives on document.body (check.js): fixed above the bar so PLAYBACK boards never cover it.
     const cell = (label, id, extra = '') => h('div', { class: 'cpcell' }, h('span', { class: 'cplbl' }, label), h('span', { id, class: `cpval ${extra}` }));
     return h('div', { id: 'cmd' }, h('div', { class: 'cmdmain' },
@@ -1319,7 +1333,9 @@
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
         } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
-        h('button', { onclick: () => Q.help?.() }, 'F1'))),
+        h('button', { onclick: () => Q.help?.() }, 'F1'),
+        h('button', { id: 'cmdmore', 'aria-pressed': String(Q.cmdPanelOn()), 'aria-controls': 'cmdpanel', title: 'Show or hide SEL, RECENT, DOES and NEXT beside the line',
+          onclick: () => Q.setCmdPanelOn(!Q.cmdPanelOn()) }, Q.cmdPanelOn() ? 'LESS' : 'MORE…'))),
       h('div', { id: 'cmdpanel', 'aria-label': 'Command details' },
         cell('SEL', 'cpsel'), cell('RECENT', 'cprecent'), cell('DOES', 'cpdoes'), cell('NEXT', 'cpnext', 'dim')));
   }
