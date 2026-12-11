@@ -64,7 +64,20 @@
           h('div', { class: 'setsrc' },
             own ? h('button', { class: 'mini', title: `Follow the APP value (${sayValue(row, Q.appSettings[row.key])})`, onclick: () => { Q.resetUserPref(row.key); Q.feedback(`${row.label} · FOLLOWS APP`); draw(true); } }, 'USE APP')
               : h('span', { class: 'tag dim', title: 'Follows the APP setting' }, 'APP')));
-      }));
+      }),
+      operatorRow());
+  }
+
+  // This tablet only: no APP value, so it never follows one.
+  function operatorRow() {
+    const input = h('input', { type: 'text', class: 'm', maxlength: 40, autocomplete: 'off', placeholder: 'e.g. LX1 or a name', value: Q.operator(), 'aria-label': 'Operator name' });
+    const save = () => { if (input.value.trim() !== Q.operator()) { Q.setOperator(input.value); draw(true); } };
+    input.addEventListener('change', save);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+    return h('div', { class: 'setrow' },
+      h('div', { class: 'setlab' }, h('b', {}, 'OPERATOR NAME'), h('span', { class: 'dim' }, 'Who this tablet is in DIAGNOSTICS > TRIGGER LOG')),
+      input,
+      h('div', { class: 'setsrc' }, h('span', { class: 'tag dim', title: 'Set on this tablet only' }, 'TABLET')));
   }
 
   function appPanel() {
@@ -95,7 +108,7 @@
   // Draw only when something it shows changed, and never under a slider being dragged.
   function draw(force = false) {
     if (!rootEl) return;
-    const next = JSON.stringify([Q.setupOk, Q.appSettings, Q.appSettingDefs, ROWS.map(r => [userValue(r.key), Q.userPrefSet(r.key)])]);
+    const next = JSON.stringify([Q.setupOk, Q.appSettings, Q.appSettingDefs, ROWS.map(r => [userValue(r.key), Q.userPrefSet(r.key)]), Q.operator()]);
     if (!force && next === sig) return;
     if (!force && rootEl.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     sig = next;

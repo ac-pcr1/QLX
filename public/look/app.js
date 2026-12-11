@@ -277,8 +277,17 @@
   Q.page = pageFor(Q.mode);
 
   // ---------- server ----------
+  // SETTINGS > USER > OPERATOR NAME: who this tablet is in the Trigger Log. A label, not a login.
+  Q.operator = () => store.get('qlx.operator') || '';
+  Q.setOperator = name => {
+    const clean = String(name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+    store.set('qlx.operator', clean || null);
+    Q.feedback(clean ? `OPERATOR · ${clean.toUpperCase()}` : 'OPERATOR NAME CLEARED');
+  };
   Q.call = async (method, path, body) => {
-    const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const operator = Q.operator();
+    const r = await fetch(path, { method, headers: { 'content-type': 'application/json', 'x-qlx-mode': Q.mode,
+      ...(operator ? { 'x-qlx-operator': encodeURIComponent(operator) } : {}), ...(Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const out = await r.json().catch(() => ({ ok: false, message: `HTTP ${r.status}` }));
     if (r.status === 403 && out.setup === false && Q.setupOk) Q.lock('SETUP LOCKED: UNLOCK AGAIN');
     return out;
