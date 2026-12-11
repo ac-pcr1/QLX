@@ -19,6 +19,7 @@ use super::fx::fx_level;
 use super::output::all_frames;
 use super::params::range_of;
 use super::resolve::{entry_value, gm_level, overlay_level, ResolveOpts};
+use super::bus::recipe_edit;
 use super::edit::{check_place, place_edit};
 use super::show::{load_show, load_show_file, EntryVal, ShowLoad};
 
@@ -675,6 +676,52 @@ fn api_library(engine: &Arc<Mutex<LookEngine>>, kind: &str, id: &str, seq: u64) 
 
 /// `place`: the show document with the new plan positions, checked by compiling it, swapped in and saved (as Node's
 /// engine edit + onShowChange). Playback state carries on: no space, fixture or look changes.
+fn run_recipe(
+    eng: &mut LookEngine,
+    cmd: &Value,
+    doc: &Arc<Mutex<Value>>,
+    show_seq: &Arc<Mutex<u64>>,
+    warnings: &Arc<Mutex<Vec<String>>>,
+    show_path: &Path,
+) -> ExecResult {
+    let refuse = |message: String| ExecResult {
+        ok: false,
+        message,
+        ignored: false,
+    };
+    if let Some(r) = cmd.get("recipe") {
+        if !r.is_null() {
+            if let Ok(s) = serde_json::to_string(r) {
+                if s.len() > 200_000 {
+                    return refuse("RECIPE IS TOO LARGE".into());
+                }
+            }
+        }
+    }
+    let current = doc.lock().unwrap().clone();
+    let (next, mut message) = match recipe_edit(&current, cmd) {
+        Ok(r) => r,
+        Err(m) => return refuse(m),
+    };
+    let loaded = load_show(next);
+    if let Some(e) = loaded.errors.first() {
+        return refuse(format!("REFUSED: {}", e.to_uppercase()));
+    }
+    eng.show = loaded.show;
+    eng.runtime.seq += 1;
+    *show_seq.lock().unwrap() += 1;
+    *warnings.lock().unwrap() = loaded.warnings;
+    if let Err(e) = write_json_atomic(show_path, &loaded.doc) {
+        message = format!("{message} · NOT SAVED: {e}");
+    }
+    *doc.lock().unwrap() = loaded.doc;
+    ExecResult {
+        ok: true,
+        message,
+        ignored: false,
+    }
+}
+
 fn run_place(
     eng: &mut LookEngine,
     cmd: &Value,
@@ -742,6 +789,8 @@ fn api_command(
     for c in &cmds {
         last = if c.get("op").and_then(|v| v.as_str()) == Some("place") {
             run_place(&mut eng, c, doc, show_seq, warnings, show_path)
+        } else if c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
+            run_recipe(&mut eng, c, doc, show_seq, warnings, show_path)
         } else {
             eng.exec(c)
         };

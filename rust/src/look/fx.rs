@@ -13,7 +13,7 @@ use super::show::{Entry, Show};
 
 pub const FX_TYPES: &[&str] = &["wave", "chase", "random"];
 pub const SHAPES: &[&str] = &["sine", "triangle", "square", "ramp", "saw"];
-pub const ORDERS: &[&str] = &["forward", "reverse", "out", "in"];
+pub const ORDERS: &[&str] = &["forward", "reverse", "out", "in", "random"];
 pub const DIRECTIONS: &[&str] = &["forward", "reverse", "bounce", "random"];
 
 #[derive(Debug, Clone)]
@@ -91,6 +91,8 @@ pub struct FxDef {
     pub mode: Option<String>, // abs | rel
     pub low: Option<f64>,
     pub high: Option<f64>,
+    pub sat_low: Option<f64>,
+    pub sat_high: Option<f64>,
     pub size: Option<f64>,
     pub smooth: Option<f64>, // 0..1
     // chase
@@ -170,10 +172,21 @@ pub fn shape_at(shape: &str, ph: f64) -> f64 {
 }
 
 /// Where each fixture sits along the spread, 0..1.
-pub fn positions(list: &[String], order: &str) -> HashMap<String, f64> {
+pub fn positions(list: &[String], order: &str, seed: i32) -> HashMap<String, f64> {
     let n = list.len();
     let mut out = HashMap::new();
     if n == 0 {
+        return out;
+    }
+    if order == "random" {
+        let mut idx: Vec<usize> = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = (hash32(&[seed, 0, i as i32]) as usize) % (i + 1);
+            idx.swap(i, j);
+        }
+        for (rank, &from) in idx.iter().enumerate() {
+            out.insert(list[from].clone(), rank as f64 / n as f64);
+        }
         return out;
     }
     if order == "out" || order == "in" {
@@ -462,6 +475,13 @@ pub fn apply_fx_map(
                 }
             };
             write(state, f, p, map_shape(x, p, s, under));
+            if p == "hue" {
+                if let (Some(lo), Some(hi)) = (x.sat_low, x.sat_high) {
+                    if F.params.contains("sat") {
+                        write(state, f, "sat", lerp_param("sat", lo, hi, s));
+                    }
+                }
+            }
         }
     }
 }
@@ -499,6 +519,7 @@ pub fn compile_fx(
     check_value: &dyn Fn(&str, &str, f64, &mut Vec<String>),
     errors: &mut Vec<String>,
     warnings: &mut Vec<String>,
+    bus_recipe: bool,
 ) -> Option<FxDef> {
     let where_ = format!("FX {id}");
     let X = raw.as_object()?;
@@ -550,6 +571,8 @@ pub fn compile_fx(
         mode: None,
         low: None,
         high: None,
+        sat_low: None,
+        sat_high: None,
         size: None,
         smooth: None,
         fade: None,
@@ -824,7 +847,7 @@ pub fn compile_fx(
             fx.seq.iter().map(|&i| fx.steps[i].weight).sum()
         };
     } else {
-        if tlist.is_empty() {
+        if tlist.is_empty() && !bus_recipe {
             errors.push(format!("{where_}: needs targets"));
         }
         let p = X
@@ -893,12 +916,27 @@ pub fn compile_fx(
                     check_value(&format!("{where_} {k}"), &p, n, errors);
                 }
             }
+            if p == "hue" {
+                let s_lo = X.get("satLow").and_then(num);
+                let s_hi = X.get("satHigh").and_then(num);
+                if s_lo.is_some() || s_hi.is_some() {
+                    if s_lo.is_none() || s_hi.is_none() {
+                        errors.push(format!("{where_}: satLow and satHigh must both be set"));
+                    } else {
+                        for (k, n) in [("satLow", s_lo.unwrap()), ("satHigh", s_hi.unwrap())] {
+                            check_value(&format!("{where_} {k}"), "sat", n, errors);
+                        }
+                        fx.sat_low = s_lo;
+                        fx.sat_high = s_hi;
+                    }
+                }
+            }
         }
     }
     if fx.fixtures.is_empty() {
         warnings.push(format!("{where_}: touches no fixtures"));
     }
-    fx.pos = positions(&fx.fixtures, &fx.order);
+    fx.pos = positions(&fx.fixtures, &fx.order, fx.seed);
     fx.index = fx
         .fixtures
         .iter()

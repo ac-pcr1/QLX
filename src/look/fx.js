@@ -36,7 +36,7 @@ import { PARAMS, rangeOf, clamp, lerpParam, progress, EMITTERS } from './params.
 
 export const FX_TYPES = ['wave', 'chase', 'random'];
 export const SHAPES = ['sine', 'triangle', 'square', 'ramp', 'saw'];
-export const ORDERS = ['forward', 'reverse', 'out', 'in'];
+export const ORDERS = ['forward', 'reverse', 'out', 'in', 'random'];
 export const DIRECTIONS = ['forward', 'reverse', 'bounce', 'random'];
 // Fields that belong to one type only (dropped when an FX changes type).
 export const TYPE_FIELDS = { wave: ['param', 'shape', 'low', 'high', 'size'], random: ['param', 'low', 'high', 'size', 'smooth', 'seed'], chase: ['steps', 'fade', 'direction'] };
@@ -134,7 +134,17 @@ export function compileFx(id, X, ctx) {
       if (set != null) { block = set; if (Object.keys(vals).length) err(`${w}: use either set or values for the targets, not both`); }
       else {
         if (!Object.keys(vals).length) { err(`${w}: nothing in it`); return; }
-        if (!tlist.length) { err(`${w}: values need targets on the FX (or use "set")`); return; }
+        if (!tlist.length) {
+          if (ctx.busRecipe) {
+            fx.steps.push({
+              entries: [], weight: num(weight) && weight > 0 ? weight : 1,
+              fade: fade == null ? null : pct(fade, `${w}: fade`, err), _vals: vals,
+            });
+            return;
+          }
+          err(`${w}: values need targets on the FX (or use "set")`);
+          return;
+        }
         block = Object.fromEntries(tlist.map(t => [t, vals]));
       }
       // { preset, ...values }: the palette for every target, with the values on top.
@@ -154,7 +164,7 @@ export function compileFx(id, X, ctx) {
     fx.seq = sequence(fx.steps.length, fx.direction);
     fx.cycleWeight = fx.direction === 'random' ? fx.steps.length : fx.seq.reduce((a, i) => a + fx.steps[i].weight, 0);
   } else {
-    if (!tlist.length) err(`${where}: needs targets`);
+    if (!tlist.length && !ctx.busRecipe) err(`${where}: needs targets`);
     const p = X.param ?? 'intensity';
     if (!PARAMS.includes(p) && !/^[a-z][a-z0-9_]*$/.test(p)) err(`${where}: "${p}" is not a parameter name`);
     fx.param = p;
@@ -172,10 +182,21 @@ export function compileFx(id, X, ctx) {
       fx.mode = 'abs'; fx.low = X.low ?? lo; fx.high = X.high ?? hi;
       for (const k of ['low', 'high']) if (!num(fx[k])) err(`${where}: ${k} must be a number`);
       else ctx.checkValue(`${where} ${k}`, p, fx[k]);
+      if (p === 'hue' && (X.satLow != null || X.satHigh != null)) {
+        if (X.satLow == null || X.satHigh == null) err(`${where}: satLow and satHigh must both be set`);
+        else {
+          for (const k of ['satLow', 'satHigh']) {
+            if (!num(X[k])) err(`${where}: ${k} must be a number`);
+            else ctx.checkValue(`${where} ${k}`, 'sat', X[k]);
+          }
+          fx.satLow = X.satLow;
+          fx.satHigh = X.satHigh;
+        }
+      }
     }
   }
   if (!fx.fixtures.length) warn(`${where}: touches no fixtures`);
-  fx.pos = positions(fx.fixtures, fx.order);
+  fx.pos = positions(fx.fixtures, fx.order, fx.seed);
   fx.index = Object.fromEntries(fx.fixtures.map((f, i) => [f, i]));
   return fx;
 }
@@ -186,8 +207,18 @@ function pct(v, where, err) {
 }
 
 // Where each fixture sits along the spread, 0..1 (its phase lags by pos * spread).
-export function positions(list, order) {
+export function positions(list, order, seed = 1) {
   const n = list.length, out = {};
+  if (n === 0) return out;
+  if (order === 'random') {
+    const idx = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) {
+      const j = hash32(seed, 0, i) % (i + 1);
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    idx.forEach((from, rank) => { out[list[from]] = rank / n; });
+    return out;
+  }
   if (order === 'out' || order === 'in') {
     const d = list.map((_, i) => Math.floor(Math.abs(i - (n - 1) / 2)));
     const m = Math.max(0, ...d);
@@ -334,6 +365,9 @@ export function applyFx(show, state, insts, now, entryValue) {
         s = X.smooth > 0 && u < X.smooth ? hash01(X.seed, i, b - 1) + (r1 - hash01(X.seed, i, b - 1)) * (u / X.smooth) : r1;
       }
       write(f, p, mapShape(X, p, s, under));
+      if (p === 'hue' && X.satLow != null && X.satHigh != null && show.fixtures[f].params.has('sat')) {
+        write(f, 'sat', lerpParam('sat', X.satLow, X.satHigh, s));
+      }
     }
   }
 }

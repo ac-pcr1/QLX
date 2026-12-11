@@ -243,6 +243,10 @@ Screenshot references (session assets; not in repo):
 
 ## Open questions for AC
 
+- **SETUP · SHOW · PRESETS panel (resolved Dec 11, not built):** AC decided this is a **read-only inventory /
+  tally** of presets (and related show-file counts) — not edit, apply, or navigation. The **`PALETTES…`** jump
+  button and tappable rows **do not belong** once implemented; editing stays on **EDIT · PALETTES**. Detail:
+  `docs/design/2026-12-11-setup-show-palettes-shortcut.md`.
 - **Dead space / `#stat` capacity:** what should occupy the gap **between the last visible page tab** and the
   **prog chip**, and between chips and the **yellow conditional save badge** on PROGRAMMER — e.g. **additional
   stat chips** (AC: room for at least one more beside `PROG n · LIVE`), tighter flex so chips pack left, more

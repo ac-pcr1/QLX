@@ -37,6 +37,8 @@ test('wizardShow: empty skeleton owns universes per space', () => {
   assert.deepEqual(Object.keys(r.doc.spaces['studio-a'].universes).map(Number), [1, 2, 3, 4]);
   assert.deepEqual(Object.keys(r.doc.spaces['flash-1'].universes).map(Number), [9, 10, 11]);
   assert.equal(Object.keys(r.doc.presets).length, 0);
+  assert.equal(Object.keys(r.doc.effectsBus?.recipes || {}).length, 12);
+  assert.equal(r.doc.effectsBus.recipes['studio-a__intensity-pulse']?.space, 'studio-a');
 });
 
 test('wizardShow: demo template keeps rebuilt presets and overlays meta', () => {

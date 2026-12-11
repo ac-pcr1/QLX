@@ -14,7 +14,9 @@ import { rangeOf, clamp } from './params.js';
 import { record, housekeeping, paletteValue, lookChannel } from './program.js';
 import { configEdit, homeEdit, placeEdit } from './config.js';
 import { fxLevel, fxDone, fxReleaseAt, rateHz, reanchor } from './fx.js';
-import { fxgmLevel, busDone, busReleaseAt, busRateHz, busReanchor, busInstLevel, busStatusRow } from './bus.js';
+import {
+  fxgmLevel, busDone, busReleaseAt, busRateHz, busReanchor, busInstLevel, busStatusRow, recipeEdit,
+} from './bus.js';
 import { findTalent, findPosition } from './talent.js';
 
 // Release an overlay instance now, or when it was already going to (a hit past its hold keeps fading out).
@@ -203,7 +205,7 @@ export class LookEngine {
       case 'talent': return this._talent(cmd);
       case 'set': return this._set(cmd, now);
       case 'clear': return this._clear(cmd, now);
-      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': case 'place': return this._edit(cmd, now);
+      case 'record': case 'delete': case 'copy': case 'label': case 'fields': case 'config': case 'home': case 'palvalue': case 'lookchannel': case 'lookchannels': case 'move': case 'place': case 'recipe': return this._edit(cmd, now);
       case 'undo': return this._undo(this.undoStack, this.redoStack, 'UNDONE', 'NOTHING TO UNDO');
       case 'redo': return this._undo(this.redoStack, this.undoStack, 'REDONE', 'NOTHING TO REDO');
     }
@@ -357,7 +359,7 @@ export class LookEngine {
       }
     }
     const r = cmd.op === 'record' ? record(this.show, this.doc, this.rt(cmd.space), cmd, now)
-      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'place' ? placeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
+      : cmd.op === 'config' ? configEdit(this.doc, cmd) : cmd.op === 'home' ? homeEdit(this.doc, cmd) : cmd.op === 'place' ? placeEdit(this.doc, cmd) : cmd.op === 'recipe' ? recipeEdit(this.doc, cmd) : cmd.op === 'palvalue' ? paletteValue(this.show, this.doc, cmd)
       : channelEdit ? lookChannel(this.show, this.doc, cmd) : housekeeping(this.show, this.doc, cmd);
     if (!r.ok) return r;
     const loaded = loadShow(r.doc);

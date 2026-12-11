@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "studio-lx"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "if-addrs",
  "indexmap",

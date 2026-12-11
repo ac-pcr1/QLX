@@ -97,3 +97,10 @@ export function expandTargets(show, space, targets) {
   }
   return { fixtures: out, errors };
 }
+
+// Recipe / FX editor: turn a parsed command-line selection into show-file target ids (spread order).
+export function recipeTargetsFromSelection(show, space, selection) {
+  const list = (selection || []).filter(s => !String(s).startsWith('-'));
+  const { fixtures, errors } = expandTargets(show, space ?? null, list);
+  return errors.length ? [] : fixtures;
+}

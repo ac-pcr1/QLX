@@ -2,6 +2,10 @@
 
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
+## 0.5.4 (2026-12-11)
+- FX BUS recipe editor: wash drift/step/hold styles, step colour pickers, motion soft keys, animated preview, starter recipes, and save/fire separation.
+- Look engine: bus recipe compile (`satLow`/`satHigh`, rate key merge, wash→chase steps on save); Rust parity for hue wash saturation, random fixture order, recipe `op`, and bus merge defaults.
+
 ## Unreleased
 
 - VIEWER: packs bind to station / showName (`tools/kgo3d-viewer-pack.js --station=<id>` stamps the pack, default

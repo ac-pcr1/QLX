@@ -15,6 +15,7 @@
   let boardPointer = null, redrawAfterPress = false, boardReleaseTimer = null;
 
   const pct = v => `${Math.round(v)}%`;
+  const busKind = R => String(R?.kind || 'fx').toUpperCase();
   // A level readout that keeps its width when off: the placeholder holds the space, hidden.
   const lv = (text, room, cls = '') => h('span', { class: `lv ${cls}` + (text ? '' : ' ghost') }, text || room);
   const setLv = (el, text, room) => {
@@ -140,7 +141,8 @@
     const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid).map(([id]) => id).join(',');
     const ovs = Object.entries(Q.show.overlays).filter(([, O]) => O.space === sid).map(([id, O]) => `${id}:${O.hit ? 1 : 0}`).join(',');
     const fxs = Object.entries(Q.show.fx).filter(([, X]) => X.space === sid).map(([id]) => id).join(',');
-    return `${sid}|${Q.show.seq}|${looks}|${ovs}|${fxs}|${S.hasSafe ? 1 : 0}|${blackoutRequests.has(sid) ? 1 : 0}`;
+    const bus = Object.entries(Q.show.bus || {}).filter(([, R]) => R.space === sid).map(([id]) => id).join(',');
+    return `${sid}|${Q.show.seq}|${looks}|${ovs}|${fxs}|${bus}|${S.hasSafe ? 1 : 0}|${blackoutRequests.has(sid) ? 1 : 0}`;
   }
 
   function paintBoard(el, S) {
@@ -249,8 +251,38 @@
       stopFx.setAttribute('aria-label', n ? `Stop all ${n} running FX` : 'Stop all FX (none running)');
     }
 
-    const gmInput = el.querySelector('.gm input[type=range]');
-    const gmLabel = el.querySelector('.gm b.m');
+    const busCount = el.querySelector('.bus-controls .k .n');
+    if (busCount) busCount.textContent = String(st.bus?.length || 0);
+    for (const wrap of el.querySelectorAll('.bus-controls .fxb')) {
+      const btn = wrap.querySelector('button[data-run^="bus:"]');
+      const kill = wrap.querySelector('button.kill');
+      if (!btn) continue;
+      const id = btn.dataset.run.split(':')[2], R = Q.show.bus?.[id];
+      const on = st.bus?.find(o => o.recipe === id);
+      btn.className = on ? 'run-layer on' : 'run-layer';
+      setLv(btn.querySelector('.lv'), on && `${pct(on.level)} · ${busKind(R)}`, `100% · ${busKind(R)}`);
+      if (kill) {
+        kill.classList.toggle('ghost', !on);
+        kill.disabled = !on;
+        if (on) kill.removeAttribute('tabindex'); else kill.tabIndex = -1;
+      }
+    }
+    const busN = st.bus?.length || 0;
+    const busFade = el.querySelector('.bus-controls .bus-fade');
+    if (busFade) busFade.disabled = !busN;
+    const busOff = el.querySelector('.bus-controls .bus-off');
+    if (busOff) {
+      busOff.disabled = !busN;
+      busOff.classList.toggle('armed', !!busN);
+      busOff.textContent = busN ? `FX OFF · ${busN}` : 'FX OFF';
+    }
+    const fxgmInput = el.querySelector('.fxgm input[type=range]');
+    if (fxgmInput && document.activeElement !== fxgmInput) fxgmInput.value = String(st.fxgm ?? 100);
+    const fxgmLabel = el.querySelector('.fxgm b.m');
+    if (fxgmLabel) fxgmLabel.textContent = pct(st.fxgm ?? 100);
+
+    const gmInput = el.querySelector('.gm:not(.fxgm) input[type=range]');
+    const gmLabel = el.querySelector('.gm:not(.fxgm) b.m');
     if (gmInput && document.activeElement !== gmInput) gmInput.value = String(st.gm ?? 100);
     if (gmLabel) gmLabel.textContent = pct(st.gm ?? 100);
 
@@ -262,7 +294,7 @@
       delete el.dataset.blackout;
       el.removeAttribute('aria-label');
     }
-    const blackout = el.querySelector('.gm .blackout');
+    const blackout = el.querySelector('.gm:not(.fxgm) .blackout');
     if (blackout) {
       const busy = blackoutRequests.has(sid);
       blackout.disabled = busy;
@@ -289,9 +321,11 @@
     const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid);
     const ovs = Object.entries(Q.show.overlays).filter(([, O]) => O.space === sid);
     const fxs = Object.entries(Q.show.fx).filter(([, X]) => X.space === sid);
+    const buses = Object.entries(Q.show.bus || {}).filter(([, R]) => R.space === sid);
     const nx = next[sid];
     const live = st.look || null;
     const send = c => Q.send({ ...c, space: c.space ?? sid });
+    const busUp = id => Q.spaceState(sid).bus?.some(o => o.recipe === id && o.run?.dir !== 'out');
     const clearPreview = () => {
       delete next[sid]; delete preview[sid];
       previewPending.delete(sid);
@@ -384,6 +418,27 @@
           // cut: true — panel STOP is emergency (no OUT fade), same as STOP ALL FX!
           onclick: () => send({ op: 'fx', fx: 'all', on: false, cut: true }),
         }, st.fx?.length ? `STOP ALL FX · ${st.fx.length}` : 'STOP ALL FX')) : null,
+      bus:
+      buses.length ? h('div', { class: 'sub bus-controls' },
+        h('span', { class: 'k', title: 'FX bus: paints over the look; FXGM rides it without touching show FX' }, 'FX BUS ', h('b', { class: 'n' }, String(st.bus?.length || 0))),
+        buses.map(([id, R]) => {
+          const on = st.bus?.find(o => o.recipe === id);
+          return h('span', { class: 'fxb' },
+            h('button', { class: on ? 'run-layer on' : 'run-layer', title: `${R.kind}${R.stopOnTake ? ', stops on TAKE' : ''}: tap to fire, tap again to fade out`, 'data-run': `bus:${sid}:${id}`,
+              onclick: () => send({ op: 'bus', recipe: id, on: !busUp(id) }) },
+              h('span', { class: 'fx-name' }, R.name.toUpperCase()), lv(on && `${pct(on.level)} · ${busKind(R)}`, `100% · ${busKind(R)}`, 'fxlv')),
+            h('button', { class: 'mini kill' + (on ? '' : ' ghost'), disabled: !on, tabindex: on ? null : '-1', title: 'KILL: cut this recipe now (no OUT fade)',
+              onclick: () => send({ op: 'bus', recipe: id, on: false, cut: true }) }, 'KILL'));
+        }),
+        h('button', { class: 'mini bus-fade', disabled: !st.bus?.length, title: 'Fade the whole FX bus out (each recipe\'s OUT time); the look stays',
+          onclick: () => send({ op: 'bus', recipe: 'all', on: false }) }, 'FX FADE'),
+        h('button', { class: 'mini bus-off' + (st.bus?.length ? ' armed' : ''), disabled: !st.bus?.length, title: 'Cut the whole FX bus now; the look stays',
+          onclick: () => send({ op: 'bus', recipe: 'all', on: false, cut: true }) }, st.bus?.length ? `FX OFF · ${st.bus.length}` : 'FX OFF'),
+        h('div', { class: 'gm fxgm', title: 'Effects grand master: scales the FX bus only, never show FX or the look' },
+          h('span', { class: 'k' }, 'FXGM'),
+          h('input', { type: 'range', min: 0, max: 100, value: st.fxgm ?? 100, 'aria-label': `${S.name} effects grand master`,
+            oninput: e => gm(sid, +e.target.value, false, 'fxgm'), onchange: e => gm(sid, +e.target.value, true, 'fxgm') }),
+          h('b', { class: 'm' }, pct(st.fxgm ?? 100)))) : null,
       gm:
       h('div', { class: 'gm' },
         h('span', { class: 'k' }, 'GM'),
@@ -409,26 +464,27 @@
       'data-blackout': st.blackout ? 'true' : null,
       'aria-label': st.blackout ? `${S.name} · BLACKOUT` : null,
     }, parts.bh, parts.status, parts.lk, parts.go, channelPreview(S),
-      h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.foot));
+      h('div', { class: 'play-secondary' }, parts.gm, parts.ov, parts.fx, parts.bus, parts.foot));
     return section;
   }
-  // A fader drag sends at most every 80 ms, and the last value always.
+  // A fader drag sends at most every 80 ms, and the last value always. op: 'gm' or 'fxgm' (FX bus master).
   const gmT = {};
-  function gm(space, level, last = false) {
-    const previous = gmT[space];
+  function gm(space, level, last = false, op = 'gm') {
+    const key = `${op}:${space}`;
+    const previous = gmT[key];
     clearTimeout(previous?.t);
     if (last && previous?.level === level) {
-      delete gmT[space];
+      delete gmT[key];
       // The input event already applied this exact value; reuse its canonical response.
-      previous.result.then(r => { if (!gmT[space] && r.ok !== false) Q.showResult(r.echo, r); });
+      previous.result.then(r => { if (!gmT[key] && r.ok !== false) Q.showResult(r.echo, r); });
       return;
     }
     const now = Date.now();
     if (last || !previous || now - previous.at > 80) {
-      const result = Q.send({ op: 'gm', space, level }, { quiet: !last });
-      if (last) delete gmT[space];
-      else gmT[space] = { at: now, level, result };
-    } else previous.t = setTimeout(() => gm(space, level), 90);
+      const result = Q.send({ op, space, level }, { quiet: !last });
+      if (last) delete gmT[key];
+      else gmT[key] = { at: now, level, result };
+    } else previous.t = setTimeout(() => gm(space, level, false, op), 90);
   }
 
   // Full screen keeps the same hierarchy; a wider board gives the shot grid more room.

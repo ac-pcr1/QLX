@@ -8,6 +8,7 @@ import { LookEngine } from '../src/look/engine.js';
 import { rossTalkCommand } from '../src/look/triggers.js';
 import { oscRequest } from '../src/look/osc.js';
 import { parse } from '../src/look/cli/parse.js';
+import { printCommand } from '../src/look/cli/print.js';
 
 const SAMPLE = 'examples/sample-show.qlx.json';
 const { show } = loadShowFile(SAMPLE);
@@ -130,4 +131,57 @@ test('bad bus recipe is refused at load', () => {
   d.effectsBus = { recipes: { x: { space: 'interview', kind: 'spin', targets: ['bg'] } } };
   const errors = loadShow(d).errors;
   assert.ok(errors.some(e => /Bus recipe x: kind/.test(e)), errors.join('\n'));
+});
+
+// The EDIT · BUS recipe editor saves whole recipes with { op: 'recipe' } (no Setup PIN, one UNDO step).
+function editRig() {
+  const doc = sample();
+  const e = new LookEngine(loadShow(doc).show, { doc, now: () => T0 });
+  return e;
+}
+
+test('recipe edit: a new recipe is recorded and fires; a change is updated; UNDO and REDO step it', () => {
+  const e = editRig();
+  const recipe = { name: 'Key throb', space: 'interview', kind: 'pulse', targets: ['key-l'], param: 'intensity', low: 10, high: 90, period: 1 };
+  const r = e.exec({ op: 'recipe', id: 'key-throb', recipe });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.message, 'RECORDED RECIPE KEY THROB');
+  assert.deepEqual(e.doc.effectsBus.recipes['key-throb'], recipe);
+  assert.equal(e.show.effectsBus.recipes['key-throb'].kind, 'pulse');
+  assert.equal(e.exec({ op: 'bus', recipe: 'key-throb', on: true }).ok, true);
+  assert.equal(e.exec({ op: 'recipe', id: 'key-throb', recipe: { ...recipe, high: 60 } }).message, 'UPDATED RECIPE KEY THROB');
+  assert.equal(e.doc.effectsBus.recipes['key-throb'].high, 60);
+  assert.equal(e.rt('interview').bus.length, 1, 'an edit keeps the running instance');
+  e.exec({ op: 'undo' });
+  assert.equal(e.doc.effectsBus.recipes['key-throb'].high, 90);
+  e.exec({ op: 'undo' });
+  assert.equal(e.doc.effectsBus.recipes['key-throb'], undefined);
+  assert.equal(e.rt('interview').bus.length, 0, 'undoing the recipe drops its instance');
+  e.exec({ op: 'redo' });
+  assert.equal(e.show.effectsBus.recipes['key-throb'].name, 'Key throb');
+});
+
+test('recipe edit: a bad recipe is refused with the compiler message and nothing changes; null deletes', () => {
+  const e = editRig();
+  const before = JSON.stringify(e.doc);
+  const bad = e.exec({ op: 'recipe', id: 'pulse', recipe: { ...e.doc.effectsBus.recipes.pulse, kind: 'strobe' } });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /kind must be pulse, wash or chase/i);
+  assert.equal(JSON.stringify(e.doc), before);
+  assert.equal(e.exec({ op: 'recipe', id: 'Bad Id', recipe: {} }).ok, false);
+  assert.match(e.exec({ op: 'recipe', id: 'nope', recipe: null }).message, /no bus recipe "nope"/i);
+  assert.match(e.exec({ op: 'recipe', id: 'pulse', recipe: 'x' }).message, /recipe must be an object/i);
+  const del = e.exec({ op: 'recipe', id: 'win-bus', recipe: null });
+  assert.equal(del.ok, true, del.message);
+  assert.equal(del.message, 'DELETED RECIPE WIN BUS');
+  assert.equal(e.show.effectsBus.recipes['win-bus'], undefined);
+  assert.equal(printCommand(show, { op: 'recipe', id: 'pulse', recipe: {} }, {}), 'SAVE RECIPE pulse');
+  assert.equal(printCommand(show, { op: 'recipe', id: 'pulse', recipe: null }, {}), 'DELETE RECIPE pulse');
+});
+
+test('recipe edit: not a playback op, so a trigger may not carry it', () => {
+  const d = sample();
+  assert.deepEqual(loadShow(d).errors, []);
+  d.triggers.gpi['9'] = { op: 'recipe', id: 'pulse', recipe: null };
+  assert.ok(loadShow(d).errors.some(m => /recipe/i.test(m)), loadShow(d).errors.join('\n'));
 });

@@ -280,7 +280,7 @@
   };
   const NAV = {
     run: [['playback', 'PLAYBACK'], ['stage', 'STAGE'], ['deck', 'DECK']],
-    edit: [['programmer', 'PROGRAMMER'], ['library', 'PLAYBACK'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['bus', 'BUS'], ['stage', 'STAGE']],
+    edit: [['programmer', 'PROGRAMMER'], ['library', 'PLAYBACK'], ['talent', 'TALENT'], ['groups', 'GROUPS'], ['palettes', 'PALETTES'], ['bus', 'FX BUS'], ['stage', 'STAGE']],
     setup: [['config', 'CONFIG'], ['triggers', 'TRIGGERS'], ['tsl', 'TSL'], ['patch', 'PATCH'], ['kiosks', 'KIOSKS'], ['decks', 'DECKS'], ['show', 'SHOW']],
   };
   // Only mode pages are remembered. About, Diagnostics and Redundancy are side trips.
@@ -733,13 +733,17 @@
     };
     const showName = h('input', { class: 'm', placeholder: 'SHOW NAME' }), spaceName = h('input', { class: 'm', placeholder: 'SPACE NAME (STUDIO, STAGE)' });
     const d = h('dialog', { class: 'demos' },
-      h('div', { class: 'hd' }, first ? 'NEW SHOW' : 'OPEN DEMO'),
-      h('table', { class: 't' }, r.items.map(x => h('tr', { class: 'rowtap', onclick: () => open(x, d) },
-        h('td', {}, h('b', {}, x.name.toUpperCase()), x.showKind ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, String(x.showKind).toUpperCase()) : null, h('div', { class: 'dim' }, x.description || '')),
+      h('div', { class: 'hd' }, first ? 'NEW STATION · PICK A STARTER' : 'OPEN DEMO SHOW'),
+      h('p', { class: 'dim m demointro' }, first
+        ? 'DEMO SHOWS ARE BUILT-IN STARTER FILES. OPENING ONE LOADS PATCH, PRESETS, AND LOOKS INTO THIS STATION. OR CREATE AN EMPTY SHOW BELOW.'
+        : 'EACH DEMO OPENS AS A COPY OF A STARTER SHOW. YOUR CURRENT SHOW IS SAVED TO HISTORY FIRST.'),
+      h('table', { class: 't demotable' }, r.items.map(x => h('tr', { class: 'demorow', onclick: () => open(x, d) },
+        h('td', {}, h('b', {}, x.name.toUpperCase()), x.showKind ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, String(x.showKind).toUpperCase()) : null,
+          h('div', { class: 'dim' }, x.description || 'STARTER SHOW FILE')),
         h('td', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.presets || 0} PRE · ${x.looks} LK`),
-        h('td', { class: 'acts' }, h('button', { class: 'on' }, 'OPEN')))),
-        r.items.length ? null : h('tr', {}, h('td', { class: 'dim m' }, 'NO DEMOS'))),
-      first ? h('div', { class: 'demonew' }, h('div', { class: 'k' }, 'EMPTY SHOW'), showName, spaceName,
+        h('td', { class: 'acts' }, h('span', { class: 'dim m' }, 'OPEN COPY')))),
+        r.items.length ? null : h('tr', {}, h('td', { class: 'dim m', colspan: 3 }, 'NO DEMOS'))),
+      first ? h('div', { class: 'demonew showhelp-info' }, h('div', { class: 'k' }, 'OR · EMPTY SHOW'), showName, spaceName,
         h('button', { class: 'on', onclick: async () => done('CREATE SHOW', await Q.call('POST', '/api/show/new', { name: showName.value, space: spaceName.value }), d) }, 'CREATE'),
         h('button', { title: 'Guided new show on SETUP > SHOW', onclick: () => { d.close(); Q.setMode('setup').then(ok => { if (!ok) return; Q.go('show'); Q.pages.show?.openWizard?.(); }); } }, 'NEW SHOW WIZARD…')) : null,
       h('menu', {}, h('button', { onclick: () => d.close() }, first ? 'LATER' : 'CANCEL')));
@@ -822,15 +826,26 @@
     };
     ws.onclose = () => { Q.connected = false; resetLevels(); Q.render(); setTimeout(connect, 1500); };
   };
-  async function load() {
+  Q.refreshLook = async () => {
     const r = await Q.call('GET', '/api/look');
+    if (!r?.show) return { ok: false, message: r?.message || 'NO SHOW FROM ENGINE' };
     Q.loadAppSettings();
     setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
-    Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
     Q.spaceCommitted = Q.space;
-    if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     Q.doc = null;
+    return { ok: true, ...r };
+  };
+  async function load() {
+    const r = await Q.refreshLook();
+    if (!r.ok) {
+      document.body.replaceChildren(h('div', { class: 'pad m' },
+        h('p', { class: 'bad' }, r.message || 'COULD NOT LOAD SHOW'),
+        h('p', { class: 'dim' }, 'CHECK THAT THE LOOK SERVER IS RUNNING, THEN RELOAD.')));
+      return;
+    }
+    Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
+    if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     if (Q.unsaved().length) { Q.syncBar(); remount(); }
     else { built = false; Q.syncBar(); Q.render(true); }
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
@@ -1642,7 +1657,18 @@
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
         h('pre', { class: 'abcmd' }, b.singleFile ? 'download the new release zip\nquit QLX, replace the app, start it' : 'git pull\nthen restart the server'),
         h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
-      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'), kv([['NAME', a.show?.name], ['FILE', a.show?.file], ['STATION', a.show?.station], ['SAVED', Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null]]));
+      const saved = Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null;
+      const filePath = a.show?.file || '';
+      $('#abshow').replaceChildren(h('div', { class: 'hd' }, 'SHOW'),
+        h('div', { class: 'toolbar showpath-bar about-showpath' }, h('span', { class: 'ttl' }, 'ON DISK'),
+          h('span', { class: 'count m path-clip', title: filePath }, filePath || '—')),
+        h('div', { class: 'kv' },
+          h('span', {}, 'NAME'), h('b', {}, a.show?.name || ''),
+          h('span', {}, 'STATION'), h('b', {}, a.show?.station || ''),
+          h('span', {}, 'SAVED'), h('b', {}, saved || '')),
+        Q.show?.firstStart ? h('div', { class: 'about-demo-info showhelp-info' },
+          h('p', { class: 'dim m' }, 'THIS STATION HAS AN EMPTY SHOW FILE. USE DEMO STARTERS FOR PATCH, PRESETS, AND LOOKS — OR CREATE YOUR OWN FROM SETUP · SHOW.'),
+          h('button', { type: 'button', class: 'helplink', onclick: () => Q.demos(true) }, 'BROWSE DEMO SHOWS…')) : null);
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
       // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.
       const t = a.https, base = t?.port ? `https://${location.hostname}:${t.port}/` : null;

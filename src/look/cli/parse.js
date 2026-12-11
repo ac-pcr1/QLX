@@ -56,6 +56,47 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
   + 'TAKE BACK RELEASE SAFE GM FXGM BUS BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | FX TAKE RELEASE RATE fields | SPACE';
 
+// Union selections glued with + (1-5+23-30+G3), and natural-language spellings before tokenize.
+const UNION_SEG = /^(\d+-\d+|\d+(?:\.\d+)?|[Gg]\d+(?:\.\d+)?|g[A-Za-z0-9][A-Za-z0-9_.-]*)$/;
+
+export function normalizeTargetExpression(text) {
+  let s = String(text).trim();
+  if (!s) return s;
+  s = s.replace(/^channels?\s+/i, '');
+  s = s.replace(/\b(\d+(?:\.\d+)?)\s+(?:through|thru)\s+(\d+(?:\.\d+)?)/gi, '$1-$2');
+  s = s.replace(/\b(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)/gi, '$1-$2');
+  s = s.replace(/\bgroup\s+(\d+(?:\.\d+)?|[A-Za-z0-9][A-Za-z0-9_.-]*)/gi, (_, g) => `G${g}`);
+  s = s.replace(/\bplus\b/gi, '+');
+  s = s.replace(/\s*\+\s*/g, '+');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function isUnionSelection(w) {
+  if (!w.includes('+')) return false;
+  const parts = w.split('+').filter(Boolean);
+  return parts.length > 1 && parts.every(seg => UNION_SEG.test(seg));
+}
+
+function pushUnionSegment(seg, a, push) {
+  const b = a + seg.length;
+  if (RANGE.test(seg)) { push(seg, a, b); return; }
+  if (NUM.test(seg)) { push(seg, a, b); return; }
+  const gm = seg.match(/^[Gg](\d+(?:\.\d+)?)$/);
+  if (gm) { push('GROUP', a, a + 1); push(gm[1], a + gm[1].length); return; }
+  if (/^g[A-Za-z0-9]/.test(seg)) { push('GROUP', a, a + 1); push(seg, a, b); return; }
+  push(seg, a, b);
+}
+
+function pushUnionWord(w, a, push) {
+  const parts = w.split('+').filter(Boolean);
+  let at = a;
+  for (let i = 0; i < parts.length; i++) {
+    if (i) { push('+', at, at + 1); at += 1; }
+    pushUnionSegment(parts[i], at, push);
+    at += parts[i].length;
+  }
+}
+
 // ---- tokens ----
 export function tokenize(line) {
   const out = [];
@@ -79,6 +120,7 @@ export function tokenize(line) {
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
     w = w.replace(/=/g, '+');                      // = is + (no Shift), as Eos users type it
+    if (!names && isUnionSelection(w)) { pushUnionWord(w, a, push); continue; }
     // Glued Eos keypad strings: 101T110A80, 1@50, G5A5, GR60.1@FL, C101A7, 101AF, CP200, G5CP3.
     // "+" joins items inside one (c143+c122, 101+105a5), and "-" before a letter takes one out (-g85, g1-c101).
     // A sign before a digit keeps its meaning: AT +10 / -10 nudges by points, 101-110 is a range.
