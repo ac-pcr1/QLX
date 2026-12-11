@@ -26,6 +26,9 @@ docs/INSTALL.md has the first-start steps. It can also be run by hand (Actions >
 which stay as workflow artifacts.
 
 Building one locally: `node tools/sea/build.mjs` (needs a git checkout; writes `dist/qlx-<version>-<os>-<arch>`).
+Release packaging names the zip/setup by package type: SEA → `QLX-<version>-<platform>-sea.zip`, Tauri →
+`QLX-<version>-windows-x64-tauri-setup.exe` / `QLX-<version>-mac-*-tauri.app.zip`. Do not rename already-published
+assets.
 
 ## Update check
 - The look server checks `origin` for release tags 60 s after it starts and then once a day: `git ls-remote --tags origin v*`. It also says when the branch it runs on has newer commits on origin.
