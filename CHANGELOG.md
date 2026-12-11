@@ -7,6 +7,8 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- STAGE: PLACE (and FROM VIEWER / CLEAR PLAN while placing) is sized like the PLAN · GROUPS · TYPES switch and
+  hangs off its end with a dashed outline, a tool for the plan rather than a big separate action.
 - STAGE: the page always opens on the STAGE view. NEXT (the stage after TAKE, with Manual and the programmer
   cleared) is no longer remembered, since a forgotten NEXT reads as live levels that never move.
 - EDIT > PLAYBACK: reloading the panel on that page no longer leaves it stuck at CONNECTING…, and a command line

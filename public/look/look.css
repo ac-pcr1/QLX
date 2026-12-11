@@ -366,6 +366,11 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .stage #sbar{margin-bottom:10px;flex-wrap:nowrap}
 .stage #sbar .fixn{margin-left:auto;width:14ch;text-align:right;flex:none}
 .stage #sbar select{min-width:0}
+.stage #sbar .slayout{display:inline-flex;align-items:center;gap:2px;flex:none}
+.stage #sbar .plantool{min-height:0;padding:5px 9px;font:600 11px var(--mono);letter-spacing:.06em;border-style:dashed;border-radius:0;color:var(--dim)}
+.stage #sbar .plantool:last-child{border-radius:0 5px 5px 0}
+.stage #sbar .slayout:has(.plantool) .seg button:last-child{border-radius:0}
+.stage #sbar .plantool.sel{border-style:solid;border-color:var(--sel);color:#cfe4ff;background:#12263d}
 .smap{position:relative;width:100%;max-width:1400px;aspect-ratio:16/9;background:radial-gradient(ellipse at 50% 30%,#141a21,#090b0e);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
 .smap .fx{position:absolute;transform:translate(-50%,-50%);width:58px;padding:4px 2px;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 9px var(--mono);color:var(--dim)}
 /* Full level reads as a lit lamp, not a blown-out sun: the dot tops out below full opacity and the glow is small
