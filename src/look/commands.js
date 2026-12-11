@@ -168,7 +168,10 @@ export function checkCommand(show, cmd) {
         if (num(v)) { const [lo, hi] = rangeOf(p); if (v < lo || v > hi) return `${p} ${v} is outside ${lo}..${hi}`; }
         else if (isObj(v) && Object.hasOwn(v, 'relPercent')) {
           if (p !== 'intensity') return 'proportional adjustment is only for intensity';
-          if (!num(v.relPercent) || Object.keys(v).length !== 1) return 'intensity: relPercent must be a finite number and the only value';
+          const extra = Object.keys(v).filter(k => k !== 'relPercent' && k !== 'scaleOf');
+          if (!num(v.relPercent) || extra.length || (v.scaleOf != null && v.scaleOf !== true)) {
+            return 'intensity: relPercent must be a finite number; scaleOf may only be true';
+          }
         }
         else if (isObj(v) && num(v.rel)) { /* relative */ }
         else if (isObj(v) && typeof v.preset === 'string') { if (!show.presets[v.preset]) return `no preset "${v.preset}"`; }

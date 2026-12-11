@@ -10,7 +10,9 @@
 //   selection := item (('+' | '-') item)*          '-' removes; a line that starts with + or - edits the selection
 //   item      := CH n [THRU n | THRU THRU] | n [THRU n | TT] | 101-110 | FIX id | GROUP n|name | u/a
 //   set       := (AT level | FULL | OUT | AT | param value | [AT] pal)+ [TIME t]
-//   level     := n | +n | -n | +n% | -n% | FULL | OUT          param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
+//   level     := n [%] | +n | -n | / n | +n% | -n% | FULL | OUT   optional % after n is cosmetic (Eos AT 80 %)
+//                / n = scale to n% of current (Eos AT /)
+//                param := CCT TINT HUE SAT RED GREEN BLUE WHITE AMBER LIME STROBE
 //   pal       := CP n | IP n | PR n | PRESET n | PALETTE name (PRESET = PALETTE; a number = PR n); a param can take one too: HUE CP 3
 //   record    := (RECORD | UPDATE) [object] [REPLACE] [STAGE] [PALETTE | ONLY] [WAVE | CHASE | RANDOM] [param]
 //              | (RECORD | UPDATE) SAFE [REPLACE]
@@ -53,7 +55,7 @@ const RANGE = /^(\d+)-(\d+)$/;
 const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
-export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
+export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT AT / (scale %) CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
   + 'TAKE BACK RELEASE SAFE GM FXGM BUS BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | FX TAKE RELEASE RATE fields | SPACE';
 
 // Union selections glued with + (1-5+23-30+G3), and natural-language spellings before tokenize.
@@ -144,6 +146,13 @@ export function tokenize(line) {
     }
     if (/^AF$/i.test(w)) { push('AT', a, b); push('FULL', a, b); continue; }
     if (/^TT$/i.test(w)) { push('THRU', a, b); push('THRU', a, b); continue; }
+    const slashLevelTail = w.match(/^((?:@|a)|AT)\/((?:\d+(?:\.\d*)?|\.\d+))$/i);
+    if (slashLevelTail) {
+      push('AT', a, a + 2);
+      push('/', a + slashLevelTail[1].length, a + slashLevelTail[1].length + 1);
+      push(slashLevelTail[2], a + slashLevelTail[1].length + 1, b);
+      continue;
+    }
     push(w, a, b);
   }
   // Eos keypad levels: after the @ or A key, one digit is tens (A5 = 50, @0 = 0, A05 = 5). The word AT is literal.
@@ -271,10 +280,27 @@ export function parse(line, ctx, show) {
     // ---- run and housekeeping words ----
     gluedLabel();
     const w = pw();
+    const scaleOfCurrent = tok => {
+      if (tok == null || !NUM.test(tok)) fail('AT / NEEDS A MULTIPLIER');
+      const scale = +tok;
+      if (!Number.isFinite(scale)) fail(`BAD LEVEL / ${String(tok).toUpperCase()}`);
+      return { relPercent: scale - 100, scaleOf: true };
+    };
+    const swallowOptionalPercentSuffix = v => {
+      if ((typeof v === 'number' || (v && typeof v === 'object' && v.relPercent != null)) && pw() === '%') next();
+      return v;
+    };
+    const levelAfterAt = () => swallowOptionalPercentSuffix(
+      pw() === '/' ? (next(), scaleOfCurrent(next())) : level(next()));
     const level = (tok, allowRel = true) => {
       const u = word(tok);
       if (u === 'FULL') return 100;
       if (u === 'OUT') return 0;
+      if (tok != null && /^(\d+(?:\.\d*)?|\.\d+)%$/.test(tok)) {
+        const v = +tok.slice(0, -1);
+        if (v > 100) fail(`BAD LEVEL ${tok}`);
+        return v;
+      }
       if (tok != null && NUM.test(tok)) { const v = +tok; if (v > 100) fail(`BAD LEVEL ${tok}`); return v; }
       if (allowRel && tok != null && SIGNED.test(tok)) return { rel: +tok };
       if (allowRel && SIGNED_PERCENT.test(tok)) {
@@ -844,7 +870,7 @@ export function parse(line, ctx, show) {
         if (end()) { outOf = true; break; }
         if (isPal()) { presets.push(pal()); any = true; continue; }
         if (pw() === 'TIME') { outOf = true; continue; }
-        values.intensity = level(next()); any = true;
+        values.intensity = levelAfterAt(); any = true;
       } else if (k === 'FULL' || k === 'OUT') { next(); values.intensity = k === 'FULL' ? 100 : 0; any = true; }
       else if (k === 'XY') {
         next();
@@ -860,7 +886,7 @@ export function parse(line, ctx, show) {
         if (isPal()) { values[p] = { preset: pal() }; any = true; continue; }
         const v = next();
         if (v == null) fail(`${k} NEEDS A VALUE`);
-        if (p === 'intensity') values[p] = level(v);
+        if (p === 'intensity') values[p] = swallowOptionalPercentSuffix(level(v));
         else if (SIGNED.test(v) && rangeOf(p)[0] >= 0) values[p] = { rel: +v }; // TINT -10 is a value, not a nudge
         else if (NUM.test(v) || SIGNED.test(v)) { const [lo, hi] = rangeOf(p); if (+v < lo || +v > hi) fail(`BAD ${k} ${v}`); values[p] = +v; }
         else fail(`BAD ${k} ${v.toUpperCase()}`);

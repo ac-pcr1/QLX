@@ -19,7 +19,9 @@ function valueText(show, param, v) {
   const name = up(param);
   if (v && typeof v === 'object') {
     if (v.preset != null) return `${name} ${named(show, 'presets', v.preset)}`;
-    if (Number.isFinite(v.relPercent)) return `${name} ${v.relPercent >= 0 ? '+' : ''}${v.relPercent}%`;
+    if (Number.isFinite(v.relPercent)) {
+      return v.scaleOf ? `${name} / ${v.relPercent + 100}` : `${name} ${v.relPercent >= 0 ? '+' : ''}${v.relPercent}%`;
+    }
     if (Number.isFinite(v.rel)) return `${name} ${v.rel >= 0 ? '+' : ''}${v.rel}`;
     return name;
   }

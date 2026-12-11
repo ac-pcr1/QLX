@@ -40,9 +40,51 @@ test('proportional intensity parses and prints distinctly from point and absolut
   }
 });
 
+test('optional percent suffix on absolute AT level (Eos AT 80 %)', () => {
+  for (const [line, pctx] of [
+    ['AT 80 %', ctx],
+    ['AT 80%', ctx],
+    ['A 80 %', ctx],
+    ['FIX fill AT 80 %', { ...ctx, selection: [] }],
+  ]) {
+    const parsed = parse(line, pctx, show);
+    assert.ok(parsed.ok, `${line}: ${parsed.message}`);
+    assert.equal(parsed.commands[0].values.intensity, 80);
+    assert.equal(checkCommand(show, parsed.commands[0]), null);
+  }
+  assert.equal(parse('AT %', ctx, show).ok, false);
+  assert.equal(parse('AT 5%', ctx, show).commands[0].values.intensity, 5, 'unsigned n% is absolute, not proportional');
+});
+
+test('Eos AT / scale parses and prints with slash; same engine effect as signed percent', () => {
+  for (const [line, level, canonical] of [
+    ['AT / 50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
+    ['AT / 125', { relPercent: 25, scaleOf: true }, 'AT / 125'],
+    ['AT / 80', { relPercent: -20, scaleOf: true }, 'AT / 80'],
+    ['AT / 200', { relPercent: 100, scaleOf: true }, 'AT / 200'],
+    ['A/50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
+    ['GROUP talent AT / 50', { relPercent: -50, scaleOf: true }, 'AT / 50'],
+  ]) {
+    const parsed = parse(line, line.startsWith('GROUP') ? { ...ctx, selection: [] } : ctx, show);
+    assert.ok(parsed.ok, `${line}: ${parsed.message}`);
+    const [cmd] = parsed.commands;
+    assert.deepEqual(cmd.values.intensity, level);
+    assert.equal(checkCommand(show, cmd), null);
+    if (!line.includes('GROUP')) {
+      assert.match(parsed.echo, new RegExp(canonical.replace('/', '\\/')));
+    }
+    assert.deepEqual(parse(printCommand(show, cmd, ctx), ctx, show).commands, [cmd]);
+  }
+  // Same multiplier semantics as AT -50% (scale to half), but canonical print differs.
+  const slash = parse('AT / 50', ctx, show).commands[0];
+  const percent = parse('AT -50%', ctx, show).commands[0];
+  assert.notDeepEqual(slash.values.intensity, percent.values.intensity);
+  assert.deepEqual(slash.values.intensity.relPercent, percent.values.intensity.relPercent);
+});
+
 test('proportional syntax requires a signed finite percent and applies only to intensity layer edits', () => {
-  for (const line of ['AT 5%', 'AT +5%%', 'AT + 5%', 'AT -Infinity%', `AT +${'9'.repeat(310)}%`,
-    'CCT +5%', 'GM +5%', 'LOOK day CHANNEL fill AT -2%']) {
+  for (const line of ['AT +5%%', 'AT + 5%', 'AT -Infinity%', `AT +${'9'.repeat(310)}%`,
+    'AT /', 'AT / ', 'CCT +5%', 'GM +5%', 'LOOK day CHANNEL fill AT -2%']) {
     assert.equal(parse(line, ctx, show).ok, false, line);
   }
   const [cmd] = parse('AT +5%', ctx, show).commands;

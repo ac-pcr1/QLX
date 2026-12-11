@@ -59,7 +59,10 @@ function valueText(show, p, v) {
     if (p === 'intensity' && v === 0) return 'OUT';
     return `${word} ${fmt(v)}`;
   }
-  if (v.relPercent != null) return `${word} ${v.relPercent < 0 ? '-' : '+'}${percentDigits.format(Math.abs(v.relPercent))}%`;
+  if (v.relPercent != null) {
+    if (v.scaleOf) return `${word} / ${fmt(v.relPercent + 100)}`;
+    return `${word} ${v.relPercent < 0 ? '-' : '+'}${percentDigits.format(Math.abs(v.relPercent))}%`;
+  }
   if (v.rel != null) return `${word} ${v.rel < 0 ? '-' : '+'}${fmt(Math.abs(v.rel))}`;
   return `${word} ${presetRef(show, v.preset)}`;
 }
