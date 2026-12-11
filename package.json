@@ -1,6 +1,6 @@
 {
   "name": "studio-lighting-controller",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Prototype unified studio lighting controller: RossTalk, contact closures and Stream Deck in, sACN out, director panel.",
   "type": "module",
   "private": true,

@@ -2,6 +2,11 @@
 
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
+## 0.5.5 (2026-12-11)
+- FX BUS: wash STEP COLOURS no longer jumps back to DRIFT when dismissing the step colour picker.
+- Command line (Eos): `AT / n` scales intensity to *n*% of each channel’s current level; `AT n` and `AT n %` remain absolute; `AT ±n%` proportional syntax is unchanged.
+- Native patch: inactive fixture profile catalog (read-only browse of shipped profiles).
+
 ## 0.5.4 (2026-12-11)
 - FX BUS recipe editor: wash drift/step/hold styles, step colour pickers, motion soft keys, animated preview, starter recipes, and save/fire separation.
 - Look engine: bus recipe compile (`satLow`/`satHigh`, rate key merge, wash→chase steps on save); Rust parity for hue wash saturation, random fixture order, recipe `op`, and bus merge defaults.
