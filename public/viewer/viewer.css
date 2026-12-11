@@ -14,6 +14,9 @@ html,body{overflow:hidden;font-family:var(--mono)}
 #hud .links a{color:var(--mut);text-decoration:none;font:600 11px var(--mono);letter-spacing:.08em}
 #hud .links a:hover{color:var(--tx)}
 #info{white-space:pre-line;line-height:1.5}
+#edit{display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--ln)}
+#edit input[type=number]{width:72px;min-width:0;background:#0c1016;border:1px solid var(--ln);color:var(--tx);padding:4px 6px;font:12px var(--mono)}
+#editsay{margin-left:auto;font-size:10px;letter-spacing:.06em}
 .ok{color:var(--live)} .bad{color:#ff8a80} .warn{color:var(--warn)}
 #tip{position:fixed;pointer-events:none;background:#07090bee;border:1px solid var(--ln);border-radius:4px;padding:4px 8px;font-size:11px;white-space:nowrap;z-index:5}
 #tip .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}

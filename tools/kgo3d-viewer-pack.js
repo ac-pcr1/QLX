@@ -3,7 +3,7 @@
 // (fixture positions and aims from the Eos plot), keyed by Eos channel, which is the QLX fixture id in a show
 // imported from Eos (tools/eos-to-qlx.js).
 //
-//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=%USERPROFILE%\QLX\viewer] [--cd80=stations/<id>/cd80-dimmers.json]
+//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> --station=<id> [--out=%USERPROFILE%\QLX\viewer\<id>] [--cd80=stations/<id>/cd80-dimmers.json]
 //
 // Reads, in the KGO 3D checkout:
 //   src/studios/kgo-studios-model.glb                       copied to <out>/model.glb
@@ -85,8 +85,13 @@ export function rigFromKgo3d({ labels, fixtures, grid = null, cd80 = null }) {
 
 function main(argv) {
   const a = Object.fromEntries(argv.map(s => { const m = s.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [s, true]; }));
-  if (!a.kgo3d || a.kgo3d === true) { console.error('usage: node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=<dir>]'); process.exit(2); }
-  const k = path.resolve(a.kgo3d), out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer'));
+  const station = typeof a.station === 'string' && a.station.trim() ? a.station.trim() : '';
+  if (!a.kgo3d || a.kgo3d === true || !station) {
+    console.error('usage: node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> --station=<id> [--out=<dir>] [--cd80=<dimmer schedule>]');
+    process.exit(2);
+  }
+  const k = path.resolve(a.kgo3d);
+  const out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer', station));
   const glb = [path.join(k, 'src/studios/kgo-studios-model.glb'), path.join(k, 'studios/kgo-studios-model.glb')].find(f => fs.existsSync(f));
   const read = f => JSON.parse(fs.readFileSync(path.join(k, f), 'utf8'));
   const gridFile = path.join(k, 'src/900-front/kgo-900front-studio1-grid.json');
@@ -95,11 +100,12 @@ function main(argv) {
   const grid = fs.existsSync(gridFile) ? JSON.parse(fs.readFileSync(gridFile, 'utf8')) : null;
   const cd80 = cd80File ? JSON.parse(fs.readFileSync(cd80File, 'utf8')) : null;
   const { rig, skipped } = rigFromKgo3d({ labels: read('src/studios/kgo-studios-labels.json'), fixtures: read('src/900-front/kgo-900front-studio1-fixtures.json'), grid, cd80 });
+  rig.station = station;
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'rig.json'), JSON.stringify(rig, null, 1));
   if (glb) fs.copyFileSync(glb, path.join(out, 'model.glb'));
   const dimmerNote = rig.dimmers ? `, ${Object.keys(rig.dimmers.at).length} dimmers at their circuit boxes (universe ${rig.dimmers.universe})` : `, no dimmers (${!cd80 ? 'pass --cd80=<dimmer schedule>' : 'no Studio 1 grid in the checkout'})`;
-  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}${dimmerNote}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
-  console.log(`Run the server with --viewer-pack="${out}" (or leave it at ~/QLX/viewer), then open /viewer.`);
+  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}${dimmerNote} · station ${station}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
+  console.log(`Run the server with --station=${station} (pack under ~/QLX/viewer/${station} or --viewer-pack="${out}"), then open /viewer.`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

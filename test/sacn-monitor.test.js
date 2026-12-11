@@ -9,8 +9,9 @@ import crypto from 'node:crypto';
 import { buildPacket, buildSyncPacket } from '../src/sacn.js';
 import { SacnMonitor, parseE131, buildDiscoveryPacket, outOfOrder, LOSS_MS } from '../src/sacn-monitor.js';
 import { startLookServer } from '../src/look/server.js';
-import { rigProblems } from '../src/look/viewer-pack.js';
+import { rigProblems, viewerPackDir, packMatches, viewerPackInfo } from '../src/look/viewer-pack.js';
 import { rigFromKgo3d } from '../tools/kgo3d-viewer-pack.js';
+import { loadShow } from '../src/look/show.js';
 
 const cidA = Buffer.alloc(16, 0xaa), cidB = Buffer.alloc(16, 0xbb);
 const frame = (vals) => { const d = new Uint8Array(512); for (const [k, v] of Object.entries(vals)) d[+k - 1] = v; return d; };
@@ -124,7 +125,19 @@ test('server: SACN and VIEWER pages, /api/sacn with the output tap, watch, viewe
     for (const p of ['/viewer/pack/other.txt', '/viewer/pack/model.glb']) assert.equal((await fetch(base + p)).status, 404, p);
     const v = await (await fetch(base + '/api/viewer')).json();
     assert.deepEqual(v.pack, { name: 'Test', model: false, fixtures: 1, problems: [] });
+    assert.equal(v.plain, true);
     assert.equal((await (await fetch(base + '/api/about')).json()).viewer, true);
+    // Map trim/aim save needs Setup; unlock then write map.trim / map.aim on a fixture.
+    const look0 = await (await fetch(base + '/api/look')).json();
+    const unlock = await (await fetch(base + '/api/setup/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: '1234' }) })).json();
+    assert.equal(unlock.ok, true);
+    const fid = look0.show.spaces[0].fixtures[0];
+    const saved = await (await fetch(base + '/api/viewer/map', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qlx-setup': unlock.key },
+      body: JSON.stringify({ id: fid, map: { x: 40, y: 55, trim: 12.5, aim: 90 } }) })).json();
+    assert.equal(saved.ok, true);
+    assert.deepEqual(saved.fixtures[fid], { x: 40, y: 55, trim: 12.5, aim: 90 });
+    const look2 = await (await fetch(base + '/api/look')).json();
+    assert.deepEqual(look2.show.fixtures[fid].map, { x: 40, y: 55, trim: 12.5, aim: 90 });
     await new Promise(r => setTimeout(r, 400));
     const a = await (await fetch(base + '/api/sacn?universe=1')).json();
     assert.equal(a.ok, true);
@@ -207,6 +220,7 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   ] };
   const { rig, skipped } = rigFromKgo3d({ labels, fixtures });
   assert.deepEqual(skipped, [9]);
+  assert.equal(rig.station, undefined, 'station stamp comes from --station on the CLI, not the placement helper');
   assert.deepEqual(rig.fixtures['101'], { pos: [5, 13.8, -5], target: [13, 5.2, -5], kind: 'panel', type: 'Cineo_Quantum_Studio', label: 'Key' });
   assert.equal(rig.fixtures['2401'].kind, 'spot'); assert.deepEqual(rig.fixtures['2401'].pos, [1, 13.9, 1]);
   assert.equal(rig.fixtures['2401'].target[1], 5.2, 'green screen block aims at the green screen area');
@@ -217,4 +231,59 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   assert.ok(rigProblems({ ...rig, layers: { WALLS: 'F1_walls' } }).length, 'layers hold lists');
   assert.ok(rigProblems({ ...rig, clip: { min: [0, 0, 0], max: [0, 1, 1] } }).length, 'clip min below max');
   assert.ok(rigProblems({ ...rig, show: 'Studio1_' }).length, 'show is a list');
+});
+
+test('viewer pack: station / showName binding', () => {
+  assert.equal(packMatches({ station: 'kgo' }, { station: 'kgo' }), true);
+  assert.equal(packMatches({ station: 'kgo' }, { station: 'kfsn' }), false);
+  assert.equal(packMatches({ station: 'kgo' }, { station: null, showName: 'Anything' }), false);
+  assert.equal(packMatches({ showName: 'KGO LX' }, { showName: 'kgo lx' }), true);
+  assert.equal(packMatches({ showName: ['A', 'B'] }, { showName: 'b' }), true);
+  assert.equal(packMatches({ qlxViewerPack: 1, fixtures: {} }, { station: 'kfsn' }), true, 'unbound pack applies everywhere');
+  assert.equal(packMatches({ name: 'KGO Studio 1' }, { station: 'kfsn' }), true, 'name alone does not bind; station field required');
+  assert.ok(rigProblems({ qlxViewerPack: 1, station: 3, fixtures: { a: { pos: [0, 0, 0] } } }).some(m => /station/.test(m)));
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-packbind-'));
+  const kgo = path.join(tmp, 'kgo');
+  fs.mkdirSync(kgo);
+  fs.writeFileSync(path.join(kgo, 'rig.json'), JSON.stringify({ qlxViewerPack: 1, name: 'KGO Studio 1', station: 'kgo', fixtures: { '1': { pos: [0, 14, 0] } } }));
+  assert.equal(viewerPackDir({ viewerPack: kgo }, { station: 'kfsn' }), null);
+  assert.equal(viewerPackDir({ viewerPack: kgo }, { station: 'kgo' }), path.resolve(kgo));
+  assert.equal(viewerPackInfo(kgo).station, 'kgo');
+});
+
+test('show map: trim and aim on fixtures.<id>.map', () => {
+  const base = JSON.parse(fs.readFileSync('examples/remote-show.qlx.json', 'utf8'));
+  base.fixtures.key.map = { x: 30, y: 70, trim: 13.5, aim: 45 };
+  const { show, errors } = loadShow(base);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(show.fixtures.key.map, { x: 30, y: 70, trim: 13.5, aim: 45 });
+  base.fixtures.key.map = { x: 30, y: 70, trim: -1 };
+  assert.ok(loadShow(base).errors.some(m => /map\.trim/.test(m)));
+});
+
+test('server: KGO-bound pack skipped without --station=kgo', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-kgo-pack-'));
+  const showFile = path.join(tmp, 'show.qlx.json');
+  fs.copyFileSync('examples/sample-show.qlx.json', showFile);
+  const pack = path.join(tmp, 'pack');
+  fs.mkdirSync(pack);
+  fs.writeFileSync(path.join(pack, 'rig.json'), JSON.stringify({ qlxViewerPack: 1, name: 'KGO Studio 1', station: 'kgo', units: 'ft', fixtures: { a: { pos: [0, 14, 0] } } }));
+  const s = await startLookServer({ show: showFile, port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false,
+    updateCheck: false, https: false, viewerPack: pack });
+  try {
+    const v = await (await fetch(`http://127.0.0.1:${s.port}/api/viewer`)).json();
+    assert.equal(v.pack, null);
+    assert.equal((await fetch(`http://127.0.0.1:${s.port}/viewer/pack/rig.json`)).status, 404);
+  } finally { await s.close(); }
+
+  const s2 = await startLookServer({ show: showFile, station: 'kgo', port: 0, host: '127.0.0.1', rosstalk: 0, closures: 0, osc: 0, sacn: false, tsl: false, quiet: true, log: false,
+    updateCheck: false, https: false, viewerPack: pack });
+  try {
+    // --station=kgo with --show=file: stationShow is not used when show is set, but packCtx still has station.
+    const v2 = await (await fetch(`http://127.0.0.1:${s2.port}/api/viewer`)).json();
+    assert.equal(v2.pack?.name, 'KGO Studio 1');
+    assert.equal(v2.pack?.station, 'kgo');
+    assert.equal((await fetch(`http://127.0.0.1:${s2.port}/viewer/pack/rig.json`)).status, 200);
+  } finally { await s2.close(); }
 });
