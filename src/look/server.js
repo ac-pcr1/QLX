@@ -36,7 +36,7 @@ import { startRossTalk, startClosureUdp } from '../inputs.js';
 import { CommandLine } from './cli/commandline.js';
 import { printCommand } from './cli/print.js';
 import { parse } from './cli/parse.js';
-import { cheatSheetHtml, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
+import { cheatSheetHtml, commandCatalog, commandCatalogCsv, helpFor, TOPICS, KEYS, SHORT } from './cli/help.js';
 import { PLAYBACK_OPS, needsSetup, FIELD_KINDS, SECTION } from './commands.js';
 import { spaceSwatches, swatch } from './swatch.js';
 import { gamut } from './profile.js';
@@ -754,7 +754,7 @@ export async function startLookServer(opts = {}) {
       access = { ...access, kiosks: k }; writeJsonAtomic(accessFile, access);
       return { ok: true, message: `KIOSK ${String(b.id).toUpperCase()} LOCKED OUT` };
     },
-    'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT }; },
+    'GET /api/help': q => { const t = q.get('topic') || ''; const text = helpFor(t); return text == null ? { ok: false, message: `NO HELP FOR ${t.toUpperCase()}` } : { ok: true, text, topics: TOPICS, keys: KEYS, short: SHORT, catalog: commandCatalog() }; },
     // ABOUT: which build is running, where, and whether a newer release is on the git remote. Read-only, no PIN.
     'GET /api/about': () => ({ ok: true, ...about() }),
     // Native qlx-profile (read-only fixture-mode inspection). No show mutation, no Patch apply, no sACN write.
@@ -942,6 +942,10 @@ export async function startLookServer(opts = {}) {
       if (/^\/kiosk\/[a-z0-9_-]+\/?$/i.test(url.pathname)) return serveFile(res, 'look/kiosk.html');
       if (/^\/(look|v2|viewer|sacn)\//.test(url.pathname)) return serveFile(res, decodeURIComponent(url.pathname.slice(1)));
       if (url.pathname === '/help') return send(res, 200, cheatSheetHtml({ title: `QLX command line · ${engine.show.name || 'show'}` }), 'text/html; charset=utf-8');
+      if (url.pathname === '/help.csv') {
+        res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="qlx-commands.csv"', 'cache-control': 'no-cache' });
+        return res.end(commandCatalogCsv());
+      }
       // The panel runs the same parser and show compiler as the server (live check of the command line), so the
       // pure modules they need are served as ES modules. Nothing that touches Node, files or the network.
       if (url.pathname.startsWith('/qlx-src/')) {

@@ -159,7 +159,14 @@ test('playback uses labeled purple FX and gold overlays without recoloring main 
   assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 4px 0 var\(--layer-color\)/);
   assert.match(css, /\.board \.fx-controls \.run-layer\.on \.fx-name::after\{content:' · LIVE'/, 'running FX marked LIVE at a glance');
   assert.match(run, /class: 'mini stop-fx'/);
+  assert.match(run, /fx: 'all', on: false, cut: true/, 'panel STOP ALL FX cuts immediately');
   assert.match(css, /\.board \.fx-controls \.stop-fx\.armed\{/, 'STOP ALL FX arms when FX are live');
+});
+
+test('CLI says UNRECOGNIZED instead of BAD WORD for unknown tokens', async () => {
+  const parse = (await get('/qlx-src/cli/parse.js')).body;
+  assert.match(parse, /UNRECOGNIZED/);
+  assert.doesNotMatch(parse, /BAD WORD/);
 });
 
 test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
@@ -202,6 +209,8 @@ test('playback blackout waits for confirmation before sending to the selected sp
   assert.match(run, /data-shot/);
   assert.match(run, /canPaint/);
   assert.match(run, /st\.blackout \? ' blackout' : ''/, 'board gets blackout class while active');
+  assert.match(run, /!Q\.spaceState\(sid\)\.blackout/, 'BLACKOUT toggle reads live state (paintBoard does not rebuild)');
+  assert.match(run, /BLACKOUT OFF/, 'armed blackout says OFF (tap to clear)');
   assert.match(css, /\.board\.blackout\{[^}]*repeating-linear-gradient/, 'BLACKOUT uses SAFE-style stripes, not a blocking veil');
   assert.doesNotMatch(css, /\.board\.blackout::after/, 'no full-board BLACKOUT watermark');
 });
@@ -244,22 +253,45 @@ test('PROGRAMMER channel tiles distinguish selection from layer ownership and li
 test('command line: one faint example per page, no running suggestions while typing', async () => {
   const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
   const help = (await get('/qlx-src/cli/help.js')).body;
-  assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
+  assert.match(app, /groups: 'GROUP · RECORD GROUP'/);
   assert.match(app, /placeholder: Q\.pageHint\(\)/);
   assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
   assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
+  assert.match(app, /Q\.cliName = name =>/, 'multi-word look names collapse to CLI realnames');
+  assert.match(app, /replace\(\/\[\^a-zA-Z0-9\]\+\/g, ''\)/, 'Afternoon 2 → Afternoon2 for the parser');
   assert.match(app, /last === 'CP'[\s\S]*?presetNames\('color'\)/);
   assert.match(app, /last === 'TALENT'/);
   assert.match(app, /const lookCtx = /, 'TAKE LOOK MO offers look names');
   assert.match(app, /Q\.bar\?\.space \|\| Q\.space/, 'hints follow the STUDIO select / bar space');
   assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
+  assert.match(app, /COMMAND CHIPS ·/, 'Tools menu toggles command chips');
+  assert.match(app, /CHIP PREFIX FADE/, 'Tools menu sets prefix transparency');
+  assert.match(app, /spaceCommitted/, 'STUDIO select pending until a command runs');
+  assert.match(app, /paintSpacePending/, 'space change lights the select');
+  assert.match(app, /Q\.spaceCommitted = Q\.space/, 'Enter clears the pending space highlight');
+  assert.match(app, /Q\.cmdHistNav/, 'Up/Down history browse flag');
+  assert.match(app, /FX \$\{Q\.cliName\(name\)\}/, 'RELEASE FX chips offer show FX names, not [name]');
   assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
   assert.match(check, /ArrowDown|ArrowUp/);
+  assert.match(check, /cmdHistNav \|\| !String\(inp\.value/, 'empty line Up/Down stay on history');
+  assert.match(check, /if \(!q\) return \[\];/, 'empty command line opens no chips');
+  assert.match(check, /pointerdown[\s\S]*#cmdac[\s\S]*hidden = true/, 'board press dismisses chips over WORK LIGHTS');
   assert.match(check, /const acEl = \(\) =>/, 'chip host is re-resolved after shell rebuilds');
+  assert.match(check, /data-line/, 'accept fills CLI realname, not the spaced display label');
+  assert.match(check, /ac-prefix/, 'command words are marked for faded styling');
+  assert.match(check, /syntaxChip/, 'help grammar is sanitized before becoming a chip');
+  assert.match(check, /\/\[\\\[\\\]\]\//, 'chips reject bracket placeholders');
   assert.match(help, /Shift\+Backspace/);
+  assert.match(help, /'RELEASE FX'/, 'bare RELEASE FX is a syntax form (no [name] on the line)');
+  assert.doesNotMatch(help, /RELEASE FX \[name\]/, 'RELEASE FX no longer advertises [name] as fillable text');
   assert.match(css, /#cmdac button\[aria-selected=true\]/);
-  assert.match(css, /#cmdac\{position:fixed;[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
+  assert.match(css, /#cmdac\{[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
+  assert.match(css, /#cmdac\[hidden\]\{[^}]*pointer-events:none/, 'hidden chips never eat board clicks');
+  assert.match(css, /#cmdac \.ac-prefix\{[^}]*opacity:var\(--cmdac-prefix\)/, 'prefix uses Tools fade');
+  assert.match(css, /#cmdac \.ac-sug\{[^}]*font-weight:700/, 'suggestion name is bold');
+  assert.match(css, /#cmdac\{[^}]*max-height:min\(28vh/, 'chip list stays compact');
+  assert.match(css, /#cmd #cmdspace\.pending/, 'pending home-space change is amber on the STUDIO select');
   assert.match(css, /#cmd\{position:fixed;[^}]*z-index:200;overflow:visible/);
   assert.match(check, /document\.body\.append\(el\)/, 'chip host is on body, not clipped by #cmd');
 });
@@ -297,6 +329,8 @@ test('SAFE: a quiet WORK LIGHTS button, only where the space has work-light valu
   const run = (await get('/look/run.js')).body;
   assert.match(run, /S\.hasSafe \|\| st\.safe \? h\('button', \{ class: 'safebtn'/);
   assert.match(run, /'WORK LIGHTS'/);
+  assert.match(run, /!Q\.spaceState\(sid\)\.safe/, 'WORK LIGHTS toggle reads live state');
+  assert.match(run, /WORK LIGHTS OFF/, 'armed work lights say OFF (tap to release)');
 });
 
 test('SETUP > SHOW: says when the show was last saved, SAVE writes it and keeps a copy, DOWNLOAD is separate', async () => {
@@ -462,8 +496,20 @@ test('WebSocket: hello, state and levels for the spaces a page asks for', async 
 test('help: cheat sheet, help API and the browser modules for the live check', async () => {
   const sheet = await get('/help');
   assert.match(sheet.body, /<h2>Effects<\/h2>/);
-  assert.equal((await get('/api/help?topic=take')).body.ok, true);
+  assert.match(sheet.body, /All commands \(spreadsheet\)/, 'printable sheet opens with a flat command table');
+  assert.match(sheet.body, /<table class="sheet">/);
+  const csv = await get('/help.csv');
+  assert.equal(csv.status, 200);
+  assert.match(csv.body, /^kind,topic,command,example,meaning\n/);
+  assert.match(csv.body, /TAKE \[LOOK\] name/);
+  const help = await get('/api/help?topic=take');
+  assert.equal(help.body.ok, true);
+  assert.ok(Array.isArray(help.body.catalog) && help.body.catalog.length > 10, 'API returns the full command catalog');
   assert.equal((await get('/api/help?topic=zzz')).body.ok, false);
+  const check = (await get('/look/check.js')).body;
+  assert.match(check, /commandCatalog/, 'F1 help builds the spreadsheet from the same catalog');
+  assert.match(check, /DOWNLOAD CSV/);
+  assert.match(check, /helpcatalog/);
   for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js', 'deck.js', 'library-numbers.js', 'talent.js'])
     assert.equal((await get(`/qlx-src/${m}`)).status, 200, m);
   for (const m of ['server.js', 'engine.js', '../server.js', 'showfile.js']) assert.equal((await get(`/qlx-src/${m}`)).status, 404, m);

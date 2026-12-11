@@ -417,14 +417,22 @@ export class LookEngine {
     return { ok: true, message: `FX ${up(X.name)} ON` };
   }
   _fxOff(cmd, now) {
-    const space = cmd.fx === 'all' ? cmd.space : this.show.fx[cmd.fx].space;
-    const rt = this.rt(space);
-    const live = rt.fx.filter(i => (cmd.fx === 'all' || i.fx === cmd.fx) && i.rel == null
-      && !(fxReleaseAt(this.show.fx[i.fx], i) != null && fxReleaseAt(this.show.fx[i.fx], i) <= now));
-    const what = cmd.fx === 'all' ? `FX ${up(space)}` : `FX ${up(this.show.fx[cmd.fx].name)}`;
-    if (!live.length) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
-    for (const i of live) releaseFx(this.show.fx[i.fx], i, now);
-    return { ok: true, message: `${what} OFF` };
+    // fx: 'all' may target one space or every space (STOP ALL FX → space: 'all').
+    const spaces = cmd.fx === 'all' ? this._spaces(cmd.space) : [this.show.fx[cmd.fx].space];
+    let hit = 0;
+    for (const space of spaces) {
+      const rt = this.rt(space);
+      const live = rt.fx.filter(i => (cmd.fx === 'all' || i.fx === cmd.fx) && i.rel == null
+        && !(fxReleaseAt(this.show.fx[i.fx], i) != null && fxReleaseAt(this.show.fx[i.fx], i) <= now));
+      if (!live.length) continue;
+      hit++;
+      // cut (CLI trailing !): drop them now — no OUT fade. Emergency stop.
+      if (cmd.cut) rt.fx = rt.fx.filter(i => !live.includes(i));
+      else for (const i of live) releaseFx(this.show.fx[i.fx], i, now);
+    }
+    const what = cmd.fx === 'all' ? `FX ${up(cmd.space)}` : `FX ${up(this.show.fx[cmd.fx].name)}`;
+    if (!hit) return { ok: true, ignored: true, message: `${what} NOT RUNNING` };
+    return { ok: true, message: `${what} ${cmd.cut ? 'CUT' : 'OFF'}` };
   }
   // A live rate (tap, BPM from OSC): a new anchor from the current phase, so the FX speeds up or slows down in place.
   _fxRate(cmd, now) {

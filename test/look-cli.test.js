@@ -62,7 +62,7 @@ test('DELETE CHANNEL requires an open edit target in the current space; explicit
     ['DELETE CHANNEL 1', { ...ctx, space: 'flash1' }],
     ['SPACE flash1 DELETE CHANNEL 1', ctx],
   ]) assert.match(parse(line, context, show).message, /OPEN A LOOK OR OVERLAY/);
-  assert.match(parse('DELETE CHANNEL key-l EXTRA', ctx, show).message, /BAD WORD EXTRA/);
+  assert.match(parse('DELETE CHANNEL key-l EXTRA', ctx, show).message, /UNRECOGNIZED EXTRA/);
   assert.match(parse('DELETE CHANNEL flash1-key', ctx, show).message, /NO CHANNEL/);
   const raw = structuredClone(loaded.doc);
   raw.spaces.interview.universes['7'] = { priority: 100 };
