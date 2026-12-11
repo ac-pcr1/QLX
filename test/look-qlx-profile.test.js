@@ -36,7 +36,7 @@ test('profileCatalog lists non-private profiles and modes from a show document',
 });
 
 test('inspectShowMode runs qlx-profile against a show mode without mutating the file', async (t) => {
-  if (!hasBuilt) t.skip('native/target/release/qlx-profile not built');
+  if (!hasBuilt) { t.skip('native/target/release/qlx-profile not built'); return; }
   const show = path.join(ROOT, 'examples/sample-show.qlx.json');
   const before = fs.readFileSync(show);
   const result = await inspectShowMode({
@@ -113,7 +113,7 @@ test('GET /api/native/profile lists modes and reports binary availability', asyn
 });
 
 test('GET /api/native/profile/inspect returns the Rust report for a selected mode', async (t) => {
-  if (!hasBuilt) t.skip('native/target/release/qlx-profile not built');
+  if (!hasBuilt) { t.skip('native/target/release/qlx-profile not built'); return; }
   const before = fs.readFileSync(showFile);
   const { status, body } = await get('/api/native/profile/inspect?profile=dimmer&mode=1ch');
   assert.equal(status, 200);
