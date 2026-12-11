@@ -60,7 +60,11 @@ test('detect: each format by name or content; an Eos native show file is turned 
   assert.equal(detect('x.asc', fs.readFileSync('test/fixtures/mini-show.asc')), 'eos');
   assert.equal(detect('patch.csv', Buffer.from('channel,address\n1,1')), 'csv');
   assert.equal(detect('par.gdtf', zip({ 'description.xml': GDTF_XML })), 'gdtf');
+  assert.equal(detect('mini.xml', fs.readFileSync('test/fixtures/mini-ma2.xml')), 'ma2');
+  assert.equal(detect('patch.gma', fs.readFileSync('test/fixtures/mini-ma2.xml')), 'ma2');
+  assert.equal(detect('act1.xml', fs.readFileSync('test/fixtures/mini-ma3.xml')), 'ma3');
   assert.throws(() => detect('show.esf3d', zip({ 'version.json': '{}', 'showdat.dat': 'x' })), /File > Export > ASCII/);
+  assert.throws(() => detect('tour.show.gz', Buffer.from('GMA3\0binary')), /grandMA binary show|export XML/);
 });
 
 test('Eos ASCII: patch, types, groups with Eos numbers, palettes, and the cue lists picked as looks, into one space', () => {
@@ -148,6 +152,45 @@ test('Open Fixture Library: modes, fine channels, colour and CCT capabilities', 
   assert.deepEqual(m.slots[0], { param: 'intensity', ch: 1, bits: 16, fine: 2 });
   assert.deepEqual(m.slots.find(s => s.param === 'cct'), { param: 'cct', ch: 5, min: 3200, max: 5600 });
   assert.equal(m.slots.find(s => s.ch === 6).fixed, 0);
+});
+
+test('grandMA2 XML: patch, types, groups, presets, and sequences picked as looks', () => {
+  const buf = fs.readFileSync('test/fixtures/mini-ma2.xml');
+  const first = readImport({ name: 'mini-ma2.xml', buf, current: blank() });
+  assert.equal(first.format, 'ma2');
+  assert.ok(first.options.lists.some(l => l.id === '1'));
+  assert.equal(Object.keys(first.show.looks).length, 0, 'no sequences picked: no looks');
+  assert.ok(first.show.fixtures['1'] && first.show.fixtures['101']);
+  assert.deepEqual([first.show.fixtures['101'].universe, first.show.fixtures['101'].address], [2, 1]);
+  assert.ok(first.report.some(l => /Unpatched|no DMX address/i.test(l)));
+  const imp = readImport({ name: 'mini-ma2.xml', buf, options: { space: 'studio', lists: ['1'] }, current: blank() });
+  assert.ok(Object.keys(imp.show.looks).length >= 2, 'labelled cues become looks');
+  assert.ok(imp.show.looks['studio.morning']);
+  assert.equal(imp.show.looks['studio.morning'].set['1'].intensity, 70);
+  assert.ok(imp.show.presets['studio.full'] || Object.values(imp.show.presets).some(p => p.name === 'Full'));
+  assert.ok(Object.values(imp.show.groups).some(g => g.members.includes('101')));
+  const next = mergeShow(blank(), imp, { mode: 'merge', spaces: imp.spaces });
+  assert.deepEqual(review(blank(), next).errors, []);
+});
+
+test('grandMA3 XML: patch, RGB profiles, presets, groups, sequences as looks', () => {
+  const buf = fs.readFileSync('test/fixtures/mini-ma3.xml');
+  const imp = readImport({ name: 'mini-ma3.xml', buf, options: { space: 'stage', lists: ['act_1'] }, current: blank() });
+  assert.equal(imp.format, 'ma3');
+  assert.ok(imp.show.fixtures['101'] && imp.show.fixtures['11']);
+  assert.deepEqual([imp.show.fixtures['101'].universe, imp.show.fixtures['101'].address], [1, 1]);
+  assert.deepEqual([imp.show.fixtures['11'].universe, imp.show.fixtures['11'].address], [2, 1]);
+  assert.ok(!imp.show.fixtures['103'], 'unpatched left out');
+  const spot = Object.values(imp.show.profiles).find(p => /Spot/i.test(p.name));
+  assert.ok(spot);
+  assert.ok(Object.values(spot.modes)[0].slots.some(s => s.param === 'intensity'));
+  assert.ok(Object.values(spot.modes)[0].slots.some(s => s.param === 'red'));
+  assert.ok(Object.values(spot.modes)[0].slots.some(s => s.fixed != null), 'pan/tilt held as fixed control');
+  assert.ok(imp.show.looks['stage.preset']);
+  assert.equal(imp.show.looks['stage.preset'].set['101'].intensity, 100);
+  assert.equal(imp.show.looks['stage.preset'].set['11'].intensity, 80);
+  assert.ok(imp.show.groups['stage.spots']);
+  assert.deepEqual(review(blank(), mergeShow(blank(), imp, { spaces: imp.spaces })).errors, []);
 });
 
 test('MVR: fixtures, absolute addresses, modes and positions, with the GDTF types inside the file', () => {

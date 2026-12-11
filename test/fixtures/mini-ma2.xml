@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type="text/xsl" href="styles/fixture+layer+layers@html@default.xsl"?>
+<MA xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.malighting.de/grandma2/xml/MA" xsi:schemaLocation="http://schemas.malighting.de/grandma2/xml/MA http://schemas.malighting.de/grandma2/xml/3.9.60/MA.xsd" major_vers="3" minor_vers="9" stream_vers="60">
+	<Info datetime="2026-12-11T12:00:00" showfile="Mini MA2" />
+	<FixtureType index="1" name="Dimmer" mode="00">
+		<short_name>Dim</short_name>
+		<manufacturer>Generic</manufacturer>
+		<Modules>
+			<Module name="Main Module" class="Conventional">
+				<ChannelType attribute="DIM" feature="DIMMER" preset="DIMMER" coarse="1" highlight_value="100">
+					<ChannelFunction from="0" to="100" attribute="DIM" feature="DIMMER" preset="DIMMER" />
+				</ChannelType>
+			</Module>
+		</Modules>
+		<Instances>
+			<Instance module_index="0" patch="1" />
+		</Instances>
+	</FixtureType>
+	<FixtureType index="2" name="Par RGB" mode="3ch">
+		<short_name>ParRGB</short_name>
+		<manufacturer>Acme</manufacturer>
+		<Modules>
+			<Module name="Main Module" class="Conventional">
+				<ChannelType attribute="COLORRGB1" feature="COLORRGB" preset="COLOR" coarse="1" />
+				<ChannelType attribute="COLORRGB2" feature="COLORRGB" preset="COLOR" coarse="2" />
+				<ChannelType attribute="COLORRGB3" feature="COLORRGB" preset="COLOR" coarse="3" />
+				<ChannelType attribute="DIM" feature="DIMMER" preset="DIMMER" coarse="4" />
+			</Module>
+		</Modules>
+	</FixtureType>
+	<Layer index="1" name="House">
+		<Fixture index="0" name="House 1" channel_id="1">
+			<FixtureType name="1 Dimmer 00"><No>1</No></FixtureType>
+			<SubFixture index="0" react_to_grandmaster="true">
+				<Patch><Address>1</Address></Patch>
+				<AbsolutePosition><Location x="-2" y="0" z="5" /></AbsolutePosition>
+				<Channel index="0" />
+			</SubFixture>
+		</Fixture>
+		<Fixture index="1" name="House 2" channel_id="2">
+			<FixtureType name="1 Dimmer 00"><No>1</No></FixtureType>
+			<SubFixture index="0" react_to_grandmaster="true">
+				<Patch><Address>2</Address></Patch>
+				<AbsolutePosition><Location x="2" y="0" z="5" /></AbsolutePosition>
+				<Channel index="0" />
+			</SubFixture>
+		</Fixture>
+		<Fixture index="2" name="Key L" fixture_id="101">
+			<FixtureType name="2 Par RGB 3ch"><No>2</No></FixtureType>
+			<SubFixture index="0" react_to_grandmaster="true">
+				<Patch><Address>513</Address></Patch>
+				<AbsolutePosition><Location x="-1" y="-3" z="4" /></AbsolutePosition>
+				<Channel index="0" /><Channel index="1" /><Channel index="2" /><Channel index="3" />
+			</SubFixture>
+		</Fixture>
+		<Fixture index="3" name="Unpatched" fixture_id="199">
+			<FixtureType name="1 Dimmer 00"><No>1</No></FixtureType>
+			<SubFixture index="0">
+				<Patch><Address></Address></Patch>
+			</SubFixture>
+		</Fixture>
+	</Layer>
+	<Group index="1" name="Keys">
+		<Subfixtures>
+			<Subfixture fix_id="101" />
+		</Subfixtures>
+	</Group>
+	<Preset index="1" name="Full" SpecialUse="Normal">
+		<Values>
+			<Channels>
+				<PresetValue Value="100"><Channel fixture_id="1" attribute_name="DIM" /></PresetValue>
+				<PresetValue Value="100"><Channel fixture_id="2" attribute_name="DIM" /></PresetValue>
+			</Channels>
+		</Values>
+	</Preset>
+	<Preset index="2" name="Warm Key" SpecialUse="Normal">
+		<Values>
+			<Channels>
+				<PresetValue Value="100"><Channel fixture_id="101" attribute_name="COLORRGB1" /></PresetValue>
+				<PresetValue Value="40"><Channel fixture_id="101" attribute_name="COLORRGB2" /></PresetValue>
+				<PresetValue Value="0"><Channel fixture_id="101" attribute_name="COLORRGB3" /></PresetValue>
+				<PresetValue Value="80"><Channel fixture_id="101" attribute_name="DIM" /></PresetValue>
+			</Channels>
+		</Values>
+	</Preset>
+	<Sequ index="1" name="Dayparts" timecode_slot="255" forced_position_mode="0">
+		<Cue xsi:nil="true" />
+		<Cue index="1">
+			<Number number="1" sub_number="0" />
+			<CueDatas>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="1" attribute_name="DIM" /><Value>70</Value>
+				</CueData>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="2" attribute_name="DIM" /><Value>70</Value>
+				</CueData>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="101" attribute_name="DIM" /><Value>50</Value>
+				</CueData>
+			</CueDatas>
+			<CuePart index="0" name="Morning" basic_fade="3" />
+		</Cue>
+		<Cue index="2">
+			<Number number="2" sub_number="0" />
+			<CueDatas>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="1" attribute_name="DIM" /><Value>40</Value>
+				</CueData>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="101" attribute_name="COLORRGB1" /><Value>100</Value>
+				</CueData>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="101" attribute_name="COLORRGB2" /><Value>20</Value>
+				</CueData>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="101" attribute_name="COLORRGB3" /><Value>0</Value>
+				</CueData>
+			</CueDatas>
+			<CuePart index="0" name="Sunset" basic_fade="5" />
+		</Cue>
+		<Cue index="3">
+			<Number number="3" sub_number="0" />
+			<CueDatas>
+				<CueData value_multipart_index="0" effect_multipart_index="0">
+					<Channel fixture_id="1" attribute_name="DIM" /><Value>Release</Value>
+				</CueData>
+			</CueDatas>
+			<CuePart index="0" name="" basic_fade="1" />
+		</Cue>
+	</Sequ>
+</MA>

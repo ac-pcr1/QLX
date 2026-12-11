@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic grandMA3 XML matching console export structure (Patch + Sequence + Preset + Group). -->
+<GMA3 DataVersion="2.3.1.1">
+	<Patch>
+		<FixtureTypes>
+			<FixtureType Name="Dimmer" ShortName="Dim" Manufacturer="Generic">
+				<DMXModes>
+					<DMXMode Name="Mode 0" Geometry="Body">
+						<DMXChannels>
+							<DMXChannel Coarse="1" Default="000000">
+								<LogicalChannel Attribute="Dimmer" Master="Grand"><ChannelFunction Attribute="Dimmer" /></LogicalChannel>
+							</DMXChannel>
+						</DMXChannels>
+					</DMXMode>
+				</DMXModes>
+			</FixtureType>
+			<FixtureType Name="Spot 18" ShortName="Spot18" Manufacturer="Demo">
+				<DMXModes>
+					<DMXMode Name="Standard" Geometry="Body">
+						<DMXChannels>
+							<DMXChannel Coarse="1" Fine="2" Default="800000">
+								<LogicalChannel Attribute="Pan"><ChannelFunction Attribute="Pan" /></LogicalChannel>
+							</DMXChannel>
+							<DMXChannel Coarse="3" Fine="4" Default="800000">
+								<LogicalChannel Attribute="Tilt"><ChannelFunction Attribute="Tilt" /></LogicalChannel>
+							</DMXChannel>
+							<DMXChannel Coarse="5">
+								<LogicalChannel Attribute="ColorAdd_R"><ChannelFunction Attribute="ColorAdd_R" /></LogicalChannel>
+							</DMXChannel>
+							<DMXChannel Coarse="6">
+								<LogicalChannel Attribute="ColorAdd_G"><ChannelFunction Attribute="ColorAdd_G" /></LogicalChannel>
+							</DMXChannel>
+							<DMXChannel Coarse="7">
+								<LogicalChannel Attribute="ColorAdd_B"><ChannelFunction Attribute="ColorAdd_B" /></LogicalChannel>
+							</DMXChannel>
+							<DMXChannel Coarse="8" Default="000000">
+								<LogicalChannel Attribute="Dimmer" Master="Grand"><ChannelFunction Attribute="Dimmer" /></LogicalChannel>
+							</DMXChannel>
+						</DMXChannels>
+					</DMXMode>
+				</DMXModes>
+			</FixtureType>
+		</FixtureTypes>
+		<Stages>
+			<Stage Name="Stage 1">
+				<Fixtures>
+					<Fixture Name="Front 1" CID="11" IDType="Channel" FixtureType="Generic@Dimmer" Mode="Mode 0" Patch="2.001" />
+					<Fixture Name="Spot 1" FID="101" IDType="Fixture" FixtureType="1 Spot 18" Mode="Standard" Patch="1.001" PosX="-2" PosY="1.5" PosZ="6" />
+					<Fixture Name="Spot 2" FID="102" IDType="Fixture" FixtureType="1 Spot 18" Mode="Standard" Patch="1.009" PosX="2" PosY="1.5" PosZ="6" />
+					<Fixture Name="Spot 3 (unpatched)" FID="103" IDType="Fixture" FixtureType="1 Spot 18" Mode="Standard" Patch="" />
+				</Fixtures>
+			</Stage>
+		</Stages>
+	</Patch>
+	<Preset Name="Red" No="4.1" PresetModeInternal="Selective">
+		<PresetData Size="2">
+			<Phaser IDType="0" ID="101" Attribute="ColorAdd_R"><Step Function="ColorAdd_R" Absolute="100" /></Phaser>
+			<Phaser IDType="0" ID="101" Attribute="ColorAdd_G"><Step Function="ColorAdd_G" Absolute="0" /></Phaser>
+			<Phaser IDType="0" ID="101" Attribute="ColorAdd_B"><Step Function="ColorAdd_B" Absolute="0" /></Phaser>
+			<Phaser IDType="0" ID="102" Attribute="ColorAdd_R"><Step Function="ColorAdd_R" Absolute="100" /></Phaser>
+			<Phaser IDType="0" ID="102" Attribute="ColorAdd_G"><Step Function="ColorAdd_G" Absolute="0" /></Phaser>
+			<Phaser IDType="0" ID="102" Attribute="ColorAdd_B"><Step Function="ColorAdd_B" Absolute="0" /></Phaser>
+		</PresetData>
+	</Preset>
+	<Preset Name="Full" No="1.1" PresetModeInternal="Selective">
+		<PresetData Size="1">
+			<Phaser IDType="1" ID="11" Attribute="Dimmer"><Step Function="Dimmer" Absolute="100" /></Phaser>
+		</PresetData>
+	</Preset>
+	<Group Name="Spots" AlignRangeX="No">
+		<SelectionData Size="2">
+			<Item IDType="0" ID="101" X="0" Y="0" Z="0" />
+			<Item IDType="0" ID="102" X="1" Y="0" Z="0" />
+		</SelectionData>
+	</Group>
+	<Sequence Name="Act 1" AutoStart="Yes" Tracking="Yes">
+		<Cue Name="OffCue" Release="Yes"><Part Mode="0" /></Cue>
+		<Cue Name="CueZero" No="  0"><Part Mode="0" /></Cue>
+		<Cue Name="Preset" No="  1">
+			<Part Name="Preset" Part="0" CueInFade="3.000" CueOutFade="5.000">
+				<Phaser IDType="0" ID="101" Attribute="Dimmer"><Step Function="Dimmer" Absolute="100" /></Phaser>
+				<Phaser IDType="0" ID="101" Attribute="ColorAdd_R"><Step Function="ColorAdd_R" Absolute="20" /></Phaser>
+				<Phaser IDType="0" ID="102" Attribute="Dimmer"><Step Function="Dimmer" Absolute="50" /></Phaser>
+				<Phaser IDType="1" ID="11" Attribute="Dimmer"><Step Function="Dimmer" Absolute="80" /></Phaser>
+			</Part>
+		</Cue>
+		<Cue Name="Out" No="  2">
+			<Part Part="0" CueInFade="1">
+				<Phaser IDType="0" ID="101" Attribute="Dimmer"><Step Function="Dimmer" Absolute="0" /></Phaser>
+			</Part>
+		</Cue>
+	</Sequence>
+</GMA3>
