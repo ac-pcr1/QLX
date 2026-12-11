@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build the Windows Setup.exe that wraps a QLX SEA binary (+ optional Tauri shell).
 //   node tools/installer/windows/build.mjs
-//   node tools/installer/windows/build.mjs --exe=dist/qlx-0.5.1-windows-x64.exe
+//   node tools/installer/windows/build.mjs --exe=dist/qlx-0.5.2-windows-x64.exe
 //   node tools/installer/windows/build.mjs --shell=desktop/src-tauri/target/release/QLX.exe
 // Needs Inno Setup 6 (ISCC). On CI, install with choco install innosetup -y.
 import fs from 'node:fs';

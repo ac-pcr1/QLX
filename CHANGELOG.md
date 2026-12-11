@@ -3,6 +3,8 @@
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
 ## Unreleased
+
+## 0.5.2 (2026-12-10)
 - Windows Setup.exe ships a native desktop shell (`QLX.exe`, Tauri/WebView2) plus `qlx-engine.exe`. Setup launches the shell; the shell starts the engine and opens the panel in-app (no browser).
 - Mac release builds also produce a `QLX-*.app.zip` (Tauri/WKWebView) with `qlx-engine` inside the app bundle.
 - Desktop shell lives under `desktop/`; Inno wiring in `tools/installer/windows/`.

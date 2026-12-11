@@ -3,7 +3,14 @@
 import fs from 'node:fs';
 const v = process.argv[2];
 if (!/^\d+\.\d+\.\d+$/.test(v || '')) { console.error('usage: node tools/release.js X.Y.Z'); process.exit(2); }
-const edit = (f, re, to) => { const s = fs.readFileSync(f, 'utf8'); if (!re.test(s)) throw new Error(`${f}: version not found`); fs.writeFileSync(f, s.replace(re, to)); };
+const edit = (f, re, to) => {
+  let s = fs.readFileSync(f, 'utf8');
+  if (!re.test(s)) throw new Error(`${f}: version not found`);
+  s = s.replace(re, to);
+  // Keep lockfiles LF so CI (Linux) and the version test match.
+  if (f.endsWith('Cargo.lock')) s = s.replace(/\r\n/g, '\n');
+  fs.writeFileSync(f, s);
+};
 edit('package.json', /("version":\s*")[^"]+(")/, `$1${v}$2`);
 edit('rust/Cargo.toml', /^(version = ")[^"]+(")/m, `$1${v}$2`);
 edit('rust/Cargo.lock', /(name = "studio-lx"\r?\nversion = ")[^"]+(")/, `$1${v}$2`);

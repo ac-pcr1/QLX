@@ -27,9 +27,23 @@ fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
       out.push(dir.join("qlx-engine.exe"));
       out.push(dir.join("qlx-engine"));
       out.push(dir.join("QLX.exe")); // last resort if someone renamed SEA to QLX
-      // Dev: repo layout desktop/../dist/...
-      out.push(dir.join("../../../dist/qlx-0.5.1-windows-x64.exe"));
-      out.push(dir.join("../../../../dist/qlx-0.5.1-windows-x64.exe"));
+      // Dev: first matching SEA under repo dist/
+      for dist in [dir.join("../../../dist"), dir.join("../../../../dist")] {
+        if let Ok(rd) = std::fs::read_dir(&dist) {
+          let mut seas: Vec<PathBuf> = rd
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+              p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with("qlx-") && (n.ends_with(".exe") || !n.contains('.')))
+                .unwrap_or(false)
+            })
+            .collect();
+          seas.sort();
+          // Prefer the newest-looking filename first among dist candidates.
+          out.extend(seas.into_iter().rev());
+        }
+      }
     }
   }
   if let Ok(res) = app.path().resource_dir() {

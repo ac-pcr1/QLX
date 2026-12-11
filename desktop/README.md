@@ -28,7 +28,7 @@ npm run tauri dev
 Or point at an existing binary:
 
 ```bat
-set QLX_ENGINE=C:\path\to\qlx-0.5.1-windows-x64.exe
+set QLX_ENGINE=C:\path\to\qlx-0.5.2-windows-x64.exe
 npm run tauri dev
 ```
 
