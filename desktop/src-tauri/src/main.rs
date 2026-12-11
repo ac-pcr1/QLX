@@ -16,6 +16,7 @@ struct EngineState(Mutex<Option<Child>>);
 
 const DEFAULT_PORT: u16 = 8080;
 const HTTPS_PORT: u16 = 8443;
+const SHELL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
   let mut out = Vec::new();
@@ -24,9 +25,10 @@ fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
   }
   if let Ok(exe) = std::env::current_exe() {
     if let Some(dir) = exe.parent() {
+      // Prefer the sibling SEA shipped next to this shell. Do not treat QLX.exe as the
+      // engine — that is this shell binary (or a leftover SEA-as-QLX layout).
       out.push(dir.join("qlx-engine.exe"));
       out.push(dir.join("qlx-engine"));
-      out.push(dir.join("QLX.exe")); // last resort if someone renamed SEA to QLX
       // Dev: first matching SEA under repo dist/
       for dist in [dir.join("../../../dist"), dir.join("../../../../dist")] {
         if let Ok(rd) = std::fs::read_dir(&dist) {
@@ -65,29 +67,66 @@ fn resolve_engine(app: &AppHandle) -> Result<PathBuf, String> {
   )
 }
 
-fn wait_for_http(port: u16, tries: u32) -> bool {
-  let path = format!("GET /api/look HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+fn http_get(port: u16, path: &str, tries: u32) -> Option<String> {
+  let req = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
   for _ in 0..tries {
     if let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) {
-      let _ = s.set_read_timeout(Some(Duration::from_millis(400)));
+      let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
       let _ = s.set_write_timeout(Some(Duration::from_millis(400)));
-      if s.write_all(path.as_bytes()).is_ok() {
-        let mut buf = [0u8; 64];
-        if let Ok(n) = s.read(&mut buf) {
-          let head = String::from_utf8_lossy(&buf[..n]);
-          if head.contains("200") || head.starts_with("HTTP/1.") {
-            return true;
+      if s.write_all(req.as_bytes()).is_ok() {
+        let mut buf = Vec::new();
+        if s.read_to_end(&mut buf).is_ok() {
+          let raw = String::from_utf8_lossy(&buf);
+          if let Some(idx) = raw.find("\r\n\r\n") {
+            return Some(raw[idx + 4..].to_string());
+          }
+          if let Some(idx) = raw.find("\n\n") {
+            return Some(raw[idx + 2..].to_string());
           }
         }
       }
     }
     thread::sleep(Duration::from_millis(250));
   }
-  false
+  None
+}
+
+fn wait_for_http(port: u16, tries: u32) -> bool {
+  http_get(port, "/api/look", tries).is_some()
+}
+
+fn about_version(port: u16) -> Option<String> {
+  let body = http_get(port, "/api/about", 4)?;
+  let v: serde_json::Value = serde_json::from_str(body.trim()).ok()?;
+  v.get("version")
+    .and_then(|x| x.as_str())
+    .map(|s| s.to_string())
+}
+
+fn attach_or_reject_existing(port: u16) -> Result<bool, String> {
+  if !wait_for_http(port, 2) {
+    return Ok(false);
+  }
+  match about_version(port) {
+    Some(ver) if ver == SHELL_VERSION => Ok(true),
+    Some(ver) => Err(format!(
+      "Another QLX (version {ver}) is already answering on http://127.0.0.1:{port}/. \
+Quit that process (or free the port), then start this shell again. \
+This shell expects version {SHELL_VERSION}."
+    )),
+    None => Err(format!(
+      "Something is already answering on http://127.0.0.1:{port}/ but it is not a matching QLX engine. \
+Quit whatever owns that port, then start this shell again."
+    )),
+  }
 }
 
 fn spawn_engine(path: &Path, port: u16) -> Result<Child, String> {
-  let https = if port == DEFAULT_PORT { HTTPS_PORT } else { port.saturating_add(363) };
+  let https = if port == DEFAULT_PORT {
+    HTTPS_PORT
+  } else {
+    port.saturating_add(363)
+  };
   Command::new(path)
     .args([
       "--no-open".into(),
@@ -111,9 +150,10 @@ fn main() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(DEFAULT_PORT);
 
-      // If something already answers on the port, just attach the window.
-      let need_spawn = !wait_for_http(port, 2);
-      if need_spawn {
+      // Attach only when an already-running engine matches this shell's version.
+      // Otherwise always prefer spawning the sibling qlx-engine next to this app.
+      let attached = attach_or_reject_existing(port)?;
+      if !attached {
         let engine = resolve_engine(&handle)?;
         let child = spawn_engine(&engine, port)?;
         *handle.state::<EngineState>().0.lock().unwrap() = Some(child);
@@ -121,6 +161,16 @@ fn main() {
           return Err(
             format!("QLX engine started but did not answer on http://127.0.0.1:{port}/").into(),
           );
+        }
+        if let Some(ver) = about_version(port) {
+          if ver != SHELL_VERSION {
+            return Err(
+              format!(
+                "Sibling engine reported version {ver}, but this shell is {SHELL_VERSION}."
+              )
+              .into(),
+            );
+          }
         }
       }
 

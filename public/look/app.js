@@ -1343,8 +1343,12 @@
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
       // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.
       const t = a.https, base = t?.port ? `https://${location.hostname}:${t.port}/` : null;
+      const appStatus = Q.desktopShell ? 'DESKTOP SHELL'
+        : Q.installed ? 'INSTALLED'
+        : window.isSecureContext ? 'NOT INSTALLED'
+        : 'NEEDS HTTPS';
       $('#abapp').replaceChildren(h('div', { class: 'hd' }, 'HTTPS AND APP'),
-        kv([['THIS PAGE', location.protocol === 'https:' ? 'HTTPS' : 'HTTP'], ['APP', Q.installed ? 'INSTALLED' : window.isSecureContext ? 'NOT INSTALLED' : 'NEEDS HTTPS'],
+        kv([['THIS PAGE', location.protocol === 'https:' ? 'HTTPS' : 'HTTP'], ['APP', appStatus],
           ['HTTPS', t ? (t.port ? base : `OFF: ${String(t.error || '').toUpperCase()}`) : 'OFF (--no-https)'],
           ['CERTIFICATE', t ? (t.own ? `OWN: ${t.ca}` : t.ca) : null], ['CA SHA-256', t?.fingerprint], ['NAMES', t?.names?.join(', ')],
           ['RENEWS', t?.expires && !t.own ? `BY ${new Date(Date.parse(t.expires) - 30 * 864e5).toLocaleDateString()} (AUTOMATIC)` : null],
@@ -1352,8 +1356,8 @@
         h('div', { class: 'row', style: { marginTop: '10px' } },
           t?.fingerprint && t.port ? h('a', { class: 'btn', href: '/qlx-ca.crt', download: 'qlx-ca.crt' }, 'CA CERTIFICATE') : null,
           base && location.protocol !== 'https:' ? h('a', { class: 'btn', href: base }, 'OPEN HTTPS') : null,
-          Q.installPrompt ? h('button', { class: 'primary', onclick: async () => { const p = Q.installPrompt; Q.installPrompt = null; p.prompt(); await p.userChoice; Q.render(); } }, 'INSTALL APP') : null),
-        h('div', { class: 'dim m', style: { marginTop: '8px' } }, Q.ios && window.isSecureContext && !Q.installed ? 'IPAD: SHARE > ADD TO HOME SCREEN' : t?.fingerprint ? 'TRUST THE CA ONCE PER TABLET: docs/INSTALL.md' : ''));
+          !Q.desktopShell && Q.installPrompt ? h('button', { class: 'primary', onclick: async () => { const p = Q.installPrompt; Q.installPrompt = null; p.prompt(); await p.userChoice; Q.render(); } }, 'INSTALL APP') : null),
+        h('div', { class: 'dim m', style: { marginTop: '8px' } }, Q.desktopShell ? '' : Q.ios && window.isSecureContext && !Q.installed ? 'IPAD: SHARE > ADD TO HOME SCREEN' : t?.fingerprint ? 'TRUST THE CA ONCE PER TABLET: docs/INSTALL.md' : ''));
       $('#abports').replaceChildren(h('div', { class: 'hd' }, 'PORTS'), kv([['HTTP', p.http], ['HTTPS', on(p.https)], ['ROSSTALK TCP', on(p.rosstalk)], ['CLOSURES UDP', on(p.closures)], ['OSC UDP', on(p.osc)], ['sACN', a.sacn ? 'ON' : 'OFF'], ['TSL', a.tsl ? 'ON' : 'OFF']]));
       const talentCount = Object.keys(Q.show?.talent || {}).filter(id => !id.startsWith('_')).length;
       $('#abdesign')?.replaceChildren(
@@ -1374,6 +1378,8 @@
   setInterval(renderStat, 10000);
   // Installable app (PWA): the service worker needs a secure context (HTTPS or localhost). Chrome and Edge offer
   // an install prompt, kept for ABOUT > INSTALL APP; iPad installs from Share > Add to Home Screen.
+  // Tauri WebView is the desktop shell — show DESKTOP SHELL instead of PWA NOT INSTALLED.
+  Q.desktopShell = !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
   Q.ios = /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   Q.installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
   if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
