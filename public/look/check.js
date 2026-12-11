@@ -73,14 +73,13 @@ function wire() {
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
   };
-  // Resolve #cmdac live: shell rebuilds replace the node; a captured Element goes stale and paints nowhere.
+  // #cmdac is a body-level fixed host so PLAYBACK boards / chrome never clip or cover chips.
   const acEl = () => {
     let el = $('#cmdac');
-    if (el) return el;
-    const cmd = inp.closest('#cmd');
-    if (!cmd) return null;
-    el = h('div', { id: 'cmdac', hidden: true });
-    cmd.prepend(el);
+    if (el && el.parentElement === document.body) return el;
+    if (el) el.remove();
+    el = h('div', { id: 'cmdac', hidden: true, role: 'listbox', 'aria-label': 'Command suggestions' });
+    document.body.append(el);
     return el;
   };
   let acIndex = -1;

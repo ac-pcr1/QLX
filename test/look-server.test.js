@@ -199,8 +199,8 @@ test('playback blackout waits for confirmation before sending to the selected sp
   assert.match(run, /data-shot/);
   assert.match(run, /canPaint/);
   assert.match(run, /st\.blackout \? ' blackout' : ''/, 'board gets blackout class while active');
-  assert.match(css, /\.board\.blackout::after\{content:'BLACKOUT'/, 'board-level BLACKOUT veil while active');
-  assert.match(css, /\.board\.blackout::after\{[^}]*pointer-events:none/, 'veil does not steal the BLACKOUT press');
+  assert.match(css, /\.board\.blackout\{[^}]*repeating-linear-gradient/, 'BLACKOUT uses SAFE-style stripes, not a blocking veil');
+  assert.doesNotMatch(css, /\.board\.blackout::after/, 'no full-board BLACKOUT watermark');
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
@@ -248,7 +248,7 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
   assert.match(app, /last === 'CP'[\s\S]*?presetNames\('color'\)/);
   assert.match(app, /last === 'TALENT'/);
-  assert.match(app, /last === 'LOOK' \|\| last === 'TAKE'/, 'TAKE LOOK MO offers look names');
+  assert.match(app, /const lookCtx = /, 'TAKE LOOK MO offers look names');
   assert.match(app, /Q\.bar\?\.space \|\| Q\.space/, 'hints follow the STUDIO select / bar space');
   assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
   assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
@@ -258,6 +258,7 @@ test('command line: one faint example per page, no running suggestions while typ
   assert.match(css, /#cmdac button\[aria-selected=true\]/);
   assert.match(css, /#cmdac\{position:fixed;[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
   assert.match(css, /#cmd\{position:fixed;[^}]*z-index:200;overflow:visible/);
+  assert.match(check, /document\.body\.append\(el\)/, 'chip host is on body, not clipped by #cmd');
 });
 
 test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {

@@ -117,7 +117,10 @@
       }
     };
     // TAKE / TAKE LOOK / trailing LOOK: offer look names (Morning for MO).
-    if (/^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK' || last === 'TAKE') fillAfter(names(show.looks, space));
+    // When the open word is still "LOOK" (TAKE LOOK…), treat it as the LOOK keyword, not a look name.
+    const lookCtx = /^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK'
+      || (last === 'TAKE' && (!up || up === 'LOOK' || 'LOOK'.startsWith(up)));
+    if (lookCtx) fillAfter(names(show.looks, space));
     else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
     else if (last === 'FX') fillAfter(names(show.fx, space));
     else if (last === 'GROUP') fillAfter(names(show.groups));
@@ -576,6 +579,9 @@
   function setShow(show) {
     if (show.seq !== Q.show?.seq) resetLevels();
     Q.show = show;
+    // Refresh CLI chips once looks land (typing before /api/look returned left the list empty).
+    const i = $('#cmdline');
+    if (i && document.activeElement === i) i.dispatchEvent(new Event('input'));
   }
   const connect = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -1007,8 +1013,8 @@
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
     // and the selection it will use. Command echoes, results and display-only actions share that row.
+    // #cmdac lives on document.body (check.js): fixed above the bar so PLAYBACK boards never cover it.
     return h('div', { id: 'cmd' },
-      h('div', { id: 'cmdac', hidden: true }),
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
