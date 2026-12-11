@@ -68,7 +68,7 @@
   const PAGE_HINT = {
     playback: 'TAKE LOOK · RELEASE · RELEASE FX', stage: 'TAKE LOOK', deck: 'TAKE LOOK',
     programmer: 'CH 101 THRU 110 AT 50 · GROUP AT FULL', library: 'RECORD LOOK · TAKE LOOK',
-    talent: 'TALENT DESK_A JANE · TALENT DESK_A NONE',
+    talent: 'TALENT',
     groups: 'GROUP · RECORD GROUP', palettes: 'CP · IP · PRESET · RECORD CP',
     redundancy: 'SIMULATE A→B · BREAK BEFORE MAKE',
   };

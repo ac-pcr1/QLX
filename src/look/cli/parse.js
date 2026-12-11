@@ -72,6 +72,8 @@ export function tokenize(line) {
     let a = m.index;
     const b = a + w.length;
     const prev = String(out[out.length - 1] ?? '').toUpperCase();
+    const prev2 = String(out[out.length - 2] ?? '').toUpperCase();
+    if (!names && prev2 === 'TALENT') { push(w, a, b); continue; } // TALENT <position> <person>: both are names
     if (!names && /^(LOOK|OVERLAY|FX|TAKE)$/.test(prev) && w.startsWith('"') && w.endsWith('"')) { push(w.slice(1, -1), a, b); continue; }
     if (names || NAME_BEFORE.test(prev)) { if (/^(LABEL|L)$/i.test(w)) names = true; push(w, a, b); continue; }
     if (/^(LABEL|L)$/i.test(w)) names = true;   // L is LABEL, as on the Eos keypad; the rest is text
@@ -108,7 +110,7 @@ export function tokenize(line) {
 // The letters a glued keypad string may hold, and what each becomes (true: kept as typed, the aliases read it).
 // The letters a glued keypad string may hold come from aliases.js (KEYPAD): G5, CP200, LK12, OV3, FX2, 101T110A80.
 // A word after these is a name (LOOK a5, TO g1), so it is never read as keypad shorthand.
-const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE|CHANNEL)$/;
+const NAME_BEFORE = /^(LOOK|OVERLAY|FX|PALETTE|PRESET|TO|TAG|SPACE|CHANNEL|TALENT)$/;
 
 const word = tok => { if (tok == null) return null; const u = tok.toUpperCase(); return ALIAS[u] ?? u; };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -147,6 +149,9 @@ const addressed = (show, space, keep) => {
 const maxAddress = (show, space) => addressed(show, space, () => true).reduce((m, F) => Math.max(m, F.address), 0);
 const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
 const PAL_KIND = { CP: 'color', IP: 'intensity', PR: 'all' };
+// Talent positions and people by id, name or short name, with spaces and punctuation ignored (Chair1 = Chair 1 = chair_1).
+const findTalentPosition = (S, ref) => Object.entries(S?.talentPositions || {}).find(([id, p]) => norm(id) === norm(ref) || norm(p.name) === norm(ref))?.[0] ?? null;
+const findTalentPerson = (show, ref) => Object.entries(show.talent || {}).find(([id, p]) => [id, p.name, p.short].some(x => x && norm(x) === norm(ref)))?.[0] ?? null;
 
 class Fail extends Error {}
 const fail = m => { throw new Fail(m); };
@@ -380,6 +385,20 @@ export function parse(line, ctx, show) {
       if (pw() === 'TIME') { next(); t = seconds(next()); }
       done();
       return out([{ op: 'gm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
+    }
+    // TALENT <position> <person | NONE>: who sits on a talent position (as the Talent page and RossTalk do).
+    if (w === 'TALENT') {
+      next();
+      const posRef = next();
+      if (posRef == null) fail('TALENT NEEDS A POSITION');
+      const position = findTalentPosition(S, posRef);
+      if (!position) fail(`NO POSITION ${posRef.toUpperCase()}`);
+      const whoRef = next();
+      if (whoRef == null) fail('TALENT NEEDS A PERSON OR NONE');
+      const person = whoRef.toUpperCase() === 'NONE' ? 'NONE' : findTalentPerson(show, whoRef);
+      if (!person) fail(`NO TALENT ${whoRef.toUpperCase()}`);
+      done();
+      return out([{ op: 'talent', space, position, person }]);
     }
     // HOME PROFILE bicolour-panel CCT 5600 | HOME FIX key-r CCT 5520 | ... CCT DEFAULT (the home palette, AC Dec 6)
     if (w === 'HOME') {
@@ -806,7 +825,7 @@ const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'XY
   'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
   'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',
   'SIZE', 'SPREAD', 'ORDER', 'FORWARD', 'REVERSE', 'DIRECTION', 'BOUNCE', 'FADE', 'SMOOTH', 'SEED', 'DURATION', 'LOOP', 'ONTAKE', 'STOP', 'KEEP',
-  'STEPS', 'INTENSITY', 'HOME', 'PROFILE', 'DEFAULT', ...PARAM_WORDS];
+  'STEPS', 'INTENSITY', 'HOME', 'PROFILE', 'DEFAULT', 'TALENT', 'NONE', ...PARAM_WORDS];
 function blame(line, tokens, spans, i, pastEnd, message, show) {
   const words = new Set(String(message).toUpperCase().split(/\s+/));
   let k = -1;

@@ -382,3 +382,35 @@ test('BACK: parse, print, and the bar', () => {
   assert.equal(cl.enter('BACK').message, 'BACK TO DAY');
   assert.equal(e.rt('interview').base.look, 'day');
 });
+
+test('TALENT <position> <person|NONE>: the line the bar offers parses, echoes and runs (TV studio demo)', () => {
+  const tv = loadShowFile('examples/news-studio.qlx.json');
+  const ctx = { space: 'studio', mode: 'run', selection: [], open: null };
+  for (const [line, cmd, echo] of [
+    ['TALENT Chair1 AnchorA', { op: 'talent', space: 'studio', position: 'chair_1', person: 'anchor-a' }, 'TALENT CHAIR1 ANCHORA'],
+    ['talent chair_1 anchor-a', { op: 'talent', space: 'studio', position: 'chair_1', person: 'anchor-a' }, 'TALENT CHAIR1 ANCHORA'],
+    ['TALENT Weather Wx1', { op: 'talent', space: 'studio', position: 'weather', person: 'weather-1' }, 'TALENT WEATHER WX1'],
+    ['TALENT Chair1 NONE', { op: 'talent', space: 'studio', position: 'chair_1', person: 'NONE' }, 'TALENT CHAIR1 NONE']]) {
+    const p = parse(line, ctx, tv.show);
+    assert.equal(p.ok, true, `${line}: ${p.message}`);
+    assert.deepEqual(p.commands, [cmd], line);
+    assert.equal(p.echo, echo, line);
+    assert.deepEqual(parse(echo, ctx, tv.show).commands, [cmd], `${line}: round trip`);
+  }
+  // still being typed: not an error yet
+  assert.equal(parse('TALENT', ctx, tv.show).incomplete, true);
+  assert.equal(parse('TALENT Chair1', ctx, tv.show).incomplete, true);
+  assert.equal(parse('TALENT Chair9 AnchorA', ctx, tv.show).message, 'NO POSITION CHAIR9');
+  assert.equal(parse('TALENT Chair1 Nobody', ctx, tv.show).message, 'NO TALENT NOBODY');
+  assert.equal(parse('TALENT Chair1 AnchorA EXTRA', ctx, tv.show).message, 'UNRECOGNIZED EXTRA');
+  // names that look like keypad strings stay names after TALENT
+  assert.deepEqual(tokenize('TALENT G1 A5').tokens, ['TALENT', 'G1', 'A5']);
+  // through the bar to the engine
+  const e = new LookEngine(tv.show, { doc: tv.doc, now: () => 1_000_000 });
+  const cl = new CommandLine({ engine: e });
+  const r = cl.enter('TALENT Chair1 AnchorA');
+  assert.equal(r.ok, true, r.message);
+  assert.equal(e.rt('studio').talentAssign.chair_1, 'anchor-a');
+  assert.equal(cl.enter('TALENT Chair1 NONE').ok, true);
+  assert.equal(e.rt('studio').talentAssign.chair_1, undefined);
+});
