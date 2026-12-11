@@ -97,7 +97,26 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
 /* command bar: context on the row above the field, the field itself only what you type.
    Chips (#cmdac) are position:fixed (not absolute-in-#cmd) so PLAYBACK boards / BLACKOUT veils
    cannot cover TAKE LOOK name hints that sit just above the bar. */
-#cmd{position:fixed;left:0;right:0;bottom:0;height:86px;z-index:200;overflow:visible;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:6px 14px;background:#07090b;border-top:1px solid var(--ln)}
+#cmd{position:fixed;left:0;right:0;bottom:0;height:86px;z-index:200;overflow:visible;flex-direction:row;align-items:stretch;gap:16px;padding:6px 14px;background:#07090b;border-top:1px solid var(--ln)}
+#cmd .cmdmain{display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;flex:1 1 auto}
+#cmdtally{display:flex;gap:4px;flex:0 0 auto!important;overflow:visible!important}
+#cmdtally:empty{display:none}
+#cmdpanel{display:none}
+@media (min-width:1100px){
+  #cmd .cmdmain{flex:0 1 auto}
+  #cmd .cmdwrap{flex:0 0 auto;width:calc(40ch + 26px);font:700 15px var(--mono)}
+  #cmd .cmdinfo #cmdsel{display:none}
+  #cmdpanel{display:grid;flex:1 1 0;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-auto-rows:22px;column-gap:18px;row-gap:6px;align-content:center;padding-left:16px;border-left:1px solid var(--ln);font:11px var(--mono)}
+}
+#cmdpanel .cpcell{display:flex;align-items:center;gap:8px;min-width:0}
+#cmdpanel .cplbl{flex:0 0 6.5ch;color:var(--dim);font-size:10px;letter-spacing:.1em}
+#cmdpanel .cpval{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+#cmdpanel .cpval.ok{color:#cfe4ff}
+#cmdpanel .cpval.bad{color:#ff8a80}
+#cmdpanel .cpval.dim{color:var(--dim)}
+#cmdpanel .cprecent{display:flex;gap:6px}
+#cmdpanel .cprun{flex:0 1 auto;min-width:0;height:22px;padding:0 8px;border:1px solid var(--ln);border-radius:4px;background:var(--p2);color:var(--tx);font:600 10px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#cmdpanel .cprun.bad{color:#ff8a80;border-color:#6b3a38}
 #cmd .cmdinfo{display:flex;align-items:center;gap:16px;height:18px;min-width:0;font:11px var(--mono)}
 #cmd .cmdinfo > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #cmd .cmdinfo #cmdlayer{flex:0 0 28ch;max-width:28ch}

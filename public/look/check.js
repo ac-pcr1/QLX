@@ -13,6 +13,8 @@ import { migrateShow, compileShow } from '/qlx-src/show.js';
 import { parse } from '/qlx-src/cli/parse.js';
 import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/qlx-src/cli/help.js';
 import { ALIAS } from '/qlx-src/cli/aliases.js';
+import { previewLine } from '/qlx-src/cli/preview.js';
+import { expandTargets } from '/qlx-src/targets.js';
 
 const Q = window.QLX;
 const { h, $ } = Q;
@@ -41,10 +43,39 @@ Q.check = line => {
   const ctx = { space: Q.bar?.space || Q.space, mode: Q.mode === 'run' ? 'run' : 'edit', selection: Q.bar?.targets || [], open: Q.bar?.open || null };
   let p;
   try { p = parse(line, ctx, compiled); } catch { return { state: 'unknown' }; }
-  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic };
+  if (p.ok) {
+    let preview = '';
+    try { preview = previewLine(compiled, p); } catch {}
+    return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic, preview };
+  }
   return { state: p.incomplete ? 'incomplete' : 'error', message: p.message, at: p.at };
 };
 showFor();
+
+// The grammar for the command word being typed (the last word that names a help topic; a bare number is a channel;
+// an object word after a command, the LOOK in TAKE LOOK, belongs to that command).
+// It sits in the bar's NEXT panel only, never beside the line: no running suggestions at the line (AC, Dec 6).
+const OBJECT_WORDS = new Set(['LOOK', 'OVERLAY', 'FX', 'EFFECT', 'EFFECTS', 'PALETTE', 'PRESET', 'CP', 'IP', 'PR']);
+Q.nextSyntax = line => {
+  const words = String(line || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  let topic = null;
+  for (let i = words.length - 1; i >= 0 && !topic; i--) {
+    const w = words[i].toUpperCase();
+    if (/^\d/.test(w) || (i > 0 && OBJECT_WORDS.has(w))) continue;
+    topic = findTopic(ALIAS[w] || w);
+  }
+  topic ||= /^[\d+\-]/.test(words[0]) ? findTopic('CH') : null;
+  if (!topic) return '';
+  return topic.syntax.filter(s => !/^\w+:\s/.test(s)).slice(0, 3).map(s => s.split(/\s{2,}/)[0]).join(' · ');
+};
+
+// The fixtures a selection means, by label, for the bar's SEL panel. Null until the show copy is compiled.
+Q.selectionFixtures = targets => {
+  if (!compiled || !targets?.length) return compiled ? [] : null;
+  try { return expandTargets(compiled, null, targets).fixtures.map(id => ({ id, label: compiled.fixtures[id]?.label || id })); }
+  catch { return null; }
+};
 
 // ---------- the bar ----------
 function wire() {
@@ -72,6 +103,7 @@ function wire() {
     hint.title = r.state === 'error' ? r.message : '';
     mark.scrollLeft = inp.scrollLeft;
     fillAc();
+    Q.paintCmdPanel?.({ ...r, line });
   };
   // #cmdac is a body-level fixed host so PLAYBACK boards / chrome never clip or cover chips.
   const acEl = () => {

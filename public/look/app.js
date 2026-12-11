@@ -1103,6 +1103,21 @@
   // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
+  // RECENT (the bar's panel): the last few lines sent and how each went. Up/Down still walk qlx.hist.
+  const RECENT_MAX = 5;
+  const recent = (() => {
+    try {
+      const saved = JSON.parse(store.get('qlx.recent') || '[]');
+      return Array.isArray(saved) ? saved.filter(x => typeof x?.line === 'string').slice(0, RECENT_MAX) : [];
+    } catch { return []; }
+  })();
+  const noteRecent = (line, r) => {
+    if (!line.trim() || !r) return;
+    recent.unshift({ line, ok: r.ok !== false, message: String(r.message || '').slice(0, 120) });
+    recent.length = Math.min(recent.length, RECENT_MAX);
+    store.set('qlx.recent', JSON.stringify(recent));
+    paintRecent();
+  };
   // While true, Up/Down walk local command history and check.js keeps chips closed.
   Q.cmdHistNav = false;
   Q.selIds = () => {
@@ -1163,7 +1178,7 @@
         if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
         const scope = draft?.page === Q.page && draft?.space === Q.space ? draft : null;
         hIdx = -1; Q.cmdHistNav = false; inp.value = ''; draft = null;
-        await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
+        noteRecent(line, await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq }));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         if (hIdx < hist.length - 1) {
@@ -1189,12 +1204,16 @@
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('input', paintCmdClear);
     inp.addEventListener('keyup', () => showSelection());
-    // The line is only what you type. Context sits above it, on the left: where it will land, which space,
-    // and the selection it will use. Command echoes, results and display-only actions share that row.
+    // The line is only what you type, about 40 characters (most lines are three or four words). Context sits above
+    // it: where it will land, the home space's state, and the selection. On a wide screen the rest of the strip is
+    // the panel: SEL (the fixtures), RECENT (lines sent and how they went), DOES (what this line will do) and NEXT
+    // (the grammar for the command word being typed). Narrow screens drop the panel and the line takes the width.
     // #cmdac lives on document.body (check.js): fixed above the bar so PLAYBACK boards never cover it.
-    return h('div', { id: 'cmd' },
+    const cell = (label, id, extra = '') => h('div', { class: 'cpcell' }, h('span', { class: 'cplbl' }, label), h('span', { id, class: `cpval ${extra}` }));
+    return h('div', { id: 'cmd' }, h('div', { class: 'cmdmain' },
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
+        h('span', { id: 'cmdtally' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
         h('span', { id: 'cmdhintslot' }),
         h('span', { class: 'res', id: 'cmdres', role: 'status' })),
@@ -1207,10 +1226,63 @@
           inp.value = ''; hIdx = -1; inp.dispatchEvent(new Event('input')); inp.focus(); Q.feedback('COMMAND DRAFT · CLEARED');
         } }, 'CLEAR LINE'),
         h('button', { class: 'on', onclick: () => { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); } }, 'ENTER'),
-        h('button', { onclick: () => Q.help?.() }, 'F1')));
+        h('button', { onclick: () => Q.help?.() }, 'F1'))),
+      h('div', { id: 'cmdpanel', 'aria-label': 'Command details' },
+        cell('SEL', 'cpsel'), cell('RECENT', 'cprecent'), cell('DOES', 'cpdoes'), cell('NEXT', 'cpnext', 'dim')));
+  }
+  const EMPTY_CELL = '—';
+  function paintRecent() {
+    const el = $('#cprecent'); if (!el) return;
+    if (!recent.length) { el.replaceChildren(h('span', { class: 'dim' }, EMPTY_CELL)); return; }
+    el.replaceChildren(...recent.map(item => h('button', {
+      type: 'button', class: `cprun ${item.ok ? 'ok' : 'bad'}`, title: `${item.line}${item.message ? ` · ${item.message}` : ''}\nTap to put it back on the line`,
+      onclick: () => { const inp = $('#cmdline'); if (!inp) return; inp.value = item.line; inp.dispatchEvent(new Event('input')); inp.focus(); },
+    }, `${item.ok ? '✓' : '✗'} ${item.line.toUpperCase()}`)));
+  }
+  function paintSelPanel() {
+    const el = $('#cpsel'); if (!el) return;
+    const targets = Q.bar?.targets || [];
+    if (!targets.length) { el.textContent = 'NOTHING SELECTED'; el.title = ''; el.classList.add('dim'); return; }
+    el.classList.remove('dim');
+    const fixtures = Q.selectionFixtures?.(targets);
+    if (!fixtures) { el.textContent = Q.bar.selection || EMPTY_CELL; el.title = el.textContent; return; }
+    const SHOWN = 8, labels = fixtures.map(f => f.label);
+    el.textContent = `${fixtures.length} · ${labels.slice(0, SHOWN).join(' · ')}${labels.length > SHOWN ? ` +${labels.length - SHOWN}` : ''}`;
+    el.title = `${Q.bar.selection}\n${labels.join(', ')}`;
+  }
+  // From check.js on every change to the line: DOES says what Enter will do, NEXT the grammar being typed.
+  let lastCheck = { state: 'empty', line: '' };
+  Q.paintCmdPanel = (r = lastCheck) => {
+    lastCheck = r;
+    const does = $('#cpdoes'), nxt = $('#cpnext'); if (!does || !nxt) return;
+    const text = r.state === 'ok' ? (r.help != null ? 'OPEN HELP' : r.preview ? `→ ${r.preview}` : EMPTY_CELL)
+      : r.state === 'error' ? 'WON\u2019T RUN · FIX THE MARKED WORD' : r.state === 'incomplete' ? '… NOT FINISHED' : EMPTY_CELL;
+    does.textContent = text;
+    does.title = r.state === 'error' ? r.message || '' : text;
+    does.className = `cpval ${r.state === 'ok' && r.preview ? 'ok' : r.state === 'error' ? 'bad' : 'dim'}`;
+    const syntax = Q.nextSyntax?.(r.line) || '';
+    nxt.textContent = syntax || (r.line ? EMPTY_CELL : 'F1 FOR HELP · ↑ FOR THE LAST LINE');
+    nxt.title = syntax;
+  };
+  function paintTally() {
+    const el = $('#cmdtally'); if (!el) return;
+    const st = Q.spaceState(Q.space), tags = [];
+    if (st.onAir) tags.push(['ON AIR', 'air']);
+    if (st.safe) tags.push(['SAFE', 'warn']);
+    if (st.blackout) tags.push(['BLACKOUT', 'air']);
+    if (st.programmer) tags.push([`PROG ${st.programmer}`, st.onStage ? 'prev' : '']);
+    if (st.manual) tags.push([`MAN ${st.manual}`, 'man']);
+    const key = tags.map(t => t.join(':')).join('|');
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.replaceChildren(...tags.map(([label, kind]) => h('span', { class: `tag ${kind}` }, label)));
   }
   function renderBar() {
     paintCmdClear();
+    paintTally();
+    paintSelPanel();
+    if ($('#cprecent') && !$('#cprecent').childElementCount) paintRecent();
+    if ($('#cpdoes') && !$('#cpdoes').textContent) Q.paintCmdPanel();
     const el = $('#cmdlayer');
     if (el && Q.bar) {
       el.textContent = Q.bar.text;
