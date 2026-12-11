@@ -546,6 +546,52 @@
       "stopOnTake": true
     }
   },
+  "effectsBus": {
+    "recipes": {
+      "cyc-pulse": {
+        "name": "Cyc pulse",
+        "space": "interview",
+        "kind": "pulse",
+        "targets": ["bg"],
+        "param": "intensity",
+        "shape": "sine",
+        "size": 25,
+        "period": 1.5,
+        "spread": 100,
+        "in": 0.25,
+        "out": 0.5
+      },
+      "bg-wash": {
+        "name": "BG wash",
+        "space": "interview",
+        "kind": "wash",
+        "targets": ["bg"],
+        "param": "hue",
+        "shape": "sine",
+        "low": 180,
+        "high": 240,
+        "period": 20,
+        "spread": 0,
+        "in": 0.5,
+        "out": 1
+      },
+      "win-bus": {
+        "name": "Win bus",
+        "space": "interview",
+        "kind": "chase",
+        "targets": ["bg"],
+        "steps": [
+          { "intensity": 100, "hue": 0, "sat": 100 },
+          { "intensity": 100, "hue": 220, "sat": 85 },
+          { "intensity": 20, "weight": 0.5 }
+        ],
+        "period": 1.25,
+        "fade": 20,
+        "duration": 8,
+        "out": 1
+      }
+    }
+  },
   "triggers": {
     "gpi": {
       "1": {

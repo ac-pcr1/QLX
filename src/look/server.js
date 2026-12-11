@@ -371,6 +371,11 @@ export async function startLookServer(opts = {}) {
       looks: pick(s.looks, L => ({ name: L.name, space: L.space, tags: L.tags || [], number: L.number })),
       overlays: pick(s.overlays, O => ({ name: O.name, space: O.space, number: O.number, hit: O.hit || null, exclusive: O.exclusive || null, merge: O.merge, priority: O.priority })),
       fx: pick(s.fx, X => ({ name: X.name, space: X.space, number: X.number, type: X.type, exclusive: X.exclusive || null, stopOnTake: !!X.stopOnTake, param: X.param || null })),
+      effectsBus: {
+        recipes: pick(s.effectsBus?.recipes || {}, R => ({
+          name: R.name, space: R.space, kind: R.kind, type: R.type, exclusive: R.exclusive || null, param: R.param || null,
+        })),
+      },
       talent: pick(s.talent || {}, P => ({ name: P.name, short: P.short, tags: P.tags || [], archived: !!P.archived, rundown: P.rundown, cct: P.cct, trims: P.trims || {}, overrides: P.overrides || {}, more: P.more })),
       // Lightweight deck list so RUN can offer a multi-deck selector without a full show-doc fetch.
       decks: pick(s.decks || {}, D => ({ name: D.name, model: D.model, pages: (D.pages || []).length })),
@@ -431,7 +436,7 @@ export async function startLookServer(opts = {}) {
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(new Error('bad JSON')); } });
   });
   // Panel live-check (check.js) imports show.js and its graph; keep this list in sync with those relative imports.
-  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
+  const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'bus.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
     'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
@@ -618,10 +623,14 @@ export async function startLookServer(opts = {}) {
         v[`${id}_onair`] = s.onAir ? 1 : 0; v[`${id}_safe`] = s.safe ? 1 : 0; v[`${id}_blackout`] = s.blackout ? 1 : 0; v[`${id}_gm`] = s.gm;
         v[`${id}_programmer`] = s.programmer; v[`${id}_manual`] = s.manual;
         v[`${id}_overlays`] = s.overlays.map(o => o.overlay).join(' '); v[`${id}_fx`] = s.fx.map(o => o.fx).join(' ');
+        v[`${id}_bus`] = (s.bus || []).map(o => o.recipe).join(' '); v[`${id}_fxgm`] = s.fxgm ?? 100;
       }
       for (const [id, L] of Object.entries(engine.show.looks)) v[`look_${id}`] = st[L.space].look === id ? 1 : 0;
       for (const [id, O] of Object.entries(engine.show.overlays)) v[`overlay_${id}`] = st[O.space].overlays.some(o => o.overlay === id) ? 1 : 0;
       for (const [id, X] of Object.entries(engine.show.fx)) v[`fx_${id}`] = st[X.space].fx.some(o => o.fx === id) ? 1 : 0;
+      for (const [id, R] of Object.entries(engine.show.effectsBus?.recipes || {})) {
+        v[`bus_${id}`] = st[R.space].bus?.some(o => o.recipe === id) ? 1 : 0;
+      }
       return v;
     },
     'POST /api/command': (q, b, req) => {

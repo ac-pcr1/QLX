@@ -31,7 +31,7 @@ Keep these as the next product features for the look runtime (order among them c
 
 10. **Live effects bus** — chase / pulse / colour-wash overlays over the running look or cue, with **FXGM** (effects grand master) that kills the bus without touching the show.  
     SPEC: `2026-12-10-live-effects-bus.md`.  
-    **Not started.** Separate lane from show FX; merges after cue/look resolve; soft-patch still post-resolve.
+    **Node/SEA: started (in look engine process).** Rust port still open. Separate lane from show FX; merges after cue/look resolve; soft-patch still post-resolve.
 
 11. **Look compares** — diff **two saved looks** side by side (logical param deltas: what moved and by how much) to catch a bad merge before it hits the rig.  
     SPEC: `2026-12-10-look-compares.md`.  

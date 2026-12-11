@@ -1,8 +1,10 @@
 # Live effects bus (chase / pulse / wash overlay)
 
-Status: SPEC. Not built. Design and spec only.
-Queued on the build list with soft-patch and the Rust cue stack (`2026-12-10-rust-build-list.md`).  
+Status: IMPLEMENTED (Node look engine / SEA `qlx-engine`, 2026-12-10). Rust port not yet mirrored.
+Queued originally on the build list with soft-patch and the Rust cue stack (`2026-12-10-rust-build-list.md`).  
 Does **not** edit the cue-stack SPEC, soft-patch SPEC, fixture libraries, RDM SPEC, show creation wizard, or other in-flight Rust port jobs.
+
+**Implementation notes:** recipes in show `effectsBus.recipes`; runtime `bus[]` + `fxgm` per space; generators reuse `fx.js` (pulse/wash→wave, chase→chase). Commands: `bus`, `fxgm`, `buskill`. RossTalk/OSC/CLI verbs are separate from show `FX` / `GM`. Tauri still spawns only sibling `qlx-engine` — bus is reached via that process (HTTP `/api/command`, RossTalk, OSC, CLI).
 
 ## 1. Goal
 

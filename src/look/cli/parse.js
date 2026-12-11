@@ -16,6 +16,7 @@
 //   object    := LOOK name | OVERLAY name | FX name | CP n | IP n | PR n | PALETTE name | GROUP n|name
 //   run       := TAKE [LOOK] name [TIME t] | TAKE OVERLAY name | RELEASE [ALL | OVERLAY name] | BACK [ALL] [TIME t]
 //              | TAKE FX name | RELEASE FX [name] | RATE FX name (n | BPM n | PERIOD t | RESET)   (n = Hz)
+//              | BUS recipe [ON|OFF] | BUS ALL OFF | BUS OFF | FXGM [ALL] level [TIME t] | KILL BUS id
 //              | SAFE [ALL] [OFF] | GM [ALL] level [TIME t] | BLACKOUT [ALL] [OFF] | ONAIR [ALL] [OFF]
 //   house     := CLEAR [MANUAL | PROGRAMMER] | DELETE object | DELETE CHANNEL ref | COPY object TO name | LABEL object text | HELP [topic]
 //              | HOME (PROFILE type | FIX id) param (value | DEFAULT)      the home palette's setpoints
@@ -52,7 +53,7 @@ const ADDR = /^(\d+)\/(\d+)$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export const HELP = 'CH GROUP FIX THRU + - | AT FULL OUT CCT TINT HUE SAT CP IP PR PALETTE TIME | RECORD UPDATE REPLACE STAGE | '
-  + 'TAKE BACK RELEASE SAFE GM BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | FX TAKE RELEASE RATE fields | SPACE';
+  + 'TAKE BACK RELEASE SAFE GM FXGM BUS BLACKOUT | CLEAR DELETE COPY LABEL | LOOK OVERLAY fields | FX TAKE RELEASE RATE fields | SPACE';
 
 // ---- tokens ----
 export function tokenize(line) {
@@ -379,6 +380,38 @@ export function parse(line, ctx, show) {
       if (pw() === 'TIME') { next(); t = seconds(next()); }
       done();
       return out([{ op: 'gm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
+    }
+    if (w === 'FXGM') {
+      next(); const sp = allOr();
+      const lv = level(next(), false);
+      let t;
+      if (pw() === 'TIME') { next(); t = seconds(next()); }
+      done();
+      return out([{ op: 'fxgm', space: sp, level: lv, ...(t != null ? { time: t } : {}) }]);
+    }
+    if (w === 'BUS') {
+      next();
+      if (pw() === 'OFF' || (pw() === 'ALL' && String(peek(1) || '').toUpperCase() === 'OFF')) {
+        if (pw() === 'ALL') next();
+        next(); done();
+        return out([{ op: 'bus', space, recipe: 'all', on: false }]);
+      }
+      const ref = next();
+      if (ref == null) fail('BUS WHAT');
+      const recipes = show.effectsBus?.recipes || {};
+      const id = Object.keys(recipes).find(k => k.toLowerCase() === ref.toLowerCase() || recipes[k].name.toLowerCase() === ref.toLowerCase());
+      if (!id) fail(`NO BUS RECIPE ${ref.toUpperCase()}`);
+      if (recipes[id].space !== space) fail(`BUS ${ref.toUpperCase()} IS IN ${recipes[id].space.toUpperCase()}`);
+      const on = onOff();
+      done();
+      return out([{ op: 'bus', space: recipes[id].space, recipe: id, on }]);
+    }
+    if (w === 'KILL' && String(peek(1) || '').toUpperCase() === 'BUS') {
+      next(); next();
+      const id = next();
+      if (id == null) fail('KILL BUS WHAT');
+      done();
+      return out([{ op: 'buskill', space, id }]);
     }
     // HOME PROFILE bicolour-panel CCT 5600 | HOME FIX key-r CCT 5520 | ... CCT DEFAULT (the home palette, AC Dec 6)
     if (w === 'HOME') {
@@ -793,7 +826,7 @@ export function parse(line, ctx, show) {
 let KNOWN = null;
 const known = () => (KNOWN ||= new Set([...KEYWORDS, ...Object.keys(ALIAS), ...PARAM_WORDS, 'INTENSITY', ...FX_TYPE_WORDS].map(s => s.toUpperCase())));
 const KEYWORDS = ['CH', 'GROUP', 'FIX', 'THRU', 'AT', 'FULL', 'OUT', 'TIME', 'XY', 'CP', 'IP', 'PR', 'PALETTE', 'RECORD', 'UPDATE', 'REPLACE', 'STAGE', 'ONLY',
-  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'MOVE', 'UNDO', 'REDO', 'TO', 'LABEL',
+  'LOOK', 'OVERLAY', 'FX', 'TAKE', 'BACK', 'RELEASE', 'ALL', 'SAFE', 'GM', 'FXGM', 'BUS', 'KILL', 'BLACKOUT', 'ONAIR', 'OFF', 'CLEAR', 'DELETE', 'COPY', 'MOVE', 'UNDO', 'REDO', 'TO', 'LABEL',
   'RATE', 'BPM', 'PERIOD', 'RESET', 'SPACE', 'PROGRAMMER', 'MANUAL', 'HELP', 'DELAY', 'TAG', 'PRIORITY', 'LTP', 'HTP', 'IN', 'EXCLUSIVE', 'HIT',
   'RETRIGGER', 'RESTART', 'IGNORE', 'STACK', 'WAVE', 'CHASE', 'RANDOM', 'PARAM', 'SHAPE', 'SINE', 'TRIANGLE', 'SQUARE', 'RAMP', 'SAW', 'LOW', 'HIGH',
   'SIZE', 'SPREAD', 'ORDER', 'FORWARD', 'REVERSE', 'DIRECTION', 'BOUNCE', 'FADE', 'SMOOTH', 'SEED', 'DURATION', 'LOOP', 'ONTAKE', 'STOP', 'KEEP',

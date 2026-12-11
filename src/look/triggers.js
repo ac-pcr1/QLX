@@ -10,6 +10,8 @@
 //   RELEASE <space>|ALL
 //   FX <space> <fx> [ON|OFF]    FX <space> ALL OFF    FX start / stop
 //   FXRATE <space> <fx> <hz> | BPM <n> | PERIOD <s> | RESET   live rate; the phase carries on
+//   BUS <space> <recipe> [ON|OFF]   BUS <space> ALL OFF   live effects bus (not show FX)
+//   FXGM <space>|ALL <0-100> [TIME t]                 effects grand master (bus only)
 //   BACK <space>|ALL                                  un-take: the look before the last TAKE or RELEASE
 //   SAFE <space>|ALL [OFF]      PANIC <space>|ALL      work light
 //   GM <space>|ALL <0-100> [TIME t]
@@ -49,6 +51,9 @@ export function rossTalkCommand(show, line) {
     const rate = m[3] ? null : m[4] ? { [lc(m[4])]: +m[5] } : { hz: +m[6] };
     return { cmd: { op: 'fxrate', space: m[1], fx: m[2], rate }, input };
   }
+  if ((m = text.match(/^BUS\s+(\S+)\s+ALL\s+OFF$/i))) return { cmd: { op: 'bus', space: m[1], recipe: 'all', on: false }, input };
+  if ((m = text.match(/^BUS\s+(\S+)\s+(\S+)(?:\s+(ON|OFF))?$/i))) return { cmd: { op: 'bus', space: m[1], recipe: m[2], on: lc(m[3] || 'on') === 'on' }, input };
+  if ((m = text.match(/^FXGM\s+(\S+)\s+(\d+(?:\.\d+)?)(?:\s+TIME\s+(\d+(?:\.\d+)?))?$/i))) return { cmd: { op: 'fxgm', space: spaceArg(m[1]), level: +m[2], ...(m[3] != null ? { time: +m[3] } : {}) }, input };
   if ((m = text.match(/^RELEASE\s+(\S+)$/i))) return { cmd: { op: 'release', space: spaceArg(m[1]) }, input };
   if ((m = text.match(/^BACK\s+(\S+)$/i))) return { cmd: { op: 'back', space: spaceArg(m[1]) }, input };
   if ((m = text.match(/^(?:SAFE|PANIC)\s+(\S+)(?:\s+(OFF|ON))?$/i))) return { cmd: { op: 'panic', space: spaceArg(m[1]), on: lc(m[2] || 'on') === 'on' }, input };

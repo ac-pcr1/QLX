@@ -14,6 +14,10 @@
 //                                                         space stops every FX there
 //   { op: 'fxrate',   space?, fx, rate }                  live rate for a running FX: { hz } | { bpm } | { period }, or
 //                                                         null for the show file's rate; the phase carries on
+//   { op: 'bus',      space?, recipe, on, level? }        live effects bus: fire / release a recipe; recipe: 'all' +
+//                                                         on: false = BUS OFF (release instances). Optional level 0..1.
+//   { op: 'fxgm',     space | 'all', level, time? }       effects grand master 0..100 (bus only; not the show)
+//   { op: 'buskill',  space?, id }                        kill one bus instance by instance id or recipe id
 //   { op: 'onair',    space | 'all', on }                 tally: on air keeps the programmer off stage
 // Programming (milestone 2):
 //   { op: 'set',   space, layer: 'programmer'|'manual', targets, values?, presets?, time? }
@@ -38,7 +42,7 @@ import { parseTarget } from './targets.js';
 import { PARAMS, rangeOf } from './params.js';
 import { libraryNumberOk, LIBRARY_SECTIONS } from './library-numbers.js';
 
-export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'panic', 'gm', 'blackout', 'onair', 'talent']);
+export const PLAYBACK_OPS = new Set(['fire', 'overlay', 'release', 'back', 'fx', 'fxrate', 'bus', 'fxgm', 'buskill', 'panic', 'gm', 'blackout', 'onair', 'talent']);
 export const LAYER_OPS = new Set(['set', 'clear']);
 export const EDIT_OPS = new Set(['record', 'delete', 'copy', 'move', 'label', 'fields', 'lookchannel', 'lookchannels', 'config', 'home', 'palvalue', 'undo', 'redo']);
 export const ALL_OPS = new Set([...PLAYBACK_OPS, ...LAYER_OPS, ...EDIT_OPS]);
@@ -110,6 +114,21 @@ export function checkCommand(show, cmd) {
       if (!X) return `no FX "${cmd.fx}"`;
       if (sp && sp !== X.space) return `FX "${cmd.fx}" is in space ${X.space}, not ${sp}`;
       return rateProblem(cmd.rate);
+    }
+    case 'bus': {
+      if (cmd.recipe === 'all') return cmd.on === false ? checkSpace(show, sp, true) : 'only a stop can name all bus recipes';
+      const R = show.effectsBus?.recipes?.[cmd.recipe];
+      if (!R) return `no bus recipe "${cmd.recipe}"`;
+      if (sp && sp !== R.space) return `bus recipe "${cmd.recipe}" is in space ${R.space}, not ${sp}`;
+      if (cmd.level != null && !(num(cmd.level) && cmd.level >= 0 && cmd.level <= 1)) return 'bus level must be 0..1';
+      return null;
+    }
+    case 'fxgm':
+      return checkSpace(show, sp) || (num(cmd.level) && cmd.level >= 0 && cmd.level <= 100 ? null : 'fxgm level must be 0..100')
+        || (cmd.time == null || (num(cmd.time) && cmd.time >= 0) ? null : 'time must be seconds');
+    case 'buskill': {
+      if (typeof cmd.id !== 'string' || !cmd.id) return 'buskill needs an instance or recipe id';
+      return sp == null ? null : checkSpace(show, sp, true);
     }
     case 'back': return checkSpace(show, sp) || (cmd.fade == null || (num(cmd.fade) && cmd.fade >= 0) ? null : 'fade must be seconds, 0 or more');
     case 'onair': return checkSpace(show, sp) || (typeof cmd.on === 'boolean' ? null : 'onair needs on: true or false');
