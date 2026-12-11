@@ -3,7 +3,7 @@
 // (fixture positions and aims from the Eos plot), keyed by Eos channel, which is the QLX fixture id in a show
 // imported from Eos (tools/eos-to-qlx.js).
 //
-//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=%USERPROFILE%\QLX\viewer]
+//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> --station=<id> [--out=%USERPROFILE%\QLX\viewer\<id>]
 //
 // Reads, in the KGO 3D checkout:
 //   src/studios/kgo-studios-model.glb                       copied to <out>/model.glb
@@ -58,7 +58,7 @@ export function rigFromKgo3d({ labels, fixtures }) {
   // footprint (12 ft round the fixtures, floor to just over the steel) so the roof and the other rooms drop away.
   const P = Object.values(out).map(f => f.pos);
   const clip = P.length ? { min: [Math.min(...P.map(q => q[0])) - 12, -2, Math.min(...P.map(q => q[2])) - 12].map(r2), max: [Math.max(...P.map(q => q[0])) + 12, Math.max(...P.map(q => q[1])) + 12, Math.max(...P.map(q => q[2])) + 12].map(r2) } : null;
-  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft', station: 'kgo',
+  return { rig: { qlxViewerPack: 1, name: 'KGO Studio 1', units: 'ft',
     show: ['Studio1_', 'SET_', 'F1_slab', 'F1_studio_walls', 'F1_walls', 'F1_glazing', 'F1_door', 'Columns'],
     hide: ['SET_fixtures', 'SET_greenscreen', 'SET_proposal_talent_prep', 'SET_proposal_prep_shelf', 'SET_proposal_prep_table', 'SET_proposal_prep_mirror', 'SET_proposal_prep_bulbs', 'SET_proposal_prep_chairs'],
     // HUD toggles, and what X-RAY makes see-through (walls and scenery; the floor and desks stay solid so the light on them shows).
@@ -70,15 +70,21 @@ export function rigFromKgo3d({ labels, fixtures }) {
 
 function main(argv) {
   const a = Object.fromEntries(argv.map(s => { const m = s.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [s, true]; }));
-  if (!a.kgo3d || a.kgo3d === true) { console.error('usage: node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=<dir>]'); process.exit(2); }
-  const k = path.resolve(a.kgo3d), out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer'));
+  const station = typeof a.station === 'string' && a.station.trim() ? a.station.trim() : '';
+  if (!a.kgo3d || a.kgo3d === true || !station) {
+    console.error('usage: node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> --station=<id> [--out=<dir>]');
+    process.exit(2);
+  }
+  const k = path.resolve(a.kgo3d);
+  const out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer', station));
   const glb = [path.join(k, 'src/studios/kgo-studios-model.glb'), path.join(k, 'studios/kgo-studios-model.glb')].find(f => fs.existsSync(f));
   const read = f => JSON.parse(fs.readFileSync(path.join(k, f), 'utf8'));
   const { rig, skipped } = rigFromKgo3d({ labels: read('src/studios/kgo-studios-labels.json'), fixtures: read('src/900-front/kgo-900front-studio1-fixtures.json') });
+  rig.station = station;
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'rig.json'), JSON.stringify(rig, null, 1));
   if (glb) fs.copyFileSync(glb, path.join(out, 'model.glb'));
-  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
-  console.log(`Run the server with --viewer-pack="${out}" (or leave it at ~/QLX/viewer), then open /viewer.`);
+  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''} · station ${station}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
+  console.log(`Run the server with --station=${station} (pack under ~/QLX/viewer/${station} or --viewer-pack="${out}"), then open /viewer.`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

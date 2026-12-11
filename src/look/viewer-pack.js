@@ -4,8 +4,8 @@
 //
 // rig.json:
 //   { "qlxViewerPack": 1, "name": "Studio 1", "units": "ft" | "m",
-//     "station": "kgo" | ["kgo"],     optional: only apply when the server runs that station
-//     "showName": "KGO" | ["KGO"],    optional: only apply when the show name matches (case-insensitive)
+//     "station": "<id>" | ["<id>", ...],  optional: only apply when the server runs that station
+//     "showName": "<name>" | ["<name>", ...], optional: only apply when the show name matches (case-insensitive)
 //     "camera": { "pos": [x, y, z], "target": [x, y, z] },                       optional
 //     "show": ["Studio1_", "SET_"],   name prefixes of the model's top-level nodes to keep; the rest hidden  optional
 //     "hide": ["SET_fixtures"],       node names to hide                                                     optional
@@ -18,7 +18,7 @@
 //
 // A pack is local to the box (it can hold a building model that is not public): --viewer-pack=dir, QLX_VIEWER_PACK,
 // <--data>/viewer, ~/QLX/viewer/<station>, or ~/QLX/viewer, the first that exists and matches the station/show.
-// tools/kgo3d-viewer-pack.js makes one from a kgo3D checkout (stamped station: "kgo").
+// tools/kgo3d-viewer-pack.js makes one from a kgo3D checkout (--station=<id> stamps the pack).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,12 +35,10 @@ const asList = v => {
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 // Whether this pack may apply for the running station / show. Unbound packs (no station, no showName) apply everywhere.
-// Legacy KGO Studio 1 packs (name only, pre-station stamp) bind as station "kgo" so they do not land on every show.
 export function packMatches(rig, { station = null, showName = null } = {}) {
   if (!rig || typeof rig !== 'object') return false;
-  let stations = asList(rig.station) || [];
+  const stations = asList(rig.station) || [];
   const names = asList(rig.showName) || [];
-  if (!stations.length && !names.length && sameName(rig.name, 'KGO Studio 1')) stations = ['kgo'];
   if (!stations.length && !names.length) return true;
   if (stations.length && station != null && stations.some(s => sameName(s, station))) return true;
   if (names.length && showName != null && names.some(n => sameName(n, showName))) return true;

@@ -20,15 +20,15 @@ The viewer is separate from the controller. The engine, the panel and sACN out d
 - Kept with the viewer off: the `levels`, `show` and `render` socket messages, which KGO 3D's live link uses.
 
 ### Where the rig hangs
-1. A viewer pack, if the server has one that matches this station/show: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, `~/QLX/viewer/<station>`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Optional `station` / `showName` on the pack bind it (the KGO Studio pack stamps `station: "kgo"`). Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
+1. A viewer pack, if the server has one that matches this station/show: `--viewer-pack=<dir>`, `QLX_VIEWER_PACK`, `<--data>/viewer`, `~/QLX/viewer/<station>`, or `~/QLX/viewer` (first with a `rig.json`). Format in `src/look/viewer-pack.js`. Optional `station` / `showName` on the pack bind it (the KGO pack tool stamps `station` from `--station=<id>`). Fixtures match by QLX fixture id; a fixture not in the pack is not drawn (UNPLACED count).
 2. No pack, or PLAIN while a pack is installed: the show's `fixtures.<id>.map` (`x`, `y` in % of the plan; optional `trim` head height in ft, `aim` in plan degrees). Default head height is 14 ft (15 ft pipe − 1 ft); without aim, heads point in toward the middle. The rest of the fixtures line up in rows.
 
 ### KGO Studio 1 pack
 The pack holds the station's building model, so it stays on the PC and never goes in this repo (`*.glb` is git-ignored).
 ```
-node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout>
+node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> --station=kgo
 ```
-Writes `~/QLX/viewer/model.glb` and `rig.json` with `station: "kgo"` (Studio 1: 112 fixtures by Eos channel, the QLX fixture id in an Eos import). Restart the server with `--station=kgo` (or the KGO data dir). Other stations skip this pack and use the show map.
+Writes `~/QLX/viewer/kgo/model.glb` and `rig.json` with `station: "kgo"` (Studio 1: 112 fixtures by Eos channel, the QLX fixture id in an Eos import). Restart the server with `--station=kgo` (or the KGO data dir). Other stations skip this pack and use the show map. Re-run the tool with `--station=` after an older unbound pack so it stops applying to every show.
 
 The KGO 3D model is the whole building. The pack keeps Studio 1's grid, steel, set, walls and floor (`show`), drops the
 fixture stand-ins and the green screen (`hide`), and cuts the model to the rig's footprint (`clip`: 12 ft round the

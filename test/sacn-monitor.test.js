@@ -220,7 +220,7 @@ test('viewer pack: rig checks and the KGO 3D placement', () => {
   ] };
   const { rig, skipped } = rigFromKgo3d({ labels, fixtures });
   assert.deepEqual(skipped, [9]);
-  assert.equal(rig.station, 'kgo');
+  assert.equal(rig.station, undefined, 'station stamp comes from --station on the CLI, not the placement helper');
   assert.deepEqual(rig.fixtures['101'], { pos: [5, 13.8, -5], target: [13, 5.2, -5], kind: 'panel', type: 'Cineo_Quantum_Studio', label: 'Key' });
   assert.equal(rig.fixtures['2401'].kind, 'spot'); assert.deepEqual(rig.fixtures['2401'].pos, [1, 13.9, 1]);
   assert.equal(rig.fixtures['2401'].target[1], 5.2, 'green screen block aims at the green screen area');
@@ -240,8 +240,7 @@ test('viewer pack: station / showName binding', () => {
   assert.equal(packMatches({ showName: 'KGO LX' }, { showName: 'kgo lx' }), true);
   assert.equal(packMatches({ showName: ['A', 'B'] }, { showName: 'b' }), true);
   assert.equal(packMatches({ qlxViewerPack: 1, fixtures: {} }, { station: 'kfsn' }), true, 'unbound pack applies everywhere');
-  assert.equal(packMatches({ name: 'KGO Studio 1' }, { station: 'kfsn' }), false, 'legacy KGO pack name binds to kgo');
-  assert.equal(packMatches({ name: 'KGO Studio 1' }, { station: 'kgo' }), true);
+  assert.equal(packMatches({ name: 'KGO Studio 1' }, { station: 'kfsn' }), true, 'name alone does not bind; station field required');
   assert.ok(rigProblems({ qlxViewerPack: 1, station: 3, fixtures: { a: { pos: [0, 0, 0] } } }).some(m => /station/.test(m)));
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qlx-packbind-'));
