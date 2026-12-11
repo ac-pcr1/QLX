@@ -156,7 +156,10 @@ test('playback uses labeled purple FX and gold overlays without recoloring main 
   assert.match(run, /sub fx-controls[\s\S]*?'FX '/);
   assert.match(css, /\.board \.overlay-controls\{--layer-color:#e3ca72\}/);
   assert.match(css, /\.board \.fx-controls\{--layer-color:#c5aafb\}/);
-  assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 3px 0 var\(--layer-color\)/);
+  assert.match(css, /\.board \.sub \.run-layer\.on\{box-shadow:inset 4px 0 var\(--layer-color\)/);
+  assert.match(css, /\.board \.fx-controls \.run-layer\.on \.fx-name::after\{content:' · LIVE'/, 'running FX marked LIVE at a glance');
+  assert.match(run, /class: 'mini stop-fx'/);
+  assert.match(css, /\.board \.fx-controls \.stop-fx\.armed\{/, 'STOP ALL FX arms when FX are live');
 });
 
 test('tablets and phones: the panel loads the touch styles and the phone view', async () => {
@@ -190,10 +193,17 @@ test('playback prioritizes shots over the compact status, channel preview and se
 });
 
 test('playback blackout waits for confirmation before sending to the selected space', async () => {
-  const run = (await get('/look/run.js')).body;
+  const run = (await get('/look/run.js')).body, css = (await get('/look/look.css')).body;
   assert.match(run, /if \(on && !await Q\.confirm\([^;\n]*'CONFIRM BLACKOUT'[^;\n]*\)\) return;[\s\S]*?Q\.send\(\{ op: 'blackout', space: space\.id, on \}\)/);
   assert.match(run, /Work lights stay on while WORK LIGHTS is active/);
-  assert.match(run, /if \(blackoutPointer !== null\) \{ redrawAfterPress = true; return; \}/);
+  assert.match(run, /if \(boardPointer !== null\) \{ redrawAfterPress = true; return; \}/);
+  assert.match(run, /beginBoardPress/);
+  assert.match(run, /function paintBoard\(/);
+  assert.match(run, /data-shot/);
+  assert.match(run, /canPaint/);
+  assert.match(run, /st\.blackout \? ' blackout' : ''/, 'board gets blackout class while active');
+  assert.match(css, /\.board\.blackout\{[^}]*repeating-linear-gradient/, 'BLACKOUT uses SAFE-style stripes, not a blocking veil');
+  assert.doesNotMatch(css, /\.board\.blackout::after/, 'no full-board BLACKOUT watermark');
 });
 
 test('SETUP > SHOW: OPEN SHOW is separate from DOWNLOAD A COPY, and action bars stay on screen', async () => {
@@ -233,10 +243,25 @@ test('PROGRAMMER channel tiles distinguish selection from layer ownership and li
 
 test('command line: one faint example per page, no running suggestions while typing', async () => {
   const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
+  const help = (await get('/qlx-src/cli/help.js')).body;
   assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
   assert.match(app, /placeholder: Q\.pageHint\(\)/);
   assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
+  assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
+  assert.match(app, /last === 'CP'[\s\S]*?presetNames\('color'\)/);
+  assert.match(app, /last === 'TALENT'/);
+  assert.match(app, /const lookCtx = /, 'TAKE LOOK MO offers look names');
+  assert.match(app, /Q\.bar\?\.space \|\| Q\.space/, 'hints follow the STUDIO select / bar space');
+  assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
+  assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
+  assert.match(check, /ArrowDown|ArrowUp/);
+  assert.match(check, /const acEl = \(\) =>/, 'chip host is re-resolved after shell rebuilds');
+  assert.match(help, /Shift\+Backspace/);
+  assert.match(css, /#cmdac button\[aria-selected=true\]/);
+  assert.match(css, /#cmdac\{position:fixed;[^}]*z-index:210/, 'chips sit above PLAYBACK / BLACKOUT boards');
+  assert.match(css, /#cmd\{position:fixed;[^}]*z-index:200;overflow:visible/);
+  assert.match(check, /document\.body\.append\(el\)/, 'chip host is on body, not clipped by #cmd');
 });
 
 test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {
@@ -439,7 +464,7 @@ test('help: cheat sheet, help API and the browser modules for the live check', a
   assert.match(sheet.body, /<h2>Effects<\/h2>/);
   assert.equal((await get('/api/help?topic=take')).body.ok, true);
   assert.equal((await get('/api/help?topic=zzz')).body.ok, false);
-  for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js'])
+  for (const m of ['show.js', 'cli/parse.js', 'cli/help.js', 'cli/print.js', 'targets.js', 'params.js', 'profile.js', 'commands.js', 'fx.js', 'deck.js', 'library-numbers.js', 'talent.js'])
     assert.equal((await get(`/qlx-src/${m}`)).status, 200, m);
   for (const m of ['server.js', 'engine.js', '../server.js', 'showfile.js']) assert.equal((await get(`/qlx-src/${m}`)).status, 404, m);
 });

@@ -95,10 +95,14 @@ export const TOPICS = [
 // Short forms and keys: one table, in aliases.js.
 export const SHORT = [...shortList(), ['101T110A80', 'glued keypad string'], ['? ', 'HELP']];
 
-export const KEYS = [['F1 or ?', 'help (this panel)'], ['command ?  or  command HELP', 'help for that command'], ['Up / Down', 'command history (last 100 lines)'], ['Escape', 'clear the line, then close help'],
+export const KEYS = [['F1 or ?', 'help (this panel)'], ['command ?  or  command HELP', 'help for that command'],
+  ['Up / Down', 'suggestion chips when the list is open; otherwise command history (last 100 lines)'],
+  ['Tab', 'accept the highlighted suggestion when chips are open; otherwise next field'],
+  ['Escape', 'clear the line, then close help'],
+  ['Shift+Backspace', 'clear the command line (same as Escape / CLEAR)'],
   ['Click / Ctrl+click / Shift+click', 'select one, toggle one, select the range'], ['ONE / ADD / THRU', 'the same three, for a touch screen'],
   ['Enter', 'run the line (an invalid line does not send)'], ['Enter on an empty line', 'recall the last line'], ['Any letter or number', 'typing from anywhere goes to the command line'],
-  ['Tab', 'next field, as usual'], ...KEY_MAP];
+  ...KEY_MAP];
 
 const norm = s => String(s ?? '').trim().toUpperCase();
 

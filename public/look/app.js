@@ -75,7 +75,7 @@
     if (!q) return page;
     return page.filter(s => s.toUpperCase().startsWith(q));
   };
-  // Name/look completions for the command bar: finish TAKE LOOK da → TAKE LOOK DAY, SPACE gre → SPACE GREENSCREEN.
+  // Name completions for the command bar: TAKE LOOK da → TAKE LOOK DAY, CP wa → CP warm-key, TALENT desk …
   Q.nameHints = line => {
     const show = Q.show; if (!show) return [];
     const raw = String(line || '');
@@ -84,13 +84,29 @@
     const prefix = m[1], frag = m[2];
     if (!frag && !prefix.trim()) return [];
     const up = frag.toUpperCase();
-    const space = Q.space || show.spaces?.[0]?.id;
+    // Prefer the bar's home space (matches the STUDIO select) then the session space.
+    const space = Q.bar?.space || Q.space || show.spaces?.[0]?.id;
     const out = [];
     const push = full => { if (full.toUpperCase() !== raw.trim().toUpperCase()) out.push(full); };
-    const names = (bag, sp) => Object.entries(bag || {})
-      .filter(([, o]) => !sp || o.space === sp)
-      .map(([, o]) => o.name || o.id)
+    const names = (bag, sp) => {
+      const entries = Object.entries(bag || {});
+      const local = entries.filter(([, o]) => !sp || o.space === sp).map(([, o]) => o.name || o.id).filter(Boolean);
+      // TAKE LOOK MO must still offer Morning if the home-space filter missed (stale Q.space, etc.).
+      if (local.length || !sp) return local;
+      return entries.map(([, o]) => o.name || o.id).filter(Boolean);
+    };
+    const presetNames = kind => Object.entries(show.presets || {})
+      .filter(([, P]) => !kind || P.palette === kind)
+      .map(([, P]) => P.name || String(P.number ?? ''))
       .filter(Boolean);
+    const talentNames = () => Object.entries(show.talent || {})
+      .filter(([id, P]) => !id.startsWith('_') && !P.archived)
+      .flatMap(([, P]) => [P.name, P.short].filter(Boolean));
+    const triggerKeys = () => {
+      const t = show.triggers || {};
+      return [...Object.keys(t.rosstalk || {}), ...Object.keys(t.gpi || {}).map(k => `GPI ${k}`),
+        ...Object.keys(t.closures || {}).map(k => `CLOSURE ${k}`)];
+    };
     const head = prefix.trimEnd().toUpperCase();
     const last = head.split(/\s+/).filter(Boolean).at(-1) || '';
     const fillAfter = list => {
@@ -100,18 +116,50 @@
         if (out.length >= 8) break;
       }
     };
-    if (/^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK' || last === 'TAKE') fillAfter(names(show.looks, space));
+    // TAKE / TAKE LOOK / trailing LOOK: offer look names (Morning for MO).
+    // When the open word is still "LOOK" (TAKE LOOK…), treat it as the LOOK keyword, not a look name.
+    const lookCtx = /^(TAKE(\s+LOOK)?\s+)?$/i.test(prefix) || last === 'LOOK'
+      || (last === 'TAKE' && (!up || up === 'LOOK' || 'LOOK'.startsWith(up)));
+    if (lookCtx) fillAfter(names(show.looks, space));
     else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
     else if (last === 'FX') fillAfter(names(show.fx, space));
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
+    else if (last === 'CP') fillAfter(presetNames('color'));
+    else if (last === 'IP') fillAfter(presetNames('intensity'));
+    else if (last === 'PR' || last === 'PRESET') fillAfter(presetNames('all'));
+    else if (last === 'PALETTE') fillAfter(presetNames());
+    else if (last === 'TALENT') {
+      const pos = show.spaces.find(S => S.id === space)?.talentPositions || {};
+      const desks = Object.entries(pos).map(([id, p]) => p?.name || id).filter(Boolean);
+      fillAfter(desks.length ? desks : talentNames());
+    }
+    else if (head.split(/\s+/).filter(Boolean).at(-2) === 'TALENT') {
+      // TALENT <desk> <person|NONE>
+      fillAfter([...talentNames(), 'NONE']);
+    }
+    else if (last === 'TRIGGER' || last === 'ROSSTALK') fillAfter(triggerKeys());
     else if (/^(RECORD|LABEL|COPY|MOVE|DELETE)\s+LOOK$/i.test(head)) fillAfter(names(show.looks, space));
+    else if (/^(RECORD|LABEL|COPY|MOVE|DELETE)\s+(CP|IP|PR|PRESET|PALETTE)$/i.test(head)) {
+      const kind = last === 'CP' ? 'color' : last === 'IP' ? 'intensity' : last === 'PR' || last === 'PRESET' ? 'all' : null;
+      fillAfter(kind ? presetNames(kind) : presetNames());
+    }
     else if (!head && up) {
-      // Bare look name on RUN: offer matching looks in the home space.
+      // Bare look / palette / talent name: offer the matching typed forms.
       for (const name of names(show.looks, space)) {
         if (!String(name).toUpperCase().startsWith(up)) continue;
         push(`TAKE LOOK ${name}`);
         if (out.length >= 8) break;
+      }
+      for (const name of presetNames('color')) {
+        if (out.length >= 8) break;
+        if (!String(name).toUpperCase().startsWith(up)) continue;
+        push(`CP ${name}`);
+      }
+      for (const name of talentNames()) {
+        if (out.length >= 8) break;
+        if (!String(name).toUpperCase().startsWith(up)) continue;
+        push(`TALENT ${name}`);
       }
     }
     return out;
@@ -531,6 +579,10 @@
   function setShow(show) {
     if (show.seq !== Q.show?.seq) resetLevels();
     Q.show = show;
+    // Refresh CLI chips once looks land (typing before /api/look returned left the list empty).
+    // Guard $ — intensity unit tests eval this helper without the DOM/$ harness.
+    const i = typeof $ === 'function' ? $('#cmdline') : null;
+    if (i && typeof document !== 'undefined' && document.activeElement === i) i.dispatchEvent(new Event('input'));
   }
   const connect = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -951,14 +1003,19 @@
         await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
       } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) { inp.value = hist[++hIdx]; draft = { revision: null }; } }
       else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; draft = inp.value ? { revision: null } : null; }
-      else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; draft = null; }
+      else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+        e.preventDefault();
+        inp.value = ''; hIdx = -1; draft = null;
+        inp.dispatchEvent(new Event('input'));
+        if (e.key === 'Backspace') Q.feedback('COMMAND DRAFT · CLEARED');
+      }
     });
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
     // and the selection it will use. Command echoes, results and display-only actions share that row.
+    // #cmdac lives on document.body (check.js): fixed above the bar so PLAYBACK boards never cover it.
     return h('div', { id: 'cmd' },
-      h('div', { id: 'cmdac', hidden: true }),
       h('div', { class: 'cmdinfo', onclick: () => { if (!Q.touch) return; const t = [...document.querySelectorAll('#cmd .cmdinfo > *')].map(el => el.title || el.textContent).filter(Boolean).join(' · '); if (t) Q.toast(t); } },
         h('span', { class: 'lbl', id: 'cmdlayer' }),
         h('span', { class: 'lbl', id: 'cmdsel' }),
