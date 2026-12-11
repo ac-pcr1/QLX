@@ -108,13 +108,14 @@ body,button,input,select,textarea{font-family:var(--mono);font-variant-numeric:t
   padding:4px 8px;background:var(--bar);color:var(--tx2);font-size:11px;text-align:right;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #cmdcompact.bad{color:#ff8a80}
-/* Command chips: compact, left-anchored, translucent — helpful without taking over the page. */
-:root{--cmdac-prefix:.4;--cmdac-panel:.88}
+/* Command chips: compact, left-anchored. Solid fill so playback tiles under the list
+   cannot peek through the bottom edge and look like more rows to scroll. */
+:root{--cmdac-prefix:.4}
 html[data-cmdchips=off] #cmdac{display:none!important}
-#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:color-mix(in srgb,var(--p1) calc(var(--cmdac-panel) * 100%),transparent);border:1px solid color-mix(in srgb,var(--ln) 70%,transparent);border-radius:6px;overflow:hidden;z-index:210;max-height:min(28vh,200px);overflow-y:auto;box-shadow:0 6px 18px #0007;backdrop-filter:blur(6px)}
+#cmdac{position:fixed;left:14px;right:auto;width:min(28rem,calc(100vw - 28px));bottom:calc(var(--cmd-h,86px) + var(--kb,0px) + 4px);display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--ln);border-radius:6px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;isolation:isolate;z-index:210;max-height:min(28vh,200px);box-shadow:0 6px 18px #000a}
 #cmdac[hidden]{display:none}
-#cmdac button{min-height:26px;height:auto;text-align:left;background:transparent;border:0;border-bottom:1px solid color-mix(in srgb,var(--ln) 55%,transparent);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#cmdac button:hover,#cmdac button[aria-selected=true]{background:color-mix(in srgb,#12263d 85%,transparent);color:#cfe4ff}
+#cmdac button{flex:none;min-height:26px;height:auto;text-align:left;background:var(--p1);border:0;border-bottom:1px solid var(--ln);color:var(--tx);font:500 11px/1.25 var(--mono);padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cmdac button:hover,#cmdac button[aria-selected=true]{background:#12263d;color:#cfe4ff}
 #cmdac button:last-child{border-bottom:0}
 #cmdac .ac-prefix{opacity:var(--cmdac-prefix);font-weight:500;text-transform:uppercase}
 #cmdac .ac-sug{font-weight:700}
