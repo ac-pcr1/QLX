@@ -7,6 +7,8 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- Desktop shell: links that open a new tab (Help > PRINT CHEAT SHEET) open in the system browser instead of doing
+  nothing; downloads (Help CSV, Diagnostics exports) save to Downloads and show the file in Explorer / Finder.
 
 ## 0.5.2 (2026-12-10)
 - Windows Setup.exe ships a native desktop shell (`QLX.exe`, Tauri/WebView2) plus `qlx-engine.exe`. Setup launches the shell; the shell starts the engine and opens the panel in-app (no browser).
