@@ -990,19 +990,6 @@ button.tap{filter:brightness(1.4);transform:translateY(1px)}
   .talmore{grid-column:span 1}
 }
 
-/* About · Design Book + delta (KD-16) */
-.abdelta .k{margin-bottom:8px}
-.abtrimgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
-.abtrim{border:1px solid var(--ln);border-radius:5px;padding:8px;background:var(--bg)}
-.abtrim .lab{display:block;color:var(--dim);font:700 10px var(--mono)}
-.abtrim .num{font:700 16px var(--mono)}
-.abtrim .num.neg,.abdeltagrid .vals.neg{color:var(--preview)}
-.abtrim .num.pos,.abdeltagrid .vals.pos{color:#5aa8ff}
-.abdeltagrid{display:grid;gap:6px}
-.abdeltarow{display:grid;grid-template-columns:44px 64px minmax(0,1fr);gap:8px;align-items:center;min-height:26px;font:700 12px var(--mono)}
-.abdeltarow .role{color:var(--dim)}
-.abdeltarow .swatch{height:18px;border-radius:3px;background:#c9ced4}
-
 /* TOOLS · Redundancy test (KD-21) */
 .rdpage{max-width:1400px}
 .rd-path{display:grid;grid-template-columns:10px minmax(0,1fr) max-content;gap:8px;align-items:center;min-height:44px;padding:8px 12px;margin:10px 0;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--warn);font:700 11px var(--mono)}
