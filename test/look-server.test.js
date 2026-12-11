@@ -275,6 +275,7 @@ test('command line: one faint example per page, no running suggestions while typ
   for (const source of ['show.groups[g].name', 'F.type, F.profile, ...(F.tags', 'S.talentPositions', '`${F.universe}/${F.address}`']) {
     assert.ok(gridJs.includes(source), `the channel search reads ${source}`);
   }
+  assert.match(gridJs, /`\$\{paramLabel\(param\)\} \*`/, 'a multi-selection marks differing values Eos style (INTENSITY *)');
   assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
   assert.match(css, /\.ssec \.hd \.sum::after\{content:'24 LIT · AVG 100%';display:block;height:0;/, 'a stage section summary reserves its widest text');

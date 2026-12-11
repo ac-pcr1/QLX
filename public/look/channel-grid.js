@@ -191,12 +191,37 @@
     }
     function drawDetail() {
       const tile = model.tiles.find(t => t.id === inspection) || cursor[page * pageSize];
+      const selected = model.localSelection === false ? model.tiles.filter(t => t.selected) : [];
+      if (selected.length > 1) { drawSelectionDetail(selected); model.onInspect?.(tile?.id); return; }
       text(detailTitle, tile ? `CH ${tile.number} · ${tile.label}` : 'CHANNEL SOURCE');
       detailTitle.title = detailTitle.textContent;
       const fields = tile?.fields.filter(f => f.value != null || f.ref);
       const description = fields?.map(f => `${fieldText(f)}${f.ref ? ` (${f.ref})` : ''}`).join(' · ');
       text(detailFields, [tile?.source, description].filter(Boolean).join(' · ') || 'No value in this source');
       model.onInspect?.(tile?.id);
+    }
+    // Several channels, Eos style: a parameter they all share at one value shows it; values that differ show as
+    // "CCT *". Channel numbers run together as CH 1 THRU 5 + 9 (two in a row stay 5 + 6).
+    function drawSelectionDetail(selected) {
+      const numbers = selected.map(t => String(t.number));
+      const parts = [];
+      for (let k = 0; k < numbers.length; k++) {
+        let j = k;
+        while (/^\d+$/.test(numbers[k]) && j + 1 < numbers.length && /^\d+$/.test(numbers[j + 1]) && +numbers[j + 1] === +numbers[j] + 1) j++;
+        if (j > k + 1) { parts.push(`${numbers[k]} THRU ${numbers[j]}`); k = j; } else parts.push(numbers[k]);
+      }
+      text(detailTitle, `CH ${parts.join(' + ')} · ${selected.length} SELECTED`);
+      detailTitle.title = detailTitle.textContent;
+      const params = [...new Set(selected.flatMap(t => t.fields.filter(f => f.value != null || f.ref).map(f => f.param)))];
+      const description = params.map(param => {
+        // Only channels that carry the parameter count: a CCT fixture beside a dimmer still shows its CCT.
+        const fields = selected.map(t => t.fields.find(f => f.param === param)).filter(f => f && (f.value != null || f.ref));
+        const first = fields[0];
+        const agree = fields.every(f => f.value === first.value && f.ref === first.ref);
+        return agree ? `${fieldText(first)}${first.ref ? ` (${first.ref})` : ''}` : `${paramLabel(param)} *`;
+      }).join(' · ');
+      const sources = new Set(selected.map(t => t.source).filter(Boolean));
+      text(detailFields, [sources.size === 1 ? [...sources][0] : sources.size ? 'Mixed sources' : '', description].filter(Boolean).join(' · ') || 'No value in this source');
     }
     function draw() {
       if (!model) return;
