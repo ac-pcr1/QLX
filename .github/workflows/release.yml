@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: windows-x64 }
-          - { os: macos-14, name: mac-arm64 }
+          - { os: macos-15, name: mac-arm64 }
           - { os: macos-15-intel, name: mac-x64 }
           - { os: ubuntu-latest, name: linux-x64 }
     runs-on: ${{ matrix.os }}
@@ -47,9 +47,18 @@ jobs:
           kill %1 || true
       - name: Zip
         run: |
-          f=$(ls dist/qlx-*); b=$(basename "$f")
+          # Portable SEA package: QLX-<ver>-<platform>-sea.zip (binary inside stays qlx-*).
+          ver=$(node -p "require('./package.json').version")
+          if [ "$RUNNER_OS" = Windows ]; then
+            f=$(ls dist/qlx-*.exe | head -n 1)
+          else
+            f=$(ls dist/qlx-* | grep -Ev '\.zip$' | head -n 1)
+          fi
+          test -n "$f"
+          b=$(basename "$f")
+          zipname="QLX-${ver}-${{ matrix.name }}-sea.zip"
           cd dist
-          if [ "$RUNNER_OS" = Windows ]; then 7z a "${b%.exe}.zip" "$b" > /dev/null; else zip -q "$b.zip" "$b"; fi
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$zipname" "$b" > /dev/null; else zip -q "$zipname" "$b"; fi
           ls -la
       - name: Rust toolchain (desktop shell)
         if: runner.os == 'Windows' || runner.os == 'macOS'
@@ -91,7 +100,7 @@ jobs:
           cp "$sea" "$app/Contents/MacOS/qlx-engine"
           chmod +x "$app/Contents/MacOS/qlx-engine"
           ver=$(node -p "require('./package.json').version")
-          out="dist/QLX-${ver}-${{ matrix.name }}.app.zip"
+          out="dist/QLX-${ver}-${{ matrix.name }}-tauri.app.zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$out"
           ls -la dist/
       - uses: actions/upload-artifact@v4
@@ -117,5 +126,6 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "See CHANGELOG.md. Downloads: docs/INSTALL.md."
           shopt -s nullglob
+          # *.zip already includes *.app.zip — do not also list *.app.zip (duplicate name → HTTP 422).
           files=(dist/*.zip dist/*-setup.exe)
           gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber

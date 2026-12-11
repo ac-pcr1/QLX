@@ -277,8 +277,17 @@
   Q.page = pageFor(Q.mode);
 
   // ---------- server ----------
+  // SETTINGS > USER > OPERATOR NAME: who this tablet is in the Trigger Log. A label, not a login.
+  Q.operator = () => store.get('qlx.operator') || '';
+  Q.setOperator = name => {
+    const clean = String(name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+    store.set('qlx.operator', clean || null);
+    Q.feedback(clean ? `OPERATOR · ${clean.toUpperCase()}` : 'OPERATOR NAME CLEARED');
+  };
   Q.call = async (method, path, body) => {
-    const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const operator = Q.operator();
+    const r = await fetch(path, { method, headers: { 'content-type': 'application/json', 'x-qlx-mode': Q.mode,
+      ...(operator ? { 'x-qlx-operator': encodeURIComponent(operator) } : {}), ...(Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const out = await r.json().catch(() => ({ ok: false, message: `HTTP ${r.status}` }));
     if (r.status === 403 && out.setup === false && Q.setupOk) Q.lock('SETUP LOCKED: UNLOCK AGAIN');
     return out;
@@ -1058,7 +1067,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.phone && Q.mode !== 'edit' && Q.pages.phone ? Q.pages.phone : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
+    const pg = Q.page === 'diagnostics' ? Q.pages.diagnostics : Q.page === 'about' ? Q.pages.about : Q.page === 'redundancy' ? Q.pages.redundancy : Q.page === 'settings' ? Q.pages.settings : Q.phone && Q.mode !== 'edit' && Q.pages.phone ? Q.pages.phone : Q.mode === 'setup' && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
       Q.pages[root.dataset.p]?.leave?.();

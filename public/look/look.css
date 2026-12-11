@@ -226,6 +226,7 @@ body.phone #chrome{--chrome-h:52px}
 .diag-body:focus-visible{outline:1px solid var(--sel);outline-offset:-1px}
 .diagnostics h2.hd{margin:0 0 8px;text-transform:none}
 .diag-overview,.diag-health{display:grid;gap:12px}
+.diag-overview>*{min-width:0}
 .diag-health{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .diag-health .panel{min-width:0;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 .diag-scroll{overflow:auto}
@@ -238,6 +239,16 @@ body.phone #chrome{--chrome-h:52px}
 .diag-error{color:#ff8a80}
 .diag-warn{color:var(--warn)}
 .diag-monitor{display:block;width:100%;height:100%;border:0}
+.diagnostics a.btn{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border:1px solid var(--ln);border-radius:6px;color:var(--tx);font:600 11px var(--mono);letter-spacing:.08em;text-decoration:none;background:var(--p2);white-space:nowrap}
+.diag-header .diag-exportall{margin-left:auto}
+.diag-tools{justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.diag-tools button{min-height:32px;font:600 11px var(--mono);letter-spacing:.08em}
+.diag-onair{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;border:1px solid var(--air,#e53935);border-radius:6px;background:color-mix(in srgb,var(--air,#e53935) 14%,transparent);font:600 13px var(--mono)}
+.diag-onair[hidden]{display:none}
+.diag-scroll table.detail{min-width:1180px}
+.diag-sacn{height:100%;display:flex;flex-direction:column}
+.diag-sacn .diag-tools{margin:8px 14px}
+.diag-sacn .diag-monitor{flex:1;height:auto;min-height:0}
 .diag-profile .diag-profile-pick{align-items:end;flex-wrap:wrap;gap:10px;margin:10px 0}
 .diag-profile .diag-profile-pick label{display:flex;flex-direction:column;gap:4px;font:600 11px var(--mono);color:var(--dim)}
 .diag-profile .diag-profile-pick select{min-width:min(240px,100%);min-height:32px}
