@@ -87,7 +87,7 @@
         if (safeBtn) {
           safeBtn.className = 'safe' + (st.safe ? ' on' : '') + (S.hasSafe || st.safe ? '' : ' ghost');
           safeBtn.disabled = !(S.hasSafe || st.safe);
-          safeBtn.textContent = st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS';
+          safeBtn.textContent = st.safe ? 'WORK LIGHTS OFF' : 'WORK LIGHTS';
         }
         return;
       }
@@ -107,7 +107,8 @@
         h('div', { class: 'phgo' },
           h('button', { class: 'take' + (nx !== undefined ? ' armed' : ''), 'data-run': `via:take:${sid} via:release:${sid}`, onclick: take }, 'TAKE'),
           h('button', { disabled: st.back === undefined, 'data-run': `via:back:${sid}`, onclick: () => send({ op: 'back' }) }, 'BACK'),
-          h('button', { class: 'safe' + (st.safe ? ' on' : '') + (S.hasSafe || st.safe ? '' : ' ghost'), disabled: !(S.hasSafe || st.safe), title: 'SAFE: work lights over everything', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS')),
+          h('button', { class: 'safe' + (st.safe ? ' on' : '') + (S.hasSafe || st.safe ? '' : ' ghost'), disabled: !(S.hasSafe || st.safe), title: 'SAFE: work lights over everything',
+            onclick: () => send({ op: 'panic', on: !Q.spaceState(sid).safe }) }, st.safe ? 'WORK LIGHTS OFF' : 'WORK LIGHTS')),
       );
     },
   });

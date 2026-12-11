@@ -10,7 +10,7 @@ import { VERSION, compareVersions, latestTag, checkForUpdate, buildInfo } from '
 test('one version: package.json, rust/Cargo.toml and Cargo.lock agree', () => {
   assert.match(VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(fs.readFileSync('rust/Cargo.toml', 'utf8'), new RegExp(`^version = "${VERSION}"`, 'm'));
-  assert.match(fs.readFileSync('rust/Cargo.lock', 'utf8'), new RegExp(`name = "studio-lx"\\nversion = "${VERSION}"`));
+  assert.match(fs.readFileSync('rust/Cargo.lock', 'utf8'), new RegExp(`name = "studio-lx"\\r?\\nversion = "${VERSION}"`));
   assert.match(fs.readFileSync('rust/src/server.rs', 'utf8'), /VERSION: &str = env!\("CARGO_PKG_VERSION"\)/);
   assert.match(fs.readFileSync('CHANGELOG.md', 'utf8'), new RegExp(`## ${VERSION.replace(/\./g, '\\.')} `), 'CHANGELOG has this version');
 });

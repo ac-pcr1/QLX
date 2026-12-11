@@ -36,6 +36,9 @@
     mode: session.get('qlx.mode') || (/\/setup\/?$/.test(location.pathname) ? 'setup' : 'run'),
     page: null, setupKey: session.get('qlx.setup'), setupOk: false,
     space: store.get('qlx.space'),
+    // Last space a command actually ran against. Changing the STUDIO select before Enter
+    // lights the control until the next line commits it (or the user picks this space again).
+    spaceCommitted: store.get('qlx.space'),
     bar: null,
     pages: {},
   };
@@ -61,11 +64,12 @@
   }
   Q.addPage = (id, def) => { Q.pages[id] = { id, ...def }; };
   // Page examples feed the autocomplete list above the bar. The field itself only says COMMAND. F1 is help.
+  // Page examples for chips: runnable stems only (no `name` / `n` placeholders — those come from nameHints).
   const PAGE_HINT = {
-    playback: 'TAKE LOOK name · RELEASE', stage: 'TAKE LOOK name', deck: 'TAKE LOOK name',
-    programmer: 'CH 101 THRU 110 AT 50 · GROUP n AT FULL', library: 'RECORD LOOK name · TAKE LOOK name',
+    playback: 'TAKE LOOK · RELEASE · RELEASE FX', stage: 'TAKE LOOK', deck: 'TAKE LOOK',
+    programmer: 'CH 101 THRU 110 AT 50 · GROUP AT FULL', library: 'RECORD LOOK · TAKE LOOK',
     talent: 'TALENT DESK_A JANE · TALENT DESK_A NONE',
-    groups: 'GROUP n · RECORD GROUP n', palettes: 'CP n · IP n · PRESET n · RECORD CP n',
+    groups: 'GROUP · RECORD GROUP', palettes: 'CP · IP · PRESET · RECORD CP',
     redundancy: 'SIMULATE A→B · BREAK BEFORE MAKE',
   };
   Q.pageHint = () => Q.page === 'library' && Q.pages.library?.channelTarget() ? 'DELETE CHANNEL …' : 'COMMAND';
@@ -75,11 +79,40 @@
     if (!q) return page;
     return page.filter(s => s.toUpperCase().startsWith(q));
   };
+  // CLI name token: parser match uses norm() (strip non-alphanumerics). Multi-word display names
+  // like "Afternoon 2" / "Weekend Morning" must autofill as Afternoon2 / WeekendMorning — a bare
+  // space splits tokens (TAKE LOOK Afternoon 2 → UNRECOGNIZED 2).
+  Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
+  // Command-chip prefs (Tools menu until a consolidated User Settings page exists).
+  Q.cmdChipsOn = () => store.get('qlx.cmdchips') !== '0';
+  Q.cmdChipsPrefix = () => {
+    const n = Number(store.get('qlx.cmdchips.prefix'));
+    return Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+  };
+  Q.applyCmdChipStyle = () => {
+    const root = document.documentElement;
+    root.style.setProperty('--cmdac-prefix', String(Q.cmdChipsPrefix() / 100));
+    root.dataset.cmdchips = Q.cmdChipsOn() ? 'on' : 'off';
+  };
+  Q.setCmdChipsOn = on => {
+    store.set('qlx.cmdchips', on ? '1' : '0');
+    Q.applyCmdChipStyle();
+    Q.feedback(`COMMAND CHIPS · ${on ? 'ON' : 'OFF'}`);
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
+  Q.setCmdChipsPrefix = pct => {
+    const n = Number(pct);
+    const v = Number.isFinite(n) ? Math.min(100, Math.max(15, Math.round(n))) : 40;
+    store.set('qlx.cmdchips.prefix', String(v));
+    Q.applyCmdChipStyle();
+    Q.feedback(`CHIP PREFIX FADE · ${v}%`);
+    document.dispatchEvent(new Event('qlx-cmdchips'));
+  };
   // Name completions for the command bar: TAKE LOOK da → TAKE LOOK DAY, CP wa → CP warm-key, TALENT desk …
   Q.nameHints = line => {
     const show = Q.show; if (!show) return [];
     const raw = String(line || '');
-    const m = raw.match(/^(.*?)([^\s]*)$/);
+    const m = raw.match(/^(.*?)([^\s"]*)$/);
     if (!m) return [];
     const prefix = m[1], frag = m[2];
     if (!frag && !prefix.trim()) return [];
@@ -87,7 +120,10 @@
     // Prefer the bar's home space (matches the STUDIO select) then the session space.
     const space = Q.bar?.space || Q.space || show.spaces?.[0]?.id;
     const out = [];
-    const push = full => { if (full.toUpperCase() !== raw.trim().toUpperCase()) out.push(full); };
+    const push = (line, sug) => {
+      if (String(line).toUpperCase() === raw.trim().toUpperCase()) return;
+      out.push({ line, prefix, sug: sug ?? line.slice(prefix.length) });
+    };
     const names = (bag, sp) => {
       const entries = Object.entries(bag || {});
       const local = entries.filter(([, o]) => !sp || o.space === sp).map(([, o]) => o.name || o.id).filter(Boolean);
@@ -109,11 +145,19 @@
     };
     const head = prefix.trimEnd().toUpperCase();
     const last = head.split(/\s+/).filter(Boolean).at(-1) || '';
+    const cap = () => (innerWidth < 700 || innerHeight < 700 ? 5 : 8);
+    const nameMatch = name => {
+      if (!up) return true;
+      const uName = String(name).toUpperCase();
+      const uCli = Q.cliName(name).toUpperCase();
+      return uName.startsWith(up) || uCli.startsWith(up) || uName.replace(/\s+/g, ' ').startsWith(up);
+    };
     const fillAfter = list => {
       for (const name of list) {
-        if (up && !String(name).toUpperCase().startsWith(up)) continue;
-        push(`${prefix}${name}`);
-        if (out.length >= 8) break;
+        if (!nameMatch(name)) continue;
+        // Fill the CLI-safe realname; show the friendly name in the chip.
+        push(`${prefix}${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
       }
     };
     // TAKE / TAKE LOOK / trailing LOOK: offer look names (Morning for MO).
@@ -123,6 +167,14 @@
     if (lookCtx) fillAfter(names(show.looks, space));
     else if (last === 'OVERLAY') fillAfter(names(show.overlays, space));
     else if (last === 'FX') fillAfter(names(show.fx, space));
+    else if (/^(TAKE|RELEASE|RATE|STOP)\s+$/i.test(prefix) && /^FX$/i.test(frag)) {
+      // RELEASE FX / TAKE FX just completed: offer show FX names as RELEASE FX pulse (not [name]).
+      for (const name of names(show.fx, space)) {
+        if (!nameMatch(name)) continue;
+        push(`${prefix}FX ${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
+      }
+    }
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
     else if (last === 'CP') fillAfter(presetNames('color'));
@@ -147,19 +199,19 @@
     else if (!head && up) {
       // Bare look / palette / talent name: offer the matching typed forms.
       for (const name of names(show.looks, space)) {
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`TAKE LOOK ${name}`);
-        if (out.length >= 8) break;
+        if (!nameMatch(name)) continue;
+        push(`TAKE LOOK ${Q.cliName(name)}`, String(name));
+        if (out.length >= cap()) break;
       }
       for (const name of presetNames('color')) {
-        if (out.length >= 8) break;
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`CP ${name}`);
+        if (out.length >= cap()) break;
+        if (!nameMatch(name)) continue;
+        push(`CP ${Q.cliName(name)}`, String(name));
       }
       for (const name of talentNames()) {
-        if (out.length >= 8) break;
-        if (!String(name).toUpperCase().startsWith(up)) continue;
-        push(`TALENT ${name}`);
+        if (out.length >= cap()) break;
+        if (!nameMatch(name)) continue;
+        push(`TALENT ${Q.cliName(name)}`, String(name));
       }
     }
     return out;
@@ -288,6 +340,8 @@
     renderQuestion(r.ask);
     if (Q.space === space && r.bar?.space && r.bar.space !== space) Q.setSpace(r.bar.space, false);
     if (r.opened && r.bar?.space === Q.space) Q.pages.library?.onOpen(r.opened);
+    // A run clears the "space changed" highlight — null op until the select moves again.
+    Q.spaceCommitted = Q.space;
     Q.render();
     return r;
   };
@@ -482,7 +536,7 @@
   // live redraws don't close it; it closes on a pick, a click elsewhere, Escape or scrolling.
   Q.menu = (anchor, items) => {
     Q.menu.close?.();
-    const m = h('div', { class: 'rowmenu', role: 'menu' }, items.map(it => h('button', { role: 'menuitem', class: it.danger ? 'danger' : '',
+    const m = h('div', { class: 'rowmenu', role: 'menu' }, items.map(it => h('button', { role: 'menuitem', class: it.danger ? 'danger' : '', title: it.title || '',
       onclick: e => { e.stopPropagation(); close(); it.run(); } }, it.label)));
     const r = anchor.getBoundingClientRect();
     document.body.append(m);
@@ -600,6 +654,7 @@
     setShow(r.show); Q.state = r.state; Q.version = r.version; Q.trackRuns(r.state);
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
     if (!Q.show.spaces.some(S => S.id === Q.space)) Q.space = Q.show.spaces[0]?.id;
+    Q.spaceCommitted = Q.space;
     if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
     built = false; Q.syncBar(); Q.render(true);
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
@@ -761,6 +816,11 @@
     const items = [
       { label: 'ABOUT', run: () => Q.go('about') },
       { label: 'HELP', run: () => Q.help?.() },
+      { label: `COMMAND CHIPS · ${Q.cmdChipsOn() ? 'ON' : 'OFF'}`, title: 'Show name suggestions above the command line', run: () => Q.setCmdChipsOn(!Q.cmdChipsOn()) },
+      { label: `CHIP PREFIX FADE · ${Q.cmdChipsPrefix()}%…`, title: 'How light the command words (TAKE LOOK) appear vs the bold name', run: async () => {
+        const v = await Q.prompt('CHIP PREFIX OPACITY % (15–100)', String(Q.cmdChipsPrefix()));
+        if (v != null && String(v).trim()) Q.setCmdChipsPrefix(v);
+      } },
       ...(Q.about?.viewer === true ? [{ label: 'VIEWER', run: () => window.open('/viewer', '_blank') }] : []),
       ...(Q.mode !== 'run' ? [{ label: 'SAVE', run: () => Q.saveShow() }] : []),
       { label: 'REDUNDANCY', run: () => Q.go('redundancy') },
@@ -951,6 +1011,8 @@
   // Context above the field, on the left. The field is only the line you type.
   const hist = JSON.parse(store.get('qlx.hist') || '[]');
   let hIdx = -1;
+  // While true, Up/Down walk local command history and check.js keeps chips closed.
+  Q.cmdHistNav = false;
   Q.selIds = () => {
     const targets = Q.bar?.targets || [], space = Q.bar?.space || Q.space;
     const fixtures = Q.show?.fixtures || {}, groups = Q.show?.groups || {};
@@ -999,17 +1061,30 @@
         const line = inp.value;
         if (line.trim()) { hist.unshift(line); hist.length = Math.min(hist.length, 100); store.set('qlx.hist', JSON.stringify(hist)); }
         const scope = draft?.page === Q.page && draft?.space === Q.space ? draft : null;
-        hIdx = -1; inp.value = ''; draft = null;
+        hIdx = -1; Q.cmdHistNav = false; inp.value = ''; draft = null;
         await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
-      } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) { inp.value = hist[++hIdx]; draft = { revision: null }; } }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; draft = inp.value ? { revision: null } : null; }
-      else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+      } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        inp.value = ''; hIdx = -1; draft = null;
+        if (hIdx < hist.length - 1) {
+          inp.value = hist[++hIdx]; draft = { revision: null }; Q.cmdHistNav = true;
+          inp.dispatchEvent(new Event('input'));
+        }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        hIdx = Math.max(-1, hIdx - 1);
+        inp.value = hIdx < 0 ? '' : hist[hIdx];
+        draft = inp.value ? { revision: null } : null;
+        Q.cmdHistNav = hIdx >= 0;
+        inp.dispatchEvent(new Event('input'));
+      } else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+        e.preventDefault();
+        inp.value = ''; hIdx = -1; Q.cmdHistNav = false; draft = null;
         inp.dispatchEvent(new Event('input'));
         if (e.key === 'Backspace') Q.feedback('COMMAND DRAFT · CLEARED');
       }
     });
+    // Typing or deleting leaves history-browse mode so chips can return.
+    inp.addEventListener('beforeinput', () => { Q.cmdHistNav = false; hIdx = -1; });
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
     // The line is only what you type. Context sits above it, on the left: where it will land, which space,
@@ -1057,7 +1132,19 @@
       if (Q.space && sel.value !== Q.space) sel.value = Q.space;
       for (const opt of sel.options) opt.selected = opt.value === Q.space;
     }
+    paintSpacePending();
     showSelection();
+  }
+  const SPACE_TITLE = 'Home space for TAKE, RELEASE, SAFE and a new look. A channel number finds that fixture in any space.';
+  function paintSpacePending() {
+    const pending = !!(Q.space && Q.spaceCommitted && Q.space !== Q.spaceCommitted);
+    const name = (Q.spaceOf()?.name || Q.space || '').toUpperCase();
+    for (const [id, idleTitle] of [['cmdspace', SPACE_TITLE], ['phspace', 'Space']]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.classList.toggle('pending', pending);
+      el.title = pending ? `Home space changed to ${name} — run a command to clear` : idleTitle;
+    }
   }
   // SELECTED CH 101 THRU 501, beside the layer. Hidden while the line already starts with that text.
   function showSelection() {
@@ -1213,5 +1300,6 @@
   if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); Q.installPrompt = e; if (Q.page === 'about') Q.render(); });
   addEventListener('appinstalled', () => { Q.installPrompt = null; Q.installed = true; if (Q.page === 'about') Q.render(); });
+  Q.applyCmdChipStyle();
   connect();
 })();

@@ -270,7 +270,7 @@
       blackout.classList.toggle('danger', !!st.blackout);
       blackout.setAttribute('aria-pressed', String(!!st.blackout));
       blackout.title = st.blackout ? 'Clear blackout' : 'Confirm blackout for this space';
-      blackout.textContent = busy ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT';
+      blackout.textContent = busy ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT OFF' : 'BLACKOUT';
     }
 
     const clearManual = el.querySelector('.play-secondary .row .mini');
@@ -278,7 +278,7 @@
     const safeBtn = el.querySelector('.safebtn');
     if (safeBtn) {
       safeBtn.classList.toggle('on', !!st.safe);
-      safeBtn.textContent = st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS';
+      safeBtn.textContent = st.safe ? 'WORK LIGHTS OFF' : 'WORK LIGHTS';
     }
 
     updateChannelPreview(S);
@@ -381,7 +381,8 @@
           disabled: !st.fx?.length,
           title: st.fx?.length ? `Stop all ${st.fx.length} running FX now` : 'No FX running',
           'aria-label': st.fx?.length ? `Stop all ${st.fx.length} running FX` : 'Stop all FX (none running)',
-          onclick: () => send({ op: 'fx', fx: 'all', on: false }),
+          // cut: true — panel STOP is emergency (no OUT fade), same as STOP ALL FX!
+          onclick: () => send({ op: 'fx', fx: 'all', on: false, cut: true }),
         }, st.fx?.length ? `STOP ALL FX · ${st.fx.length}` : 'STOP ALL FX')) : null,
       gm:
       h('div', { class: 'gm' },
@@ -390,12 +391,15 @@
         h('b', { class: 'm' }, pct(st.gm ?? 100)),
         h('button', { class: 'mini blackout' + (st.blackout ? ' on danger' : ''), disabled: blackoutRequests.has(sid),
           title: st.blackout ? 'Clear blackout' : 'Confirm blackout for this space',
-          'aria-pressed': String(!!st.blackout), onclick: () => setBlackout(S, !st.blackout) },
-          blackoutRequests.has(sid) ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT ON' : 'BLACKOUT')),
+          'aria-pressed': String(!!st.blackout),
+          // Live state: paintBoard updates the label in place without rebuilding, so a closed-over st.blackout stays stale.
+          onclick: () => setBlackout(S, !Q.spaceState(sid).blackout) },
+          blackoutRequests.has(sid) ? 'BLACKOUT…' : st.blackout ? 'BLACKOUT OFF' : 'BLACKOUT')),
       foot:
       h('div', { class: 'row' },
         h('button', { class: 'mini', disabled: !st.manual, onclick: () => send({ op: 'clear', layer: 'manual' }) }, 'CLEAR MANUAL'),
-        S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.', onclick: () => send({ op: 'panic', on: !st.safe }) }, st.safe ? 'WORK LIGHTS ON' : 'WORK LIGHTS') : null),
+        S.hasSafe || st.safe ? h('button', { class: 'safebtn' + (st.safe ? ' on' : ''), title: 'SAFE: work lights over everything. Tap again to release.',
+          onclick: () => send({ op: 'panic', on: !Q.spaceState(sid).safe }) }, st.safe ? 'WORK LIGHTS OFF' : 'WORK LIGHTS') : null),
     };
     const cls = 'board' + (st.onAir ? ' air' : '') + (st.safe ? ' safe' : '') + (st.blackout ? ' blackout' : '');
     const section = h('section', {

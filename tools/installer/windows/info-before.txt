@@ -1,0 +1,19 @@
+QLX installs a local lighting-control application on this PC (the “engine box”).
+
+What gets installed
+- QLX.exe — the application window (native shell) when available, otherwise the
+  look-server binary that opens the panel in your browser
+- qlx-engine.exe — the look server (when the native shell is included)
+- Start Menu shortcut (and optional Desktop shortcut)
+
+Where your data lives (kept across upgrades)
+- Shows: %USERPROFILE%\QLX\shows
+- HTTPS certificates: %USERPROFILE%\QLX\tls
+- Unpacked app cache: %LOCALAPPDATA%\QLX
+
+Network
+- On first start Windows Firewall may ask to allow QLX. Choose Private networks
+  if tablets and other machines on your LAN need the panel (ports 8080 and 8443
+  by default, plus sACN / RossTalk / OSC as configured in ABOUT).
+
+Click Next to review the license and choose the install folder.

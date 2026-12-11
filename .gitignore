@@ -1,7 +1,10 @@
 node_modules/
 data/
 rust/target/
+desktop/src-tauri/target/
+desktop/node_modules/
 dist/
+dist-release-051/
 config/eos/*.report.md
 *.asc
 *.esf
