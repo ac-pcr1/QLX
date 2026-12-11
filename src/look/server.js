@@ -45,6 +45,7 @@ import { decodeOsc, oscRequest } from './osc.js';
 import { WsHub } from '../ws.js';
 import { SacnMonitor } from '../sacn-monitor.js';
 import { viewerPackDir, viewerPackInfo, VIEWER_PACK_FILES } from './viewer-pack.js';
+import { liveFixtures } from './live.js';
 import { boxTls, fileTls } from '../tls.js';
 import { TslOut, umdFor } from '../tsl.js';
 import { stationFile, stationDir, defaultStation } from '../stations.js';
@@ -350,13 +351,14 @@ export async function startLookServer(opts = {}) {
     // A colour palette's display colour: the first fixture in it that has one (for the PALETTES list).
     const presetColour = P => { if (P.palette !== 'color') return null; for (const v of Object.values(P.values || {})) { try { const c = swatch(v)[1]; if (c) return c; } catch {} } return null; };
     const pick = (o, f) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, f(v)]));
+    const live = liveFixtures(engine.doc);
     return {
       name: s.name, seq: showSeq, warnings, firstStart: firstStart(), strobe: s.output.strobe,
       spaces: Object.values(s.spaces).map(S => ({ id: S.id, name: S.name, universes: S.universes, sync: S.sync, fade: S.fade,
         manualOnTake: S.manualOnTake, tsl: S.tsl, fixtures: S.fixtures, homePalette: S.homePalette, hasSafe: S.safe.length > 0,
         ...(S.talentPositions ? { talentPositions: S.talentPositions } : {}) })),
       fixtures: pick(s.fixtures, F => ({ label: F.label, space: F.space, universe: F.universe, address: F.address, footprint: F.mode.footprint,
-        profile: F.profile, type: engine.doc?.profiles?.[F.profile]?.name || F.profile, params: [...F.params], ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
+        profile: F.profile, type: engine.doc?.profiles?.[F.profile]?.name || F.profile, params: [...F.params], ...(live.has(F.id) ? { live: true } : {}), ...(F.map ? { map: F.map } : {}), ...(Object.keys(F.trim).length ? { trim: F.trim } : {}),
         ranges: Object.fromEntries([...F.params].flatMap(p => {
           const slots = F.mode.slots.filter(slot => slot.param === p && slot.fixed == null);
           const ranges = slots.map(slot => [slot.min, slot.max]);

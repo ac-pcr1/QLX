@@ -139,12 +139,22 @@
     if (!info?.ok || !info.pack?.fixtures) return Q.toast('NO VIEWER PACK ON THIS SERVER', true);
     const rig = await Q.call('GET', '/viewer/pack/rig.json').catch(() => null);
     const inSpace = new Set(S.fixtures);
+    const isPos = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
     const points = Object.entries(rig?.fixtures || {})
-      .filter(([id, f]) => inSpace.has(id) && Array.isArray(f?.pos) && f.pos.length === 3 && f.pos.every(Number.isFinite))
+      .filter(([id, f]) => inSpace.has(id) && isPos(f?.pos))
       .map(([id, f]) => [id, f.pos]);
+    // Dimmers sit at their circuit's box, found by DMX address. Only the ones that carry levels: the rest just
+    // hold the show's preheat and would bury the plan.
+    const byAddress = rig?.dimmers?.at || {}, dimUniverse = rig?.dimmers?.universe;
+    const named = new Set(points.map(([id]) => id));
+    const dimmerPoints = S.fixtures.map(id => [id, Q.show.fixtures[id]])
+      .filter(([id, F]) => !named.has(id) && F?.live && F.universe === dimUniverse && isPos(byAddress[F.address]?.pos))
+      .map(([id, F]) => [id, byAddress[F.address].pos]);
+    points.push(...dimmerPoints);
     if (!points.length) return Q.toast(`VIEWER PACK ${up(info.pack.name)} HAS NO FIXTURES IN ${up(S.name)}`, true);
     const already = points.filter(([id]) => Q.show.fixtures[id].map).length;
-    const pick = await Q.choose(`PLACE ${points.length} OF ${S.fixtures.length} FIXTURES WHERE VIEWER PACK ${up(info.pack.name)} HANGS THEM?${already ? ` ${already} ALREADY ON THE PLAN MOVE.` : ''}`,
+    const dimNote = dimmerPoints.length ? ` (${dimmerPoints.length} DIMMERS THAT CARRY LEVELS, AT THEIR CIRCUIT BOXES)` : '';
+    const pick = await Q.choose(`PLACE ${points.length} OF ${S.fixtures.length} FIXTURES WHERE VIEWER PACK ${up(info.pack.name)} HANGS THEM${dimNote}?${already ? ` ${already} ALREADY ON THE PLAN MOVE.` : ''}`,
       [{ id: 'cancel', label: 'CANCEL' }, { id: 'place', label: 'PLACE', cls: 'on' }]);
     if (pick === 'place') await place(planFromRig(points, rig.camera), `PLACED ${points.length} FROM THE VIEWER`);
   }

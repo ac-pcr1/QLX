@@ -14,6 +14,7 @@ pub mod resolve;
 pub mod output;
 pub mod engine;
 pub mod edit;
+pub mod live;
 pub mod server;
 
 pub use params::*;

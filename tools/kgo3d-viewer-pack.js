@@ -3,12 +3,13 @@
 // (fixture positions and aims from the Eos plot), keyed by Eos channel, which is the QLX fixture id in a show
 // imported from Eos (tools/eos-to-qlx.js).
 //
-//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=%USERPROFILE%\QLX\viewer]
+//   node tools/kgo3d-viewer-pack.js --kgo3d=<KGO 3D checkout> [--out=%USERPROFILE%\QLX\viewer] [--cd80=stations/<id>/cd80-dimmers.json]
 //
 // Reads, in the KGO 3D checkout:
 //   src/studios/kgo-studios-model.glb                       copied to <out>/model.glb
 //   src/studios/kgo-studios-labels.json                     the Studio 1 label (plan origin of the rig)
 //   src/900-front/kgo-900front-studio1-fixtures.json        113 fixtures: plan x, y (ft), trim, aim, type, label
+//   src/900-front/kgo-900front-studio1-grid.json            circuit boxes, for the dimmers in the --cd80 schedule
 // The placement is the KGO 3D studios viewer's own (src/studios/build/viewer_app.js): model x = plan x - CX,
 // model z = -(plan y - CY), heads 1 ft under the 14.9 ft pipe (1.1 ft for soft panels), aimed 8 ft along the plot
 // aim at 5.2 ft, or, where the plot has no aim, at the area its channel block serves (see areaTargets).
@@ -33,7 +34,20 @@ function areaTargets(rows) {
 }
 const r2 = n => Math.round(n * 100) / 100;
 
-export function rigFromKgo3d({ labels, fixtures }) {
+// Studio 1 dimmers (the --cd80 schedule, stations/<id>/cd80-dimmers.json: dimmer number = DMX address on the studio universe -> load
+// circuit), each at its circuit's box on the grid drawing (src/900-front/kgo-900front-studio1-grid.json), keyed by
+// address. STAGE places the dimmers that carry levels from this; circuits the drawing doesn't place are left out.
+export function dimmersAt({ grid, cd80, CX, CY }) {
+  const box = new Map((grid?.circuits || []).filter(c => c.pos !== 'unplaced' && Number.isFinite(c.x) && Number.isFinite(c.y)).map(c => [c.n, c]));
+  const at = {};
+  for (const d of cd80?.dimmers || []) {
+    const c = box.get(d.circuit);
+    if (c) at[d.dimmer] = { pos: [c.x - CX, PIPE - 1.0, -(c.y - CY)].map(r2), circuit: d.circuit, ...(c.pipe ? { pipe: c.pipe } : c.wall ? { wall: c.wall } : {}) };
+  }
+  return at;
+}
+
+export function rigFromKgo3d({ labels, fixtures, grid = null, cd80 = null }) {
   const L1 = (labels.labels || []).find(l => l.name === 'Studio 1');
   if (!L1) throw new Error('kgo-studios-labels.json has no "Studio 1" label');
   const CX = L1.x - L1.px, CY = L1.y + L1.pz;
@@ -65,7 +79,8 @@ export function rigFromKgo3d({ labels, fixtures }) {
     layers: { WALLS: ['F1_walls', 'F1_studio_walls', 'F1_glazing', 'F1_door', 'Columns'], GRID: ['Studio1_'] },
     xray: ['F1_walls', 'F1_studio_walls', 'F1_glazing', 'F1_door', 'Columns', 'Studio1_', 'SET_walls', 'SET_header', 'SET_columns', 'SET_curve', 'SET_wx_wall',
       'SET_led', 'SET_louvre', 'SET_portrait', 'SET_beach_wood', 'SET_monitors', 'SET_cameras', 'SET_jib_'],
-    ...(clip ? { clip } : {}), fixtures: out }, skipped };
+    ...(clip ? { clip } : {}), fixtures: out,
+    ...(grid && cd80 ? { dimmers: { universe: cd80.universe ?? 1, at: dimmersAt({ grid, cd80, CX, CY }) } } : {}) }, skipped };
 }
 
 function main(argv) {
@@ -74,11 +89,17 @@ function main(argv) {
   const k = path.resolve(a.kgo3d), out = path.resolve(a.out && a.out !== true ? a.out : path.join(os.homedir(), 'QLX', 'viewer'));
   const glb = [path.join(k, 'src/studios/kgo-studios-model.glb'), path.join(k, 'studios/kgo-studios-model.glb')].find(f => fs.existsSync(f));
   const read = f => JSON.parse(fs.readFileSync(path.join(k, f), 'utf8'));
-  const { rig, skipped } = rigFromKgo3d({ labels: read('src/studios/kgo-studios-labels.json'), fixtures: read('src/900-front/kgo-900front-studio1-fixtures.json') });
+  const gridFile = path.join(k, 'src/900-front/kgo-900front-studio1-grid.json');
+  const cd80File = a.cd80 && a.cd80 !== true ? path.resolve(a.cd80) : null;
+  if (cd80File && !fs.existsSync(cd80File)) { console.error(`no dimmer schedule at ${cd80File}`); process.exit(2); }
+  const grid = fs.existsSync(gridFile) ? JSON.parse(fs.readFileSync(gridFile, 'utf8')) : null;
+  const cd80 = cd80File ? JSON.parse(fs.readFileSync(cd80File, 'utf8')) : null;
+  const { rig, skipped } = rigFromKgo3d({ labels: read('src/studios/kgo-studios-labels.json'), fixtures: read('src/900-front/kgo-900front-studio1-fixtures.json'), grid, cd80 });
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'rig.json'), JSON.stringify(rig, null, 1));
   if (glb) fs.copyFileSync(glb, path.join(out, 'model.glb'));
-  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
+  const dimmerNote = rig.dimmers ? `, ${Object.keys(rig.dimmers.at).length} dimmers at their circuit boxes (universe ${rig.dimmers.universe})` : `, no dimmers (${!cd80 ? 'pass --cd80=<dimmer schedule>' : 'no Studio 1 grid in the checkout'})`;
+  console.log(`${out}\n  rig.json  ${Object.keys(rig.fixtures).length} fixtures${skipped.length ? `, ${skipped.length} without a position (${skipped.join(', ')})` : ''}${dimmerNote}\n  model.glb ${glb ? `${(fs.statSync(glb).size / 1e6).toFixed(1)} MB` : 'NOT FOUND (rig only)'}`);
   console.log(`Run the server with --viewer-pack="${out}" (or leave it at ~/QLX/viewer), then open /viewer.`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

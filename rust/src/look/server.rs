@@ -398,7 +398,10 @@ fn now_ms() -> f64 {
 fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>) -> Value {
     let eng = engine.lock().unwrap();
     let seq = *show_seq.lock().unwrap();
-    let profile_names = doc.lock().unwrap().get("profiles").cloned().unwrap_or(Value::Null);
+    let (profile_names, live) = {
+        let d = doc.lock().unwrap();
+        (d.get("profiles").cloned().unwrap_or(Value::Null), super::live::live_fixtures(&d))
+    };
     let fixtures: Map<String, Value> = eng
         .show
         .fixtures
@@ -416,6 +419,9 @@ fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: 
                 "type": profile_names.get(&F.profile).and_then(|p| p.get("name")).and_then(|v| v.as_str()).unwrap_or(&F.profile),
                 "params": params,
             });
+            if live.contains(id) {
+                o.as_object_mut().unwrap().insert("live".into(), Value::Bool(true));
+            }
             if let Some((x, y)) = F.map {
                 o.as_object_mut().unwrap().insert("map".into(), json!({ "x": x, "y": y }));
             }
