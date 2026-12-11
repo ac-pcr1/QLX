@@ -504,6 +504,12 @@
   }
 
   Q.addPage('library', {
+    // A command line that opens a look, overlay or effect (LOOK 5) opens it here too.
+    onOpen({ kind, id }) { if (!KIND[kind]) return; tab = kind; open = id; Q.store.set('qlx.lib.tab', kind); },
+    // The open look or overlay in this space, which DELETE CHANNEL edits (effects have no channels).
+    channelTarget() {
+      return tab !== 'fx' && open && Q.show?.[KIND[tab][0]][open]?.space === Q.spaceOf()?.id ? open : null;
+    },
     // Delete key: the open look, overlay or effect (asks first).
     async del() {
       const [sect, word] = KIND[tab];

@@ -7,6 +7,8 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- EDIT > PLAYBACK: reloading the panel on that page no longer leaves it stuck at CONNECTING…, and a command line
+  that opens a look (LOOK 5) opens it in the editor again. The shared channel grid had dropped two page hooks.
 - STAGE GROUPS / TYPES: section boxes keep their size as levels change, so the layout no longer jumps when a
   summary goes from ALL OUT to 12 LIT · AVG 100%.
 - Command line: the simple bar is the default again. The SEL / RECENT / DOES / NEXT panel on wide screens is opt-in:
