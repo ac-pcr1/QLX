@@ -74,6 +74,7 @@ function wire() {
     fillAc();
   };
   const ac = $('#cmdac');
+  let acIndex = -1;
   const suggestions = line => {
     const q = String(line || '').trim().toUpperCase();
     const page = Q.hints?.(line) || [];
@@ -93,19 +94,38 @@ function wire() {
     }
     return out;
   };
+  const acButtons = () => ac ? [...ac.querySelectorAll('button')] : [];
+  const paintAcSel = () => {
+    const buttons = acButtons();
+    buttons.forEach((b, i) => b.setAttribute('aria-selected', String(i === acIndex)));
+    buttons[acIndex]?.scrollIntoView?.({ block: 'nearest' });
+  };
+  const acceptAc = i => {
+    const buttons = acButtons();
+    const pick = buttons[i] ?? buttons[0];
+    if (!pick || ac?.hidden) return false;
+    inp.value = pick.textContent;
+    acIndex = -1;
+    inp.dispatchEvent(new Event('input'));
+    inp.focus();
+    return true;
+  };
   const fillAc = () => {
     if (!ac) return;
     const items = document.activeElement === inp ? suggestions(inp.value) : [];
     ac.hidden = !items.length;
-    ac.replaceChildren(...items.map(s => h('button', { type: 'button', onmousedown: e => {
-      e.preventDefault(); inp.value = s; inp.dispatchEvent(new Event('input')); inp.focus();
-    } }, s)));
+    acIndex = items.length ? Math.min(Math.max(acIndex, 0), items.length - 1) : -1;
+    if (!items.length) acIndex = -1;
+    ac.replaceChildren(...items.map((s, i) => h('button', {
+      type: 'button', 'aria-selected': String(i === acIndex),
+      onmousedown: e => { e.preventDefault(); acceptAc(i); },
+    }, s)));
   };
-  inp.addEventListener('focus', fillAc);
-  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; });
-  inp.addEventListener('input', paint);
+  inp.addEventListener('focus', () => { acIndex = 0; fillAc(); });
+  inp.addEventListener('blur', () => { if (ac) ac.hidden = true; acIndex = -1; });
+  inp.addEventListener('input', () => { acIndex = 0; paint(); });
   inp.addEventListener('scroll', () => { mark.scrollLeft = inp.scrollLeft; });
-  // Runs before app.js's Enter handler (capture): a wrong or unfinished line doesn't send.
+  // Runs before app.js (capture): chips, help, and blocked Enter.
   inp.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
     if (e.key === '?') {
@@ -113,6 +133,20 @@ function wire() {
       const words = inp.value.trim().split(/\s+/).filter(Boolean);
       const known = w => { const u = w.toUpperCase(), m = ALIAS[u] || u; return findTopic(m) ? m : (findTopic(u) ? u : null); };
       openHelp(words.map(known).find(Boolean) || '');
+      return;
+    }
+    const chipsOpen = ac && !ac.hidden && acButtons().length;
+    if (chipsOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const n = acButtons().length;
+      acIndex = e.key === 'ArrowDown' ? (acIndex + 1) % n : (acIndex <= 0 ? n - 1 : acIndex - 1);
+      paintAcSel();
+      return;
+    }
+    // Plain Tab accepts the highlighted (or first) chip when the list is open; Shift+Tab stays previous-field.
+    if (chipsOpen && e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      acceptAc(acIndex < 0 ? 0 : acIndex);
       return;
     }
     if (e.key !== 'Enter') return;
@@ -127,7 +161,7 @@ function wire() {
     if (r.state === 'ok' && r.help != null) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(r.topic || ''); inp.value = ''; paint(); }
   }, true);
   // After app.js clears or recalls the line.
-  inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) paint(); });
+  inp.addEventListener('keyup', e => { if (e.key === 'Enter' && held) { held = false; return; } if (['Enter', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace'].includes(e.key)) paint(); });
   paint();
 }
 new MutationObserver(wire).observe(document.body, { childList: true });

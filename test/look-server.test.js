@@ -240,10 +240,19 @@ test('PROGRAMMER channel tiles distinguish selection from layer ownership and li
 
 test('command line: one faint example per page, no running suggestions while typing', async () => {
   const app = (await get('/look/app.js')).body, check = (await get('/look/check.js')).body, css = (await get('/look/look.css')).body;
+  const help = (await get('/qlx-src/cli/help.js')).body;
   assert.match(app, /groups: 'GROUP n · RECORD GROUP n'/);
   assert.match(app, /placeholder: Q\.pageHint\(\)/);
   assert.match(check, /hint\.textContent = r\.state === 'error' \? r\.message : '';/, 'only a wrong line shows a message while typing');
   assert.match(css, /#cmdline::placeholder\{[^}]*opacity:\.22/);
+  assert.match(app, /Q\.nameHints = line =>/, 'show-name completions');
+  assert.match(app, /last === 'CP'[\s\S]*?presetNames\('color'\)/);
+  assert.match(app, /last === 'TALENT'/);
+  assert.match(app, /e\.key === 'Backspace' && e\.shiftKey/, 'Shift+Backspace clears the line');
+  assert.match(check, /chipsOpen && e\.key === 'Tab'/, 'Tab accepts a chip when the list is open');
+  assert.match(check, /ArrowDown|ArrowUp/);
+  assert.match(help, /Shift\+Backspace/);
+  assert.match(css, /#cmdac button\[aria-selected=true\]/);
 });
 
 test('PALETTES: colour-coded by kind, tap a row to apply, row actions in the toolbar', async () => {

@@ -75,7 +75,7 @@
     if (!q) return page;
     return page.filter(s => s.toUpperCase().startsWith(q));
   };
-  // Name/look completions for the command bar: finish TAKE LOOK da → TAKE LOOK DAY, SPACE gre → SPACE GREENSCREEN.
+  // Name completions for the command bar: TAKE LOOK da → TAKE LOOK DAY, CP wa → CP warm-key, TALENT desk …
   Q.nameHints = line => {
     const show = Q.show; if (!show) return [];
     const raw = String(line || '');
@@ -91,6 +91,18 @@
       .filter(([, o]) => !sp || o.space === sp)
       .map(([, o]) => o.name || o.id)
       .filter(Boolean);
+    const presetNames = kind => Object.entries(show.presets || {})
+      .filter(([, P]) => !kind || P.palette === kind)
+      .map(([, P]) => P.name || String(P.number ?? ''))
+      .filter(Boolean);
+    const talentNames = () => Object.entries(show.talent || {})
+      .filter(([id, P]) => !id.startsWith('_') && !P.archived)
+      .flatMap(([, P]) => [P.name, P.short].filter(Boolean));
+    const triggerKeys = () => {
+      const t = show.triggers || {};
+      return [...Object.keys(t.rosstalk || {}), ...Object.keys(t.gpi || {}).map(k => `GPI ${k}`),
+        ...Object.keys(t.closures || {}).map(k => `CLOSURE ${k}`)];
+    };
     const head = prefix.trimEnd().toUpperCase();
     const last = head.split(/\s+/).filter(Boolean).at(-1) || '';
     const fillAfter = list => {
@@ -105,13 +117,41 @@
     else if (last === 'FX') fillAfter(names(show.fx, space));
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
+    else if (last === 'CP') fillAfter(presetNames('color'));
+    else if (last === 'IP') fillAfter(presetNames('intensity'));
+    else if (last === 'PR' || last === 'PRESET') fillAfter(presetNames('all'));
+    else if (last === 'PALETTE') fillAfter(presetNames());
+    else if (last === 'TALENT') {
+      const pos = show.spaces.find(S => S.id === space)?.talentPositions || {};
+      const desks = Object.entries(pos).map(([id, p]) => p?.name || id).filter(Boolean);
+      fillAfter(desks.length ? desks : talentNames());
+    }
+    else if (head.split(/\s+/).filter(Boolean).at(-2) === 'TALENT') {
+      // TALENT <desk> <person|NONE>
+      fillAfter([...talentNames(), 'NONE']);
+    }
+    else if (last === 'TRIGGER' || last === 'ROSSTALK') fillAfter(triggerKeys());
     else if (/^(RECORD|LABEL|COPY|MOVE|DELETE)\s+LOOK$/i.test(head)) fillAfter(names(show.looks, space));
+    else if (/^(RECORD|LABEL|COPY|MOVE|DELETE)\s+(CP|IP|PR|PRESET|PALETTE)$/i.test(head)) {
+      const kind = last === 'CP' ? 'color' : last === 'IP' ? 'intensity' : last === 'PR' || last === 'PRESET' ? 'all' : null;
+      fillAfter(kind ? presetNames(kind) : presetNames());
+    }
     else if (!head && up) {
-      // Bare look name on RUN: offer matching looks in the home space.
+      // Bare look / palette / talent name: offer the matching typed forms.
       for (const name of names(show.looks, space)) {
         if (!String(name).toUpperCase().startsWith(up)) continue;
         push(`TAKE LOOK ${name}`);
         if (out.length >= 8) break;
+      }
+      for (const name of presetNames('color')) {
+        if (out.length >= 8) break;
+        if (!String(name).toUpperCase().startsWith(up)) continue;
+        push(`CP ${name}`);
+      }
+      for (const name of talentNames()) {
+        if (out.length >= 8) break;
+        if (!String(name).toUpperCase().startsWith(up)) continue;
+        push(`TALENT ${name}`);
       }
     }
     return out;
@@ -951,7 +991,12 @@
         await Q.line(line, { expectedOpen: scope?.revision ?? null, expectedShow: scope?.seq });
       } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx < hist.length - 1) { inp.value = hist[++hIdx]; draft = { revision: null }; } }
       else if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(-1, hIdx - 1); inp.value = hIdx < 0 ? '' : hist[hIdx]; draft = inp.value ? { revision: null } : null; }
-      else if (e.key === 'Escape') { inp.value = ''; hIdx = -1; draft = null; }
+      else if (e.key === 'Escape' || (e.key === 'Backspace' && e.shiftKey)) {
+        e.preventDefault();
+        inp.value = ''; hIdx = -1; draft = null;
+        inp.dispatchEvent(new Event('input'));
+        if (e.key === 'Backspace') Q.feedback('COMMAND DRAFT · CLEARED');
+      }
     });
     inp.addEventListener('input', trackDraft);
     inp.addEventListener('keyup', () => showSelection());
