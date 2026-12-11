@@ -175,6 +175,16 @@
         if (out.length >= cap()) break;
       }
     }
+    else if (last === 'FIX') {
+      // The id goes on the line (FIX win-1): labels like "Key 700x" are not one token.
+      const fixtures = Object.entries(show.fixtures || {});
+      const local = fixtures.filter(([, F]) => F.space === space);
+      for (const [id, F] of local.length ? local : fixtures) {
+        if (up && !id.toUpperCase().startsWith(up) && !nameMatch(F.label || '')) continue;
+        push(`${prefix}${id}`, F.label && F.label !== id ? `${id} · ${F.label}` : id);
+        if (out.length >= cap()) break;
+      }
+    }
     else if (last === 'GROUP') fillAfter(names(show.groups));
     else if (last === 'SPACE') fillAfter(show.spaces.map(S => S.name || S.id));
     else if (last === 'CP') fillAfter(presetNames('color'));

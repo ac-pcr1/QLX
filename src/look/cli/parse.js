@@ -136,6 +136,14 @@ const findGroup = (show, ref) => findIn(show.groups, ref, { byNumber: () => true
 const findFixture = (show, ref) => findIn(show.fixtures, ref, { extra: F => F.label });
 // THRU THRU (Eos, also TT): from the channel given through the highest channel number recorded in the show.
 const maxChannel = show => Object.keys(show.fixtures || {}).reduce((m, id) => (/^\d+$/.test(id) && +id > m ? +id : m), 0);
+// A fixture without a channel number shows its patch address as its number, so a typed number that no fixture has
+// as its id means the fixture at that address: the home space first, then the whole show.
+const addressed = (show, space, keep) => {
+  const all = Object.values(show.fixtures || {}).filter(F => !/^\d+$/.test(F.id) && Number.isFinite(F.address) && keep(F.address));
+  const local = all.filter(F => F.space === space);
+  return local.length ? local : all;
+};
+const maxAddress = (show, space) => addressed(show, space, () => true).reduce((m, F) => Math.max(m, F.address), 0);
 const findPalette = (show, kind, n) => Object.values(show.presets).find(P => P.number === n && (P.palette ?? 'all') === kind)?.id ?? null;
 const PAL_KIND = { CP: 'color', IP: 'intensity', PR: 'all' };
 
@@ -590,7 +598,19 @@ export function parse(line, ctx, show) {
     };
     const chItem = (a, b) => {
       if (!/^\d+$/.test(a)) fail(`BAD CH ${a.toUpperCase()}`);
-      if (b != null) { if (!/^\d+$/.test(b)) fail(`BAD CH ${b.toUpperCase()}`); return `range:${+a}-${+b}`; }
+      if (b != null) {
+        if (!/^\d+$/.test(b)) fail(`BAD CH ${b.toUpperCase()}`);
+        const lo = Math.min(+a, +b), hi = Math.max(+a, +b);
+        const numbered = Object.keys(show.fixtures).some(id => /^\d+$/.test(id) && +id >= lo && +id <= hi);
+        const byAddress = numbered ? [] : addressed(show, space, n => n >= lo && n <= hi);
+        if (byAddress.length) return byAddress.sort((x, y) => x.address - y.address).map(F => `fix:${F.id}`);
+        return `range:${+a}-${+b}`;
+      }
+      if (!Object.hasOwn(show.fixtures, String(+a))) {
+        const byAddress = addressed(show, space, n => n === +a);
+        if (byAddress.length > 1) fail(`AMBIGUOUS CH ${+a} · USE FIX NAME OR U/A`);
+        if (byAddress.length) return `fix:${byAddress[0].id}`;
+      }
       return `fix:${+a}`;
     };
     const numberItem = n => {
@@ -599,7 +619,7 @@ export function parse(line, ctx, show) {
         next();
         if (pw() === 'THRU') {
           next();
-          const hi = maxChannel(show);
+          const hi = maxChannel(show) || maxAddress(show, space);
           if (!hi) fail('NO CHANNELS');
           return chItem(n, String(hi));
         }
@@ -630,7 +650,7 @@ export function parse(line, ctx, show) {
       } else if (RANGE.test(t)) { next(); const r = t.match(RANGE); item = chItem(r[1], r[2]); }
       else if (ADDR.test(t)) { next(); const r = t.match(ADDR); item = `addr:${+r[1]}/${+r[2]}`; }
       else { next(); item = numberItem(t); }
-      items.push(sign + item);
+      for (const one of [item].flat()) items.push(sign + one);
       sign = '';
     }
     let selection;

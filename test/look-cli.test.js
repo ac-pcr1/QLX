@@ -73,6 +73,28 @@ test('DELETE CHANNEL requires an open edit target in the current space; explicit
   assert.ok(parse('DELETE CHANNEL key-l', ctx, ambiguous.show).ok);
 });
 
+test('a number with no fixture of that id selects the fixture at that address, home space first', () => {
+  const ctx = ctxOf({});
+  const sel = (line, c = ctx, s = show) => { const p = parse(line, c, s); assert.equal(p.ok, true, `${line}: ${p.message}`); return p.selection; };
+  assert.deepEqual(sel('1'), ['fix:key-l']);
+  assert.deepEqual(sel('CH 7'), ['fix:fill']);
+  assert.deepEqual(sel('FIX 7'), ['fix:fill']);
+  assert.deepEqual(sel('1', { ...ctx, space: 'flash1' }), ['fix:flash1-key']);
+  assert.deepEqual(sel('1 THRU 9'), ['fix:key-l', 'fix:key-r', 'fix:fill', 'fix:back-l']);
+  assert.deepEqual(sel('9 THRU 1'), ['fix:key-l', 'fix:key-r', 'fix:fill', 'fix:back-l']);
+  assert.deepEqual(sel('21 THRU THRU'), ['fix:bg-1', 'fix:bg-2', 'fix:bg-3', 'fix:work']);
+  assert.deepEqual(sel('1 + 4 - 4'), ['fix:key-l', 'fix:key-r', '-fix:key-r']);
+  assert.deepEqual(parse('1 AT 50', ctx, show).commands, parse('FIX key-l AT 50', ctx, show).commands);
+  assert.equal(parse('CH 999', ctx, show).message, 'NO CH 999');
+  assert.equal(parse('500 THRU 600', ctx, show).message, 'NO CH 500 THRU 600');
+  const raw = structuredClone(loaded.doc);
+  raw.spaces.interview.universes['7'] = { priority: 100 };
+  raw.fixtures['other-key'] = { ...raw.fixtures['key-l'], universe: 7 };
+  const ambiguous = loadShow(raw).show;
+  assert.equal(parse('1', ctx, ambiguous).message, 'AMBIGUOUS CH 1 · USE FIX NAME OR U/A');
+  assert.deepEqual(sel('1 THRU 1', ctx, ambiguous), ['fix:key-l', 'fix:other-key']);
+});
+
 test('fuzz: random token strings never throw; a failure always names what was wrong', () => {
   const vocab = ['CH', 'GROUP', 'FIX', 'keys', 'bg', 'key-l', 'THRU', '+', '-', '@', 'AT', 'FULL', 'OUT', '50', '+10', '-5', '101', '6/21', '3/5',
     'CCT', '4300', 'HUE', 'CP', '5', 'PALETTE', 'key-day', 'RECORD', 'UPDATE', 'LOOK', 'day', 'OVERLAY', 'goal', 'TAKE', 'RELEASE', 'SAFE', 'GM',
