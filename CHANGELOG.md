@@ -3,8 +3,9 @@
 Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A release is a tag `vX.Y.Z`. See docs/RELEASES.md.
 
 ## Unreleased
-- Windows Setup.exe installer (Inno): license, install folder, Start Menu / optional Desktop / optional start at sign-in. Wraps the SEA binary (`tools/installer/windows/`).
-- Desktop shell scaffold (`desktop/`): Tauri path B for a native window around the local engine (not shipping yet).
+- Windows Setup.exe ships a native desktop shell (`QLX.exe`, Tauri/WebView2) plus `qlx-engine.exe`. Setup launches the shell; the shell starts the engine and opens the panel in-app (no browser).
+- Mac release builds also produce a `QLX-*.app.zip` (Tauri/WKWebView) with `qlx-engine` inside the app bundle.
+- Desktop shell lives under `desktop/`; Inno wiring in `tools/installer/windows/`.
 
 ## 0.5.1 (2026-12-10)
 - Single-file look-server downloads for Windows x64, Mac arm64, Mac x64 and Linux x64 (GitHub Release zips). Phones and tablets keep using the panel in the browser (Add to Home Screen / install as a web app).

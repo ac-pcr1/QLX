@@ -51,11 +51,42 @@ jobs:
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then 7z a "${b%.exe}.zip" "$b" > /dev/null; else zip -q "$b.zip" "$b"; fi
           ls -la
-      - name: Windows Setup.exe (Inno)
+      - name: Rust toolchain (desktop shell)
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        uses: dtolnay/rust-toolchain@stable
+      - name: Desktop shell (Tauri)
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        run: |
+          cd desktop
+          npm ci
+          mkdir -p src-tauri/target/release
+          sea=$(ls ../dist/qlx-*)
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$sea" src-tauri/target/release/qlx-engine.exe
+            npm run tauri -- build --no-bundle
+            test -f src-tauri/target/release/QLX.exe
+          else
+            cp "$sea" src-tauri/target/release/qlx-engine
+            chmod +x src-tauri/target/release/qlx-engine
+            npm run tauri -- build --bundles app
+            test -d src-tauri/target/release/bundle/macos/QLX.app
+          fi
+      - name: Windows Setup.exe (Inno + shell)
         if: runner.os == 'Windows'
         run: |
           choco install innosetup -y --no-progress
-          node tools/installer/windows/build.mjs
+          node tools/installer/windows/build.mjs --shell=desktop/src-tauri/target/release/QLX.exe
+          ls -la dist/
+      - name: Mac app zip
+        if: runner.os == 'macOS'
+        run: |
+          app=desktop/src-tauri/target/release/bundle/macos/QLX.app
+          test -d "$app"
+          cp dist/qlx-* "$app/Contents/MacOS/qlx-engine"
+          chmod +x "$app/Contents/MacOS/qlx-engine"
+          ver=$(node -p "require('./package.json').version")
+          out="dist/QLX-${ver}-${{ matrix.name }}.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$out"
           ls -la dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -63,6 +94,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*-setup.exe
+            dist/*.app.zip
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

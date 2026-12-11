@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Build the Windows Setup.exe that wraps a QLX SEA binary.
+// Build the Windows Setup.exe that wraps a QLX SEA binary (+ optional Tauri shell).
 //   node tools/installer/windows/build.mjs
 //   node tools/installer/windows/build.mjs --exe=dist/qlx-0.5.1-windows-x64.exe
+//   node tools/installer/windows/build.mjs --shell=desktop/src-tauri/target/release/QLX.exe
 // Needs Inno Setup 6 (ISCC). On CI, install with choco install innosetup -y.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +30,14 @@ if (!fs.existsSync(exe)) {
   process.exit(2);
 }
 
+const shellArg = arg('shell', '');
+const shellCandidates = [
+  shellArg && path.resolve(ROOT, shellArg),
+  path.join(ROOT, 'desktop', 'src-tauri', 'target', 'release', 'QLX.exe'),
+  path.join(ROOT, 'desktop', 'src-tauri', 'target', 'release', 'qlx-desktop.exe'),
+].filter(Boolean);
+const shell = shellCandidates.find(p => fs.existsSync(p)) || null;
+
 const isccCandidates = [
   process.env.ISCC,
   path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Inno Setup 6', 'ISCC.exe'),
@@ -55,9 +64,12 @@ const defines = [
   `/DQlxVersion=${version}`,
   `/DQlxSourceExe=${exe}`,
   `/DQlxOutDir=${dist}`,
+  `/DQlxHasShell=${shell ? '1' : '0'}`,
+  `/DQlxShellExe=${shell || 'UNUSED'}`,
 ];
 console.log(`Inno: ${iscc}`);
-console.log(`Source: ${exe}`);
+console.log(`Engine: ${exe}`);
+console.log(`Shell: ${shell || '(none — SEA-only Setup)'}`);
 execFileSync(iscc, [...defines, iss], { stdio: 'inherit', cwd: HERE });
 const out = path.join(dist, `QLX-${version}-windows-x64-setup.exe`);
 if (!fs.existsSync(out)) {

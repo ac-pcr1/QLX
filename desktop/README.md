@@ -1,28 +1,34 @@
-# QLX desktop shell (path B)
+# QLX desktop shell
 
-Native window around the local look server so end users interact with QLX as an
-application, not “open Chrome to localhost.”
+Native window around the local look server so end users get an **application**, not “Chrome on localhost.”
 
-Status: scaffold. The Windows Inno installer (path A under `tools/installer/windows/`)
-ships first; this shell is next and can land in parallel.
+Uses **Tauri 2** (WKWebView on Mac, WebView2 on Windows) — lighter than Electron, native webviews.
 
-## Intent
+## What it does
 
-- Start (or attach to) the local QLX engine
-- Show the panel in an embedded webview
-- Keep shows / TLS paths identical to the SEA app (`~/QLX/shows`, etc.)
-- Later: same installer can ship the shell as the main `QLX.exe` with the engine as a sidecar
+1. Starts the SEA look-server binary (`qlx-engine` next to the app, or `QLX_ENGINE`)
+2. Waits until `http://127.0.0.1:8080/api/look` answers
+3. Shows the panel **inside this window**
+4. On quit, stops the engine it started
 
-## Stack
+If an engine is already running on the port, the shell attaches without spawning another.
 
-Tauri 2 + a tiny webview that loads `http://127.0.0.1:<port>/` after the engine is up.
-Engine binary = existing SEA (`tools/sea/build.mjs`) as a sidecar, or `node src/look/server.js` in development.
-
-## Dev (once scaffolded)
+## Dev
 
 ```sh
+# from repo root — need a SEA binary for the shell to spawn
+node tools/sea/build.mjs
+copy dist\qlx-*-windows-x64.exe desktop\src-tauri\target\debug\qlx-engine.exe   # after first build, or set QLX_ENGINE
+
 cd desktop
 npm install
+npm run tauri dev
+```
+
+Or point at an existing binary:
+
+```bat
+set QLX_ENGINE=C:\path\to\qlx-0.5.1-windows-x64.exe
 npm run tauri dev
 ```
 
@@ -33,5 +39,13 @@ cd desktop
 npm run tauri build
 ```
 
-Produces a platform installer/bundle from Tauri; Windows can still use Inno for the
-outer “choose folder + TOS” experience if we keep path A as the outer wrapper.
+Artifacts under `desktop/src-tauri/target/release/bundle/` (NSIS/MSI on Windows, `.app` / DMG on Mac).
+
+## Windows Setup.exe (Inno)
+
+`tools/installer/windows/` can install:
+
+- `QLX.exe` — this shell  
+- `qlx-engine.exe` — SEA look server  
+
+Shortcuts launch `QLX.exe` (shell starts the engine and opens the window).

@@ -10,14 +10,28 @@ opens over HTTPS and installs as an app.
 Each release may include `QLX-<version>-windows-x64-setup.exe` (Inno Setup). Run it to:
 
 - Accept the license
-- Choose the install folder (default `Program Files\QLX`)
+- Choose the install folder (default `%LOCALAPPDATA%\Programs\QLX`)
+- Install `QLX.exe` (native desktop shell) and `qlx-engine.exe` (look server)
 - Get a Start Menu shortcut (optional Desktop shortcut; optional start at sign-in)
-- Launch QLX when setup finishes
+- Launch QLX when setup finishes — the shell starts the engine and opens the panel in a native window (WebView2)
 
-Node.js is built into QLX; the installer does not add a separate Node runtime. Windows Firewall may ask on first
+Node.js is built into the engine; the installer does not add a separate Node runtime. Windows Firewall may ask on first
 start — allow **Private networks** if tablets on the LAN need the panel. Shows stay in `%USERPROFILE%\QLX\shows`.
 
-Build the Setup.exe yourself after a SEA build: `node tools/installer/windows/build.mjs` (needs Inno Setup 6).
+Build the Setup.exe yourself after a SEA build (and optionally a desktop shell build):
+
+```bat
+node tools/sea/build.mjs
+cd desktop && npm ci && npm run tauri build -- --no-bundle
+node tools/installer/windows/build.mjs
+```
+
+Needs Inno Setup 6. If no shell binary is present, Setup falls back to installing the SEA as `QLX.exe` alone.
+
+### Mac: native app window
+The desktop shell under `desktop/` uses **Tauri 2** with **WKWebView** (system webview — not Electron). On Mac it
+builds as a `.app` / DMG that starts `qlx-engine` beside the app and shows the panel in a native window. Portable SEA
+zips still open the panel in the browser when you want a no-install engine box.
 
 ### Windows and Mac: one file (portable)
 Each release (tag `vX.Y.Z`) also has one zip per platform on the repository's Releases page:
@@ -25,14 +39,14 @@ Each release (tag `vX.Y.Z`) also has one zip per platform on the repository's Re
 | Platform | File |
 | --- | --- |
 | Windows 10/11, 64-bit | `qlx-<version>-windows-x64.zip` |
-| Windows 10/11, 64-bit Setup | `QLX-<version>-windows-x64-setup.exe` |
+| Windows 10/11, 64-bit Setup (shell + engine) | `QLX-<version>-windows-x64-setup.exe` |
 | Mac, Apple silicon (M1 and later) | `qlx-<version>-mac-arm64.zip` |
 | Mac, Intel | `qlx-<version>-mac-x64.zip` |
 | Linux, 64-bit | `qlx-<version>-linux-x64.zip` |
 
 Unzip and run the one file inside (or use the Windows Setup.exe above). Node.js is built in; nothing else to install.
-It opens the panel in the browser (`--no-open` leaves the browser closed) and keeps running in its window until it's
-closed or Ctrl+C. A native desktop window (path B under `desktop/`) is next.
+The portable SEA opens the panel in the browser (`--no-open` leaves the browser closed) and keeps running until it's
+closed or Ctrl+C. For a windowed app on Windows, prefer the Setup installer.
 
 The builds aren't code-signed yet, so the first start needs one extra step:
 - **Windows:** SmartScreen shows "Windows protected your PC". Choose **More info > Run anyway**. When Windows Firewall
