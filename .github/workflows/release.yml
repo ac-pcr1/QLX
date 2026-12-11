@@ -126,5 +126,6 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "See CHANGELOG.md. Downloads: docs/INSTALL.md."
           shopt -s nullglob
+          # *.zip already includes *.app.zip — do not also list *.app.zip (duplicate name → HTTP 422).
           files=(dist/*.zip dist/*-setup.exe)
           gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
