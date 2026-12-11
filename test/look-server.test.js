@@ -181,6 +181,9 @@ test('playback prioritizes shots over the compact status, channel preview and se
   assert.match(run, /'aria-current': onProgram[\s\S]*?'aria-pressed': String\(isQueued\)/);
   assert.match(run, /onProgram \? h\('span', \{ class: 'shot-badge program' \}, 'PGM'\)[\s\S]*?isQueued \? h\('span', \{ class: 'shot-badge next' \}, 'NEXT'\)/);
   assert.match(run, /class: 'channel-map'[\s\S]*?space\.fixtures\.map/);
+  assert.match(run, /dataset\.intensityMisses/, 'hold UP/DOWN markers across equal level ticks');
+  assert.match(css, /animation:intensity-pulse/, 'channel cells pulse instead of flicker');
+  assert.match(css, /\.board \.gm input\{[^}]*max-width:min\(28rem,100%\)/, 'GM slider capped on widescreen');
   assert.match(css, /body\.full \.board \.lk\{grid-template-columns:repeat\(auto-fit,/);
   assert.match(css, /\.playpage \.board \[data-run\]\.running::before\{opacity:\.08\}/, 'subtle fade wash');
   assert.doesNotMatch(css, /body\.full \.board \.(bright|bleft)/, 'no boxed full-screen preview column');
