@@ -8,7 +8,7 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
 - Channel tiles: the channel number is a little larger (15 px) on a small raised badge, and the level a little lighter
-  (600, 20 px) in light blue-grey (`--ch-level-ink`) with its % / ° / K at 30 % grey, a few pixels below the number.
+  (600, 20 px) in light blue-grey (`--ch-level-ink`) with its % / ° / K smaller (0.625×) at 30 % grey, a few pixels below the number.
 - Channel tiles (PROGRAMMER, EDIT > PLAYBACK): a wide window adds columns instead of stretching tiles, so a tile
   stays at most 120 px wide (close to square), and a page holds more channels.
 - Command bar: ENTER is the one full-size button. CLEAR LINE / CLEAR SEL is a smaller secondary button, F1 is a

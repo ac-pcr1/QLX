@@ -470,7 +470,7 @@ body.full .board .gm input{height:clamp(24px,2.2cqi,36px)}
 .chgrid .ch{grid-template-rows:19px 32px 15px 20px}
 .chgrid .ch .ch-level{padding-top:3px}
 .ch-level{color:var(--ch-level-ink);font:600 20px/29px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
-.ch-unit{margin-left:1px;color:color-mix(in srgb,var(--tx) 30%,transparent);font-size:.5em;font-weight:500;letter-spacing:0}
+.ch-unit{margin-left:1px;color:color-mix(in srgb,var(--tx) 30%,transparent);font-size:.625em;font-weight:500;letter-spacing:0}
 .ch-name,.ch-attributes{color:var(--dim);font:10px/15px var(--mono)}
 .ch-attributes{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px}
 .ch-attr,.ch-attr button{height:100%}
