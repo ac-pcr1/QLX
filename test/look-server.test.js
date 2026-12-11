@@ -269,6 +269,7 @@ test('command line: one faint example per page, no running suggestions while typ
   const gridJs = (await get('/look/channel-grid.js')).body;
   assert.match(gridJs, /onclick: e => \{ if \(!e\.target\.closest\('\.ch-val, input'\)\) select\(e, id\); \}/, 'the whole tile selects except the value text');
   assert.match(css, /\.chgrid \.ch button\.ch-val\{display:block;width:auto;/, 'an editable value is only as wide as its text');
+  assert.match(css, /\.ssec \.hd \.sum::after\{content:'24 LIT · AVG 100%';display:block;height:0;/, 'a stage section summary reserves its widest text');
   const stageJs = (await get('/look/stage.js')).body;
   assert.match(stageJs, /width = `min\(\$\{FIXTURE_WIDTH_PX\}px, \$\{\(88 \/ cols\)\.toFixed\(3\)\}%\)`/, 'a stage fixture is no wider than its column');
   assert.match(stageJs, /onclick: e => \{ if \(!placing\) Q\.pick\(e, nearestFixture\(e, id\), order\); \}/, 'a stage click picks the nearest fixture, not the button drawn on top');
