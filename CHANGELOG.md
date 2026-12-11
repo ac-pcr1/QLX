@@ -7,6 +7,9 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
 - Release artifact filenames mark package type: `QLX-<ver>-<platform>-sea.zip` for portable SEA,
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
+- `GROUP keys AT TIME 3` fades the keys out of the layer in 3 seconds (to whatever is underneath, following a TAKE
+  during the fade), then they leave it. Before, the time was dropped and they snapped out. Fading fixtures are not
+  recorded and don't count in PROG n.
 - Command line (panel): a line that takes fixtures out of a layer (`GROUP keys AT`, `GROUP keys AT TIME 3`, the Eos
   AT ENTER) needs Enter twice. The first only arms it: DOES turns amber and says `ENTER AGAIN: TAKE 2 FIXTURES OUT OF
   PROGRAMMER`; changing the line or Escape disarms it. The terminal CLI is unchanged. Help lists the form.

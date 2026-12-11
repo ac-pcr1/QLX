@@ -74,9 +74,10 @@ export function rawValues(show, values) {
   return map;
 }
 
-// The programmer entries for a selection (or all of them), latest per fixture and parameter.
+// The programmer entries for a selection (or all of them), latest per fixture and parameter. Entries fading out
+// (GROUP keys AT TIME 3) are already on their way out and are never recorded.
 function programmerFor(show, space, rt, targets) {
-  let list = rt.programmer || [];
+  let list = (rt.programmer || []).filter(e => !e.out);
   if (targets?.length) {
     const { fixtures, errors } = expandTargets(show, space, targets);
     if (errors.length) return { errors };

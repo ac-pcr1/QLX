@@ -158,8 +158,27 @@ export function layerValue(show, e, now) {
   const t = typeof e.t === 'object' ? (v > e.from ? e.t.up ?? e.t.down : e.t.down ?? e.t.up) : e.t;
   return lerpParam(e.p, e.from, v, progress(now, e.at ?? 0, t ?? 0));
 }
+// A timed take-out (GROUP keys AT TIME 3) leaves the entry in the layer with out: true. It fades from `from` to
+// whatever is underneath it now, so a TAKE during the fade is followed, then it is gone (Engine.tick drops it).
+const outTime = (e, to) => (typeof e.t === 'object' ? (to > e.from ? e.t.up ?? e.t.down : e.t.down ?? e.t.up) : e.t);
+export function layerOutDone(e, now) {
+  if (!e.out) return false;
+  const t = typeof e.t === 'object' ? Math.max(e.t.up ?? 0, e.t.down ?? 0) : e.t;
+  return progress(now, e.at ?? 0, t ?? 0) >= 1;
+}
+function outValue(e, under, now) {
+  const to = under ?? (e.p === 'intensity' ? 0 : null);
+  if (to == null) return e.from;
+  return lerpParam(e.p, e.from, to, progress(now, e.at ?? 0, outTime(e, to) ?? 0));
+}
 function applyLayer(show, st, entries, now) {
   for (const e of entries) {
+    if (e.out) {
+      if (layerOutDone(e, now)) continue;
+      const o = st[e.f] ||= {};
+      o[e.p] = outValue(e, o[e.p], now);
+      continue;
+    }
     const v = layerValue(show, e, now);
     if (v == null) continue;
     const o = st[e.f] ||= {};

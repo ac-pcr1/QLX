@@ -749,7 +749,7 @@ export function parse(line, ctx, show) {
         next();
         if (end()) { outOf = true; break; }
         if (isPal()) { presets.push(pal()); any = true; continue; }
-        if (pw() === 'TIME') { outOf = true; break; }
+        if (pw() === 'TIME') { outOf = true; continue; }
         values.intensity = level(next()); any = true;
       } else if (k === 'FULL' || k === 'OUT') { next(); values.intensity = k === 'FULL' ? 100 : 0; any = true; }
       else if (k === 'XY') {
@@ -778,7 +778,7 @@ export function parse(line, ctx, show) {
     if (!targets.length) fail('NOTHING SELECTED');
     if (outOf) {
       if (any) fail('AT NEEDS A LEVEL');
-      return withSel(out([{ op: 'clear', space, layer, targets }]));
+      return withSel(out([{ op: 'clear', space, layer, targets, ...(t != null ? { time: t } : {}) }]));
     }
     if (!any) fail('NOTHING TO SET');
     const cmd = { op: 'set', space, layer, targets };

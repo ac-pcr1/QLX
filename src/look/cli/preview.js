@@ -33,7 +33,7 @@ function describeCommand(show, cmd) {
         ...(cmd.presets || []).map(id => named(show, 'presets', id))];
       return `${plural(fixtureCount(show, cmd.targets), 'FIXTURE')} · ${what.join(' · ') || 'NO VALUES'} · ${up(cmd.layer)}${seconds(cmd.time)}`;
     }
-    case 'clear': return cmd.targets?.length ? `TAKE ${plural(fixtureCount(show, cmd.targets), 'FIXTURE')} OUT OF ${up(cmd.layer)}` : `EMPTY ${up(cmd.layer)} · ${where(show, cmd.space)}`;
+    case 'clear': return cmd.targets?.length ? `TAKE ${plural(fixtureCount(show, cmd.targets), 'FIXTURE')} OUT OF ${up(cmd.layer)}${seconds(cmd.time)}` : `EMPTY ${up(cmd.layer)} · ${where(show, cmd.space)}`;
     case 'fire': return `${where(show, cmd.space)} → ${named(show, 'looks', cmd.look)}${seconds(cmd.fade)}`;
     case 'overlay': return `OVERLAY ${named(show, 'overlays', cmd.overlay)} ${cmd.on ? 'IN' : 'OUT'} · ${where(show, cmd.space)}`;
     case 'release': return `${where(show, cmd.space)} → HOME (LOOK, OVERLAYS, MANUAL, PROGRAMMER)`;

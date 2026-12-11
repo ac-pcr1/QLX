@@ -44,6 +44,46 @@ test('programmer: only clear and release take it away; TAKE keeps it, and clears
   assert.equal(e.rt('interview').programmer.length, 0);
 });
 
+test('programmer: AT TIME fades the fixtures to what is underneath, then they leave the layer', () => {
+  const { e, run, set, out, at } = rig();
+  run({ op: 'fire', look: 'day' }); at(10_000);
+  const look = out()['key-l'].intensity;
+  set(['group:keys'], { intensity: 20 });
+  set(['fix:fill'], { intensity: 90 });
+  near(out()['key-l'].intensity, 20);
+  assert.equal(run({ op: 'clear', layer: 'programmer', targets: ['group:keys'], time: 2 }).ok, true);
+  assert.equal(e.status().interview.programmerFixtures, 1, 'fading-out fixtures no longer count as programmed');
+  near(out()['key-l'].intensity, 20);
+  at(11_000);
+  near(out()['key-l'].intensity, (20 + look) / 2);
+  assert.equal(e.tick(), false, 'still fading');
+  at(12_000);
+  near(out()['key-l'].intensity, look);
+  assert.equal(e.tick(), true);
+  assert.deepEqual(e.rt('interview').programmer.map(x => x.f), ['fill'], 'the keys are gone, the fill stays');
+  near(out()['fill'].intensity, 90);
+});
+
+test('programmer: a TAKE during an AT TIME fade is followed, and RECORD skips the fading fixtures', () => {
+  const plain = rig();
+  plain.run({ op: 'fire', look: 'night', fade: 0 }); plain.at(10_000);
+  const night = plain.out()['key-l'].intensity;
+  const { e, run, set, out, at } = rig();
+  run({ op: 'fire', look: 'day' }); at(10_000);
+  set(['fix:key-l'], { intensity: 20 });
+  set(['fix:fill'], { intensity: 90 });
+  run({ op: 'clear', layer: 'programmer', targets: ['fix:key-l'], time: 4 });
+  run({ op: 'fire', look: 'night', fade: 0 });
+  at(12_000);
+  near(out()['key-l'].intensity, (20 + night) / 2);
+  at(14_000);
+  near(out()['key-l'].intensity, night);
+  at(12_000);
+  assert.equal(run({ op: 'record', mode: 'record', kind: 'look', id: 'fading' }).ok, true);
+  const rec = e.doc.looks.fading.set;
+  assert.equal(JSON.stringify(rec).includes('key-l'), false, `key-l was fading out: ${JSON.stringify(rec)}`);
+});
+
 test('MANUAL: stays through TAKE when the space says keep, and shows on air', () => {
   const { show, doc } = loadShowFile('examples/sample-show.qlx.json');
   doc.spaces.interview.manualOnTake = 'keep';
