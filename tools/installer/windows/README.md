@@ -15,7 +15,7 @@ node tools/sea/build.mjs
 node tools/installer/windows/build.mjs
 ```
 
-Output: `dist/QLX-<version>-windows-x64-setup.exe`
+Output: `dist/QLX-<version>-windows-x64-tauri-setup.exe`
 
 Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). `ISCC` is found under `%LOCALAPPDATA%\Programs\Inno Setup 6\` or set `ISCC`.
 

@@ -432,7 +432,7 @@ export async function startLookServer(opts = {}) {
   });
   // Panel live-check (check.js) imports show.js and its graph; keep this list in sync with those relative imports.
   const BROWSER_MODULES = new Set(['show.js', 'params.js', 'profile.js', 'commands.js', 'library-numbers.js', 'targets.js', 'fx.js', 'resolve.js', 'swatch.js', 'colour.js', 'gels.js', 'deck.js', 'talent.js',
-    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js']);
+    'cli/parse.js', 'cli/print.js', 'cli/help.js', 'cli/aliases.js', 'cli/preview.js']);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
   const serveFile = (res, rel) => {
     const file = path.normalize(path.join(PUBLIC, rel));

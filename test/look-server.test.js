@@ -322,6 +322,8 @@ test('ABOUT: version, build, ports and the update check (off unless the command 
   const app = (await get('/look/app.js')).body, css = (await get('/look/look.css')).body;
   assert.match(app, /Q\.addPage\('about'/);
   assert.match(app, /id: 'aboutnav'/);
+  assert.match(app, /Q\.desktopShell = !!\(window\.__TAURI_INTERNALS__ \|\| window\.__TAURI__\)/);
+  assert.match(app, /DESKTOP SHELL/);
   assert.match(css, /#aboutnav\.upd::after/);
 });
 
