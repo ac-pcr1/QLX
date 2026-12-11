@@ -82,6 +82,14 @@ export function printCommand(show, cmd, ctx = {}) {
       return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}${cmd.on === false ? 'RELEASE' : 'TAKE'} ${objectText(show, 'fx', cmd.fx)}${cmd.on === false ? bang : ''}`;
     }
     case 'fxrate': return `${NUMERIC_ID.test(cmd.fx) ? pre : ''}RATE ${objectText(show, 'fx', cmd.fx)} ${rateText(cmd.rate)}`;
+    case 'bus': {
+      if (cmd.recipe === 'all') return `${pre}BUS${cmd.space === 'all' ? ' ALL' : ''} OFF${cmd.cut ? '!' : ''}`;
+      const R = show.effectsBus?.recipes?.[cmd.recipe];
+      const name = R?.name || cmd.recipe;
+      return `${pre}BUS ${String(name).toUpperCase()}${cmd.on === false ? ' OFF' : ''}${cmd.level != null ? ` LEVEL ${fmt(cmd.level)}` : ''}`;
+    }
+    case 'fxgm': return `${pre}FXGM${all} ${cmd.level === 100 ? 'FULL' : fmt(cmd.level)}${cmd.time != null ? ` TIME ${fmt(cmd.time)}` : ''}`;
+    case 'buskill': return `${pre}KILL BUS ${cmd.id}`;
     case 'back': return `${pre}BACK${all}${cmd.fade != null ? ` TIME ${fmt(cmd.fade)}` : ''}`;
     case 'panic': return `${pre}SAFE${all}${cmd.on === false ? ' OFF' : ''}`;
     case 'blackout': return `${pre}BLACKOUT${all}${cmd.on === false ? ' OFF' : ''}`;

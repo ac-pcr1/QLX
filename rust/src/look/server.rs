@@ -480,6 +480,23 @@ fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: 
             )
         })
         .collect();
+    let bus_recipes: Map<String, Value> = eng
+        .show
+        .effects_bus
+        .recipes
+        .iter()
+        .map(|(id, R)| {
+            (
+                id.clone(),
+                json!({
+                    "name": R.fx.name,
+                    "space": R.fx.space,
+                    "kind": R.kind,
+                    "type": R.fx.type_,
+                }),
+            )
+        })
+        .collect();
     let presets: Map<String, Value> = eng
         .show
         .presets
@@ -499,6 +516,7 @@ fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: 
                     "safe": rt.safe,
                     "blackout": rt.blackout,
                     "gm": gm_level(rt, eng.now()),
+                    "fxgm": super::bus::fxgm_level(rt, eng.now()),
                 }),
             )
         })
@@ -512,6 +530,7 @@ fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: 
             "looks": looks,
             "overlays": overlays,
             "fx": fx,
+            "effectsBus": { "recipes": bus_recipes },
             "presets": presets,
         },
         "state": { "spaces": state_spaces, "seq": eng.runtime.seq },

@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::params::{clamp, cm_of, lerp_param, progress, range_of, PARAMS};
@@ -288,11 +289,11 @@ pub fn fx_done(x: Option<&FxDef>, inst: &FxInst, now: f64) -> bool {
     }
 }
 
-pub fn fx_order<'a>(show: &Show, list: &'a [FxInst]) -> Vec<&'a FxInst> {
+pub fn fx_order<'a>(fx: &IndexMap<String, FxDef>, list: &'a [FxInst]) -> Vec<&'a FxInst> {
     let mut v: Vec<&FxInst> = list.iter().collect();
     v.sort_by(|a, b| {
-        let pa = show.fx.get(&a.fx).map(|x| x.priority).unwrap_or(0);
-        let pb = show.fx.get(&b.fx).map(|x| x.priority).unwrap_or(0);
+        let pa = fx.get(&a.fx).map(|x| x.priority).unwrap_or(0);
+        let pb = fx.get(&b.fx).map(|x| x.priority).unwrap_or(0);
         pa.cmp(&pb)
             .then(a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal))
     });
@@ -337,8 +338,19 @@ fn step_maps(
 
 /// Apply running FX to a state map (mutates in place).
 pub fn apply_fx(show: &Show, state: &mut SpaceState, insts: &[FxInst], now: f64) {
-    for inst in fx_order(show, insts) {
-        let Some(x) = show.fx.get(&inst.fx) else { continue };
+    apply_fx_map(show, &show.fx, state, insts, now);
+}
+
+/// Same as `apply_fx`, but look up definitions in `fx` (used by the live effects bus recipes).
+pub fn apply_fx_map(
+    show: &Show,
+    fx: &IndexMap<String, FxDef>,
+    state: &mut SpaceState,
+    insts: &[FxInst],
+    now: f64,
+) {
+    for inst in fx_order(fx, insts) {
+        let Some(x) = fx.get(&inst.fx) else { continue };
         let k = fx_level(x, inst, now);
         if k <= 0.0 {
             continue;
