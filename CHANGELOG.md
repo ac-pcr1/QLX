@@ -8,7 +8,7 @@ Numbering: `0.<milestone>.<patch>` until the first on-air use, which is 1.0.0. A
   `QLX-<ver>-windows-x64-tauri-setup.exe` for the Windows installer, and `QLX-<ver>-mac-*-tauri.app.zip`
   for Mac apps. Published v0.5.2 assets keep their original names.
 - Channel tiles (PROGRAMMER, EDIT > PLAYBACK): a wide window adds columns instead of stretching tiles, so a tile
-  stays at most 150 px wide (about as wide as it is tall), and a page holds more channels.
+  stays at most 120 px wide (close to square), and a page holds more channels.
 - Command bar: ENTER is the one full-size button. CLEAR LINE / CLEAR SEL is a smaller secondary button, F1 is a
   small ? (Help, F1 in its tooltip), and MORE… / LESS is a slim chevron at the end of the bar (‹ opens the
   SEL · RECENT · DOES · NEXT details, › closes them).

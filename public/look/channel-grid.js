@@ -7,7 +7,7 @@
   const decimals = p => (p === 'x' || p === 'y' ? 4 : 2);
   const valueText = (param, value) => value == null ? '—' : `${Number(value.toFixed(decimals(param)))}${unit(param)}`;
   const fieldText = f => `${paramLabel(f.param)} ${valueText(f.param, f.value)}`;
-  const TILE_MAX_PX = 150;   // about as wide as a tile is tall: room for "CCT 5150 K  +2"
+  const TILE_MAX_PX = 120;   // about as wide as a tile is tall: room for "CCT 5150 K  +2"
   const TILE_GAP_PX = 6;     // .chgrid gap
   const matches = (tile, query) => {
     if (!query) return true;
