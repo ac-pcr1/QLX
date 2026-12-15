@@ -471,3 +471,18 @@ fn stream_deck_press_dial_companion_and_export() {
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=5", None);
     assert_eq!(r["message"], "NO SUCH PAGE");
 }
+
+#[test]
+fn parse_print_and_help_routes() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let (st, r) = s.request("POST", "/api/parse", Some(json!({ "line": "take look nope" })));
+    assert_eq!(st, 200, "{r}");
+    assert!(r.is_object());
+    let (st, r) = s.request("POST", "/api/print", Some(json!({ "cmd": { "op": "blackout", "on": true } })));
+    assert_eq!(st, 200, "{r}");
+    let (st, r) = s.request("GET", "/api/help", None);
+    assert_eq!(st, 200, "{r}");
+    let (st, _) = s.request("GET", "/api/help?topic=take", None);
+    assert_eq!(st, 200);
+}

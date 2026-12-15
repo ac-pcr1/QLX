@@ -32,6 +32,7 @@ pub mod sacn;
 pub mod summary;
 pub mod inputs;
 pub mod deck;
+pub mod cli_view;
 pub mod companion_export;
 pub mod outputs;
 pub mod pair;

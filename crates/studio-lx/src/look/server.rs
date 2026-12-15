@@ -54,6 +54,7 @@ struct Shared {
     pair_ignored: Arc<Mutex<Option<String>>>,
     doc_tag: Arc<Mutex<(u64, String)>>,
     unicast_text: Option<String>,
+    cli_view: Arc<Mutex<(u64, Option<Arc<Value>>)>>,
     handover_at: Arc<Mutex<Option<std::time::Instant>>>,
     companion_n: Arc<Mutex<u64>>,
     dial_pos: Arc<Mutex<HashMap<String, usize>>>,
@@ -186,6 +187,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         pair: Arc::new(Mutex::new(None)),
         pair_ignored: Arc::new(Mutex::new(None)),
         doc_tag: Arc::new(Mutex::new((0, String::new()))),
+        cli_view: Arc::new(Mutex::new((0, None))),
         handover_at: Arc::new(Mutex::new(None)),
         companion_n: Arc::new(Mutex::new(0)),
         dial_pos: Arc::new(Mutex::new(HashMap::new())),
@@ -341,6 +343,16 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
     // Panel files (public/), embedded in the binary. GET only; everything else is the JSON API.
     if method == "GET" || method == "HEAD" {
         let (p, q) = query_map(&path);
+        if p == "/help" {
+            let title = format!("QLX command line \u{b7} {}", { let n = sh.engine.lock().unwrap().show.name.clone(); if n.is_empty() { "show".to_string() } else { n } });
+            return write_raw(stream, 200, "text/html; charset=utf-8", qlx_cli::help::cheat_sheet_html(&title).as_bytes(), method == "HEAD");
+        }
+        if p == "/help.csv" {
+            let body = qlx_cli::help::catalog_csv();
+            let h = format!("HTTP/1.1 200 OK\r\nContent-Type: text/csv; charset=utf-8\r\nContent-Disposition: attachment; filename=\"qlx-commands.csv\"\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
+            return if method == "HEAD" { Ok(()) } else { stream.write_all(body.as_bytes()).map_err(|e| e.to_string()) };
+        }
         if p == "/manifest.webmanifest" {
             let m = manifest(&sh.doc.lock().unwrap(), &q);
             return write_raw(stream, 200, "application/manifest+json; charset=utf-8", m.to_string().as_bytes(), method == "HEAD");
@@ -502,12 +514,16 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         }
         // trigger log entries since last pass
         {
-            let e = sh.engine.lock().unwrap();
-            let fresh = (e.log_total.saturating_sub(last_log) as usize).min(e.log.len());
-            for entry in &e.log[e.log.len() - fresh..] {
-                sh.hub.broadcast_events(&json!({ "type": "event", "event": log_entry(entry) }));
+            let fresh_n = { let e = sh.engine.lock().unwrap(); (e.log_total.saturating_sub(last_log) as usize).min(e.log.len()) };
+            if fresh_n > 0 {
+                let view = cli_view(sh);
+                let e = sh.engine.lock().unwrap();
+                let fresh = fresh_n.min(e.log.len());
+                for entry in &e.log[e.log.len() - fresh..] {
+                    sh.hub.broadcast_events(&json!({ "type": "event", "event": log_entry(&view, entry) }));
+                }
+                last_log = e.log_total;
             }
-            last_log = e.log_total;
         }
         for (id, sub) in sh.hub.subscriptions() {
             let msg = levels_message(&sh.engine, &sub, show_seq);
@@ -860,6 +876,20 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             }
         }
         "GET /api/deck/companion" | "GET /api/deck/companion-export" | "GET /api/deck/companion-export-all" | "GET /api/deck/companion-poll" => deck_companion(sh, &path, &q, ctx),
+        "POST /api/parse" => (200, api_parse(sh, &body)),
+        "POST /api/print" => {
+            let view = cli_view(sh);
+            let one = |c: &Value| print_line(&view, c, None, "");
+            let lines: Vec<String> = body["cmds"].as_array().map(|a| a.iter().take(500).map(|c| match c.as_array() { Some(l) => l.iter().map(|x| one(x)).collect::<Vec<_>>().join(" ; "), None => one(c) }).collect()).unwrap_or_default();
+            (200, json!({ "ok": true, "lines": lines }))
+        }
+        "GET /api/help" => {
+            let t = q.get("topic").cloned().unwrap_or_default();
+            match qlx_cli::help::help_for(&t) {
+                None => (200, json!({ "ok": false, "message": format!("NO HELP FOR {}", t.to_uppercase()) })),
+                Some(text) => { let d = qlx_cli::aliases::data(); (200, json!({ "ok": true, "text": text, "topics": d["topics"], "keys": d["keys"], "short": d["short"], "catalog": qlx_cli::help::command_catalog() })) }
+            }
+        }
         "GET /api/companion" => (200, companion_json(sh)),
         "GET /api/deck/press" => deck_press(sh, &q, ctx),
         "GET /api/deck/dial" => (200, deck_dial(sh, &q)),
@@ -1092,9 +1122,10 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 .and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(200)
                 .min(500);
+            let view = cli_view(sh);
             let eng = engine.lock().unwrap();
             let start = eng.log.len().saturating_sub(n);
-            (200, Value::Array(eng.log[start..].iter().map(log_entry).collect()))
+            (200, Value::Array(eng.log[start..].iter().map(|e| log_entry(&view, e)).collect()))
         }
         "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, &sh.files, &body)),
         "POST /api/about/check" => {
@@ -1453,12 +1484,27 @@ fn replace_doc(sh: &Shared, new_doc: Value, why: &str) -> Value {
 }
 
 /// A log entry as the panel reads it (Node `logEntry`). `line` is the op until the command printer is ported.
-pub(crate) fn log_entry(e: &Value) -> Value {
+/// The compiled show as the command parser reads it, rebuilt when the show changes.
+pub(crate) fn cli_view(sh: &Shared) -> Arc<Value> {
+    let seq = *sh.show_seq.lock().unwrap();
+    let mut c = sh.cli_view.lock().unwrap();
+    if let (true, Some(v)) = (c.0 == seq, c.1.as_ref()) { return Arc::clone(v); }
+    let v = Arc::new(super::cli_view::parse_view(&sh.engine.lock().unwrap(), &sh.doc.lock().unwrap()));
+    *c = (seq, Some(Arc::clone(&v)));
+    v
+}
+
+/// A command as the canonical line (the log and the deck echo show this).
+pub(crate) fn print_line(view: &Value, cmd: &Value, space: Option<&str>, mode: &str) -> String {
+    qlx_cli::print::print_command(view, cmd, &qlx_cli::print::PCtx { space, mode })
+}
+
+pub(crate) fn log_entry(view: &Value, e: &Value) -> Value {
     let cmd = e.get("cmd").filter(|c| c.is_object());
     json!({
         "at": e["at"], "input": e["input"], "by": e["by"], "ok": e["ok"],
         "message": e.get("message").cloned().unwrap_or(json!("")),
-        "line": cmd.and_then(|c| c.get("op")).cloned().unwrap_or(json!("")),
+        "line": cmd.map_or(String::new(), |c| print_line(view, c, None, "")),
         "space": cmd.and_then(|c| c.get("space")).filter(|s| s.is_string()).cloned().unwrap_or(Value::Null),
     })
 }
@@ -1777,8 +1823,10 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
     let mut eng = sh.engine.lock().unwrap();
     let st = Value::Object(eng.status(None).into_iter().collect());
     let Some(cmd) = super::deck::key_command(&doc, &st, &key) else { return (200, json!({ "ok": false, "message": "NOTHING TO DO" })) };
-    let r = eng.exec_logged(&cmd, &input, &by);
-    (200, json!({ "ok": r.ok, "message": r.message }))
+    drop(eng);
+    let echo = print_line(&cli_view(sh), &cmd, q.get("space").map(|s| s.as_str()), "run");
+    let r = sh.engine.lock().unwrap().exec_logged(&cmd, &input, &by);
+    (200, json!({ "ok": r.ok, "message": r.message, "echo": echo }))
 }
 
 fn deck_dial(sh: &Shared, q: &HashMap<String, String>) -> Value {
@@ -1803,8 +1851,9 @@ fn deck_dial(sh: &Shared, q: &HashMap<String, String>) -> Value {
     let text = format!("{name}{}", if live.as_deref() == Some(id.as_str()) { " \u{b7} LIVE" } else { "" });
     if q.get("push").map_or(false, |p| !p.is_empty()) {
         let cmd = json!({ "op": "fire", "space": sp, "look": id });
+        let echo = print_line(&cli_view(sh), &cmd, q.get("space").map(|s| s.as_str()), "run");
         let r = sh.engine.lock().unwrap().exec_logged(&cmd, &format!("DECK {} DIAL {}", d["name"].as_str().unwrap_or(""), i + 1), &format!("deck {}", d["id"].as_str().unwrap_or("")));
-        return json!({ "ok": r.ok, "message": r.message, "text": text });
+        return json!({ "ok": r.ok, "message": r.message, "text": text, "echo": echo });
     }
     json!({ "ok": true, "text": text, "look": id })
 }
@@ -1863,4 +1912,23 @@ fn deck_companion(sh: &Shared, path: &str, q: &HashMap<String, String>, ctx: &Re
             match ce::deck_export(&doc, &did, &d, &opts) { Ok(v) => dl(format!("qlx-{}-all-pages.companionconfig", ce::file_slug(&did)), None, ce::pretty(&v)), Err(e) => bad(&e) }
         }
     }
+}
+
+const PLAYBACK_OPS: [&str; 14] = ["fire", "overlay", "release", "back", "fx", "fxrate", "bus", "fxgm", "buskill", "panic", "gm", "blackout", "onair", "talent"];
+
+/// A line to commands without running it: the trigger editor types a trigger the way the command line does.
+fn api_parse(sh: &Shared, b: &Value) -> Value {
+    let view = cli_view(sh);
+    let first = view["spaces"].as_object().and_then(|o| o.keys().next().cloned()).unwrap_or_default();
+    let sp = b["space"].as_str().filter(|s| view["spaces"].get(*s).is_some()).map(String::from).unwrap_or(first);
+    let ctx = qlx_cli::parse::Ctx { space: sp.clone(), mode: "run".into(), ..Default::default() };
+    let p = qlx_cli::parse::parse(b["line"].as_str().unwrap_or(""), &ctx, &view);
+    if p["ok"] != true { return json!({ "ok": false, "message": p["message"], "echo": p["echo"], "incomplete": p["incomplete"] == true, "at": p["at"] }); }
+    let cmds: Vec<Value> = p["commands"].as_array().cloned().unwrap_or_default().into_iter().map(|mut c| {
+        if c.get("space").map_or(true, |s| s.is_null()) && ["release", "back", "panic", "gm", "blackout", "onair"].contains(&c["op"].as_str().unwrap_or("")) { c["space"] = json!(sp); }
+        c
+    }).collect();
+    if b["playback"].as_bool().unwrap_or(false) && cmds.iter().any(|c| !PLAYBACK_OPS.contains(&c["op"].as_str().unwrap_or(""))) { return json!({ "ok": false, "message": "TRIGGERS CARRY PLAYBACK COMMANDS ONLY", "echo": p["echo"] }); }
+    if cmds.is_empty() { return json!({ "ok": false, "message": "NOTHING TO RUN", "echo": p["echo"] }); }
+    json!({ "ok": true, "echo": p["echo"], "commands": cmds })
 }

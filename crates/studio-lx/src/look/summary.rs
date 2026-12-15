@@ -39,7 +39,7 @@ fn opt_str(v: Option<&Value>) -> Value {
 }
 
 /// `talentPositions` as compiled: name and the four role groups.
-fn talent_positions(raw: Option<&Value>) -> Option<Value> {
+pub(crate) fn talent_positions(raw: Option<&Value>) -> Option<Value> {
     let o = raw?.as_object()?;
     let mut out = Map::new();
     for (id, p) in o {
@@ -53,7 +53,7 @@ fn talent_positions(raw: Option<&Value>) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-fn compile_talent(doc: &Value) -> Value {
+pub(crate) fn compile_talent(doc: &Value) -> Value {
     let roles = ["key", "fill", "back", "side"];
     let mut out = Map::new();
     let Some(sect) = doc.get("talent").and_then(|v| v.as_object()) else { return json!({}) };

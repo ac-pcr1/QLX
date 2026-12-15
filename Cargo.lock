@@ -238,6 +238,7 @@ dependencies = [
  "getrandom",
  "if-addrs",
  "indexmap",
+ "qlx-cli",
  "serde",
  "serde_json",
  "sha1_smol",
