@@ -77,7 +77,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startup
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch QLX now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch QLX now"; Flags: nowait postinstall skipifsilent skipifdoesntexist runasoriginaluser
 
 [Code]
 // PATH. A per-user install (the default) edits HKCU\Environment, an all-users install (admin) edits HKLM. Setup
@@ -175,6 +175,44 @@ begin
   if not RegQueryStringValue(HKEY_CURRENT_USER, Key, 'InstallLocation', Result) then
     if not RegQueryStringValue(HKEY_LOCAL_MACHINE, Key, 'InstallLocation', Result) then
       Result := '';
+end;
+
+// Upgrade over a running copy. CloseApplications (Restart Manager) misses a QLX.exe it cannot signal and the engine
+// the shell starts as qlx-engine.exe, and then the file copy fails with "DeleteFile failed; code 5". So before any
+// file is touched, end both by name (per-user: only this user's processes can be ended without admin anyway) and
+// wait until they are gone. The engine on a failover pair simply fails over to its partner for the minute it is down.
+procedure KillByName(const Image: String);
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM ' + Image, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function InstallFolderLocked: Boolean;
+var
+  F: String;
+begin
+  F := ExpandConstant('{app}\{#MyAppExeName}');
+  // An exe that is running cannot be opened for writing; renaming it onto itself fails the same way.
+  Result := FileExists(F) and not RenameFile(F, F + '.chk');
+  if (not Result) and FileExists(F + '.chk') then RenameFile(F + '.chk', F);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to 10 do
+  begin
+    KillByName('{#MyAppExeName}');
+    KillByName('{#MyEngineExeName}');
+    if not InstallFolderLocked then exit;
+    Sleep(500);
+  end;
+  Result := 'QLX is still running or is held open by another program (antivirus, Explorer preview). ' +
+    'Close QLX from the tray or Task Manager (QLX.exe and qlx-engine.exe), then run Setup again. ' +
+    'The A/B service, if installed, lives in a different folder and is not affected.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
