@@ -43,6 +43,8 @@ struct Shared {
     files: Arc<super::files::ShowFiles>,
     /// OPEN SHOW: files read and checked, waiting to be taken (id → (name, doc, at ms, shows-folder name)).
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
+    sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
+    unicast_text: Option<String>,
 }
 
 /// What a request carries that the routes care about.
@@ -67,6 +69,8 @@ pub struct LookServerOpts {
     pub setup_pin: Option<String>,
     /// Setup idle timeout in minutes (default 30).
     pub setup_timeout: Option<f64>,
+    /// sACN out (None = off). `main` turns it on unless `--no-sacn`.
+    pub sacn: Option<super::sacn::SacnConfig>,
 }
 
 impl LookServerOpts {
@@ -79,6 +83,7 @@ impl LookServerOpts {
             log: false,
             setup_pin: None,
             setup_timeout: None,
+            sacn: None,
         }
     }
 }
@@ -149,6 +154,14 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         settings_file: sibling(&show_path, "settings.json"),
         files: Arc::new(super::files::ShowFiles::new(&show_path, &base_of(&show_path))),
         opens: Arc::new(Mutex::new(Vec::new())),
+        sacn: Arc::new(Mutex::new(match &opts.sacn {
+            Some(c) => Some(super::sacn::SacnOut::new(c.clone()).map_err(|e| format!("sACN: {e}"))?),
+            None => None,
+        })),
+        unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
+            Some(s) => { let mut v: Vec<_> = s.iter().collect(); v.sort(); format!("{}@{}", u.ip, v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("+")) }
+            None => u.ip.to_string(),
+        }).collect::<Vec<_>>().join(",")),
     };
     sh.files.started(&sh.doc.lock().unwrap());
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
@@ -169,6 +182,11 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
         thread::spawn(move || pump(&sh, &stop));
+    }
+    if sh.sacn.lock().unwrap().is_some() {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || sacn_loop(&sh, &stop));
     }
 
     if !opts.quiet {
@@ -358,7 +376,7 @@ fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
             }
             // the show summary and state now, for a client that cannot fetch /api/look (another origin)
             Some("show") => {
-                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
+                let look = api_look(sh);
                 sh.hub.send(id, &json!({ "type": "show", "show": look["show"] }));
                 sh.hub.send(id, &json!({ "type": "state", "state": look["state"] }));
             }
@@ -367,6 +385,36 @@ fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
     });
     sh.hub.remove(id);
     Ok(())
+}
+
+/// The output loop: every frame at the show's rate, then stream terminated when the server stops.
+fn sacn_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let mut next = std::time::Instant::now();
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        let (period, frames) = {
+            let mut e = sh.engine.lock().unwrap();
+            e.tick(None);
+            let hz = e.show.output.rate_hz;
+            (std::time::Duration::from_secs_f64(1.0 / if hz.is_finite() && hz >= 1.0 { hz } else { 40.0 }), e.frames())
+        };
+        {
+            let e = sh.engine.lock().unwrap();
+            if let Some(out) = sh.sacn.lock().unwrap().as_mut() {
+                out.tick(&e.show, &frames);
+            }
+        }
+        next += period;
+        let now = std::time::Instant::now();
+        if next > now {
+            thread::sleep(next - now);
+        } else {
+            next = now; // fell behind: don't burst to catch up
+        }
+    }
+    let e = sh.engine.lock().unwrap();
+    if let Some(out) = sh.sacn.lock().unwrap().as_mut() {
+        out.terminate(&e.show);
+    }
 }
 
 /// The 100 ms pump (Node `setInterval`): tick the engine, push state when it changes (and at least twice a second),
@@ -389,7 +437,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         }
         if show_seq != last_show {
             if last_show != 0 {
-                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
+                let look = api_look(sh);
                 sh.hub.broadcast_all(&json!({ "type": "show", "show": look["show"] }));
                 last_seq = u64::MAX;
             }
@@ -398,7 +446,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         if seq != last_seq || now - last_state_at >= 500.0 {
             last_seq = seq;
             last_state_at = now;
-            let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
+            let look = api_look(sh);
             sh.hub.broadcast_all(&json!({ "type": "state", "state": look["state"] }));
         }
         // trigger log entries since last pass
@@ -592,11 +640,11 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
     let (path, q) = query_map(path_full);
     let key = format!("{method} {path}");
     match key.as_str() {
-        "GET /api/look" => (200, api_look(engine, doc, show_seq, warnings, &sh.files.save_info())),
+        "GET /api/look" => (200, api_look(sh)),
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
         "GET /api/state" => {
             let eng = engine.lock().unwrap();
-            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &sh.files.save_info()))
+            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &sh.files.save_info(), &out_info(sh)))
         }
         // ---- the show on disk ----
         "GET /api/show/saved" => {
@@ -761,35 +809,31 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
-            let warns = warnings.lock().unwrap().len();
-            (
-                200,
-                json!({
-                    "started": started,
-                    "version": VERSION,
-                    "now": now_ms(),
-                    "sacn": { "disabled": true },
-                    "tsl": { "disabled": true },
-                    "clients": 0,
-                    "showFile": show_path.display().to_string(),
-                    "warnings": warns,
-                    "ports": { "http": port },
-                    "show": { "name": eng.show.name },
-                }),
-            )
+            let rate = eng.show.output.rate_hz;
+            let sacn = match sh.sacn.lock().unwrap().as_ref() {
+                Some(o) => {
+                    let mut us: Vec<u16> = eng.show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+                    us.sort();
+                    us.dedup();
+                    json!({ "frames": o.stats.frames, "packets": o.stats.packets, "errors": o.stats.errors, "lastError": o.stats.last_error,
+                        "universes": us, "rateHz": rate, "outputs": if o.stats.packets > 0 { "SENDING 1 NET" } else { "NONE" } })
+                }
+                None => json!({ "disabled": true }),
+            };
+            let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": { "disabled": true },
+                "clients": sh.hub.len(), "showFile": show_path.display().to_string(), "warnings": warnings.lock().unwrap().len() });
+            if let Some(u) = &sh.unicast_text { o["unicast"] = json!(u); }
+            (200, o)
         }
         "GET /api/about" => {
             let eng = engine.lock().unwrap();
-            (
-                200,
-                json!({
-                    "ok": true,
-                    "version": VERSION,
-                    "ports": { "http": port },
-                    "show": { "name": eng.show.name },
-                    "update": { "message": "UPDATE CHECK OFF" },
-                }),
-            )
+            (200, json!({ "ok": true, "product": "QLX", "version": VERSION,
+                "build": { "version": VERSION, "git": false, "commit": null, "date": null, "branch": null, "tag": null, "dirty": false },
+                "runtime": "rust", "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+                "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
+                "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
+                "ports": { "http": port, "https": null, "rosstalk": null, "closures": null, "osc": null },
+                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": false, "viewer": true, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
         }
         "GET /api/levels" => {
             let eng = engine.lock().unwrap();
@@ -834,14 +878,22 @@ fn now_ms() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, saved: &Value) -> Value {
-    let eng = engine.lock().unwrap();
-    let seq = *show_seq.lock().unwrap();
-    let d = doc.lock().unwrap();
-    let w = warnings.lock().unwrap();
+/// What the output banner reads from the sender.
+fn out_info(sh: &Shared) -> super::summary::OutInfo {
+    match sh.sacn.lock().unwrap().as_ref() {
+        Some(o) => super::summary::OutInfo { enabled: true, hold: o.hold, killed: o.killed, last_send: o.last_send.clone() },
+        None => super::summary::OutInfo::default(),
+    }
+}
+
+fn api_look(sh: &Shared) -> Value {
+    let eng = sh.engine.lock().unwrap();
+    let seq = *sh.show_seq.lock().unwrap();
+    let d = sh.doc.lock().unwrap();
+    let w = sh.warnings.lock().unwrap();
     json!({
         "show": super::summary::show_summary(&eng, &d, seq, &w),
-        "state": super::summary::runtime_state(&eng, seq, saved),
+        "state": super::summary::runtime_state(&eng, seq, &sh.files.save_info(), &out_info(sh)),
         "version": VERSION,
     })
 }

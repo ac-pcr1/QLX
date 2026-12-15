@@ -21,3 +21,4 @@ serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
 sha1_smol = "1"
 getrandom = "0.2"
+socket2 = "0.5"

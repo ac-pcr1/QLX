@@ -11,6 +11,7 @@ use super::params::{range_of, Timing, TimingVal};
 use super::profile::mode_params_ordered;
 use super::show::Show;
 use super::swatch::swatch;
+use crate::util::now_ms;
 
 fn timing_val(v: &TimingVal) -> Value {
     match v {
@@ -208,8 +209,54 @@ fn triggers(doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// What the output banner needs from the sender.
+#[derive(Clone, Default)]
+pub struct OutInfo {
+    pub enabled: bool,
+    pub hold: bool,
+    pub killed: bool,
+    /// When the last frame went out, and each universe's priorities.
+    pub last_send: Option<(f64, std::collections::BTreeMap<u16, Vec<i64>>)>,
+}
+
+const SEND_STALE_MS: f64 = 1500.0;
+
+fn range(list: &[i64]) -> String {
+    let mut v: Vec<i64> = list.to_vec();
+    v.sort();
+    v.dedup();
+    match (v.first(), v.last()) {
+        (Some(a), Some(b)) if a == b => a.to_string(),
+        (Some(a), Some(b)) => format!("{a}-{b}"),
+        _ => "\u{2014}".into(),
+    }
+}
+
+/// The banner (Node `outputStatus`, unpaired, mode ON). Every field comes from what this copy does now.
+pub fn output_status(show: &Show, o: &OutInfo) -> Value {
+    let now = now_ms();
+    let fresh = o.last_send.as_ref().map_or(false, |(at, _)| now - at <= SEND_STALE_MS);
+    let sent: Vec<u16> = if fresh { o.last_send.as_ref().unwrap().1.keys().copied().collect() } else { vec![] };
+    let pris: Vec<i64> = if fresh { o.last_send.as_ref().unwrap().1.values().flatten().copied().collect() } else { vec![] };
+    let (state, reason) = if o.killed { ("off", "KILLED \u{b7} STOPPED") }
+        else if !o.enabled { ("off", "SACN OUT DISABLED") }
+        else if o.hold { ("off", "SYNCING \u{b7} HELD") }
+        else if !fresh || sent.is_empty() { ("off", "NOTHING SENT") }
+        else { ("live", "") };
+    let label = match state { "live" => "LIVE", _ => "OUTPUT OFF" };
+    let universes = if sent.is_empty() { universes_text(show) } else { universes_list(&sent) };
+    json!({
+        "state": state, "label": label, "reason": reason, "paired": false, "node": "A", "role": null,
+        "primary": null, "secondary": null, "backup": null, "other": null,
+        "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": false,
+        "universes": universes, "sentUniverses": sent,
+        "control": if state == "off" { Value::Null } else { json!({ "text": "QLX", "kind": "self" }) },
+        "kill": null, "warnings": [],
+    })
+}
+
 /// Runtime state (`GET /api/look` → `state`, and the WebSocket `state` message).
-pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value) -> Value {
+pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value, out: &OutInfo) -> Value {
     let mut spaces = Map::new();
     for (id, mut st) in eng.status(None) {
         let rt = eng.rt_ref(&id);
@@ -224,26 +271,27 @@ pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value) -> Value {
     json!({
         "seq": eng.runtime.seq, "showSeq": show_seq, "spaces": spaces, "saved": saved,
         "pair": { "paired": false, "node": "A", "role": null, "enabled": false },
-        "output": { "state": "off", "label": "OUTPUT OFF", "reason": "SACN OUT DISABLED", "paired": false, "node": "A", "role": null,
-            "primary": null, "secondary": null, "backup": null, "other": null, "priority": null, "artnet": false,
-            "universes": universes_text(&eng.show), "sentUniverses": [], "control": null, "kill": null, "warnings": [] },
+        "output": output_status(&eng.show, out),
     })
 }
 
-/// `[1,2,3,4,9]` → `"1-4,9"` (Node `universesText`).
-fn universes_text(show: &Show) -> String {
-    let mut u: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+fn universes_list(u: &[u16]) -> String {
+    let mut u = u.to_vec();
     u.sort();
     u.dedup();
     let mut out = Vec::new();
     let mut i = 0;
     while i < u.len() {
         let mut j = i;
-        while j + 1 < u.len() && u[j + 1] == u[j] + 1 {
-            j += 1;
-        }
+        while j + 1 < u.len() && u[j + 1] == u[j] + 1 { j += 1; }
         out.push(if j > i { format!("{}-{}", u[i], u[j]) } else { u[i].to_string() });
         i = j + 1;
     }
     out.join(",")
+}
+
+/// `[1,2,3,4,9]` → `"1-4,9"` (Node `universesText`).
+fn universes_text(show: &Show) -> String {
+    let u: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+    universes_list(&u)
 }

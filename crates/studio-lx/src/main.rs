@@ -5,11 +5,15 @@ use studio_lx::look::{start_look_server, LookServerOpts};
 
 fn main() {
     let mut o = LookServerOpts { port: 8080, host: "0.0.0.0".into(), log: true, ..Default::default() };
+    let (mut no_sacn, mut unicast, mut iface): (bool, Option<String>, Option<std::net::Ipv4Addr>) = (false, None, None);
     for a in std::env::args().skip(1) {
         match a.strip_prefix("--").and_then(|r| Some(r.split_once('=').unwrap_or((r, "")))) {
             Some(("show", v)) => o.show = Some(v.into()),
             Some(("port", v)) => o.port = v.parse().unwrap_or_else(|_| die("bad --port")),
             Some(("host", v)) => o.host = v.into(),
+            Some(("no-sacn", _)) => no_sacn = true,
+            Some(("unicast", v)) => unicast = Some(v.to_string()),
+            Some(("iface", v)) => iface = Some(v.parse().unwrap_or_else(|_| die("bad --iface"))),
             Some(("setup-pin", v)) => o.setup_pin = Some(v.into()),
             Some(("setup-timeout", v)) => o.setup_timeout = v.parse().ok(),
             Some(("public", v)) => studio_lx::assets::use_folder(v),
@@ -18,6 +22,10 @@ fn main() {
         }
     }
     if o.show.is_none() { usage(2) }
+    if !no_sacn {
+        let u = match unicast.as_deref().map(studio_lx::look::sacn::parse_unicast).transpose() { Ok(u) => u.flatten(), Err(e) => die(&e) };
+        o.sacn = Some(studio_lx::look::sacn::SacnConfig { unicast: u, iface, port: None });
+    }
     match start_look_server(o) {
         Ok(_server) => loop { std::thread::park() },
         Err(e) => die(&e),
@@ -26,6 +34,6 @@ fn main() {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }

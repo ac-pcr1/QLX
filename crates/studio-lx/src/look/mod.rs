@@ -28,6 +28,7 @@ pub mod hub;
 pub mod access;
 pub mod settings;
 pub mod files;
+pub mod sacn;
 pub mod summary;
 
 pub use params::*;
