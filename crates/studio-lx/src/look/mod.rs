@@ -32,6 +32,7 @@ pub mod access;
 pub mod settings;
 pub mod files;
 pub mod sacn;
+pub mod sacn_monitor;
 pub mod summary;
 pub mod inputs;
 pub mod deck;

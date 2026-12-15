@@ -45,6 +45,7 @@ struct Shared {
     /// OPEN SHOW: files read and checked, waiting to be taken (id → (name, doc, at ms, shows-folder name)).
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
+    mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
     inputs: Arc<super::inputs::Inputs>,
     outputs: Arc<Mutex<super::outputs::OutputsHost>>,
     pair_cfg: Arc<Mutex<Value>>,
@@ -111,6 +112,10 @@ pub struct LookServerOpts {
     pub state_file: Option<PathBuf>,
     pub log_file: Option<PathBuf>,
     pub no_log_file: bool,
+    /// sACN monitor: None = on with sACN out (`--sacn-monitor` / `--no-sacn-monitor`).
+    pub sacn_monitor: Option<bool>,
+    /// The monitor's UDP port (tests use another).
+    pub monitor_port: Option<u16>,
 }
 
 impl LookServerOpts {
@@ -130,6 +135,8 @@ impl LookServerOpts {
             state_file: None,
             log_file: None,
             no_log_file: false,
+            sacn_monitor: Some(false),
+            monitor_port: None,
         }
     }
 }
@@ -215,6 +222,20 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
     let warnings = Arc::new(Mutex::new(warnings));
 
     let hub = Hub::new();
+    let mut sacn_out = match &opts.sacn {
+        Some(c) => Some(super::sacn::SacnOut::new(c.clone()).map_err(|e| format!("sACN: {e}"))?),
+        None => None,
+    };
+    let mon = if opts.sacn_monitor.unwrap_or(opts.sacn.is_some()) {
+        let us: Vec<u16> = engine.lock().unwrap().show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+        let m = super::sacn_monitor::SacnMonitor::new(&us, opts.sacn.as_ref().and_then(|c| c.iface), opts.monitor_port, true);
+        if let Some(o) = sacn_out.as_mut() {
+            m.set_own_cid(&o.cid());
+            let t = Arc::clone(&m);
+            o.tap = Some(Arc::new(move |b: &[u8]| t.ingest(b, None, true)));
+        }
+        Some(m)
+    } else { None };
     let sh = Shared {
         engine: Arc::clone(&engine),
         doc: Arc::clone(&doc),
@@ -248,10 +269,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         instance: { let mut b = [0u8; 16]; getrandom::getrandom(&mut b).ok(); b.iter().map(|x| format!("{x:02x}")).collect() },
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
-        sacn: Arc::new(Mutex::new(match &opts.sacn {
-            Some(c) => Some(super::sacn::SacnOut::new(c.clone()).map_err(|e| format!("sACN: {e}"))?),
-            None => None,
-        })),
+        sacn: Arc::new(Mutex::new(sacn_out)),
+        mon,
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
             Some(s) => { let mut v: Vec<_> = s.iter().collect(); v.sort(); format!("{}@{}", u.ip, v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("+")) }
             None => u.ip.to_string(),
@@ -345,6 +364,7 @@ impl LookServer {
         self.listener.take();
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         stop_pair(&self.sh);
+        if let Some(m) = &self.sh.mon { m.close(); }
         { let (st, sq) = { let e = self.sh.engine.lock().unwrap(); (e.state_json(), e.runtime.seq) }; self.sh.persist.save_state(&st, sq, false); }
         // wake the accept thread so it sees the flag and lets go of the port
         let _ = TcpStream::connect(self.addr);
@@ -512,6 +532,14 @@ fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
                 sh.hub.set_levels(id, sub);
             }
             // the show summary and state now, for a client that cannot fetch /api/look (another origin)
+            // { type: 'sacn', on, universe, mini }: the monitor's snapshot four times a second
+            Some("sacn") => {
+                let sub = if m.get("on").and_then(|v| v.as_bool()) == Some(false) || sh.mon.is_none() { None } else {
+                    let u = m.get("universe").and_then(|v| v.as_f64()).filter(|u| u.fract() == 0.0 && *u > 0.0 && *u < 65536.0).map(|u| u as u16);
+                    Some((u, m.get("mini").and_then(|v| v.as_bool()) == Some(true)))
+                };
+                sh.hub.set_sacn(id, sub);
+            }
             Some("show") => {
                 let look = api_look(sh);
                 sh.hub.send(id, &json!({ "type": "show", "show": look["show"] }));
@@ -561,6 +589,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let mut last_log = sh.engine.lock().unwrap().log_total;
     let mut last_poll = std::time::Instant::now();
     let mut last_save = std::time::Instant::now();
+    let (mut last_watch, mut last_sacn) = (0u64, std::time::Instant::now());
     while !stop.load(std::sync::atomic::Ordering::SeqCst) {
         thread::sleep(std::time::Duration::from_millis(100));
         let now = now_ms();
@@ -575,6 +604,18 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             sh.persist.save_state(&st, sq, false);
         }
         if last_poll.elapsed().as_secs() >= 5 { last_poll = std::time::Instant::now(); refresh_adapters(sh, false); }
+        if let Some(m) = &sh.mon {
+            let cur = *sh.show_seq.lock().unwrap();
+            if cur != last_watch { last_watch = cur; for u in show_universes(sh) { m.watch(u as i64); } }
+            if last_sacn.elapsed().as_millis() >= 250 {
+                last_sacn = std::time::Instant::now();
+                let mut cache: HashMap<(Option<u16>, bool), Value> = HashMap::new();
+                for (id, k) in sh.hub.sacn_subs() {
+                    let msg = cache.entry(k).or_insert_with(|| { let mut v = m.snapshot(k.0, k.1); v["type"] = "sacn".into(); v }).clone();
+                    sh.hub.send(id, &msg);
+                }
+            }
+        }
         if sh.hub.is_empty() {
             last_seq = u64::MAX; // a client that connects later gets state straight away
             last_log = sh.engine.lock().unwrap().log_total;
@@ -612,6 +653,14 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             sh.hub.send(id, &msg);
         }
     }
+}
+
+fn show_universes(sh: &Shared) -> Vec<u16> {
+    let e = sh.engine.lock().unwrap();
+    let mut v: Vec<u16> = e.show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 fn levels_message(engine: &Arc<Mutex<LookEngine>>, sub: &LevelSub, show_seq: u64) -> Value {
@@ -1307,6 +1356,22 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let look = q.get("look").map(|s| s.as_str()).filter(|s| !s.is_empty());
             (200, super::readapi::api_preview(&engine.lock().unwrap(), sp, look))
         }
+        "GET /api/sacn" => (200, match &sh.mon {
+            Some(m) => { let mut v = m.snapshot(q.get("universe").and_then(|u| u.parse::<u16>().ok()).filter(|u| *u > 0), q.get("mini").map(|s| s.as_str()) == Some("1")); v["ok"] = true.into(); v }
+            None => json!({ "ok": false, "message": "SACN MONITOR OFF" }),
+        }),
+        "POST /api/sacn/watch" => (200, match &sh.mon {
+            None => json!({ "ok": false, "message": "SACN MONITOR OFF" }),
+            Some(m) => {
+                let u = body.get("universe").map(|v| crate::util::to_num(v)).unwrap_or(f64::NAN);
+                let ui = if u.is_finite() { u as i64 } else { 0 };
+                if crate::util::truthy(body.get("off").unwrap_or(&Value::Null)) {
+                    if show_universes(sh).iter().any(|x| *x as i64 == ui) { json!({ "ok": false, "message": format!("UNIVERSE {} IS IN THE SHOW", crate::util::num(u)) }) }
+                    else { m.unwatch(ui); json!({ "ok": true }) }
+                } else if m.watched_len() >= 64 && !m.is_watched(ui) { json!({ "ok": false, "message": "WATCH LIMIT 64 UNIVERSES" }) }
+                else if m.watch(ui) { json!({ "ok": true }) } else { json!({ "ok": false, "message": "UNIVERSE 1-63999" }) }
+            }
+        }),
         "GET /api/layers" => (200, super::readapi::api_layers(&engine.lock().unwrap(), q.get("space").map(|s| s.as_str()).unwrap_or(""))),
         "GET /api/preset" => {
             let d = doc.lock().unwrap().clone();
@@ -1352,7 +1417,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 report["state"] = sh.engine.lock().unwrap().state_json();
                 report["warnings"] = json!(sh.warnings.lock().unwrap().clone());
             }
-            if part != "overview" { report["sacn"] = if sh.sacn.lock().unwrap().is_some() { json!({}) } else { json!({ "disabled": true }) }; }
+            if part != "overview" { report["sacn"] = match &sh.mon { Some(m) => m.snapshot(None, false), None => json!({ "disabled": true }) }; }
             if part == "all" { report["log"] = Value::Array(log_rows(sh, &view)); }
             (200, json!({ "download": { "name": format!("qlx-diagnostics-{part}-{}.json", stamp_utc()), "body": serde_json::to_string_pretty(&report).unwrap_or_default() } }))
         }

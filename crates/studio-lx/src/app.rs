@@ -33,6 +33,8 @@ pub fn run(argv: Vec<String>) -> i32 {
             Some(("port", v)) => o.port = v.parse().unwrap_or_else(|_| die("bad --port")),
             Some(("host", v)) => o.host = v.into(),
             Some(("no-sacn", _)) => no_sacn = true,
+            Some(("no-sacn-monitor", _)) => o.sacn_monitor = Some(false),
+            Some(("sacn-monitor", _)) => o.sacn_monitor = Some(true),
             Some(("unicast", v)) => unicast = Some(v.to_string()),
             Some(("iface", v)) => iface = Some(v.parse().unwrap_or_else(|_| die("bad --iface"))),
             Some(("state", v)) => o.state_file = Some(v.into()),

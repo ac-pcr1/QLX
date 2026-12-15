@@ -225,6 +225,8 @@ pub struct SacnOut {
     pub priority_offset: i64,
     /// Pair node letter: the source name is `<show source name> <node>` (63 characters at most).
     pub source_suffix: Option<String>,
+    /// The sACN monitor's view of this box's own output (one packet per universe per frame, the highest priority).
+    pub tap: Option<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>>,
 }
 
 fn random_cid() -> [u8; 16] {
@@ -238,7 +240,7 @@ impl SacnOut {
     pub fn new(cfg: SacnConfig) -> std::io::Result<SacnOut> {
         let mut o = SacnOut {
             cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), art_seq: HashMap::new(), outs: vec![], stats: Stats::default(),
-            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, cfg,
+            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, tap: None, cfg,
         };
         let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None };
         let out = o.open(t);
@@ -248,6 +250,8 @@ impl SacnOut {
         o.outs.push(out);
         Ok(o)
     }
+
+    pub fn cid(&self) -> [u8; 16] { self.cid }
 
     fn open(&self, t: SendTarget) -> Out {
         let mut st = TargetStats::default();
@@ -400,8 +404,10 @@ impl SacnOut {
                     match groups.iter_mut().find(|g| g.0 == p) { Some(g) => g.1.push(i), None => groups.push((p, vec![i])) }
                 }
                 groups.sort_by(|a, b| b.0.cmp(&a.0));
+                let mut first = true;
                 for (p, idxs) in groups {
                     let pkt = build_packet(&Data { cid: &self.cid, source_name: &source, priority: p, sequence: seq, universe: *u, data: &fr[u], terminated: false, sync_address: sync });
+                    if first { if let Some(t) = &self.tap { t(&pkt); } first = false; }
                     let mut any = false;
                     for i in idxs {
                         any |= self.outs[i].sock.is_some();
@@ -424,6 +430,7 @@ impl SacnOut {
                 let s = self.sync_seq.get(&sync).map_or(0, |s| s.wrapping_add(1));
                 self.sync_seq.insert(sync, s);
                 let pkt = build_sync_packet(&self.cid, s, sync);
+                if let Some(t) = &self.tap { t(&pkt); }
                 for i in 0..n {
                     let o = &self.outs[i];
                     if o.t.protocol != "sacn" || o.t.universes.as_ref().map_or(false, |set| !us.iter().any(|x| set.contains(x))) { continue; }

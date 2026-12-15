@@ -22,6 +22,8 @@ pub struct Client {
     stream: TcpStream,
     pub events: bool,
     pub levels: Option<LevelSub>,
+    /// sACN monitor subscription: (universe, mini).
+    pub sacn: Option<(Option<u16>, bool)>,
 }
 
 #[derive(Default)]
@@ -46,7 +48,7 @@ impl Hub {
             *n += 1;
             *n
         };
-        self.lock().push(Client { id, stream: w, events: true, levels: None });
+        self.lock().push(Client { id, stream: w, events: true, levels: None, sacn: None });
         Ok(id)
     }
     pub fn remove(&self, id: u64) {
@@ -66,6 +68,12 @@ impl Hub {
         if let Some(c) = self.lock().iter_mut().find(|c| c.id == id) {
             c.levels = sub;
         }
+    }
+    pub fn set_sacn(&self, id: u64, sub: Option<(Option<u16>, bool)>) {
+        if let Some(c) = self.lock().iter_mut().find(|c| c.id == id) { c.sacn = sub; }
+    }
+    pub fn sacn_subs(&self) -> Vec<(u64, (Option<u16>, bool))> {
+        self.lock().iter().filter_map(|c| c.sacn.map(|s| (c.id, s))).collect()
     }
     /// Distinct subscriptions with the clients that hold them, for building each snapshot once.
     pub fn subscriptions(&self) -> Vec<(u64, LevelSub)> {
