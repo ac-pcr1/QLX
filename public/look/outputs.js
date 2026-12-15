@@ -1,6 +1,7 @@
 // SETUP > OUTPUTS: named output targets (src/look/outputs.js). Each row is one target bound to one adapter of this
 // machine (or the OS route), sending all universes or a list, by sACN or Art-Net. Names come from the show type
 // (SHOW INFO: SAVE AS or EDIT INFO…): TV studio = ETC + PCR, plus an optional third network. REMAP changes the adapter, never the name.
+// USB DMX rows (USB PRO / USB OPEN) take a serial port and one universe instead of an adapter.
 // RDM switch only on RDM-capable protocols (Art-Net); sACN has none. LIVE shows the last frame sent to one target.
 // Machine settings (outputs.json), never the show file. Status polls every 2 s and patches cells in place.
 // PRIORITY: per universe (the show's, both pair copies), per target (this machine), the other console (e.g. EOS 90)
@@ -50,6 +51,19 @@
 
   // ---------- targets table ----------
   const bindCell = t => h('td', { class: 'm' + (t.state === 'down' || t.state === 'unbound' || t.state === 'ambiguous' ? ' warn' : '') }, t.bindText);
+  // USB DMX rows: the serial port instead of an adapter. Ports Windows or Linux lists now; a missing one stays typed.
+  function portSelect(t) {
+    const ports = info.serialPorts || [];
+    const sel = h('select', { class: 'm' },
+      h('option', { value: '' }, '— NO PORT —'),
+      t.port && !ports.some(p => p.name === t.port) ? h('option', { value: t.port, selected: true }, `${t.port} · NOT FOUND`) : null,
+      ports.map(p => h('option', { value: p.name, selected: p.name === t.port },
+        `${p.name}${p.what ? ` · ${U(p.what)}` : ''}${p.usedBy.filter(n => n !== t.name).length ? ` · ${p.usedBy.filter(n => n !== t.name).join(', ')}` : ''}`)));
+    sel.onchange = async () => { remapId = null; await post({ id: t.id, set: { port: sel.value || null } }); };
+    sel.onblur = () => { setTimeout(() => { if (remapId === t.id) { remapId = null; draw(); } }, 150); };
+    setTimeout(() => sel.focus());
+    return sel;
+  }
   function remapSelect(t) {
     const sel = h('select', { class: 'm' },
       h('option', { value: '' }, '— UNBIND —'),
@@ -71,7 +85,7 @@
     if (n && U(n) !== t.name) post({ id: t.id, set: { name: n } });
   }
   async function universes(t) {
-    const v = await Q.prompt(`UNIVERSES FOR ${t.name}: ALL, OR E.G. 1-4,9`, t.universesText);
+    const v = await Q.prompt(t.kind === 'serial' ? `UNIVERSE FOR ${t.name}: ONE NUMBER, E.G. 5` : `UNIVERSES FOR ${t.name}: ALL, OR E.G. 1-4,9`, t.universesText);
     if (v != null && v !== t.universesText) post({ id: t.id, set: { universes: v } });
   }
   async function targetPriority(t) {
@@ -79,9 +93,11 @@
     if (v != null && String(v) !== String(t.priority ?? '')) post({ id: t.id, set: { priority: v === '' ? null : v } });
   }
   async function protocol(t) {
-    const p = t.protocol === 'sacn' ? 'artnet' : 'sacn';
+    const serial = t.kind === 'serial';
+    const p = serial ? (t.protocol === 'usbpro' ? 'usbopen' : 'usbpro') : t.protocol === 'sacn' ? 'artnet' : 'sacn';
     const warn = p === 'sacn' && t.rdm ? ' RDM GOES OFF.' : '';
-    if (!await Q.confirm(`${t.name}: ${t.protocolLabel} → ${p === 'sacn' ? 'sACN' : 'ART-NET'}.${warn}`, 'CHANGE')) return;
+    const lab = { sacn: 'sACN', artnet: 'ART-NET', usbpro: 'USB PRO (ENTTEC DMX USB PRO, ULTRADMX)', usbopen: 'USB OPEN (ENTTEC OPEN DMX, BREAK MADE BY THE PC)' }[p];
+    if (!await Q.confirm(`${t.name}: ${t.protocolLabel} → ${lab}.${warn}`, 'CHANGE')) return;
     post({ id: t.id, set: { protocol: p } });
   }
   async function dest(t) {
@@ -89,14 +105,14 @@
     if (v != null && v !== (t.dest || '')) post({ id: t.id, set: { dest: v || null } });
   }
   async function remove(t) {
-    if (!await Q.confirm(`REMOVE ${t.name}? ITS RECEIVERS HEAR STREAM TERMINATED.`, 'REMOVE', true)) return;
+    if (!await Q.confirm(t.kind === 'serial' ? `REMOVE ${t.name}? ITS DMX LINE GOES TO ZERO.` : `REMOVE ${t.name}? ITS RECEIVERS HEAR STREAM TERMINATED.`, 'REMOVE', true)) return;
     if (liveId === t.id) closeLive();
     post({ id: t.id, remove: true });
   }
   function rowFor(t) {
     const c = {
       state: h('td', { class: 'm ' + tone(t.state), title: t.lastError || '' }, t.stateText),
-      bind: remapId === t.id ? h('td', {}, remapSelect(t)) : bindCell(t),
+      bind: remapId === t.id ? h('td', {}, t.kind === 'serial' ? portSelect(t) : remapSelect(t)) : bindCell(t),
       pkts: h('td', { class: 'm bignum' }, String(t.packets)),
       err: h('td', { class: 'm bignum' + (t.errors ? ' warn' : ''), title: t.lastError || '' }, String(t.errors)),
     };
@@ -106,13 +122,13 @@
     const menu = () => [
       { label: 'RENAME…', run: () => rename(t) },
       ...(t.live ? [{ label: liveId === t.id ? 'CLOSE LIVE' : 'LIVE', run: () => (liveId === t.id ? closeLive() : openLive(t.id)) }] : []),
-      ...(route ? [] : [{ label: 'REMAP', run: () => { remapId = t.id; draw(); } }]),
+      ...(route ? [] : [{ label: t.kind === 'serial' ? 'PORT' : 'REMAP', run: () => { remapId = t.id; draw(); } }]),
       ...(t.protocol === 'artnet' ? [{ label: 'DEST', run: () => dest(t) }] : []),
       { label: 'REMOVE…', danger: true, run: () => remove(t) }];
     c.row = h('tr', { 'data-id': t.id, ...Q.contextMenu(menu) },
       h('td', {}, on),
       h('td', {}, h('button', { class: 'm', title: 'RENAME', onclick: () => rename(t) }, t.name)),
-      h('td', {}, h('button', { class: 'm', title: route ? '' : 'sACN / ART-NET', disabled: route, onclick: () => protocol(t) }, t.protocolLabel)),
+      h('td', {}, h('button', { class: 'm', title: route ? '' : t.kind === 'serial' ? 'USB PRO / USB OPEN' : 'sACN / ART-NET', disabled: route, onclick: () => protocol(t) }, t.protocolLabel)),
       c.bind,
       c.state,
       h('td', {}, h('button', { class: 'm', onclick: () => universes(t) }, t.universesText)),
@@ -121,7 +137,7 @@
       c.pkts, c.err,
       h('td', {}, h('button', { class: liveId === t.id ? 'sel' : '', disabled: !t.live, onclick: () => (liveId === t.id ? closeLive() : openLive(t.id)) }, 'LIVE')),
       h('td', { class: 'row', style: { gap: '4px' } },
-        route ? null : h('button', { onclick: () => { remapId = t.id; draw(); } }, 'REMAP'),
+        route ? null : h('button', { onclick: () => { remapId = t.id; draw(); } }, t.kind === 'serial' ? 'PORT' : 'REMAP'),
         t.protocol === 'artnet' ? h('button', { onclick: () => dest(t) }, 'DEST') : null,
         h('button', { class: 'danger', onclick: () => remove(t) }, 'REMOVE')));
     cells.set(t.id, c);
@@ -144,11 +160,18 @@
     const r = await post({ add: { name, role } });
     if (r?.ok) { const t = r.targets.find(x => x.name === U(name).trim()); if (t) { remapId = t.id; draw(); } }
   }
+  async function addUsb() {
+    const name = await Q.prompt('NAME FOR THE USB DMX LINE (E.G. RACK 1)', '');
+    if (!name) return;
+    const r = await post({ add: { name, protocol: 'usbpro' } });
+    if (r?.ok) { const t = r.targets.find(x => x.name === U(name).trim()); if (t) { remapId = t.id; draw(); } }
+  }
   function actions() {
     const missing = info.missingRoles || [];
     const routeListed = (info.targets || []).some(t => t.bind?.strategy === 'route');
     return h('div', { class: 'row', style: { gap: '8px', margin: '8px 0', flexWrap: 'wrap' } },
       h('button', { class: 'on', onclick: () => add() }, '+ NETWORK TARGET'),
+      h('button', { onclick: addUsb, title: 'ENTTEC DMX USB PRO OR OPEN DMX: ONE LINE, ONE UNIVERSE' }, '+ USB DMX'),
       missing.length ? h('button', { onclick: () => post({ applyProfile: true }) }, `ADD PROFILE ROWS · ${missing.map(m => m.label).join(', ')}`) : null,
       routeListed ? null : h('button', { onclick: () => post({ add: { route: true, name: 'OS ROUTE' } }) }, '+ OS ROUTE'));
   }
