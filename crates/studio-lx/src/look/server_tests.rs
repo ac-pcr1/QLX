@@ -853,6 +853,7 @@ fn kiosk_keys_state_fire_and_lockouts() {
     // a name that starts with an underscore is never a kiosk
     assert_eq!(s.request("GET", "/api/k/_hidden", None).0, 403);
     s.close();
+}
 
 #[test]
 fn scheduled_backup_settings_now_list_and_restore() {

@@ -541,7 +541,13 @@ mod wire_tests {
     //! calls that can be cut, and a "wire" flag per copy that stands for the sACN monitor seeing the other copy.
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-    use std::sync::OnceLock;
+    use std::sync::{OnceLock, RwLock};
+
+    /// The link: a call holds the read lock for its whole length, so cutting (write lock) waits for calls in flight
+    /// and none can land on the other copy after the cut, however slow the machine running the tests is.
+    #[derive(Clone, Default)]
+    struct Cut(Arc<RwLock<bool>>);
+    impl Cut { fn set(&self, v: bool) { *self.0.write().unwrap() = v; } }
 
     struct E { wire_sees_peer: Arc<AtomicBool> }
     impl Env for E {
@@ -555,10 +561,11 @@ mod wire_tests {
         fn on_self(&self) {}
         fn wire_peer_leading(&self, _n: &str) -> bool { self.wire_sees_peer.load(SeqCst) }
     }
-    struct L { other: Arc<OnceLock<Arc<PairRun>>>, cut: Arc<AtomicBool> }
+    struct L { other: Arc<OnceLock<Arc<PairRun>>>, cut: Cut }
     impl Link for L {
         fn sync(&self, b: &Value) -> Result<Value, String> {
-            if self.cut.load(SeqCst) { return Err("cut".into()); }
+            let g = self.cut.0.read().unwrap();
+            if *g { return Err("cut".into()); }
             self.other.get().map(|p| p.handle_sync(b)).ok_or_else(|| "none".to_string())
         }
         fn apply(&self, _b: &Value) -> Result<Value, String> { Err("n/a".into()) }
@@ -566,9 +573,9 @@ mod wire_tests {
         fn post(&self, _p: &str, _b: &Value, _ms: u64) -> Result<Value, String> { Err("n/a".into()) }
     }
 
-    struct Rig { a: Arc<PairRun>, b: Arc<PairRun>, cut: Arc<AtomicBool>, a_sees_b: Arc<AtomicBool>, b_sees_a: Arc<AtomicBool> }
+    struct Rig { a: Arc<PairRun>, b: Arc<PairRun>, cut: Cut, a_sees_b: Arc<AtomicBool>, b_sees_a: Arc<AtomicBool> }
     fn rig() -> Rig {
-        let cut = Arc::new(AtomicBool::new(false));
+        let cut = Cut::default();
         let (a_sees_b, b_sees_a) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let (oa, ob) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let cfg = |n: &str| json!({ "node": n, "pollMs": 50, "failoverMs": 500, "priorityOffset": 10, "peer": "x" });
@@ -589,7 +596,7 @@ mod wire_tests {
     fn link_cut_and_peer_dead_on_the_wire_follower_takes_over() {
         let r = rig();
         settle(&r);
-        r.cut.store(true, SeqCst); // wire flag stays false: A is really gone
+        r.cut.set(true); // wire flag stays false: A is really gone
         assert!(wait(|| r.b.role() == ROLE_LEADER, 3000), "B should lead");
         r.a.close(); r.b.close();
     }
@@ -598,7 +605,7 @@ mod wire_tests {
     fn link_cut_but_leader_on_the_wire_follower_waits_then_takes_over_when_wire_goes() {
         let r = rig();
         settle(&r);
-        r.cut.store(true, SeqCst);
+        r.cut.set(true);
         r.b_sees_a.store(true, SeqCst); // B's monitor sees A at leader priority
         std::thread::sleep(Duration::from_millis(1500)); // 3x failoverMs
         assert_eq!(r.b.role(), ROLE_FOLLOWER, "B must not lead while A is on the wire");
@@ -614,7 +621,7 @@ mod wire_tests {
     fn both_lead_after_a_cut_and_the_higher_letter_yields_on_the_wire() {
         let r = rig();
         settle(&r);
-        r.cut.store(true, SeqCst); // monitor blind at first: B takes over
+        r.cut.set(true); // monitor blind at first: B takes over
         assert!(wait(|| r.b.role() == ROLE_LEADER, 3000));
         assert_eq!(r.a.role(), ROLE_LEADER, "split brain: two leaders");
         // the monitors now see each other's full-priority streams
@@ -629,7 +636,7 @@ mod wire_tests {
     #[test]
     fn startup_with_peer_on_the_wire_but_no_link_does_not_lead() {
         let r = rig();
-        r.cut.store(true, SeqCst);
+        r.cut.set(true);
         r.a.close();
         r.b_sees_a.store(true, SeqCst);
         std::thread::sleep(Duration::from_millis(4500)); // startup grace 3 s
