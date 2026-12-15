@@ -326,6 +326,7 @@ impl LookServer {
         self.listener.take();
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         stop_pair(&self.sh);
+        { let (st, sq) = { let e = self.sh.engine.lock().unwrap(); (e.state_json(), e.runtime.seq) }; self.sh.persist.save_state(&st, sq, false); }
         // wake the accept thread so it sees the flag and lets go of the port
         let _ = TcpStream::connect(self.addr);
         self.hub.close_all();

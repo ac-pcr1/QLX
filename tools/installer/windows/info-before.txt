@@ -1,0 +1,20 @@
+QLX installs a lighting-control application on this PC.
+
+What gets installed
+- QLX.exe: the application window. It starts the engine here, or opens a QLX
+  on the network (QLX.exe --server=10.0.0.140:8080, or Start Menu > QLX - Choose server)
+- qlx-engine.exe: the look server the window starts
+- sample-show.qlx.json: copied to your show folder the first time QLX starts
+- Start Menu shortcuts (and optional Desktop shortcut)
+- Optional: QLX is added to the PATH so QLX.exe works from any command prompt
+
+Where your data lives (kept across updates and uninstall)
+- Show, state and logs: %APPDATA%\io.wds.qlx.desktop
+- Remembered server and window position: the same folder
+
+Network
+- On first start Windows Firewall may ask to allow QLX. Choose Private networks
+  if tablets and other machines on your LAN need the panel (port 8080 by default,
+  plus sACN, RossTalk and OSC as configured in SETTINGS).
+
+Click Next to review the license and choose the install folder.

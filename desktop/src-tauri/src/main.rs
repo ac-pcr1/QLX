@@ -1,0 +1,572 @@
+// QLX desktop shell — native window (WKWebView / WebView2) around the local look server.
+// Spawns the engine (the `studio-lx` binary, installed as `qlx-engine` next to this app, or QLX_ENGINE) as a child,
+// then loads the panel. The engine's show lives in the app data folder (seeded from `sample-show.qlx.json` next to
+// the app, or QLX_SHOW to use another file), never in the install folder.
+// Or, with a server set (Dec 15), opens the panel of a QLX on the network (the failover pair at .140) and starts
+// no engine here: `QLX.exe --server=http://10.0.0.140:8080` (kept for later starts), `--server=local` (back to
+// this PC), `--choose-server` (the CONNECT page), or QLX_SERVER for one run. Kept in <app config>/server.json.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+
+use tauri::webview::{DownloadEvent, NewWindowResponse};
+use tauri::{AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+
+struct EngineState(Mutex<Option<Child>>);
+// What the CONNECT page shows: the server in use or tried, and why it is showing (no answer, bad address).
+#[derive(Default, Clone, serde::Serialize)]
+struct ServerInfo {
+  server: Option<String>,
+  error: Option<String>,
+  version: &'static str,
+}
+struct ServerState(Mutex<ServerInfo>);
+
+const SERVER_FILE: &str = "server.json";
+const CONNECT_PAGE: &str = "server.html";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+const DEFAULT_PORT: u16 = 8080;
+const SHOW_FILE: &str = "show.qlx.json";
+const SAMPLE_SHOW: &str = "sample-show.qlx.json";
+const SHELL_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAIN_WINDOW: &str = "main";
+// Window floor (logical px). Matches tauri.conf.json minWidth / minHeight; lowered to the monitor's work area
+// when the monitor is smaller (1366x768 at 125 % is 1093x614 logical).
+const MIN_W: f64 = 1280.0;
+const MIN_H: f64 = 720.0;
+// QLX_ZOOM: optional WebView zoom override (0.5 to 3.0) for a WebView2 / WKWebView that renders too small.
+const ZOOM_RANGE: (f64, f64) = (0.5, 3.0);
+// Only web links leave the app; file:, javascript: and the like are dropped.
+const BROWSER_SCHEMES: [&str; 2] = ["http", "https"];
+
+// The webview drops target="_blank" links (Help > PRINT CHEAT SHEET) unless the shell handles them.
+fn open_in_browser(url: &url::Url) {
+  if !BROWSER_SCHEMES.contains(&url.scheme()) {
+    return;
+  }
+  #[cfg(target_os = "windows")]
+  let result = Command::new("explorer").arg(url.as_str()).spawn();
+  #[cfg(target_os = "macos")]
+  let result = Command::new("open").arg(url.as_str()).spawn();
+  #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+  let result = Command::new("xdg-open").arg(url.as_str()).spawn();
+  if let Err(e) = result {
+    eprintln!("QLX: could not open {url} in the browser: {e}");
+  }
+}
+
+// A finished download (CSV, JSON export) is shown selected in Explorer / Finder.
+fn reveal_in_file_manager(path: &Path) {
+  #[cfg(target_os = "windows")]
+  let result = {
+    use std::os::windows::process::CommandExt;
+    Command::new("explorer")
+      .raw_arg(format!("/select,\"{}\"", path.display()))
+      .spawn()
+  };
+  #[cfg(target_os = "macos")]
+  let result = Command::new("open").arg("-R").arg(path).spawn();
+  #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+  let result = match path.parent() {
+    Some(dir) => Command::new("xdg-open").arg(dir).spawn(),
+    None => return,
+  };
+  if let Err(e) = result {
+    eprintln!("QLX: could not show {}: {e}", path.display());
+  }
+}
+
+fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
+  let mut out = Vec::new();
+  if let Ok(p) = std::env::var("QLX_ENGINE") {
+    out.push(PathBuf::from(p));
+  }
+  if let Ok(exe) = std::env::current_exe() {
+    if let Some(dir) = exe.parent() {
+      // Prefer the sibling engine shipped next to this shell. QLX.exe is this shell, never the engine.
+      out.push(dir.join("qlx-engine.exe"));
+      out.push(dir.join("qlx-engine"));
+      // Dev: a cargo build of the engine in the repo's target folder (desktop/src-tauri/target/<profile> -> ../../../../target).
+      for t in ["debug", "release"] {
+        out.push(dir.join(format!("../../../../target/{t}/studio-lx.exe")));
+        out.push(dir.join(format!("../../../../target/{t}/studio-lx")));
+      }
+    }
+  }
+  if let Ok(res) = app.path().resource_dir() {
+    out.push(res.join("qlx-engine.exe"));
+    out.push(res.join("qlx-engine"));
+  }
+  out
+}
+
+fn resolve_engine(app: &AppHandle) -> Result<PathBuf, String> {
+  for p in engine_candidates(app) {
+    if p.is_file() {
+      return Ok(p);
+    }
+  }
+  Err(
+    "QLX engine not found. Place qlx-engine next to this app, or set QLX_ENGINE to the studio-lx binary."
+      .into(),
+  )
+}
+
+fn http_get(port: u16, path: &str, tries: u32) -> Option<String> {
+  http_get_host("127.0.0.1", port, path, tries)
+}
+
+fn http_get_host(host: &str, port: u16, path: &str, tries: u32) -> Option<String> {
+  let req = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+  for _ in 0..tries {
+    if let Ok(mut s) = TcpStream::connect((host, port)) {
+      let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
+      let _ = s.set_write_timeout(Some(Duration::from_millis(400)));
+      if s.write_all(req.as_bytes()).is_ok() {
+        let mut buf = Vec::new();
+        if s.read_to_end(&mut buf).is_ok() {
+          let raw = String::from_utf8_lossy(&buf);
+          if let Some(idx) = raw.find("\r\n\r\n") {
+            return Some(raw[idx + 4..].to_string());
+          }
+          if let Some(idx) = raw.find("\n\n") {
+            return Some(raw[idx + 2..].to_string());
+          }
+        }
+      }
+    }
+    thread::sleep(Duration::from_millis(250));
+  }
+  None
+}
+
+fn wait_for_http(port: u16, tries: u32) -> bool {
+  http_get(port, "/api/look", tries).is_some()
+}
+
+fn about_version(port: u16) -> Option<String> {
+  let body = http_get(port, "/api/about", 4)?;
+  let v: serde_json::Value = serde_json::from_str(body.trim()).ok()?;
+  v.get("version")
+    .and_then(|x| x.as_str())
+    .map(|s| s.to_string())
+}
+
+fn attach_or_reject_existing(port: u16) -> Result<bool, String> {
+  if !wait_for_http(port, 2) {
+    return Ok(false);
+  }
+  match about_version(port) {
+    Some(ver) if ver == SHELL_VERSION => Ok(true),
+    Some(ver) => Err(format!(
+      "Another QLX (version {ver}) is already answering on http://127.0.0.1:{port}/. \
+Quit that process (or free the port), then start this shell again. \
+This shell expects version {SHELL_VERSION}."
+    )),
+    None => Err(format!(
+      "Something is already answering on http://127.0.0.1:{port}/ but it is not a matching QLX engine. \
+Quit whatever owns that port, then start this shell again."
+    )),
+  }
+}
+
+// The show file the local engine runs: QLX_SHOW, else <app data>/show.qlx.json, seeded from the sample show shipped
+// next to the app on first start. The engine needs an existing file; it never writes into the install folder.
+fn resolve_show(app: &AppHandle) -> Result<PathBuf, String> {
+  if let Some(p) = std::env::var_os("QLX_SHOW").filter(|p| !p.is_empty()) {
+    return Ok(PathBuf::from(p));
+  }
+  let dir = app.path().app_data_dir().map_err(|e| format!("No app data folder: {e}"))?;
+  let show = dir.join(SHOW_FILE);
+  if show.is_file() {
+    return Ok(show);
+  }
+  let mut seeds: Vec<PathBuf> = Vec::new();
+  if let Ok(exe) = std::env::current_exe() {
+    if let Some(d) = exe.parent() {
+      seeds.push(d.join(SAMPLE_SHOW));
+      seeds.push(d.join("../../../../test/fixtures").join(SAMPLE_SHOW)); // dev: repo checkout
+    }
+  }
+  if let Ok(res) = app.path().resource_dir() {
+    seeds.push(res.join(SAMPLE_SHOW));
+  }
+  let seed = seeds.into_iter().find(|p| p.is_file()).ok_or_else(|| {
+    format!("No show to start with: {SAMPLE_SHOW} is not next to this app. Set QLX_SHOW to a show file.")
+  })?;
+  std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create {}: {e}", dir.display()))?;
+  std::fs::copy(&seed, &show).map_err(|e| format!("Can't copy {} to {}: {e}", seed.display(), show.display()))?;
+  Ok(show)
+}
+
+fn spawn_engine(path: &Path, show: &Path, port: u16) -> Result<Child, String> {
+  let mut cmd = Command::new(path);
+  cmd
+    .arg(format!("--show={}", show.display()))
+    .arg(format!("--port={port}"))
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes up for the engine
+  }
+  cmd.spawn().map_err(|e| format!("Could not start engine {}: {e}", path.display()))
+}
+
+// Window floor that fits the monitor: never larger than its work area.
+fn min_size_for(work_w: f64, work_h: f64) -> (f64, f64) {
+  let w = if work_w > 0.0 { MIN_W.min(work_w) } else { MIN_W };
+  let h = if work_h > 0.0 { MIN_H.min(work_h) } else { MIN_H };
+  (w, h)
+}
+
+// QLX_ZOOM=1.25 -> Some(1.25). Blank, unparsable or out of range -> None (no zoom change).
+fn zoom_from(raw: Option<&str>) -> Option<f64> {
+  let z: f64 = raw?.trim().parse().ok()?;
+  (z.is_finite() && z >= ZOOM_RANGE.0 && z <= ZOOM_RANGE.1).then_some(z)
+}
+
+// Size, position and maximized state are restored by tauri-plugin-window-state. With no saved state (first
+// run), the window opens maximized. The minimum size is clamped to the monitor so the window always fits.
+fn apply_window_guardrails(win: &WebviewWindow, first_run: bool) {
+  let scale = win.scale_factor().unwrap_or(1.0);
+  if let Ok(Some(monitor)) = win.current_monitor() {
+    let area = monitor.work_area();
+    let ms = monitor.scale_factor();
+    let (w, h) = min_size_for(area.size.width as f64 / ms, area.size.height as f64 / ms);
+    if let Err(e) = win.set_min_size(Some(LogicalSize::new(w, h))) {
+      eprintln!("QLX: could not set the minimum window size: {e}");
+    }
+  }
+  if first_run {
+    if let Err(e) = win.maximize() {
+      eprintln!("QLX: could not maximize the window: {e}");
+    }
+  }
+  let zoom = zoom_from(std::env::var("QLX_ZOOM").ok().as_deref());
+  eprintln!("QLX: window scale factor {scale}, webview zoom {}", zoom.map_or("default".into(), |z| z.to_string()));
+  if let Some(z) = zoom {
+    if let Err(e) = win.set_zoom(z) {
+      eprintln!("QLX: could not set webview zoom {z}: {e}");
+    }
+  }
+}
+
+
+// ---- remote server (Dec 15) ----
+
+// A server address as typed: "10.0.0.140:8080", "http://qlx-b:8080/", "https://..." -> "http://10.0.0.140:8080/".
+// Blank or "local" -> None (this PC's own engine).
+fn normalize_server(raw: &str) -> Result<Option<String>, String> {
+  let t = raw.trim();
+  if t.is_empty() || t.eq_ignore_ascii_case("local") {
+    return Ok(None);
+  }
+  let with_scheme = if t.contains("://") { t.to_string() } else { format!("http://{t}") };
+  let u: url::Url = with_scheme.parse().map_err(|_| format!("NOT AN ADDRESS: {t}"))?;
+  if !BROWSER_SCHEMES.contains(&u.scheme()) {
+    return Err(format!("USE http:// OR https://: {t}"));
+  }
+  let host = u.host_str().filter(|h| !h.is_empty()).ok_or_else(|| format!("NO HOST: {t}"))?;
+  let port = u.port().map(|p| format!(":{p}")).unwrap_or_default();
+  let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.to_string() };
+  Ok(Some(format!("{}://{host}{port}/", u.scheme())))
+}
+
+fn arg_value(args: &[String], name: &str) -> Option<String> {
+  let eq = format!("{name}=");
+  let mut it = args.iter();
+  while let Some(a) = it.next() {
+    if let Some(v) = a.strip_prefix(&eq) {
+      return Some(v.to_string());
+    }
+    if a == name {
+      return it.next().cloned().or(Some(String::new()));
+    }
+  }
+  None
+}
+
+fn read_saved_server(dir: &Path) -> Option<String> {
+  let raw = std::fs::read_to_string(dir.join(SERVER_FILE)).ok()?;
+  let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+  normalize_server(v.get("server")?.as_str()?).ok().flatten()
+}
+
+fn save_server(dir: &Path, server: Option<&str>) -> Result<(), String> {
+  std::fs::create_dir_all(dir).map_err(|e| format!("CAN'T SAVE THE SERVER: {e}"))?;
+  let body = serde_json::json!({ "server": server.unwrap_or("local") });
+  std::fs::write(dir.join(SERVER_FILE), format!("{body:#}\n")).map_err(|e| format!("CAN'T SAVE THE SERVER: {e}"))
+}
+
+// Something answers on the server's host and port (a TCP connect, any of its addresses, 3 s each).
+fn server_answers(server: &str) -> bool {
+  let Ok(u) = server.parse::<url::Url>() else { return false };
+  let (Some(host), Some(port)) = (u.host_str(), u.port_or_known_default()) else { return false };
+  let host = host.trim_start_matches('[').trim_end_matches(']');
+  match (host, port).to_socket_addrs() {
+    Ok(addrs) => addrs.into_iter().any(|a| TcpStream::connect_timeout(&a, CONNECT_TIMEOUT).is_ok()),
+    Err(_) => false,
+  }
+}
+
+// TEST: the server's QLX version, so the panel can show it against this app's. An https server only gets the
+// TCP check (its certificate isn't trusted by the webview until the QLX CA is installed, and neither by this).
+fn probe_server(server: &str) -> Result<String, String> {
+  if !server_answers(server) {
+    return Err(format!("NO ANSWER FROM {server}"));
+  }
+  let u: url::Url = server.parse().map_err(|_| format!("NOT AN ADDRESS: {server}"))?;
+  if u.scheme() != "http" {
+    return Ok("ANSWERS".into());
+  }
+  let host = u.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']').to_string();
+  let port = u.port_or_known_default().unwrap_or(DEFAULT_PORT);
+  let body = http_get_host(&host, port, "/api/about", 2).ok_or_else(|| format!("NOT A QLX: {server}"))?;
+  let v: serde_json::Value = serde_json::from_str(body.trim()).map_err(|_| format!("NOT A QLX: {server}"))?;
+  v.get("version").and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or_else(|| format!("NOT A QLX: {server}"))
+}
+
+// TEST without keeping: "10.0.0.140:8080" -> the server's version. Blank or "local" -> this PC's own engine.
+#[tauri::command]
+async fn test_server(server: String) -> Result<String, String> {
+  match normalize_server(&server)? {
+    Some(url) => probe_server(&url),
+    None => about_version(DEFAULT_PORT).ok_or_else(|| "THIS PC'S ENGINE DOESN'T ANSWER".to_string()),
+  }
+}
+
+#[tauri::command]
+fn server_info(state: tauri::State<ServerState>) -> ServerInfo {
+  state.0.lock().map(|s| s.clone()).unwrap_or_default()
+}
+
+// CONNECT: check the server answers, keep it, and start again on it. "local" goes back to this PC's engine.
+#[tauri::command]
+async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
+  let target = normalize_server(&server)?;
+  if let Some(url) = &target {
+    if !server_answers(url) {
+      return Err(format!("NO ANSWER FROM {url}"));
+    }
+  }
+  let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+  save_server(&dir, target.as_deref())?;
+  app.restart();
+}
+
+fn main() {
+  tauri::Builder::default()
+    .plugin(
+      tauri_plugin_window_state::Builder::default()
+        .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+        .build(),
+    )
+    .manage(EngineState(Mutex::new(None)))
+    .manage(ServerState(Mutex::new(ServerInfo { version: SHELL_VERSION, ..Default::default() })))
+    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server])
+    .setup(|app| {
+      let handle = app.handle().clone();
+      let port: u16 = std::env::var("QLX_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(DEFAULT_PORT);
+
+      // Which server: --server=<url> (kept), QLX_SERVER (this run only), else the kept one, else this PC.
+      let args: Vec<String> = std::env::args().collect();
+      let config_dir = app.path().app_config_dir().ok();
+      let mut problem: Option<String> = None;
+      if let Some(v) = arg_value(&args, "--server") {
+        match normalize_server(&v) {
+          Ok(t) => {
+            if let Some(dir) = &config_dir {
+              if let Err(e) = save_server(dir, t.as_deref()) {
+                problem = Some(e);
+              }
+            }
+          }
+          Err(e) => problem = Some(e),
+        }
+      }
+      let remote = match std::env::var("QLX_SERVER").ok().filter(|s| !s.trim().is_empty()) {
+        Some(v) => normalize_server(&v).unwrap_or_else(|e| {
+          problem = Some(e);
+          None
+        }),
+        None => config_dir.as_deref().and_then(read_saved_server),
+      };
+      let mut connect_page = args.iter().any(|a| a == "--choose-server") || problem.is_some();
+      if let Some(url) = &remote {
+        if !connect_page && !server_answers(url) {
+          problem = Some(format!("NO ANSWER FROM {url}"));
+          connect_page = true;
+        }
+      }
+      if let Ok(mut s) = handle.state::<ServerState>().0.lock() {
+        s.server = remote.clone();
+        s.error = problem.clone();
+      }
+
+      // Attach only when an already-running engine matches this shell's version.
+      // Otherwise always prefer spawning the sibling qlx-engine next to this app.
+      // A network server (or the CONNECT page) starts no engine here.
+      let attached = remote.is_some() || connect_page || attach_or_reject_existing(port)?;
+      if !attached {
+        let engine = resolve_engine(&handle)?;
+        let show = resolve_show(&handle)?;
+        let child = spawn_engine(&engine, &show, port)?;
+        *handle.state::<EngineState>().0.lock().unwrap() = Some(child);
+        if !wait_for_http(port, 80) {
+          return Err(
+            format!("QLX engine started but did not answer on http://127.0.0.1:{port}/").into(),
+          );
+        }
+        if let Some(ver) = about_version(port) {
+          if ver != SHELL_VERSION {
+            return Err(
+              format!(
+                "The engine reported version {ver}, but this shell is {SHELL_VERSION}."
+              )
+              .into(),
+            );
+          }
+        }
+      }
+
+      let url: url::Url = match &remote {
+        Some(r) => r.parse()?,
+        None => format!("http://127.0.0.1:{port}/").parse()?,
+      };
+      // The main window is "create": false in tauri.conf.json so the link and download handlers can be attached here.
+      let mut config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN_WINDOW)
+        .ok_or("tauri.conf.json has no main window")?
+        .clone();
+      if connect_page {
+        config.url = WebviewUrl::App(PathBuf::from(CONNECT_PAGE));
+      }
+      let downloads_dir = app.path().download_dir().ok();
+      // No saved window state yet: first run on this machine (or the state file was removed).
+      let first_run = app
+        .path()
+        .app_config_dir()
+        .map(|dir| !dir.join(app.handle().filename()).exists())
+        .unwrap_or(true);
+      let win = WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(|target, _features| {
+          open_in_browser(&target);
+          NewWindowResponse::Deny
+        })
+        .on_download(move |_webview, event| {
+          match event {
+            DownloadEvent::Requested { destination, .. } => {
+              if !destination.is_absolute() {
+                if let (Some(dir), Some(name)) = (&downloads_dir, destination.file_name()) {
+                  *destination = dir.join(name);
+                }
+              }
+            }
+            DownloadEvent::Finished { path: Some(path), success: true, .. } => {
+              reveal_in_file_manager(&path);
+            }
+            _ => {}
+          }
+          true
+        })
+        .build()?;
+      apply_window_guardrails(&win, first_run);
+      if !connect_page {
+        win.navigate(url)?;
+      }
+      Ok(())
+    })
+    .build(tauri::generate_context!())
+    .expect("QLX desktop failed to start")
+    .run(|app, event| {
+      if let RunEvent::Exit = event {
+        if let Some(state) = app.try_state::<EngineState>() {
+          if let Ok(mut guard) = state.0.lock() {
+            if let Some(mut child) = guard.take() {
+              let _ = child.kill();
+              let _ = child.wait();
+            }
+          }
+        }
+      }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn min_size_is_1280_by_720_on_a_large_monitor() {
+    assert_eq!(min_size_for(2560.0, 1400.0), (1280.0, 720.0));
+  }
+
+  #[test]
+  fn min_size_fits_a_small_monitor() {
+    assert_eq!(min_size_for(1093.0, 614.0), (1093.0, 614.0));
+    assert_eq!(min_size_for(0.0, 0.0), (1280.0, 720.0));
+  }
+
+  #[test]
+  fn zoom_accepts_only_a_sane_factor() {
+    assert_eq!(zoom_from(Some("1.25")), Some(1.25));
+    assert_eq!(zoom_from(Some(" 2 ")), Some(2.0));
+    for bad in [None, Some(""), Some("abc"), Some("0.2"), Some("4"), Some("NaN")] {
+      assert_eq!(zoom_from(bad), None, "{bad:?}");
+    }
+  }
+
+  #[test]
+  fn server_addresses_are_normalized() {
+    assert_eq!(normalize_server("10.0.0.140:8080").unwrap(), Some("http://10.0.0.140:8080/".into()));
+    assert_eq!(normalize_server(" http://qlx-b:8080/look/ ").unwrap(), Some("http://qlx-b:8080/".into()));
+    assert_eq!(normalize_server("https://qlx.example").unwrap(), Some("https://qlx.example/".into()));
+    assert_eq!(normalize_server("local").unwrap(), None);
+    assert_eq!(normalize_server("").unwrap(), None);
+    assert!(normalize_server("file:///c:/x").is_err());
+    assert!(normalize_server("http://").is_err());
+  }
+
+  #[test]
+  fn server_args_take_both_forms() {
+    let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(arg_value(&a(&["QLX", "--server=10.0.0.140:8080"]), "--server"), Some("10.0.0.140:8080".into()));
+    assert_eq!(arg_value(&a(&["QLX", "--server", "local"]), "--server"), Some("local".into()));
+    assert_eq!(arg_value(&a(&["QLX"]), "--server"), None);
+  }
+
+  #[test]
+  fn an_unreachable_server_fails_the_test() {
+    // port 1 on loopback: nothing listens
+    let e = probe_server("http://127.0.0.1:1/").unwrap_err();
+    assert!(e.starts_with("NO ANSWER FROM"), "{e}");
+  }
+
+  #[test]
+  fn a_kept_server_round_trips() {
+    let dir = std::env::temp_dir().join(format!("qlx-shell-test-{}", std::process::id()));
+    save_server(&dir, Some("http://10.0.0.140:8080/")).unwrap();
+    assert_eq!(read_saved_server(&dir), Some("http://10.0.0.140:8080/".into()));
+    save_server(&dir, None).unwrap();
+    assert_eq!(read_saved_server(&dir), None, "local");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+}

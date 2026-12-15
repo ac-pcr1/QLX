@@ -21,3 +21,6 @@ viewer-pack/
 .env
 *.pem
 *.key
+
+# Tauri generated
+desktop/src-tauri/gen/

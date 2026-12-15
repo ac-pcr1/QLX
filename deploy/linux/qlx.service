@@ -1,0 +1,44 @@
+# Q-LX controller as a systemd service. One per machine; two machines make the A/B pair.
+# Installed by deploy/linux/install.sh. Settings live in /etc/qlx/lx.conf (see deploy/lx-A.conf.example).
+# Program files: /opt/qlx (the binary; the panel is inside it). The show, its state and its log: /var/lib/qlx/.
+[Unit]
+Description=Q-LX lighting controller (copy %H)
+Documentation=file:///opt/qlx/deploy/RUNBOOK.md
+Wants=network-online.target
+After=network-online.target
+# Never give up restarting: a copy that is down is a copy that can't take over.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=qlx
+Group=qlx
+EnvironmentFile=/etc/qlx/lx.conf
+ExecStart=/opt/qlx/studio-lx --show=${LX_SHOW} --node=${LX_NODE} --peer=${LX_PEER} $LX_EXTRA
+# SIGTERM: the controller stops and sends sACN stream-terminated so the other copy's output wins at once.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+Restart=always
+RestartSec=2
+StateDirectory=qlx
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/qlx
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qlx
+
+# Hardening: read-only system, writes only under /var/lib/qlx. Ports are all above 1024, so no privileges.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/qlx
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -24,3 +24,8 @@ getrandom = "0.2"
 socket2 = "0.5"
 if-addrs = "0.13"
 qlx-cli = { path = "../qlx-cli" }
+
+# Windows only: run under the Service Control Manager (--windows-service). Not built on Linux or macOS.
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
