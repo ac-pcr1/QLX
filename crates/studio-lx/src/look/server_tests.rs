@@ -274,3 +274,78 @@ fn websocket_hello_levels_state_and_events() {
     assert_eq!(ws.until("show")["show"]["name"], "Sample studio");
     s.close();
 }
+
+#[test]
+fn setup_pin_and_tablet_defaults() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    assert_eq!(s.request("GET", "/api/setup/whoami", None).1, json!({ "setup": false, "pinSet": false }));
+    // locked: a settings change is refused with 403
+    let (code, body) = s.request("POST", "/api/settings", Some(json!({ "set": { "cmdChips": false } })));
+    assert_eq!((code, body["message"].clone()), (403, json!("SETUP PIN")));
+    // the first unlock sets the PIN
+    assert_eq!(s.request("POST", "/api/setup/unlock", Some(json!({ "pin": "1" }))).1["needPin"], true);
+    let key = s.unlock_setup("2468").expect("key");
+    let ctx = super::server::ReqCtx { setup: Some(key.clone()), addr: String::new(), local: true };
+    assert_eq!(s.request_as("GET", "/api/setup/whoami", None, ctx.clone()).1, json!({ "setup": true, "pinSet": true }));
+    let (code, body) = s.request_as("POST", "/api/settings", Some(json!({ "set": { "chipPrefix": 60 } })), ctx.clone());
+    assert_eq!(code, 200);
+    assert_eq!(body["settings"]["chipPrefix"], 60);
+    // everyone reads it, and it is on disk beside the show
+    assert_eq!(s.request("GET", "/api/settings", None).1["settings"]["chipPrefix"], 60);
+    let file = show.with_file_name("show.settings.json");
+    assert!(std::fs::read_to_string(file).unwrap().contains("\"chipPrefix\": 60"));
+    let (_, locked) = s.request_as("POST", "/api/setup/lock", None, ctx.clone());
+    assert_eq!(locked["message"], "LOCKED");
+    assert_eq!(s.request_as("GET", "/api/setup/whoami", None, ctx).1["setup"], false);
+    // a later start with the same files knows the PIN
+    s.close();
+    let again = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    assert_eq!(again.request("GET", "/api/setup/whoami", None).1["pinSet"], true);
+    assert!(again.unlock_setup("2468").is_some());
+    assert!(again.unlock_setup("0000").is_none());
+    again.close();
+}
+
+#[test]
+fn save_as_history_restore_open_and_export() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let key = s.unlock_setup("2468").unwrap();
+    let ctx = super::server::ReqCtx { setup: Some(key), addr: String::new(), local: true };
+    // an edit counts as pending, then SAVE AS clears it and names the show
+    let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "place", "positions": { "key-l": { "x": 10, "y": 20 } } } })));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(s.request("GET", "/api/show/saved", None).1["pending"], 1);
+    let (_, r) = s.request("POST", "/api/show/saveas", Some(json!({ "name": "Night Copy" })));
+    assert_eq!(r["message"], "SAVED: NIGHT-COPY");
+    let saved = s.request("GET", "/api/show/saved", None).1;
+    assert_eq!((saved["pending"].clone(), saved["savedAs"].clone()), (json!(0), json!("night-copy")));
+    assert_eq!(s.request("POST", "/api/show/saveas", Some(json!({ "name": "" }))).1["message"], "NAME REQUIRED");
+    // history holds the start copy and the save; restoring needs Setup
+    let hist = s.request("GET", "/api/show/history", None).1;
+    let items = hist["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i["kind"] == "save"));
+    let start = items.iter().find(|i| i["why"] == "qlx start").expect("start copy")["file"].clone();
+    let (code, _) = s.request("POST", "/api/show/restore", Some(json!({ "file": start })));
+    assert_eq!(code, 403);
+    let (_, r) = s.request_as("POST", "/api/show/restore", Some(json!({ "file": start })), ctx.clone());
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r["message"].as_str().unwrap().starts_with("RESTORED"));
+    // restored: the dragged position is gone and the show no longer writes to night-copy
+    assert_eq!(s.request("GET", "/api/show/saved", None).1["savedAs"], serde_json::Value::Null);
+    assert!(s.request("GET", "/api/look", None).1["show"]["fixtures"]["key-l"].get("map").is_none());
+    // a path outside the history folder is never read
+    assert_eq!(s.request_as("POST", "/api/show/restore", Some(json!({ "file": "../show.qlx.json" })), ctx.clone()).1["message"], "NO SUCH COPY");
+    // OPEN: read from the shows folder, then take it
+    let (_, rd) = s.request_as("POST", "/api/show/open/read", Some(json!({ "file": "night-copy.qlx.json" })), ctx.clone());
+    assert_eq!(rd["ok"], true, "{rd}");
+    let (_, op) = s.request_as("POST", "/api/show/open", Some(json!({ "id": rd["id"] })), ctx.clone());
+    assert_eq!(op["ok"], true, "{op}");
+    assert!(s.request("GET", "/api/look", None).1["show"]["fixtures"]["key-l"].get("map").is_some());
+    assert_eq!(s.request("GET", "/api/show/saved", None).1["savedAs"], "night-copy");
+    // export is a download
+    let (_, ex) = s.request("GET", "/api/show/export?name=Backup", None);
+    assert_eq!(ex["download"]["name"], "backup.qlx.json");
+    s.close();
+}

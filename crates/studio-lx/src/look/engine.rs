@@ -156,6 +156,41 @@ impl LookEngine {
         }
     }
 
+    /// Swap in a recompiled show (an edit, RESTORE, OPEN): what is up stays up where it still exists (Node `setShow`).
+    pub fn set_show(&mut self, show: Show) {
+        self.show = show;
+        for id in self.show.spaces.keys() {
+            self.runtime.spaces.entry(id.clone()).or_insert_with(blank_space);
+        }
+        let show = &self.show;
+        self.runtime.spaces.retain(|id, _| show.spaces.contains_key(id));
+        for (sid, rt) in self.runtime.spaces.iter_mut() {
+            if let Some(b) = rt.base.as_mut() {
+                if b.look.as_ref().map_or(false, |l| !show.looks.contains_key(l)) {
+                    b.look = None;
+                }
+            }
+            if let Some(Some(l)) = rt.prev.clone() {
+                if !show.looks.contains_key(&l) {
+                    rt.prev = None;
+                }
+            }
+            rt.overlays.retain(|i| show.overlays.contains_key(&i.overlay));
+            rt.fx.retain(|i| show.fx.get(&i.fx).map_or(false, |x| &x.space == sid));
+            rt.bus.retain(|i| show.effects_bus.recipes.get(&i.recipe).map_or(false, |r| &r.fx.space == sid));
+            let ok = |e: &super::resolve::LayerEntry| {
+                show.fixtures.get(&e.f).map_or(false, |f| f.params.contains(&e.p))
+                    && match &e.v {
+                        super::show::EntryVal::Num(_) => true,
+                        super::show::EntryVal::Preset(p) => show.presets.get(p).map_or(false, |p| p.values.get(&e.f).map_or(false, |v| v.contains_key(&e.p))),
+                    }
+            };
+            rt.manual.retain(|e| ok(e));
+            rt.programmer.retain(|e| ok(e));
+        }
+        self.runtime.seq += 1;
+    }
+
     pub fn now(&self) -> f64 {
         (self.now_fn)()
     }

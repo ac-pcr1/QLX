@@ -4,14 +4,29 @@ Usage: tools/diff-json.py <node-base-url> <rust-base-url> /api/look [more paths]
 Prints every path that differs, one per line. Keys listed in IGNORE are skipped (clocks, ports)."""
 import json, sys, urllib.request
 
-IGNORE = {"version", "now", "started", "at", "uptime", "pid", "host", "ports"}
+IGNORE = {"version", "kept", "savedAt", "key", "id", "now", "started", "at", "uptime", "pid", "host", "ports"}
 
-def get(base, path):
+import os, urllib.error
+
+def get(base, path, dir_from=None, dir_to=None):
+    """path is /api/x for GET, or POST:/api/x:{json body}. Header X-QLX-SETUP comes from $SETUP_KEY_<port>."""
+    method, body = "GET", None
+    if path.startswith("POST:"):
+        _, path, raw = path.split(":", 2)
+        method, body = "POST", raw.encode()
+    req = urllib.request.Request(base + path, data=body, method=method, headers={"content-type": "application/json"})
+    key = os.environ.get("SETUP_KEY_" + base.rsplit(":", 1)[1])
+    if key: req.add_header("x-qlx-setup", key)
     try:
-        with urllib.request.urlopen(base + path) as r:
-            return json.load(r)
+        with urllib.request.urlopen(req) as r:
+            text = r.read().decode()
+    except urllib.error.HTTPError as e:
+        text = e.read().decode()
     except Exception as e:
         return {"__error__": str(e)}
+    if dir_from: text = text.replace(dir_from, dir_to)
+    try: return json.loads(text)
+    except Exception: return {"__text__": text[:200]}
 
 def diff(a, b, p, out):
     if isinstance(a, dict) and isinstance(b, dict):
@@ -31,7 +46,8 @@ node, rust, *paths = sys.argv[1:]
 bad = 0
 for path in paths:
     out = []
-    diff(get(node, path), get(rust, path), path, out)
+    nd, rd = os.environ.get("NODE_DIR"), os.environ.get("RUST_DIR")
+    diff(get(node, path, nd, "<dir>"), get(rust, path, rd, "<dir>"), path, out)
     print(f"{path}: {'same' if not out else str(len(out)) + ' differences'}")
     for l in out[:60]: print("  " + l)
     bad += bool(out)

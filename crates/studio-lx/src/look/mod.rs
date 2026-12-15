@@ -25,6 +25,9 @@ pub mod osc;
 pub mod library_numbers;
 pub mod swatch;
 pub mod hub;
+pub mod access;
+pub mod settings;
+pub mod files;
 pub mod summary;
 
 pub use params::*;

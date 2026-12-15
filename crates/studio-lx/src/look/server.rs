@@ -15,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Map, Value};
 
 use super::engine::{ExecResult, LookEngine};
+use super::files::{write_json_atomic, ShowFiles};
 use super::hub::{Hub, LevelSub};
 use super::fx::fx_level;
 use super::params::range_of;
@@ -36,6 +37,22 @@ struct Shared {
     started: f64,
     port: u16,
     hub: Arc<Hub>,
+    access: Arc<super::access::Access>,
+    settings: Arc<Mutex<Value>>,
+    settings_file: PathBuf,
+    files: Arc<super::files::ShowFiles>,
+    /// OPEN SHOW: files read and checked, waiting to be taken (id → (name, doc, at ms, shows-folder name)).
+    opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
+}
+
+/// What a request carries that the routes care about.
+#[derive(Clone, Default)]
+pub(crate) struct ReqCtx {
+    /// `x-qlx-setup`: the Setup session key.
+    pub setup: Option<String>,
+    pub addr: String,
+    /// The browser is on this machine (its address is loopback or this machine's own).
+    pub local: bool,
 }
 
 #[derive(Clone, Default)]
@@ -46,6 +63,10 @@ pub struct LookServerOpts {
     pub quiet: bool,
     /// Disable writing a trigger log file.
     pub log: bool,
+    /// A fixed Setup PIN (`--setup-pin`); otherwise the first unlock sets one.
+    pub setup_pin: Option<String>,
+    /// Setup idle timeout in minutes (default 30).
+    pub setup_timeout: Option<f64>,
 }
 
 impl LookServerOpts {
@@ -56,11 +77,14 @@ impl LookServerOpts {
             host: "127.0.0.1".into(),
             quiet: true,
             log: false,
+            setup_pin: None,
+            setup_timeout: None,
         }
     }
 }
 
 pub struct LookServer {
+    sh: Shared,
     pub engine: Arc<Mutex<LookEngine>>,
     pub doc: Arc<Mutex<Value>>,
     pub show_path: PathBuf,
@@ -120,7 +144,13 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         started,
         port,
         hub: Arc::clone(&hub),
+        access: Arc::new(super::access::Access::new(sibling(&show_path, "access.json"), opts.setup_pin.clone(), opts.setup_timeout.unwrap_or(30.0))),
+        settings: Arc::new(Mutex::new(super::settings::from_raw(std::fs::read_to_string(sibling(&show_path, "settings.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).as_ref()))),
+        settings_file: sibling(&show_path, "settings.json"),
+        files: Arc::new(super::files::ShowFiles::new(&show_path, &base_of(&show_path))),
+        opens: Arc::new(Mutex::new(Vec::new())),
     };
+    sh.files.started(&sh.doc.lock().unwrap());
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
     {
         let sh = sh.clone();
@@ -146,6 +176,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
     }
 
     Ok(LookServer {
+        sh,
         engine,
         doc,
         show_path,
@@ -163,18 +194,17 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
 impl LookServer {
     /// In-process request (no TCP). `method` e.g. `"GET"`, path e.g. `"/api/look"`.
     pub fn request(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
-        dispatch(
-            method,
-            path,
-            body.unwrap_or(Value::Object(Map::new())),
-            &self.engine,
-            &self.doc,
-            &self.show_seq,
-            &self.warnings,
-            &self.show_path,
-            self.started,
-            self.port,
-        )
+        self.request_as(method, path, body, ReqCtx::default())
+    }
+
+    pub(crate) fn request_as(&self, method: &str, path: &str, body: Option<Value>, ctx: ReqCtx) -> (u16, Value) {
+        dispatch(&self.sh, method, path, body.unwrap_or(Value::Object(Map::new())), &ctx)
+    }
+
+    /// Unlock Setup in-process and return the session key (for tests and tools).
+    pub fn unlock_setup(&self, pin: &str) -> Option<String> {
+        let (_, r) = self.request("POST", "/api/setup/unlock", Some(json!({ "pin": pin })));
+        r["key"].as_str().map(String::from)
     }
 
     pub fn close(mut self) {
@@ -255,9 +285,22 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             return write_raw(stream, status, ctype, &bytes, method == "HEAD");
         }
     }
-    let (status, json) = dispatch(
-        &method, &path, body, &sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.show_path, sh.started, sh.port,
-    );
+    let ctx = ReqCtx {
+        setup: header_value(&raw, "x-qlx-setup").map(String::from),
+        addr: stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default(),
+        local: match (stream.peer_addr(), stream.local_addr()) {
+            (Ok(p), Ok(l)) => p.ip().is_loopback() || p.ip() == l.ip(),
+            _ => false,
+        },
+    };
+    let (status, json) = dispatch(sh, &method, &path, body, &ctx);
+    if let Some(d) = json.get("download") {
+        let name: String = d["name"].as_str().unwrap_or("download").chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect();
+        let ctype = d["type"].as_str().unwrap_or("application/json; charset=utf-8");
+        let h = format!("HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", d["body"].as_str().map_or(0, |b| b.len()));
+        stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
+        return stream.write_all(d["body"].as_str().unwrap_or("").as_bytes()).map_err(|e| e.to_string());
+    }
     write_response(stream, status, &json)
 }
 
@@ -315,7 +358,7 @@ fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
             }
             // the show summary and state now, for a client that cannot fetch /api/look (another origin)
             Some("show") => {
-                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
                 sh.hub.send(id, &json!({ "type": "show", "show": look["show"] }));
                 sh.hub.send(id, &json!({ "type": "state", "state": look["state"] }));
             }
@@ -346,7 +389,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         }
         if show_seq != last_show {
             if last_show != 0 {
-                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
                 sh.hub.broadcast_all(&json!({ "type": "show", "show": look["show"] }));
                 last_seq = u64::MAX;
             }
@@ -355,7 +398,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         if seq != last_seq || now - last_state_at >= 500.0 {
             last_seq = seq;
             last_state_at = now;
-            let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+            let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files.save_info());
             sh.hub.broadcast_all(&json!({ "type": "state", "state": look["state"] }));
         }
         // trigger log entries since last pass
@@ -532,26 +575,189 @@ fn urlencoding_decode(s: &str) -> String {
     out
 }
 
-fn dispatch(
-    method: &str,
-    path_full: &str,
-    body: Value,
-    engine: &Arc<Mutex<LookEngine>>,
-    doc: &Arc<Mutex<Value>>,
-    show_seq: &Arc<Mutex<u64>>,
-    warnings: &Arc<Mutex<Vec<String>>>,
-    show_path: &Path,
-    started: f64,
-    port: u16,
-) -> (u16, Value) {
+fn dispatch(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) -> (u16, Value) {
+    let (status, json) = route(sh, method, path_full, body, ctx);
+    // a Setup-gated route that finds Setup locked answers 403, like Node
+    if status == 200 && json.get("setup") == Some(&Value::Bool(false)) {
+        return (403, json);
+    }
+    (status, json)
+}
+
+fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) -> (u16, Value) {
+    let Shared { engine, doc, show_seq, warnings, show_path, started, port, .. } = sh;
+    let (started, port) = (*started, *port);
+    let show_path = show_path.as_path();
+    let is_setup = |touch: bool| sh.access.is_setup(ctx.setup.as_deref(), touch);
     let (path, q) = query_map(path_full);
     let key = format!("{method} {path}");
     match key.as_str() {
-        "GET /api/look" => (200, api_look(engine, doc, show_seq, warnings, &saved_info(show_path))),
+        "GET /api/look" => (200, api_look(engine, doc, show_seq, warnings, &sh.files.save_info())),
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
         "GET /api/state" => {
             let eng = engine.lock().unwrap();
-            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &saved_info(show_path)))
+            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &sh.files.save_info()))
+        }
+        // ---- the show on disk ----
+        "GET /api/show/saved" => {
+            let f = &sh.files;
+            let mut o = json!({ "ok": true, "file": f.show_path.display().to_string(), "library": f.lib_dir.display().to_string(),
+                "autosave": { "on": true, "file": f.show_path.display().to_string(), "at": f.save_info()["at"], "remote": null } });
+            for (k, v) in f.save_info().as_object().unwrap() { o[k] = v.clone(); }
+            (200, o)
+        }
+        "GET /api/show/history" => {
+            let f = &sh.files;
+            let d = doc.lock().unwrap().clone();
+            (200, json!({ "ok": true, "dir": abs(&f.hist_dir), "showFile": abs(&f.show_path), "library": f.lib_dir.display().to_string(),
+                "current": { "show": d.get("name").cloned().unwrap_or(Value::Null), "savedAs": f.saved_as() }, "items": f.list_history(&d) }))
+        }
+        "GET /api/show/library" => {
+            let f = &sh.files;
+            let mut o = json!({ "ok": true, "dir": f.lib_dir.display().to_string(), "sep": std::path::MAIN_SEPARATOR.to_string(), "remote": null,
+                "autosave": { "on": true, "file": f.show_path.display().to_string(), "at": f.save_info()["at"], "remote": null },
+                "items": f.list_library(), "savedAs": f.saved_as(), "local": ctx.local });
+            if ctx.local {
+                o["home"] = json!(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok());
+                o["localFolder"] = Value::Null;
+            }
+            (200, o)
+        }
+        "POST /api/show/save" => (200, sh.files.save_show_to(&doc.lock().unwrap(), sh.files.saved_as().as_deref(), "saved")),
+        "POST /api/show/saveas" => {
+            let name: String = body["name"].as_str().unwrap_or("").trim().chars().take(64).collect();
+            let slug = super::files::lib_slug(&name);
+            if slug.is_empty() {
+                return (200, json!({ "ok": false, "message": "NAME REQUIRED" }));
+            }
+            let exists = sh.files.lib_file(&name).map_or(false, |p| p.exists());
+            if exists && body["overwrite"].as_bool() != Some(true) && Some(&slug) != sh.files.saved_as().as_ref() {
+                return (200, json!({ "ok": false, "exists": true, "message": format!("{} EXISTS IN THE SHOWS FOLDER", slug.to_uppercase()) }));
+            }
+            (200, sh.files.save_show_to(&doc.lock().unwrap(), Some(&slug), &format!("saved as {name}")))
+        }
+        "POST /api/show/saveto" => {
+            if !ctx.local {
+                return (200, json!({ "ok": false, "message": "FOLDER: ONLY IN A BROWSER ON THE QLX MACHINE" }));
+            }
+            let slug = super::files::lib_slug(body["name"].as_str().unwrap_or(""));
+            let dir = body["dir"].as_str().unwrap_or("").trim().to_string();
+            if slug.is_empty() { return (200, json!({ "ok": false, "message": "NAME REQUIRED" })); }
+            if dir.is_empty() || !Path::new(&dir).is_absolute() { return (200, json!({ "ok": false, "message": "FULL FOLDER PATH REQUIRED" })); }
+            let file = Path::new(&dir).join(format!("{slug}.qlx.json"));
+            if abs(&file) == abs(show_path) { return (200, json!({ "ok": false, "message": "THAT IS THE LIVE SHOW FILE" })); }
+            if file.exists() && body["overwrite"].as_bool() != Some(true) {
+                return (200, json!({ "ok": false, "exists": true, "file": file.display().to_string(), "message": format!("{}.QLX.JSON IS ALREADY THERE", slug.to_uppercase()) }));
+            }
+            match write_json_atomic(&file, &doc.lock().unwrap()) {
+                Ok(()) => (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()) })),
+                Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
+            }
+        }
+        "GET /api/show/export" => {
+            let d = doc.lock().unwrap();
+            let slug = q.get("name").map(|n| super::files::lib_slug(n)).filter(|s| !s.is_empty());
+            let name = match slug {
+                Some(s) => format!("{s}.qlx.json"),
+                None => {
+                    let n = super::files::lib_slug(d.get("name").and_then(|v| v.as_str()).unwrap_or("show"));
+                    format!("{}-{}.qlx.json", if n.is_empty() { "show".into() } else { n }, stamp_utc())
+                }
+            };
+            (200, json!({ "download": { "name": name, "body": serde_json::to_string_pretty(&*d).unwrap_or_default() } }))
+        }
+        "GET /api/show/copy" => match sh.files.hist_file(q.get("file").map(|s| s.as_str()).unwrap_or("")) {
+            Some(f) => (200, json!({ "download": { "name": f, "body": std::fs::read_to_string(sh.files.hist_dir.join(&f)).unwrap_or_default() } })),
+            None => (200, json!({ "ok": false, "message": "NO SUCH COPY" })),
+        },
+        "POST /api/show/restore" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let Some(f) = sh.files.hist_file(body["file"].as_str().unwrap_or("")) else { return (200, json!({ "ok": false, "message": "NO SUCH COPY" })) };
+            let Some(copy) = sh.files.read_history_file(&f) else { return (200, json!({ "ok": false, "message": "THAT COPY CAN'T BE READ" })) };
+            let kept = sh.files.snapshot(&doc.lock().unwrap().clone(), "before restore", false, None);
+            let r = replace_doc(sh, copy, "RESTORED");
+            if r["ok"] == true {
+                sh.files.forget_saved_as();
+                let mut r = r;
+                r["kept"] = json!(kept);
+                return (200, r);
+            }
+            (200, r)
+        }
+        "POST /api/show/open/read" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let (name, text, lib) = if let Some(file) = body["file"].as_str().filter(|_| body["loc"].is_null()) {
+                match sh.files.lib_file(file) {
+                    Some(p) if p.is_file() => (file.to_string(), std::fs::read(&p).unwrap_or_default(), Some(super::files::lib_slug(file))),
+                    _ => return (200, json!({ "ok": false, "message": "NO SUCH SHOW IN THE SHOWS FOLDER" })),
+                }
+            } else {
+                (body["name"].as_str().unwrap_or("file").chars().take(200).collect(), crate::util::b64_decode(body["data"].as_str().unwrap_or("")), None)
+            };
+            if text.is_empty() { return (200, json!({ "ok": false, "message": "EMPTY FILE" })); }
+            let Ok(d) = serde_json::from_slice::<Value>(&text) else {
+                return (200, json!({ "ok": false, "use": "import", "format": null, "message": "NOT A QLX SHOW FILE (.QLX.JSON): USE IMPORT FOR CONSOLE EXPORTS" }));
+            };
+            let loaded = super::show::load_show(d.clone());
+            if !loaded.errors.is_empty() {
+                return (200, json!({ "ok": false, "errors": loaded.errors.iter().take(20).collect::<Vec<_>>(),
+                    "message": format!("SHOW FILE HAS ERRORS ({}): {}", loaded.errors.len(), loaded.errors[0].to_uppercase()) }));
+            }
+            let id = format!("{:032x}", (now_ms() as u128) ^ ((std::process::id() as u128) << 64) ^ (sh.opens.lock().unwrap().len() as u128));
+            {
+                let mut o = sh.opens.lock().unwrap();
+                let now = now_ms();
+                o.retain(|e| now - e.3 <= 30.0 * 60_000.0);
+                while o.len() >= 3 { o.remove(0); }
+                o.push((id.clone(), name.clone(), d.clone(), now, lib));
+            }
+            let n = |v: &Value, k: &str| v.get(k).and_then(|x| x.as_object()).map_or(0, |o| o.keys().filter(|k| !k.starts_with('_')).count());
+            let cur = doc.lock().unwrap().clone();
+            (200, json!({ "ok": true, "id": id, "name": name,
+                "show": { "name": d.get("name").and_then(|v| v.as_str()).unwrap_or(""), "showKind": d.get("showKind").cloned().unwrap_or(Value::Null),
+                    "spaces": n(&d, "spaces"), "fixtures": n(&d, "fixtures"), "looks": n(&d, "looks"), "presets": n(&d, "presets") },
+                "current": { "name": cur.get("name").and_then(|v| v.as_str()).unwrap_or(""), "fixtures": n(&cur, "fixtures"), "looks": n(&cur, "looks") },
+                "warnings": loaded.warnings.iter().take(20).collect::<Vec<_>>(), "warningCount": loaded.warnings.len(), "file": show_path.display().to_string() }))
+        }
+        "POST /api/show/open" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let id = body["id"].as_str().unwrap_or("");
+            let taken = {
+                let mut o = sh.opens.lock().unwrap();
+                o.iter().position(|e| e.0 == id).map(|i| o.remove(i))
+            };
+            let Some((_, name, d, _, lib)) = taken else { return (200, json!({ "ok": false, "message": "OPEN EXPIRED: PICK THE FILE AGAIN" })) };
+            let kept = sh.files.snapshot(&doc.lock().unwrap().clone(), &format!("before open {name}"), false, None);
+            let label = d.get("name").and_then(|v| v.as_str()).unwrap_or(&name).to_uppercase();
+            let mut r = replace_doc(sh, d, &format!("OPENED {label}"));
+            if r["ok"] != true { return (200, r); }
+            // The file on disk is now the opened show: nothing pending. From the shows folder SAVE writes back there.
+            sh.files.mark_saved(lib);
+            r["kept"] = json!(kept);
+            r["file"] = json!(show_path.display().to_string());
+            for (k, v) in sh.files.save_info().as_object().unwrap() { r[k] = v.clone(); }
+            (200, r)
+        }
+        "GET /api/setup/whoami" => (200, sh.access.whoami(ctx.setup.as_deref())),
+        "POST /api/setup/unlock" => (200, sh.access.unlock(&body["pin"], &ctx.addr)),
+        "POST /api/setup/lock" => (200, sh.access.lock(ctx.setup.as_deref())),
+        "GET /api/settings" => (200, json!({ "ok": true, "settings": sh.settings.lock().unwrap().clone(), "defs": super::settings::definitions() })),
+        "POST /api/settings" => {
+            if !is_setup(true) {
+                return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" }));
+            }
+            let cur = sh.settings.lock().unwrap().clone();
+            match super::settings::edit(&cur, body.get("set")) {
+                Err(message) => (200, json!({ "ok": false, "message": message })),
+                Ok((next, message)) => match write_json_atomic(&sh.settings_file, &next) {
+                    Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
+                    Ok(()) => {
+                        *sh.settings.lock().unwrap() = next.clone();
+                        sh.hub.broadcast_all(&json!({ "type": "settings", "settings": next }));
+                        (200, json!({ "ok": true, "settings": next, "message": message }))
+                    }
+                },
+            }
         }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
@@ -610,7 +816,7 @@ fn dispatch(
             let start = eng.log.len().saturating_sub(n);
             (200, Value::Array(eng.log[start..].to_vec()))
         }
-        "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, show_path, &body)),
+        "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, &sh.files, &body)),
         "POST /api/about/check" => {
             (
                 200,
@@ -619,32 +825,6 @@ fn dispatch(
         }
         _ => (404, json!({ "ok": false, "message": "NOT FOUND" })),
     }
-}
-
-/// The save readout: when the show file was last written. (Revision counting comes with show saving.)
-pub(crate) fn saved_info(show_path: &Path) -> Value {
-    let at = std::fs::metadata(show_path).and_then(|m| m.modified()).ok().map(|t| {
-        let ms = t.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-        iso_ms(ms)
-    });
-    json!({ "at": at, "ok": true, "message": null, "rev": 1, "pending": 0, "savedAs": null, "savedAt": null })
-}
-
-/// `2026-12-15T09:29:47.081Z` from epoch milliseconds (UTC), like JS `toISOString`.
-pub(crate) fn iso_ms(ms: i64) -> String {
-    let (days, rem) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    // civil from days (Howard Hinnant)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", rem / 3_600_000, rem / 60_000 % 60, rem / 1000 % 60, rem % 1000)
 }
 
 fn now_ms() -> f64 {
@@ -764,7 +944,7 @@ fn run_recipe(
     doc: &Arc<Mutex<Value>>,
     show_seq: &Arc<Mutex<u64>>,
     warnings: &Arc<Mutex<Vec<String>>>,
-    show_path: &Path,
+    files: &ShowFiles,
 ) -> ExecResult {
     let refuse = |message: String| ExecResult {
         ok: false,
@@ -789,12 +969,12 @@ fn run_recipe(
     if let Some(e) = loaded.errors.first() {
         return refuse(format!("REFUSED: {}", e.to_uppercase()));
     }
-    eng.show = loaded.show;
-    eng.runtime.seq += 1;
+    eng.set_show(loaded.show);
     *show_seq.lock().unwrap() += 1;
     *warnings.lock().unwrap() = loaded.warnings;
-    if let Err(e) = write_json_atomic(show_path, &loaded.doc) {
-        message = format!("{message} · NOT SAVED: {e}");
+    files.changed(&loaded.doc);
+    if let Some(m) = files.save_info()["message"].as_str() {
+        message = format!("{message} · {m}");
     }
     *doc.lock().unwrap() = loaded.doc;
     ExecResult {
@@ -810,7 +990,7 @@ fn run_place(
     doc: &Arc<Mutex<Value>>,
     show_seq: &Arc<Mutex<u64>>,
     warnings: &Arc<Mutex<Vec<String>>>,
-    show_path: &Path,
+    files: &ShowFiles,
 ) -> ExecResult {
     let refuse = |message: String| ExecResult { ok: false, message, ignored: false };
     if let Some(problem) = check_place(&eng.show, cmd) {
@@ -826,22 +1006,25 @@ fn run_place(
     if let Some(e) = loaded.errors.first() {
         return refuse(format!("REFUSED: {}", e.to_uppercase()));
     }
-    eng.show = loaded.show;
-    eng.runtime.seq += 1;
+    eng.set_show(loaded.show);
     *show_seq.lock().unwrap() += 1;
     *warnings.lock().unwrap() = loaded.warnings;
-    if let Err(e) = write_json_atomic(show_path, &loaded.doc) {
-        message = format!("{message} · NOT SAVED: {e}");
+    files.changed(&loaded.doc);
+    if let Some(m) = files.save_info()["message"].as_str() {
+        message = format!("{message} · {m}");
     }
     *doc.lock().unwrap() = loaded.doc;
     ExecResult { ok: true, message, ignored: false }
 }
 
-fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+/// `<show without .qlx.json>.<ext>`: the files Node keeps beside the show (`.access.json`, `.settings.json`, ...).
+fn sibling(show: &Path, ext: &str) -> PathBuf {
+    PathBuf::from(format!("{}.{ext}", base_of(show)))
+}
+
+fn base_of(show: &Path) -> String {
+    let s = show.to_string_lossy();
+    s.strip_suffix(".qlx.json").or_else(|| s.strip_suffix(".json")).unwrap_or(&s).to_string()
 }
 
 fn api_command(
@@ -849,7 +1032,7 @@ fn api_command(
     doc: &Arc<Mutex<Value>>,
     show_seq: &Arc<Mutex<u64>>,
     warnings: &Arc<Mutex<Vec<String>>>,
-    show_path: &Path,
+    files: &ShowFiles,
     body: &Value,
 ) -> Value {
     let cmds: Vec<Value> = if let Some(arr) = body.get("cmds").and_then(|v| v.as_array()) {
@@ -870,9 +1053,9 @@ fn api_command(
     };
     for c in &cmds {
         last = if c.get("op").and_then(|v| v.as_str()) == Some("place") {
-            run_place(&mut eng, c, doc, show_seq, warnings, show_path)
+            run_place(&mut eng, c, doc, show_seq, warnings, files)
         } else if c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
-            run_recipe(&mut eng, c, doc, show_seq, warnings, show_path)
+            run_recipe(&mut eng, c, doc, show_seq, warnings, files)
         } else {
             eng.exec(c)
         };
@@ -903,4 +1086,31 @@ fn _ov_lvl(eng: &LookEngine, id: &str, now: f64) -> Option<f64> {
 #[allow(dead_code)]
 fn _opts() -> ResolveOpts {
     ResolveOpts::default()
+}
+
+fn abs(p: &Path) -> String {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).display().to_string()
+}
+
+/// `2026-12-15-0942` (UTC; Node uses the machine's local time).
+fn stamp_utc() -> String {
+    let t = crate::util::iso(now_ms());
+    format!("{}-{}{}", &t[..10], &t[11..13], &t[14..16])
+}
+
+/// A whole new show document (OPEN, RESTORE): checked like a file from disk, refused whole on the first error, else
+/// swapped in as an edit is (what is up stays up where it still exists).
+fn replace_doc(sh: &Shared, new_doc: Value, why: &str) -> Value {
+    let loaded = super::show::load_show(new_doc);
+    if let Some(e) = loaded.errors.first() {
+        return json!({ "ok": false, "message": format!("REFUSED: {}", e.to_uppercase()) });
+    }
+    let mut eng = sh.engine.lock().unwrap();
+    eng.set_show(loaded.show);
+    *sh.show_seq.lock().unwrap() += 1;
+    *sh.warnings.lock().unwrap() = loaded.warnings;
+    sh.files.changed(&loaded.doc);
+    let msg = format!("{why}: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len());
+    *sh.doc.lock().unwrap() = loaded.doc;
+    json!({ "ok": true, "message": msg })
 }
