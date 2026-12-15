@@ -4,6 +4,7 @@ node_modules/
 
 # show data, snapshots and local files stay out of this repo
 data/
+!crates/*/data/
 shows/
 snapshots/
 stations/
