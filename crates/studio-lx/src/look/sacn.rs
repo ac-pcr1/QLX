@@ -134,6 +134,8 @@ pub struct SacnConfig {
     pub iface: Option<Ipv4Addr>,
     /// Destination port (5568; tests use another).
     pub port: Option<u16>,
+    /// Art-Net destination port (6454; tests use another).
+    pub art_port: Option<u16>,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -144,18 +146,83 @@ pub struct Stats {
     pub last_error: Option<String>,
 }
 
+pub const ARTNET_PORT: u16 = 6454;
+
+/// Art-Net 4 ArtDmx. Port-Address = universe - 1 (sACN universe 1 is Art-Net 0:0:0). No priority in Art-Net.
+pub fn build_art_dmx(universe: u16, data: &[u8], sequence: u8) -> Vec<u8> {
+    let pa = universe.wrapping_sub(1) & 0x7fff;
+    let mut b = vec![0u8; 18 + 512];
+    b[..8].copy_from_slice(b"Art-Net\0");
+    b[8..10].copy_from_slice(&0x5000u16.to_le_bytes());
+    b[10..12].copy_from_slice(&14u16.to_be_bytes());
+    b[12] = sequence;
+    b[14] = (pa & 0xff) as u8;
+    b[15] = ((pa >> 8) & 0x7f) as u8;
+    b[16..18].copy_from_slice(&512u16.to_be_bytes());
+    let m = data.len().min(512);
+    b[18..18 + m].copy_from_slice(&data[..m]);
+    b
+}
+
+/// What one universe went out as in the last frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sent {
+    Pri(i64),
+    Art,
+}
+
+/// When the last frame went out, each universe's priorities (and Art-Net), and the standby offset it carried.
+#[derive(Clone, Debug)]
+pub struct LastSend {
+    pub at: f64,
+    pub universes: BTreeMap<u16, Vec<Sent>>,
+    pub offset: i64,
+}
+
+/// One thing this copy sends to: an adapter address (or the OS route), a protocol, the universes it takes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SendTarget {
+    pub id: String,
+    pub ip: Option<Ipv4Addr>,
+    pub protocol: String,
+    pub universes: Option<HashSet<u16>>,
+    pub priority: Option<i64>,
+    pub dest: Option<Ipv4Addr>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TargetStats {
+    pub packets: u64,
+    pub errors: u64,
+    pub last_error: Option<String>,
+    pub ready: bool,
+}
+
+struct Out {
+    t: SendTarget,
+    sock: Option<UdpSocket>,
+    st: TargetStats,
+}
+
 pub struct SacnOut {
     cfg: SacnConfig,
-    sock: UdpSocket,
     cid: [u8; 16],
     seq: HashMap<u16, u8>,
     sync_seq: HashMap<u16, u8>,
+    art_seq: HashMap<u16, u8>,
+    outs: Vec<Out>,
     pub stats: Stats,
-    /// When the last frame went out and what priority each universe carried (not updated while nothing is sent).
-    pub last_send: Option<(f64, BTreeMap<u16, Vec<i64>>)>,
+    pub last_send: Option<LastSend>,
+    /// The engine's last frames (SETUP > OUTPUTS > LIVE).
+    pub last: HashMap<String, HashMap<u16, Vec<u8>>>,
     /// Nothing is sent while held (a copy still syncing) or killed.
     pub hold: bool,
     pub killed: bool,
+    /// OUTPUTS mode BACKUP: sACN at `backup_offset` below the show's priority, Art-Net held.
+    pub backup: bool,
+    pub backup_offset: i64,
+    /// Pair follower: priority offset below the show's.
+    pub priority_offset: i64,
 }
 
 fn random_cid() -> [u8; 16] {
@@ -165,47 +232,134 @@ fn random_cid() -> [u8; 16] {
 }
 
 impl SacnOut {
+    /// One default target (the OS route, or `--iface`); `set_targets` replaces it with the OUTPUTS list.
     pub fn new(cfg: SacnConfig) -> std::io::Result<SacnOut> {
-        let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
-        s.set_reuse_address(true)?;
-        s.bind(&SocketAddr::V4(SocketAddrV4::new(cfg.iface.unwrap_or(Ipv4Addr::UNSPECIFIED), 0)).into())?;
-        s.set_multicast_ttl_v4(8)?;
-        if let Some(i) = cfg.iface {
-            s.set_multicast_if_v4(&i)?;
+        let mut o = SacnOut {
+            cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), art_seq: HashMap::new(), outs: vec![], stats: Stats::default(),
+            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, cfg,
+        };
+        let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None };
+        let out = o.open(t);
+        if let Some(e) = &out.st.last_error {
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, e.clone()));
         }
-        Ok(SacnOut { cfg, sock: s.into(), cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), stats: Stats::default(), last_send: None, hold: false, killed: false })
+        o.outs.push(out);
+        Ok(o)
     }
+
+    fn open(&self, t: SendTarget) -> Out {
+        let mut st = TargetStats::default();
+        let mk = || -> std::io::Result<UdpSocket> {
+            let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+            s.set_reuse_address(true)?;
+            s.bind(&SocketAddr::V4(SocketAddrV4::new(t.ip.unwrap_or(Ipv4Addr::UNSPECIFIED), 0)).into())?;
+            if t.protocol == "artnet" {
+                s.set_broadcast(true)?;
+            } else {
+                s.set_multicast_ttl_v4(8)?;
+                if let Some(i) = t.ip.or(self.cfg.iface) {
+                    s.set_multicast_if_v4(&i)?;
+                }
+            }
+            Ok(s.into())
+        };
+        let sock = match mk() {
+            Ok(s) => { st.ready = true; Some(s) }
+            Err(e) => { st.errors += 1; st.last_error = Some(e.to_string()); None }
+        };
+        Out { t, sock, st }
+    }
+
+    /// Rebind to this list; a target whose address, protocol and destination are unchanged keeps its socket and counters.
+    pub fn set_targets(&mut self, list: Vec<SendTarget>) {
+        let mut old: Vec<Out> = std::mem::take(&mut self.outs);
+        let mut next = Vec::new();
+        for t in list {
+            match old.iter().position(|o| o.t.id == t.id && o.t.ip == t.ip && o.t.protocol == t.protocol && o.t.dest == t.dest) {
+                Some(i) => {
+                    let mut o = old.remove(i);
+                    o.t.universes = t.universes.clone();
+                    o.t.priority = t.priority;
+                    next.push(o);
+                }
+                None => next.push(self.open(t)),
+            }
+        }
+        // A target that went away just stops (receivers apply their own timeout); its socket closes with it.
+        drop(old);
+        self.outs = next;
+    }
+
+    pub fn target_stats(&self) -> Vec<(String, TargetStats)> {
+        self.outs.iter().map(|o| (o.t.id.clone(), o.st.clone())).collect()
+    }
+    pub fn target_ids(&self) -> Vec<String> { self.outs.iter().map(|o| o.t.id.clone()).collect() }
 
     fn port(&self) -> u16 {
         self.cfg.port.unwrap_or(SACN_PORT)
     }
 
-    /// Destinations for a packet about `universes`, sent as universe/sync address `u`: unicast targets that take any
-    /// of them, plus multicast for what no unicast target takes (or everything with no unicast).
-    fn dests(&self, u: u16, universes: &[u16], all_universes: &[u16]) -> Vec<Ipv4Addr> {
+    /// The priority one target sends for a universe: its own (SETUP > OUTPUTS) or the show's, less the standby offset
+    /// (pair follower or mode BACKUP: the larger of the two, never both).
+    pub fn offset(&self) -> i64 {
+        self.priority_offset.max(if self.backup { self.backup_offset } else { 0 })
+    }
+
+    fn send_priority(&self, o: &Out, show_pri: i64) -> i64 {
+        let p = o.t.priority.unwrap_or(show_pri);
+        let off = self.offset();
+        if off != 0 { (p - off).max(0) } else { p }
+    }
+
+    /// Show universes no unicast target receives: they go out multicast (empty without --unicast).
+    fn unsent(&self, all: &[u16]) -> HashSet<u16> {
+        match &self.cfg.unicast {
+            None => HashSet::new(),
+            Some(t) => all.iter().copied().filter(|x| !t.iter().any(|t| t.universes.as_ref().map_or(true, |s| s.contains(x)))).collect(),
+        }
+    }
+
+    fn dests(&self, u: u16, universes: &[u16], mc: &HashSet<u16>) -> Vec<Ipv4Addr> {
         let Some(targets) = &self.cfg.unicast else { return vec![multicast_address(u)] };
         let mut to: Vec<Ipv4Addr> = targets.iter().filter(|t| t.universes.as_ref().map_or(true, |s| universes.iter().any(|x| s.contains(x)))).map(|t| t.ip).collect();
-        let unsent: HashSet<u16> = all_universes.iter().copied().filter(|x| !targets.iter().any(|t| t.universes.as_ref().map_or(true, |s| s.contains(x)))).collect();
-        if universes.iter().any(|x| unsent.contains(x)) {
+        if universes.iter().any(|x| mc.contains(x)) {
             to.push(multicast_address(u));
         }
         to
     }
 
-    fn send(&mut self, buf: &[u8], u: u16, universes: &[u16], all: &[u16]) {
-        for ip in self.dests(u, universes, all) {
-            match self.sock.send_to(buf, SocketAddrV4::new(ip, self.port())) {
-                Ok(_) => self.stats.packets += 1,
-                Err(e) => {
-                    self.stats.errors += 1;
-                    self.stats.last_error = Some(e.to_string());
-                }
+    /// One packet out of one target (all its destinations).
+    fn send_on(&mut self, idx: usize, buf: &[u8], u: u16, universes: &[u16], mc: &HashSet<u16>) {
+        let to = self.dests(u, universes, mc);
+        let port = self.port();
+        let o = &mut self.outs[idx];
+        let Some(sock) = &o.sock else { return };
+        for ip in to {
+            match sock.send_to(buf, SocketAddrV4::new(ip, port)) {
+                Ok(_) => { o.st.packets += 1; self.stats.packets += 1; }
+                Err(e) => { o.st.errors += 1; o.st.last_error = Some(e.to_string()); self.stats.errors += 1; self.stats.last_error = Some(e.to_string()); }
             }
         }
     }
 
-    /// One output frame: every universe of every space, then sync packets (Node `SacnOutput.tick`).
+    fn send_art(&mut self, idx: usize, u: u16, data: &[u8]) {
+        let n = self.art_seq.get(&u).map_or(0, |s| *s) % 255 + 1; // 1..255 (0 = no sequencing)
+        self.art_seq.insert(u, n);
+        let pkt = build_art_dmx(u, data, n);
+        let port = self.cfg.art_port.unwrap_or(ARTNET_PORT);
+        let o = &mut self.outs[idx];
+        let Some(sock) = &o.sock else { return };
+        let dest = o.t.dest.unwrap_or(Ipv4Addr::BROADCAST);
+        match sock.send_to(&pkt, SocketAddrV4::new(dest, port)) {
+            Ok(_) => { o.st.packets += 1; self.stats.packets += 1; }
+            Err(e) => { o.st.errors += 1; o.st.last_error = Some(e.to_string()); self.stats.errors += 1; self.stats.last_error = Some(e.to_string()); }
+        }
+    }
+
+    /// One output frame: every universe of every space, then sync packets (Node `SacnOutput.tick`). Targets with
+    /// different priorities get their own packet.
     pub fn tick(&mut self, show: &Show, frames: &HashMap<String, HashMap<u16, Vec<u8>>>) {
+        self.last = frames.clone();
         if self.hold || self.killed {
             return;
         }
@@ -215,9 +369,12 @@ impl SacnOut {
             v.dedup();
             v
         };
+        let mc = self.unsent(&all);
         self.stats.frames += 1;
-        let mut sent: BTreeMap<u16, Vec<i64>> = BTreeMap::new();
+        let off = self.offset();
+        let mut sent: BTreeMap<u16, Vec<Sent>> = BTreeMap::new();
         let source = show.output.source_name.clone();
+        let n = self.outs.len();
         for S in show.spaces.values() {
             let sync = S.sync.unwrap_or(0);
             let empty = HashMap::new();
@@ -227,39 +384,81 @@ impl SacnOut {
             for u in &us {
                 let seq = self.seq.get(u).map_or(0, |s| s.wrapping_add(1));
                 self.seq.insert(*u, seq);
-                let priority = S.universes.get(u).map_or(100, |m| m.priority);
-                let pkt = build_packet(&Data { cid: &self.cid, source_name: &source, priority, sequence: seq, universe: *u, data: &fr[u], terminated: false, sync_address: sync });
-                self.send(&pkt, *u, &[*u], &all);
-                sent.entry(*u).or_default().push(priority);
+                let show_pri = S.universes.get(u).map_or(100, |m| m.priority);
+                // priority groups, highest first
+                let mut groups: Vec<(i64, Vec<usize>)> = vec![];
+                for i in 0..n {
+                    let o = &self.outs[i];
+                    if o.t.protocol != "sacn" || o.t.universes.as_ref().map_or(false, |s| !s.contains(u)) { continue; }
+                    let p = self.send_priority(o, show_pri);
+                    match groups.iter_mut().find(|g| g.0 == p) { Some(g) => g.1.push(i), None => groups.push((p, vec![i])) }
+                }
+                groups.sort_by(|a, b| b.0.cmp(&a.0));
+                for (p, idxs) in groups {
+                    let pkt = build_packet(&Data { cid: &self.cid, source_name: &source, priority: p, sequence: seq, universe: *u, data: &fr[u], terminated: false, sync_address: sync });
+                    let mut any = false;
+                    for i in idxs {
+                        any |= self.outs[i].sock.is_some();
+                        self.send_on(i, &pkt, *u, &[*u], &mc);
+                    }
+                    if any { sent.entry(*u).or_default().push(Sent::Pri(p)); }
+                }
+                if off == 0 {
+                    let mut arts = false;
+                    for i in 0..n {
+                        let o = &self.outs[i];
+                        if o.t.protocol != "artnet" || o.sock.is_none() || o.t.universes.as_ref().map_or(false, |s| !s.contains(u)) { continue; }
+                        self.send_art(i, *u, &fr[u]);
+                        arts = true;
+                    }
+                    if arts { sent.entry(*u).or_default().push(Sent::Art); }
+                }
             }
             if sync != 0 {
                 let s = self.sync_seq.get(&sync).map_or(0, |s| s.wrapping_add(1));
                 self.sync_seq.insert(sync, s);
                 let pkt = build_sync_packet(&self.cid, s, sync);
-                self.send(&pkt, sync, &us, &all);
+                for i in 0..n {
+                    let o = &self.outs[i];
+                    if o.t.protocol != "sacn" || o.t.universes.as_ref().map_or(false, |set| !us.iter().any(|x| set.contains(x))) { continue; }
+                    self.send_on(i, &pkt, sync, &us, &mc);
+                }
             }
         }
         if !sent.is_empty() {
-            self.last_send = Some((now_ms(), sent));
+            self.last_send = Some(LastSend { at: now_ms(), universes: sent, offset: off });
         }
     }
 
-    /// Stream terminated, three times (E1.31 6.2.6), so a backup takes over at once.
+    fn terminate_one(&mut self, idx: usize, show: &Show, force: bool) {
+        if self.outs[idx].t.protocol != "sacn" || (!force && (self.hold || self.killed)) { return; }
+        let all: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+        let mc = self.unsent(&all);
+        let source = show.output.source_name.clone();
+        for S in show.spaces.values() {
+            for (u, meta) in &S.universes {
+                if self.outs[idx].t.universes.as_ref().map_or(false, |s| !s.contains(u)) { continue; }
+                let seq = self.seq.get(u).map_or(0, |s| s.wrapping_add(1));
+                let p = self.outs[idx].t.priority.unwrap_or(meta.priority);
+                let pkt = build_packet(&Data { cid: &self.cid, source_name: &source, priority: p, sequence: seq, universe: *u, data: &[0u8; 512], terminated: true, sync_address: 0 });
+                for _ in 0..3 {
+                    self.send_on(idx, &pkt, *u, &[*u], &mc);
+                }
+            }
+        }
+    }
+
+    /// Stream terminated (E1.31 option bit 6), three packets per universe, on every sACN target (KILL, and stop).
+    pub fn terminate_all(&mut self, show: &Show) {
+        for i in 0..self.outs.len() { self.terminate_one(i, show, true); }
+    }
+
+    /// Stream terminated, three times (E1.31 6.2.6), so a backup takes over at once. Not after a KILL.
     pub fn terminate(&mut self, show: &Show) {
         if self.killed {
             return;
         }
-        let all: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
-        let source = show.output.source_name.clone();
-        for S in show.spaces.values() {
-            for (u, meta) in &S.universes {
-                let seq = self.seq.get(u).map_or(0, |s| s.wrapping_add(1));
-                let pkt = build_packet(&Data { cid: &self.cid, source_name: &source, priority: meta.priority, sequence: seq, universe: *u, data: &[0u8; 512], terminated: true, sync_address: 0 });
-                for _ in 0..3 {
-                    self.send(&pkt, *u, &[*u], &all);
-                }
-            }
-        }
+        self.terminate_all(show);
     }
 }
 
@@ -292,5 +491,41 @@ mod tests {
         assert_eq!(&p[126..129], &[1, 2, 3]);
         assert_eq!(multicast_address(258), Ipv4Addr::new(239, 255, 1, 2));
         assert_eq!(build_sync_packet(&cid, 3, 6).len(), 49);
+    }
+
+    #[test]
+    fn multi_target_sender_art_net_priority_and_backup() {
+        use super::super::engine::LookEngine;
+        let show = super::super::load_show_file(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/sample-show.qlx.json"))).unwrap().show;
+        let mut eng = LookEngine::new(show);
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let art = UdpSocket::bind("127.0.0.1:0").unwrap();
+        for s in [&rx, &art] { s.set_read_timeout(Some(std::time::Duration::from_millis(500))).unwrap(); }
+        let cfg = SacnConfig { unicast: parse_unicast("127.0.0.1").unwrap(), iface: None, port: Some(rx.local_addr().unwrap().port()), art_port: Some(art.local_addr().unwrap().port()) };
+        let mut out = SacnOut::new(cfg).unwrap();
+        out.set_targets(vec![
+            SendTarget { id: "a".into(), ip: None, protocol: "sacn".into(), universes: None, priority: Some(77), dest: None },
+            SendTarget { id: "b".into(), ip: None, protocol: "artnet".into(), universes: Some([6].into()), priority: None, dest: Some(Ipv4Addr::LOCALHOST) },
+        ]);
+        let frames = eng.frames();
+        out.tick(&eng.show, &frames);
+        let mut buf = [0u8; 1024];
+        let mut pris = vec![];
+        while let Ok((n, _)) = rx.recv_from(&mut buf) { if n == 638 { pris.push(buf[108]); } }
+        assert!(!pris.is_empty() && pris.iter().all(|p| *p == 77), "target priority overrides the show's: {pris:?}");
+        let (n, _) = art.recv_from(&mut buf).unwrap();
+        assert_eq!(n, 530);
+        assert_eq!(&buf[..8], b"Art-Net\0");
+        assert_eq!(u16::from_le_bytes([buf[8], buf[9]]), 0x5000);
+        assert_eq!(buf[14], 5); // universe 6 -> port-address 5
+        assert!(out.target_stats().iter().all(|(_, s)| s.packets > 0));
+        // BACKUP: sACN 10 below, Art-Net held
+        out.backup = true;
+        while rx.recv_from(&mut buf).is_ok() {}
+        out.tick(&eng.show, &frames);
+        let (n, _) = rx.recv_from(&mut buf).unwrap();
+        assert_eq!((n, buf[108]), (638, 67));
+        assert_eq!(out.last_send.as_ref().unwrap().offset, 10);
+        assert!(out.last_send.as_ref().unwrap().universes.values().flatten().all(|s| *s != Sent::Art));
     }
 }

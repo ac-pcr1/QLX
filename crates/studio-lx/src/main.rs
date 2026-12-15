@@ -30,7 +30,7 @@ fn main() {
     o.inputs = studio_lx::look::inputs::InputPorts { rosstalk: on(ports.0), closures: on(ports.1), osc: on(ports.2) };
     if !no_sacn {
         let u = match unicast.as_deref().map(studio_lx::look::sacn::parse_unicast).transpose() { Ok(u) => u.flatten(), Err(e) => die(&e) };
-        o.sacn = Some(studio_lx::look::sacn::SacnConfig { unicast: u, iface, port: None });
+        o.sacn = Some(studio_lx::look::sacn::SacnConfig { unicast: u, iface, port: None, art_port: None });
     }
     match start_look_server(o) {
         Ok(_server) => loop { std::thread::park() },

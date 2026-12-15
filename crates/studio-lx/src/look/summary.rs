@@ -216,7 +216,13 @@ pub struct OutInfo {
     pub hold: bool,
     pub killed: bool,
     /// When the last frame went out, and each universe's priorities.
-    pub last_send: Option<(f64, std::collections::BTreeMap<u16, Vec<i64>>)>,
+    pub last_send: Option<super::sacn::LastSend>,
+    /// OUTPUTS mode (on, backup, off); empty is on.
+    pub mode: String,
+    /// OUTPUTS kill `{how, at, by}`.
+    pub kill: Option<Value>,
+    /// The other console that backs QLX up `{name, priority}`.
+    pub other: Option<Value>,
 }
 
 const SEND_STALE_MS: f64 = 1500.0;
@@ -232,26 +238,32 @@ fn range(list: &[i64]) -> String {
     }
 }
 
-/// The banner (Node `outputStatus`, unpaired, mode ON). Every field comes from what this copy does now.
+/// The banner (Node `outputStatus`, unpaired). Every field comes from what this copy does now.
 pub fn output_status(show: &Show, o: &OutInfo) -> Value {
+    use super::sacn::Sent;
     let now = now_ms();
-    let fresh = o.last_send.as_ref().map_or(false, |(at, _)| now - at <= SEND_STALE_MS);
-    let sent: Vec<u16> = if fresh { o.last_send.as_ref().unwrap().1.keys().copied().collect() } else { vec![] };
-    let pris: Vec<i64> = if fresh { o.last_send.as_ref().unwrap().1.values().flatten().copied().collect() } else { vec![] };
-    let (state, reason) = if o.killed { ("off", "KILLED \u{b7} STOPPED") }
-        else if !o.enabled { ("off", "SACN OUT DISABLED") }
-        else if o.hold { ("off", "SYNCING \u{b7} HELD") }
-        else if !fresh || sent.is_empty() { ("off", "NOTHING SENT") }
-        else { ("live", "") };
-    let label = match state { "live" => "LIVE", _ => "OUTPUT OFF" };
+    let fresh = o.last_send.as_ref().map_or(false, |l| now - l.at <= SEND_STALE_MS);
+    let ls = o.last_send.as_ref().filter(|_| fresh);
+    let sent: Vec<u16> = ls.map_or(vec![], |l| l.universes.keys().copied().collect());
+    let pris: Vec<i64> = ls.map_or(vec![], |l| l.universes.values().flatten().filter_map(|s| if let Sent::Pri(p) = s { Some(*p) } else { None }).collect());
+    let artnet = ls.map_or(false, |l| l.universes.values().flatten().any(|s| *s == Sent::Art));
+    let kill_how = o.kill.as_ref().and_then(|k| k["how"].as_str());
+    let (state, reason) = if o.kill.is_some() { ("off", format!("KILLED \u{b7} {}", if kill_how == Some("terminate") { "TERMINATED" } else { "STOPPED" })) }
+        else if !o.enabled { ("off", "SACN OUT DISABLED".to_string()) }
+        else if o.mode == "off" { ("off", "MODE OFF".to_string()) }
+        else if o.hold { ("off", "SYNCING \u{b7} HELD".to_string()) }
+        else if ls.is_none() || sent.is_empty() { ("off", "NOTHING SENT".to_string()) }
+        else if ls.map_or(0, |l| l.offset) > 0 { ("standby", "MODE BACKUP".to_string()) }
+        else { ("live", String::new()) };
+    let label = match state { "live" => "LIVE", "standby" => "STANDBY", _ => "OUTPUT OFF" };
     let universes = if sent.is_empty() { universes_text(show) } else { universes_list(&sent) };
     json!({
         "state": state, "label": label, "reason": reason, "paired": false, "node": "A", "role": null,
-        "primary": null, "secondary": null, "backup": null, "other": null,
-        "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": false,
+        "primary": null, "secondary": null, "backup": o.other.as_ref().map(|x| json!({ "name": x["name"], "priority": x["priority"] })), "other": o.other,
+        "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": artnet,
         "universes": universes, "sentUniverses": sent,
         "control": if state == "off" { Value::Null } else { json!({ "text": "QLX", "kind": "self" }) },
-        "kill": null, "warnings": [],
+        "kill": o.kill, "warnings": [],
     })
 }
 

@@ -45,6 +45,7 @@ struct Shared {
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     inputs: Arc<super::inputs::Inputs>,
+    outputs: Arc<Mutex<super::outputs::OutputsHost>>,
     unicast_text: Option<String>,
 }
 
@@ -158,6 +159,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         settings_file: sibling(&show_path, "settings.json"),
         files: Arc::new(super::files::ShowFiles::new(&show_path, &base_of(&show_path))),
         opens: Arc::new(Mutex::new(Vec::new())),
+        outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(match &opts.sacn {
             Some(c) => Some(super::sacn::SacnOut::new(c.clone()).map_err(|e| format!("sACN: {e}"))?),
@@ -168,6 +170,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             None => u.ip.to_string(),
         }).collect::<Vec<_>>().join(",")),
     };
+    apply_outputs(&sh);
     sh.files.started(&sh.doc.lock().unwrap());
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
     {
@@ -427,6 +430,7 @@ fn sacn_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
 fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let (mut last_seq, mut last_show, mut last_state_at) = (u64::MAX, 0u64, 0f64);
     let mut last_log = sh.engine.lock().unwrap().log_total;
+    let mut last_poll = std::time::Instant::now();
     while !stop.load(std::sync::atomic::Ordering::SeqCst) {
         thread::sleep(std::time::Duration::from_millis(100));
         let now = now_ms();
@@ -435,6 +439,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             e.tick(None);
             (e.runtime.seq, *sh.show_seq.lock().unwrap())
         };
+        if last_poll.elapsed().as_secs() >= 5 { last_poll = std::time::Instant::now(); refresh_adapters(sh, false); }
         if sh.hub.is_empty() {
             last_seq = u64::MAX; // a client that connects later gets state straight away
             last_log = sh.engine.lock().unwrap().log_total;
@@ -813,6 +818,62 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 },
             }
         }
+        "GET /api/outputs" => {
+            if q.get("refresh").map(|s| s.as_str()) == Some("1") { refresh_adapters(sh, true); }
+            let kind = show_kind(sh);
+            let mut v = outputs_view_json(sh, &kind);
+            v["ok"] = json!(true);
+            v["protocols"] = super::outputs::protocols_json();
+            v["profiles"] = super::outputs::profiles_json();
+            v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh));
+            (200, v)
+        }
+        "POST /api/outputs/kill" | "POST /api/outputs/release" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let by = format!("panel {}", ctx.addr);
+            let release = key.ends_with("release");
+            if release && sh.outputs.lock().unwrap().cfg.kill.is_none() { return (200, json!({ "ok": true, "message": "NOT KILLED" })); }
+            let how = body.get("how").and_then(|v| v.as_str()).unwrap_or("stop").to_lowercase();
+            if !release && how != "stop" && how != "terminate" { return (200, json!({ "ok": false, "message": "KILL IS STOP OR TERMINATE" })); }
+            let op = if release { json!({ "release": true }) } else { json!({ "kill": { "how": how, "by": by.trim() } }) };
+            let r = sh.outputs.lock().unwrap().edit(&op);
+            match r {
+                Err(m) => (200, json!({ "ok": false, "message": m })),
+                Ok(m) => {
+                    apply_outputs(sh);
+                    let kill = sh.outputs.lock().unwrap().cfg.kill.clone();
+                    let msg = if release { "OUTPUT RELEASED".to_string() } else { format!("OUTPUT KILLED \u{b7} {}", if how == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }) };
+                    sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "KILL", "by": by.trim(), "cmd": null, "ok": true,
+                        "message": format!("{msg} \u{b7} {}", by.trim().to_uppercase()).chars().take(160).collect::<String>() }));
+                    (200, json!({ "ok": true, "message": m, "kill": kill }))
+                }
+            }
+        }
+        "GET /api/outputs/devices" => {
+            refresh_adapters(sh, true);
+            (200, json!({ "ok": true, "adapters": super::outputs::adapters_json(&sh.outputs.lock().unwrap().nics) }))
+        }
+        "GET /api/outputs/live" => (200, outputs_live(sh, q.get("id").map(|s| s.as_str()).unwrap_or(""))),
+        "POST /api/outputs" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let set = body.get("set").cloned().unwrap_or(json!({}));
+            if set.get("kill").is_some() || set.get("release").is_some() { return (200, json!({ "ok": false, "message": "USE /api/outputs/kill OR /release" })); }
+            let kind = show_kind(sh);
+            let op = if set.get("applyProfile") == Some(&json!(true)) { json!({ "applyProfile": kind }) } else { set };
+            refresh_adapters(sh, false);
+            let r = sh.outputs.lock().unwrap().edit(&op);
+            match r {
+                Err(m) => { let mut v = outputs_view_json(sh, &kind); v["ok"] = json!(false); v["message"] = json!(m); (200, v) }
+                Ok(m) => {
+                    apply_outputs(sh);
+                    sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "SETUP OUTPUTS", "by": "panel", "cmd": null, "ok": true, "message": m }));
+                    let mut v = outputs_view_json(sh, &kind);
+                    v["ok"] = json!(true);
+                    v["message"] = json!(m);
+                    (200, v)
+                }
+            }
+        }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
             let rate = eng.show.output.rate_hz;
@@ -888,9 +949,51 @@ fn now_ms() -> f64 {
 /// What the output banner reads from the sender.
 fn out_info(sh: &Shared) -> super::summary::OutInfo {
     match sh.sacn.lock().unwrap().as_ref() {
-        Some(o) => super::summary::OutInfo { enabled: true, hold: o.hold, killed: o.killed, last_send: o.last_send.clone() },
-        None => super::summary::OutInfo::default(),
+        Some(o) => super::summary::OutInfo { enabled: true, hold: o.hold, killed: o.killed, last_send: o.last_send.clone(), ..outputs_info(sh) },
+        None => outputs_info(sh),
     }
+}
+
+fn outputs_info(sh: &Shared) -> super::summary::OutInfo {
+    let h = sh.outputs.lock().unwrap();
+    super::summary::OutInfo { mode: h.cfg.mode.clone(), kill: h.cfg.kill.clone(), other: h.cfg.other.as_ref().map(|_| h.cfg.other_json()), ..Default::default() }
+}
+
+/// Push the OUTPUTS list to the sender (after an edit, a kill, or an adapter coming or going).
+fn apply_outputs(sh: &Shared) {
+    let e = sh.engine.lock().unwrap();
+    let h = sh.outputs.lock().unwrap();
+    if let Some(o) = sh.sacn.lock().unwrap().as_mut() {
+        o.set_targets(h.sender_targets());
+        o.backup = h.cfg.mode == "backup";
+        let was = o.killed;
+        o.killed = h.cfg.kill.is_some();
+        if !was && h.cfg.kill.as_ref().and_then(|k| k["how"].as_str()) == Some("terminate") {
+            o.terminate_all(&e.show);
+        }
+    }
+}
+
+/// SETUP > OUTPUTS: the config view, plus what the panel reads beside it.
+fn outputs_view_json(sh: &Shared, show_kind: &str) -> Value {
+    let eng = sh.engine.lock().unwrap();
+    let h = sh.outputs.lock().unwrap();
+    let s = sh.sacn.lock().unwrap();
+    let stats: Vec<(String, super::sacn::TargetStats)> = s.as_ref().map_or(vec![], |o| o.target_stats());
+    let (held, artnet_held) = match s.as_ref() { Some(o) => (o.hold, h.cfg.mode == "backup" || o.priority_offset > 0), None => (true, false) };
+    let mut v = super::outputs::outputs_view(&h.cfg, &h.nics, &super::outputs::ViewOpts { stats: &stats, show_kind, held, artnet_held });
+    v["file"] = json!(h.file.display().to_string());
+    v["engine"] = json!(if s.is_some() { "on" } else { "off" });
+    v["unicast"] = json!(sh.unicast_text);
+    let uni: Vec<(u16, i64)> = eng.show.spaces.values().flat_map(|sp| sp.universes.iter().map(|(u, m)| (*u, m.priority))).collect();
+    let tg: Vec<(String, Option<i64>, Option<Vec<u16>>)> = v["targets"].as_array().unwrap().iter()
+        .filter(|t| t["enabled"] == true && t["protocol"] == "sacn" && t["live"] == true)
+        .map(|t| (t["name"].as_str().unwrap_or("").to_string(), t["priority"].as_i64(), t["universes"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect()))).collect();
+    let backup_offset = s.as_ref().map_or(10, |o| o.backup_offset);
+    v["plan"] = super::outputs::priority_plan(&uni, &tg, &h.cfg.mode, backup_offset, None, &h.cfg.other);
+    v["pairOffset"] = Value::Null;
+    v["backupOffset"] = json!(backup_offset);
+    v
 }
 
 fn api_look(sh: &Shared) -> Value {
@@ -1183,4 +1286,45 @@ pub(crate) fn log_entry(e: &Value) -> Value {
         "line": cmd.and_then(|c| c.get("op")).cloned().unwrap_or(json!("")),
         "space": cmd.and_then(|c| c.get("space")).filter(|s| s.is_string()).cloned().unwrap_or(Value::Null),
     })
+}
+
+fn show_kind(sh: &Shared) -> String {
+    sh.doc.lock().unwrap().get("showKind").and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+
+/// Re-read the adapters; rebind the sender when an address came or went (or on force).
+fn refresh_adapters(sh: &Shared, force: bool) -> bool {
+    let nics = super::outputs::list_adapters();
+    {
+        let mut h = sh.outputs.lock().unwrap();
+        if !force && h.nics == nics { return false; }
+        h.nics = nics;
+    }
+    apply_outputs(sh);
+    true
+}
+
+/// SETUP > OUTPUTS > LIVE: the last frame of each universe this target sends.
+fn outputs_live(sh: &Shared, id: &str) -> Value {
+    let (t, view) = {
+        let h = sh.outputs.lock().unwrap();
+        let Some(t) = h.cfg.targets.iter().find(|x| x.id == id).cloned() else { return json!({ "ok": false, "message": format!("NO TARGET {id}") }) };
+        drop(h);
+        (t, outputs_view_json(sh, &show_kind(sh)))
+    };
+    let v = view["targets"].as_array().unwrap().iter().find(|x| x["id"] == id).cloned().unwrap_or(Value::Null);
+    let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+    if let Some(o) = sh.sacn.lock().unwrap().as_ref() {
+        for sp in o.last.values() {
+            for (u, data) in sp {
+                if t.universes.as_ref().map_or(false, |l| !l.contains(u)) { continue; }
+                let cur = frames.entry(*u).or_insert_with(|| vec![0; 512]);
+                for (i, b) in data.iter().take(512).enumerate() { if *b > cur[i] { cur[i] = *b; } }
+            }
+        }
+    }
+    let sending = v["state"] == "ok";
+    json!({ "ok": true, "id": id, "name": t.name, "protocol": v["protocolLabel"], "bind": v["bindText"], "state": v["state"], "stateText": v["stateText"],
+        "packets": v["packets"], "errors": v["errors"],
+        "universes": frames.iter().map(|(u, d)| json!({ "universe": u, "data": if sending { json!(crate::util::b64_encode(d)) } else { Value::Null } })).collect::<Vec<_>>() })
 }
