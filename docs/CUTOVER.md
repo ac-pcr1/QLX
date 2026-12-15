@@ -1,0 +1,166 @@
+# Cutover: qlx-dev (Node) to qlx (Rust only)
+
+Tick each box on the machine named. `[V]` = checked from the cloud (code read or CI). `[?]` = not verifiable from the
+cloud; the first run is yours. No Node + Rust mixed pair test (dropped, AC Dec 15): both copies are Rust after cutover.
+
+Machines: STUDIO = studio test PC (3x5 Stream Deck, Companion). A = failover server .140. B = its backup (172.24.121.x).
+Rollback target: `ac-pcr1/qlx-dev` main (Node look server), untouched until step 9.
+
+## 0. Gaps found in the code (Dec 15, main d350963)
+
+Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rust:
+
+| Missing | Effect | Block cutover? |
+| --- | --- | --- |
+| `/api/locations*` (folder, S3, Google Drive) | no OPEN/SAVE to a location, no remote store | Only if the hosted deploy needs `QLX_STORE` (S3). Decide |
+| `/api/import/*` (Eos ASCII, MA XML, zip) | no importers | No, if shows are already built |
+| `/api/native/*` (profile, patch review/apply) | PATCH profile inspect and apply | Check PATCH page by hand |
+| `/api/sacn`, `/api/sacn/watch` | no sACN monitor (RIG warnings, PAIR banner RIG) | Pair test needs sACNView instead |
+| `/api/viewer*` (map, room) | viewer pack/room editing | No |
+| HTTPS, `/qlx-ca.crt`, `/qlx-src/` | no TLS; tablets that installed the CA and PWA over HTTPS | Yes for tablets: use http or keep Node box for them |
+| `/sw.js` | no service worker | With HTTPS item |
+| TSL out (`"tsl": disabled`) | no tally out | Yes if the studio uses TSL |
+| `Dockerfile` ships no `qlx-profile`/`qlx-patch` | n/a (now in-process crate) | No |
+
+Present in Rust: pair/handover/failtest/simulate, peer routes, outputs (per-NIC mode), kiosks, state/log, command bar,
+Companion/deck export, settings, setup PIN (`access.json`), demos.
+
+- [ ] 0.1 Re-run the route diff on the day (`grep` each server's `"GET /api/..."` arms); every row above is accepted or closed.
+- [ ] 0.2 CI on qlx main is green (`ci.yml`: rust, versions, windows, windows-installer). [V] last seen green on 1342cc6; recheck.
+- [ ] 0.3 `cargo test` locally: `two_copies_pair_forward_hand_over_and_fail_over` is flaky in CI; rerun once, note result. [?]
+- [ ] 0.4 Version: Rust says `0.6.0` on `/api/about`; qlx-dev is 0.6.0. Same panel Base URL contract.
+
+## 1. Build and start one Rust copy on STUDIO
+
+```
+cargo build --release -p studio-lx          # or the Setup.exe from the CI artifact QLX-windows-setup
+studio-lx --show=C:\ProgramData\QLX\data\show.qlx.json --port=8080 --iface=<lighting NIC IP>
+```
+
+- [ ] 1.1 Starts; log shows no sACN error (an unopenable sACN socket exits 1 by design).
+- [ ] 1.2 `GET /api/health`: `sacn.packets` climbing, no `sacn.disabled`.
+- [ ] 1.3 `GET /api/about`: version and commit as expected.
+- [ ] 1.4 Panel opens at `http://<studio>:8080/`; every page loads (LOOKS, CUES, GROUPS, PALETTES, SUBS, PLAYBACK, PATCH, OUTPUTS, SETTINGS, STATUS).
+- [ ] 1.5 Fire one look from the command bar; stage matches Node on the same show (same look, compare on a fixture).
+
+## 2. Move the real show, station config and Setup PIN into /data
+
+Rust takes one show file; everything else sits beside it as `<show>.<thing>.json`. The Director `station.json` is not used.
+
+| Node (qlx-dev) | Rust (same folder as the show) |
+| --- | --- |
+| `/data/kgo/show.qlx.json` | `<data>/show.qlx.json` (copy as is) |
+| `<show>.access.json` (Setup PIN hash, kiosk keys) | `<data>/show.access.json`? Check the real name: code uses `sibling(show, "access.json")` |
+| `pair.json`, `settings.json`, `outputs` config, `state.json`, `log.jsonl`, `paths.json` | same names beside the show |
+
+- [ ] 2.1 Stop the Node copy (never the on-air leader). Copy the show folder from Node `/data/<station>/` (Docker volume `qlx-data`) to the Rust data folder: Windows `C:\ProgramData\QLX\data\`, Linux `/var/lib/qlx/`, Docker `/data`.
+- [ ] 2.2 Rename to match the show file's base name if the sibling names differ; list the folder and compare against what Rust wrote on a first start with a scratch show. [?] naming not confirmed against a real Node data folder.
+- [ ] 2.3 Start Rust. SETTINGS > SYSTEM > PATHS shows each file at the copied location.
+- [ ] 2.4 Setup PIN: unlock with the existing PIN (hash carried in `access.json`). If it fails, start once with `--setup-pin=<PIN>` and change it.
+- [ ] 2.5 Kiosk URLs and keys still open (`/kiosk/<id>?key=`). [?]
+- [ ] 2.6 OUTPUTS: per-NIC mode ON/BACKUP/OFF carried over; open OUTPUTS and read each NIC.
+- [ ] 2.7 Load the show; no overlapping-address error (Node refuses overlaps; Rust may not: eyeball PATCH).
+
+## 3. sACN checks (STUDIO, then A and B)
+
+Run sACNView on the lighting VLAN.
+
+- [ ] 3.1 Standalone copy sends at priority 150 (KGO show priority) on each universe. Leader rule: a copy with no peer leads at 150.
+- [ ] 3.2 Per NIC: mode ON sends; BACKUP sends at the standby offset; OFF is silent. Flip each in OUTPUTS and watch sACNView.
+- [ ] 3.3 `--iface` set to the lighting NIC IP on every copy with two NICs.
+- [ ] 3.4 No sACN on the control-room VLAN: capture UDP 5568 on the control-room NIC with the copy running; expect nothing. Set that NIC OFF if not.
+- [ ] 3.5 Look-for-look compare against Node on the same show and frozen levels: sACNView DMX values equal for 3 looks (one with FX, one with a sub). Golden frames were not yet recorded: record them from Node first. [?]
+- [ ] 3.6 Nodes set to hold last look on loss of data.
+
+## 4. Rust A/B pair (A and B; no Node in the pair)
+
+Same Rust build and same show file on both. Pair key: `openssl rand -hex 16`.
+
+```
+studio-lx --show=<show> --node=A --peer=http://172.24.121.B:8080 --pair-key=<key> --iface=<A lighting IP>   # on A (.140)
+studio-lx --show=<show> --node=B --peer=http://<A .140>:8080       --pair-key=<key> --iface=<B lighting IP>   # on B
+```
+
+As a service: set `LX_NODE`, `LX_PEER`, `QLX_PAIR_KEY`, `LX_EXTRA=--iface=...` in `lx.conf` (see `deploy/RUNBOOK.md`) and `Restart-Service QLX`.
+
+- [ ] 4.1 `GET /api/pair` on each: one `leader`, one `follower`, both `peer.ok: true`, `lastOkMsAgo` under a few hundred ms.
+- [ ] 4.2 sACNView: leader 150, follower 140 (offset 10).
+- [ ] 4.3 A wrong key or a different show is refused and says so on `/api/pair`.
+- [ ] 4.4 Handover: `POST /api/peer/handover` (or deck HAND OVER, two presses). Roles swap, levels on stage unchanged.
+- [ ] 4.5 Kill the leader (stop the service or pull its lighting NIC). Follower leads within 1.5 s, priority 140 to 150, stage unchanged.
+- [ ] 4.6 Restart the old leader: it returns as follower and does not take the lead back.
+- [ ] 4.7 Both stopped, start one: it leads with the last look (after the 3 s start grace).
+- [ ] 4.8 Panel TEST FAILOVER (or `TEST FAILOVER 10`) PASS with LEVELS MATCH, off air only.
+- [ ] 4.9 Power-pull on the leader during a rehearsal (RUNBOOK "Not tested yet"). [?]
+- [ ] 4.10 Triggers on both copies: RossTalk 7788, closures UDP 7789, OSC 8000; only the leader acts.
+- [ ] 4.11 Firewall rules present on A and B (TCP 8080, 7788; UDP 7789, 8000, 5568). Install script adds them on Windows.
+
+## 5. Stream Deck and Companion (STUDIO)
+
+- [ ] 5.1 SETTINGS > DECKS: the 3x5 layout is in the moved show. Keys carry their own action (v0.6.0).
+- [ ] 5.2 EXPORT COMPANION · ALL PAGES from the Rust copy. Import into Companion: Full Import, Buttons and Triggers ticked.
+- [ ] 5.3 Companion custom variables `qlx_a_url`, `qlx_b_url` = the two panel URLs; `qlx_url` follows the leader within about 3 s.
+- [ ] 5.4 Base URL on the Generic HTTP connection (and any hand-made buttons) points at the Rust copy, not the old Node box. Companion key header set if the deploy uses OPA. [?]
+- [ ] 5.5 Press each key type: look, cue GO, sub, PAIR STATUS (`A LEAD · B OK`), HAND OVER. Log shows who and what.
+- [ ] 5.6 Leader killed: next key press lands on B within about 3 s.
+- [ ] 5.7 `GET /api/companion` variables match Node's (pair_*, out_*).
+
+## 6. Docker deploy repointing
+
+Current: `qlx.launch.wds.io` rebuilds from GitLab main of qlx-dev (Node `Dockerfile`). New `Dockerfile` in qlx: Rust static binary, panel embedded, data in `/data` (`LX_SHOW=/data/show.qlx.json`, seeds the sample show if missing), `LX_ARGS` for flags, `LX_PORT`.
+
+- [ ] 6.1 `docker build -t qlx . && docker run --rm -p 8080:8080 -v qlx-data:/data qlx`; `/api/health` ok, healthcheck green.
+- [ ] 6.2 Copy the real show folder into the volume (2.1). Container user is uid 1000: `chown -R 1000 /data`.
+- [ ] 6.3 `LX_STATION` and `stations/` are gone: remove `LX_STATION` from the host's env; add `LX_SHOW` only if not `/data/show.qlx.json`.
+- [ ] 6.4 `QLX_SETUP_PIN` env: Rust reads `--setup-pin`; pass via `LX_ARGS=--setup-pin=...` or keep `access.json` in the volume. Confirm the env var is honoured. [?]
+- [ ] 6.5 `QLX_STORE` (S3) is not ported: the hosted deploy keeps `/data` only; redeploys lose data unless the volume persists. Close or accept.
+- [ ] 6.6 Host networking for sACN/RossTalk/OSC as in `docker-compose.yml` (qlx-dev); copy it into qlx if the deploy uses compose. The qlx repo has none yet.
+- [ ] 6.7 GitLab: import `ac-pcr1/qlx` as a new project (gitlab.disney.com, from the PC; the cloud cannot reach it). Do NOT flip the deploy's source URL until 7.x passes. Then change the source to the new project's main.
+- [ ] 6.8 Deploy rebuild succeeds, panel loads at `qlx.launch.wds.io`, data intact. [?]
+
+## 7. GitLab sync (PC, `C:\ac-pcr1\qlx`)
+
+```
+git clone https://github.com/ac-pcr1/qlx.git C:\ac-pcr1\qlx      # once
+cd C:\ac-pcr1\qlx
+git remote add gitlab https://gitlab.disney.com/Alan.C.Hay/qlx.git
+git push gitlab main --tags
+# afterwards, each time:
+git pull origin main && git push gitlab main
+```
+
+- [ ] 7.1 `git log -1` equal on `origin/main` and `gitlab/main`.
+- [ ] 7.2 qlx-dev stays mirrored the same way until retired: `git -C <qlx-dev clone> push gitlab main`.
+
+## 8. Go / no-go
+
+Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass, the 0.x gaps are accepted in writing, and one full rehearsal show ran on the Rust pair.
+
+- [ ] 8.1 Rehearsal: a full rundown on the Rust pair with RossTalk from the switcher, no operator edits.
+- [ ] 8.2 Decision recorded: date, who, which gaps accepted.
+
+## 9. Cutover order (on the day, off air)
+
+1. [ ] Snapshot: copy the Node `/data` volume and the qlx-dev `stations/` to a dated folder.
+2. [ ] Stop Node B (follower), install Rust on B, start, check 1.x.
+3. [ ] Hand Node A over to Rust B? Not possible (no mixed pair). Instead: pick a quiet window, stop Node A, start Rust A, pair with Rust B (4.1).
+4. [ ] Repoint Companion (5.x) and switcher/GPI triggers at the Rust copies.
+5. [ ] Repoint the deploy (6.7).
+6. [ ] Leave Node installed and stopped on the old box for one week.
+
+## 10. Rollback to qlx-dev
+
+Trigger: any failed 4.x item on air, levels differ from Node, or a missing feature (HTTPS, TSL, importers) is needed.
+
+- [ ] 10.1 Stop Rust on both copies (`Stop-Service QLX` sends stream-terminated, nodes switch at once).
+- [ ] 10.2 Start Node A, then Node B from the snapshot of 9.1 (or the Rust data folder: show file is the same format; `access.json` and `pair.json` carry back). Pair as in `docs/PAIR.md` section 1 (Node uses its own `pair.json`, set again).
+- [ ] 10.3 Companion: re-import the Node export (keep the last Node `.companionconfig` before 5.2) and reset `qlx_a_url`/`qlx_b_url`.
+- [ ] 10.4 Deploy: source back to qlx-dev GitLab main; redeploy.
+- [ ] 10.5 Check `/api/pair` and sACNView as in 4.1 and 4.2.
+- [ ] 10.6 Edits made in Rust after cutover: export the show (`GET /api/show/export`) before step 10.1, import into Node.
+
+## 11. After cutover
+
+- [ ] 11.1 Delete the Node box install after one clean week; tag qlx `v0.6.x`.
+- [ ] 11.2 qlx-dev: archive, README pointer to qlx.
+- [ ] 11.3 Update memory notes and the Companion/Deck docs to point at qlx.
