@@ -75,6 +75,9 @@ pub fn route(path: &str) -> Option<String> {
 }
 
 /// `(status, content-type, body)` for a GET of `path`, or `None` when it is not a panel file.
+/// Whether a file under `public/` is there (the viewer is optional in a build).
+pub fn exists(rel: &str) -> bool { read(rel).is_some() }
+
 pub fn serve(path: &str, version: &str) -> Option<(u16, &'static str, Vec<u8>)> {
     let rel = route(path)?;
     let rel = percent_decode(&rel);

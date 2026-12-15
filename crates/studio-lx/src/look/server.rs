@@ -46,6 +46,10 @@ struct Shared {
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
+    /// Studio viewer: on unless `--no-viewer`; `--viewer-pack` / QLX_VIEWER_PACK (empty = no pack from the home folder).
+    viewer_on: bool,
+    viewer_pack: Option<String>,
+    show_pack: PathBuf,
     inputs: Arc<super::inputs::Inputs>,
     outputs: Arc<Mutex<super::outputs::OutputsHost>>,
     pair_cfg: Arc<Mutex<Value>>,
@@ -116,6 +120,9 @@ pub struct LookServerOpts {
     pub sacn_monitor: Option<bool>,
     /// The monitor's UDP port (tests use another).
     pub monitor_port: Option<u16>,
+    /// `--no-viewer`, `--viewer-pack=DIR`.
+    pub no_viewer: bool,
+    pub viewer_pack: Option<String>,
 }
 
 impl LookServerOpts {
@@ -137,6 +144,8 @@ impl LookServerOpts {
             no_log_file: false,
             sacn_monitor: Some(false),
             monitor_port: None,
+            no_viewer: false,
+            viewer_pack: None,
         }
     }
 }
@@ -271,6 +280,9 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(sacn_out)),
         mon,
+        viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
+        viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
+        show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
             Some(s) => { let mut v: Vec<_> = s.iter().collect(); v.sort(); format!("{}@{}", u.ip, v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("+")) }
             None => u.ip.to_string(),
@@ -448,6 +460,17 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             let key_ok = q.get("kiosk").map_or(false, |id| sh.access.kiosk_key_ok(id, q.get("key").map(|s| s.as_str()).unwrap_or("")) && super::kiosk::kiosk_of(&sh.doc.lock().unwrap(), &sh.engine.lock().unwrap(), id).is_some());
             let m = manifest(&sh.doc.lock().unwrap(), &q, key_ok);
             return write_raw(stream, 200, "application/manifest+json; charset=utf-8", m.to_string().as_bytes(), method == "HEAD");
+        }
+        if !sh.viewer_on && (p == "/viewer" || p.starts_with("/viewer/")) {
+            return write_raw(stream, 404, "text/plain", b"not found", method == "HEAD");
+        }
+        if let Some(f) = p.strip_prefix("/viewer/pack/") {
+            let ctype = super::viewer::PACK_FILES.iter().find(|(n, _)| *n == f).map(|(_, c)| *c);
+            let data = ctype.and_then(|_| viewer_pack_dir(sh)).and_then(|d| std::fs::read(d.join(f)).ok());
+            return match (ctype, data) {
+                (Some(c), Some(d)) => write_raw(stream, 200, c, &d, method == "HEAD"),
+                _ => write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"),
+            };
         }
         if let Some((status, ctype, bytes)) = crate::assets::serve(&path, &format!("{VERSION}")) {
             return write_raw(stream, status, ctype, &bytes, method == "HEAD");
@@ -653,6 +676,55 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             sh.hub.send(id, &msg);
         }
     }
+}
+
+fn viewer_pack_dir(sh: &Shared) -> Option<PathBuf> {
+    if !sh.viewer_on { return None; }
+    let name = sh.engine.lock().unwrap().show.name.clone();
+    super::viewer::pack_dir(sh.viewer_pack.as_deref(), &sh.show_pack, &name)
+}
+
+/// Where a room would be written: the pack in use when it was built from a room, else `<show>.viewer`.
+fn room_dir(sh: &Shared, pack: Option<&Path>) -> PathBuf {
+    match pack { Some(d) if d.join("room.json").exists() => d.to_path_buf(), _ => sh.show_pack.clone() }
+}
+
+/// STAGE plan placement on the show file: map { x, y } plus optional trim and aim. Kept undo (a Setup step).
+fn viewer_map(sh: &Shared, b: &Value) -> Value {
+    let fail = |m: String| json!({ "ok": false, "message": m });
+    let maps: Option<Map<String, Value>> = match (b.get("fixtures"), b.get("id"), b.get("map")) {
+        (Some(Value::Object(m)), _, _) => Some(m.clone()),
+        (_, Some(id), Some(m)) if crate::util::truthy(m) => { let mut o = Map::new(); o.insert(qlx_cli::util::js_str(id), m.clone()); Some(o) }
+        _ => None,
+    };
+    let Some(maps) = maps.filter(|m| !m.is_empty()) else { return fail("fixtures: { <id>: { x, y, trim?, aim? } }".into()) };
+    let mut eng = sh.engine.lock().unwrap();
+    let before = sh.doc.lock().unwrap().clone();
+    let mut doc = before.clone();
+    for (id, raw) in &maps {
+        let up = id.to_uppercase();
+        if !doc["fixtures"].get(id).map_or(false, |f| f.is_object()) { return fail(format!("NO FIXTURE {up}")); }
+        if raw.is_null() { doc["fixtures"][id].as_object_mut().unwrap().shift_remove("map"); continue; }
+        let Some(r) = raw.as_object() else { return fail(format!("FIXTURE {up}: map must be {{ x, y, trim?, aim? }}")) };
+        let cur = doc["fixtures"][id]["map"].as_object().cloned().unwrap_or_default();
+        let pick = |k: &str| -> Option<Value> { match r.get(k) { Some(v) if !v.is_null() => Some(v.clone()), _ => cur.get(k).filter(|v| !v.is_null()).cloned() } };
+        let mut m = Map::new();
+        for k in ["x", "y"] { if let Some(v) = pick(k) { m.insert(k.into(), v); } }
+        for k in ["trim", "aim"] { if let Some(v) = pick(k) { m.insert(k.into(), v); } }
+        for k in ["trim", "aim"] { if r.get(k).map_or(false, |v| v.is_null()) { m.shift_remove(k); } }
+        doc["fixtures"][id]["map"] = Value::Object(m);
+    }
+    let loaded = load_show(doc);
+    if let Some(e) = loaded.errors.first() { return fail(format!("REFUSED: {}", e.to_uppercase())); }
+    eng.undo.push(super::engine::UndoStep { doc: before, label: "VIEWER MAP".into(), setup: true });
+    if eng.undo.len() > 50 { eng.undo.remove(0); }
+    eng.redo.clear();
+    swap_in(&mut eng, loaded, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files);
+    let ids: Vec<String> = eng.runtime.spaces.keys().cloned().collect();
+    for id in ids { let fx: Vec<String> = eng.show.fixtures.keys().cloned().collect(); eng.rt(&id).programmer.retain(|e| fx.contains(&e.f)); }
+    eng.runtime.seq += 1;
+    let out: Map<String, Value> = maps.keys().map(|id| (id.clone(), sh.doc.lock().unwrap()["fixtures"][id].get("map").cloned().unwrap_or(Value::Null))).collect();
+    json!({ "ok": true, "message": format!("VIEWER MAP: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len()), "fixtures": out })
 }
 
 fn show_universes(sh: &Shared) -> Vec<u16> {
@@ -1259,7 +1331,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
                 "ports": { "http": port, "https": null, "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
-                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": false, "viewer": true, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
+                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": false, "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
         }
         "GET /api/levels" => {
             let eng = engine.lock().unwrap();
@@ -1372,6 +1444,19 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 else if m.watch(ui) { json!({ "ok": true }) } else { json!({ "ok": false, "message": "UNIVERSE 1-63999" }) }
             }
         }),
+        "GET /api/viewer" => (200, if !sh.viewer_on { json!({ "ok": false, "message": "VIEWER OFF" }) } else {
+            let dir = viewer_pack_dir(sh);
+            let has_room = |d: &Path| d.join("room.json").exists();
+            json!({ "ok": true, "pack": dir.as_ref().map(|d| super::viewer::pack_info(d)), "station": null, "plain": true, "room": false,
+                "roomFile": has_room(&room_dir(sh, dir.as_deref())), "glbOnly": dir.as_ref().map_or(false, |d| !has_room(d)) })
+        }),
+        "GET /api/viewer/room" => (200, json!({ "ok": false, "message": "ROOM EDITOR NOT INSTALLED" })),
+        "POST /api/viewer/room" => (200, if !is_setup(true) { json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" }) } else { json!({ "ok": false, "message": "ROOM EDITOR NOT INSTALLED" }) }),
+        "POST /api/viewer/map" => {
+            if !sh.viewer_on { return (200, json!({ "ok": false, "message": "VIEWER OFF" })); }
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            (200, viewer_map(sh, &body))
+        }
         "GET /api/layers" => (200, super::readapi::api_layers(&engine.lock().unwrap(), q.get("space").map(|s| s.as_str()).unwrap_or(""))),
         "GET /api/preset" => {
             let d = doc.lock().unwrap().clone();
@@ -2172,6 +2257,9 @@ fn path_rows(sh: &Shared) -> Vec<Value> {
         fixed("paths", "PATHS", "SHOW", "file", p.paths_file.clone(), "HOLDS THESE MOVES: MUST BE FOUND BESIDE THE SHOW FILE", None),
         fixed("outputs", "OUTPUTS", "MACHINE", "file", out_file, "SET AT START (--outputs, --data)", None),
     ]);
+    if sh.viewer_on {
+        rows.push(fixed("viewer", "VIEWER PACK", "SHOW", "folder", viewer_pack_dir(sh).unwrap_or_else(|| sh.show_pack.clone()), "SET AT START (--viewer-pack) OR <show>.viewer", None));
+    }
     rows
 }
 
