@@ -6,7 +6,9 @@ cloud; the first run is yours. No Node + Rust mixed pair test (dropped, AC Dec 1
 Machines: STUDIO = studio test PC (3x5 Stream Deck, Companion). A = failover server .140. B = its backup (172.24.121.x).
 Rollback target: `ac-pcr1/qlx-dev` main (Node look server), untouched until step 9.
 
-## 0. Gaps found in the code (Dec 15, main d350963)
+## 0. Gaps found in the code
+
+AC Dec 15: these are late-stage items and do not block cutover. They are mapped here, and the build can go to labs with them open. Close each in the Rust server after cutover; each row says what to use meanwhile. (Dec 15, main d350963)
 
 Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rust:
 
@@ -26,7 +28,7 @@ Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rus
 Present in Rust: pair/handover/failtest/simulate, peer routes, outputs (per-NIC mode), kiosks, state/log, command bar,
 Companion/deck export, settings, setup PIN (`access.json`), demos.
 
-- [ ] 0.1 Re-run the route diff on the day (`grep` each server's `"GET /api/..."` arms); every row above is accepted or closed.
+- [ ] 0.1 Re-run the route diff on the day (`grep` each server's `"GET /api/..."` arms); every row above is still listed (deferred, not blocking).
 - [ ] 0.2 CI on qlx main is green (`ci.yml`: rust, versions, windows, windows-installer). [V] last seen green on 1342cc6; recheck.
 - [ ] 0.3 `cargo test` locally: `two_copies_pair_forward_hand_over_and_fail_over` is flaky in CI; rerun once, note result. [?]
 - [ ] 0.4 Version: Rust says `0.6.0` on `/api/about`; qlx-dev is 0.6.0. Same panel Base URL contract.
@@ -114,7 +116,7 @@ Current: `qlx.launch.wds.io` rebuilds from GitLab main of qlx-dev (Node `Dockerf
 - [ ] 6.2 Copy the real show folder into the volume (2.1). Container user is uid 1000: `chown -R 1000 /data`.
 - [ ] 6.3 `LX_STATION` and `stations/` are gone: remove `LX_STATION` from the host's env; add `LX_SHOW` only if not `/data/show.qlx.json`.
 - [ ] 6.4 `QLX_SETUP_PIN` env: Rust reads `--setup-pin`; pass via `LX_ARGS=--setup-pin=...` or keep `access.json` in the volume. Confirm the env var is honoured. [?]
-- [ ] 6.5 `QLX_STORE` (S3) is not ported: the hosted deploy keeps `/data` only; redeploys lose data unless the volume persists. Close or accept.
+- [ ] 6.5 `QLX_STORE` (S3) is not ported: the hosted deploy keeps `/data` only; redeploys lose data unless the volume persists. Deferred (section 0).
 - [ ] 6.6 Host networking for sACN/RossTalk/OSC as in `docker-compose.yml` (qlx-dev); copy it into qlx if the deploy uses compose. The qlx repo has none yet.
 - [ ] 6.7 GitLab: import `ac-pcr1/qlx` as a new project (gitlab.disney.com, from the PC; the cloud cannot reach it). Do NOT flip the deploy's source URL until 7.x passes. Then change the source to the new project's main.
 - [ ] 6.8 Deploy rebuild succeeds, panel loads at `qlx.launch.wds.io`, data intact. [?]
@@ -135,10 +137,10 @@ git pull origin main && git push gitlab main
 
 ## 8. Go / no-go
 
-Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass, the 0.x gaps are accepted in writing, and one full rehearsal show ran on the Rust pair.
+Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass and one full rehearsal show ran on the Rust pair. The section 0 gaps (TSL, HTTPS, S3 store, locations, importers, sACN monitor, viewer) are deferred, not blockers; keep Node (qlx-dev) running for anything that needs one until it is ported.
 
 - [ ] 8.1 Rehearsal: a full rundown on the Rust pair with RossTalk from the switcher, no operator edits.
-- [ ] 8.2 Decision recorded: date, who, which gaps accepted.
+- [ ] 8.2 Decision recorded: date, who. Gaps deferred per section 0.
 
 ## 9. Cutover order (on the day, off air)
 
