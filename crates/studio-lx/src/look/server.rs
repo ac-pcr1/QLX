@@ -44,6 +44,7 @@ struct Shared {
     /// OPEN SHOW: files read and checked, waiting to be taken (id → (name, doc, at ms, shows-folder name)).
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
+    inputs: Arc<super::inputs::Inputs>,
     unicast_text: Option<String>,
 }
 
@@ -71,6 +72,8 @@ pub struct LookServerOpts {
     pub setup_timeout: Option<f64>,
     /// sACN out (None = off). `main` turns it on unless `--no-sacn`.
     pub sacn: Option<super::sacn::SacnConfig>,
+    /// RossTalk TCP, closures UDP and OSC UDP ports (None = off, Some(0) = any free port).
+    pub inputs: super::inputs::InputPorts,
 }
 
 impl LookServerOpts {
@@ -84,6 +87,7 @@ impl LookServerOpts {
             setup_pin: None,
             setup_timeout: None,
             sacn: None,
+            inputs: Default::default(),
         }
     }
 }
@@ -154,6 +158,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         settings_file: sibling(&show_path, "settings.json"),
         files: Arc::new(super::files::ShowFiles::new(&show_path, &base_of(&show_path))),
         opens: Arc::new(Mutex::new(Vec::new())),
+        inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(match &opts.sacn {
             Some(c) => Some(super::sacn::SacnOut::new(c.clone()).map_err(|e| format!("sACN: {e}"))?),
             None => None,
@@ -421,7 +426,7 @@ fn sacn_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
 /// push the show when its sequence changes, push levels to subscribers.
 fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let (mut last_seq, mut last_show, mut last_state_at) = (u64::MAX, 0u64, 0f64);
-    let mut last_log = sh.engine.lock().unwrap().log.len();
+    let mut last_log = sh.engine.lock().unwrap().log_total;
     while !stop.load(std::sync::atomic::Ordering::SeqCst) {
         thread::sleep(std::time::Duration::from_millis(100));
         let now = now_ms();
@@ -432,7 +437,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         };
         if sh.hub.is_empty() {
             last_seq = u64::MAX; // a client that connects later gets state straight away
-            last_log = sh.engine.lock().unwrap().log.len();
+            last_log = sh.engine.lock().unwrap().log_total;
             continue;
         }
         if show_seq != last_show {
@@ -452,10 +457,11 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         // trigger log entries since last pass
         {
             let e = sh.engine.lock().unwrap();
-            for entry in e.log.iter().skip(last_log) {
-                sh.hub.broadcast_events(&json!({ "type": "event", "event": entry }));
+            let fresh = (e.log_total.saturating_sub(last_log) as usize).min(e.log.len());
+            for entry in &e.log[e.log.len() - fresh..] {
+                sh.hub.broadcast_events(&json!({ "type": "event", "event": log_entry(entry) }));
             }
-            last_log = e.log.len();
+            last_log = e.log_total;
         }
         for (id, sub) in sh.hub.subscriptions() {
             let msg = levels_message(&sh.engine, &sub, show_seq);
@@ -823,6 +829,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": { "disabled": true },
                 "clients": sh.hub.len(), "showFile": show_path.display().to_string(), "warnings": warnings.lock().unwrap().len() });
             if let Some(u) = &sh.unicast_text { o["unicast"] = json!(u); }
+            for (k, v) in sh.inputs.health.lock().unwrap().iter() { o[k] = v.clone(); }
             (200, o)
         }
         "GET /api/about" => {
@@ -832,7 +839,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "runtime": "rust", "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
-                "ports": { "http": port, "https": null, "rosstalk": null, "closures": null, "osc": null },
+                "ports": { "http": port, "https": null, "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
                 "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": false, "viewer": true, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
         }
         "GET /api/levels" => {
@@ -858,7 +865,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 .min(500);
             let eng = engine.lock().unwrap();
             let start = eng.log.len().saturating_sub(n);
-            (200, Value::Array(eng.log[start..].to_vec()))
+            (200, Value::Array(eng.log[start..].iter().map(log_entry).collect()))
         }
         "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, &sh.files, &body)),
         "POST /api/about/check" => {
@@ -1109,7 +1116,7 @@ fn api_command(
         } else if c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
             run_recipe(&mut eng, c, doc, show_seq, warnings, files)
         } else {
-            eng.exec(c)
+            eng.exec_logged(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api")
         };
         if !last.ok {
             break;
@@ -1165,4 +1172,15 @@ fn replace_doc(sh: &Shared, new_doc: Value, why: &str) -> Value {
     let msg = format!("{why}: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len());
     *sh.doc.lock().unwrap() = loaded.doc;
     json!({ "ok": true, "message": msg })
+}
+
+/// A log entry as the panel reads it (Node `logEntry`). `line` is the op until the command printer is ported.
+pub(crate) fn log_entry(e: &Value) -> Value {
+    let cmd = e.get("cmd").filter(|c| c.is_object());
+    json!({
+        "at": e["at"], "input": e["input"], "by": e["by"], "ok": e["ok"],
+        "message": e.get("message").cloned().unwrap_or(json!("")),
+        "line": cmd.and_then(|c| c.get("op")).cloned().unwrap_or(json!("")),
+        "space": cmd.and_then(|c| c.get("space")).filter(|s| s.is_string()).cloned().unwrap_or(Value::Null),
+    })
 }

@@ -133,6 +133,8 @@ pub struct LookEngine {
     now_fn: Box<dyn Fn() -> f64 + Send>,
     pub runtime: Runtime,
     pub log: Vec<Value>,
+    /// Entries ever logged (the log itself is capped, so a reader follows this count).
+    pub log_total: u64,
 }
 
 impl LookEngine {
@@ -153,7 +155,31 @@ impl LookEngine {
             now_fn,
             runtime,
             log: vec![],
+            log_total: 0,
         }
+    }
+
+    pub fn log_push(&mut self, entry: Value) {
+        self.log.push(entry);
+        self.log_total += 1;
+        if self.log.len() > 500 {
+            let n = self.log.len() - 500;
+            self.log.drain(..n);
+        }
+    }
+
+    /// Run a command and log it like Node's `exec` (`input` is what came in, `by` who sent it).
+    pub fn exec_logged(&mut self, cmd: &Value, input: &str, by: &str) -> ExecResult {
+        let at = self.now();
+        let r = self.exec(cmd);
+        self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": r.ok, "message": r.message }));
+        r
+    }
+
+    /// A failure with no command (unmapped input, bad packet).
+    pub fn log_fail(&mut self, input: &str, by: &str, message: &str) {
+        let at = self.now();
+        self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": null, "ok": false, "message": message }));
     }
 
     /// Swap in a recompiled show (an edit, RESTORE, OPEN): what is up stays up where it still exists (Node `setShow`).
@@ -415,6 +441,9 @@ impl LookEngine {
     pub fn exec(&mut self, cmd: &Value) -> ExecResult {
         let at = self.now();
         let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
+        if let Some(problem) = check_playback(&self.show, cmd) {
+            return fail(problem.to_uppercase());
+        }
         let r = match op {
             "fire" => {
                 let look = cmd.get("look").and_then(|v| v.as_str()).unwrap_or("");
@@ -734,57 +763,49 @@ impl LookEngine {
                 self.overlay_off(&id, now);
             }
         }
-        let p0 = {
-            let rt = self.rt_ref(&O.space);
-            rt.and_then(|rt| {
-                rt.overlays
-                    .iter()
-                    .find(|i| i.overlay == overlay_id)
-                    .map(|i| overlay_level(&O, i, now))
-            })
-            .unwrap_or(0.0)
-        };
-        // hit retrigger
-        if let Some(hit) = &O.hit {
-            let rt = self.rt(&O.space);
-            if let Some(existing) = rt.overlays.iter().find(|i| i.overlay == overlay_id) {
-                if hit.retrigger == "ignore" && existing.rel.is_none() {
-                    return ExecResult {
-                        ok: true,
-                        message: format!("OVERLAY {} (IGNORED)", O.name.to_uppercase()),
-                        ignored: true,
-                    };
-                }
-            }
-        }
+        let up = O.name.to_uppercase();
         let rt = self.rt(&O.space);
-        rt.overlays.retain(|i| i.overlay != overlay_id);
-        rt.overlays.push(OverlayInst {
-            overlay: overlay_id.into(),
-            at: now,
-            p0,
-            rel: None,
-        });
-        ok_msg(format!("OVERLAY {}", O.name.to_uppercase()))
+        let live: Vec<OverlayInst> = rt.overlays.iter().filter(|i| i.overlay == overlay_id && !overlay_done(&O, i, now)).cloned().collect();
+        let max_level = |l: &[OverlayInst]| l.iter().map(|i| overlay_level(&O, i, now)).fold(0.0, f64::max);
+        let same = |i: &OverlayInst| i.overlay == overlay_id && !overlay_done(&O, i, now);
+        if let Some(hit) = &O.hit {
+            if !live.is_empty() && hit.retrigger == "ignore" {
+                return ExecResult { ok: true, message: format!("{up} ALREADY RUNNING"), ignored: true };
+            }
+            let restart = !live.is_empty() && hit.retrigger == "restart";
+            let p0 = if restart { max_level(&live) } else { 0.0 };
+            if restart {
+                rt.overlays.retain(|i| !same(i));
+            }
+            rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+            return ok_msg(format!("HIT {up}"));
+        }
+        if live.iter().any(|i| i.rel.is_none()) {
+            return ExecResult { ok: true, message: format!("{up} ALREADY IN"), ignored: true };
+        }
+        let p0 = max_level(&live);
+        rt.overlays.retain(|i| !same(i));
+        rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+        ok_msg(format!("OVERLAY {up} IN"))
     }
 
     fn overlay_off(&mut self, overlay_id: &str, now: f64) -> ExecResult {
         let Some(O) = self.show.overlays.get(overlay_id).cloned() else {
             return fail(format!("NO OVERLAY {overlay_id}"));
         };
+        let up = O.name.to_uppercase();
         let rt = self.rt(&O.space);
         let mut found = false;
         for i in &mut rt.overlays {
-            if i.overlay == overlay_id && i.rel.is_none() {
-                let r = overlay_release_at(&O, i).unwrap_or(now);
-                i.rel = Some(r.min(now));
+            if i.overlay == overlay_id && i.rel.is_none() && !overlay_release_at(&O, i).map_or(false, |r| r <= now) {
+                i.rel = Some(overlay_release_at(&O, i).unwrap_or(now).min(now));
                 found = true;
             }
         }
         if found {
-            ok_msg(format!("OVERLAY {} OFF", O.name.to_uppercase()))
+            ok_msg(format!("OVERLAY {up} OUT"))
         } else {
-            ok_msg(format!("OVERLAY {} OFF", O.name.to_uppercase()))
+            ExecResult { ok: true, message: format!("{up} NOT IN"), ignored: true }
         }
     }
 
@@ -1223,5 +1244,68 @@ impl LookEngine {
             return ok_ignored(format!("BUS {} NOT RUNNING", up(id)));
         }
         ok_msg(format!("KILL BUS {}", up(id)))
+    }
+}
+
+/// Node `checkCommand` for the playback ops: what is wrong with a command before it runs, if anything.
+fn check_playback(show: &Show, cmd: &Value) -> Option<String> {
+    let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    let text = |k: &str| cmd.get(k).and_then(|v| v.as_str()).map(String::from).or_else(|| cmd.get(k).filter(|v| !v.is_null()).map(|v| v.to_string()));
+    let sp = cmd.get("space").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let space = |allow_all: bool| -> Option<String> {
+        let s = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("");
+        if allow_all && s == "all" { None } else if show.spaces.contains_key(s) { None } else { Some(format!("no space \"{s}\"")) }
+    };
+    let num01 = |k: &str, lo: f64, hi: f64, msg: &str| -> Option<String> {
+        match cmd.get(k) { None | Some(Value::Null) => None, Some(v) => match v.as_f64() { Some(n) if n >= lo && n <= hi => None, _ => Some(msg.into()) } }
+    };
+    let in_space = |kind: &str, id: &str, owner: &str| -> Option<String> {
+        match sp { Some(s) if s != owner => Some(format!("{kind} \"{id}\" is in space {owner}, not {s}")), _ => None }
+    };
+    let secs = |k: &str, msg: &str| -> Option<String> {
+        match cmd.get(k) { None | Some(Value::Null) => None, Some(v) => match v.as_f64() { Some(n) if n >= 0.0 => None, _ => Some(msg.into()) } }
+    };
+    match op {
+        "fire" => {
+            let id = text("look").unwrap_or_default();
+            let Some(L) = show.looks.get(&id) else { return Some(format!("no look \"{id}\"")) };
+            in_space("look", &id, &L.space).or_else(|| secs("fade", "fade must be seconds, 0 or more"))
+        }
+        "overlay" => {
+            let id = text("overlay").unwrap_or_default();
+            let Some(O) = show.overlays.get(&id) else { return Some(format!("no overlay \"{id}\"")) };
+            in_space("overlay", &id, &O.space)
+        }
+        "release" | "panic" | "blackout" => space(true),
+        "fx" => {
+            let id = text("fx").unwrap_or_default();
+            if id == "all" {
+                return if cmd.get("on").and_then(|v| v.as_bool()) == Some(false) { space(true) } else { Some("only a stop can name all FX".into()) };
+            }
+            let Some(X) = show.fx.get(&id) else { return Some(format!("no FX \"{id}\"")) };
+            in_space("FX", &id, &X.space)
+        }
+        "fxrate" => {
+            let id = text("fx").unwrap_or_default();
+            let Some(X) = show.fx.get(&id) else { return Some(format!("no FX \"{id}\"")) };
+            in_space("FX", &id, &X.space)
+        }
+        "bus" => {
+            let id = text("recipe").unwrap_or_default();
+            if id == "all" {
+                return if cmd.get("on").and_then(|v| v.as_bool()) == Some(false) { space(true) } else { Some("only a stop can name all bus recipes".into()) };
+            }
+            let Some(R) = show.effects_bus.recipes.get(&id) else { return Some(format!("no bus recipe \"{id}\"")) };
+            in_space("bus recipe", &id, &R.fx.space).or_else(|| num01("level", 0.0, 1.0, "bus level must be 0..1"))
+        }
+        "fxgm" => space(true)
+            .or_else(|| num01("level", 0.0, 100.0, "fxgm level must be 0..100").or_else(|| cmd.get("level").filter(|v| v.is_number()).is_none().then(|| "fxgm level must be 0..100".to_string())))
+            .or_else(|| secs("time", "time must be seconds")),
+        "gm" => space(true)
+            .or_else(|| num01("level", 0.0, 100.0, "gm level must be 0..100").or_else(|| cmd.get("level").filter(|v| v.is_number()).is_none().then(|| "gm level must be 0..100".to_string())))
+            .or_else(|| secs("time", "time must be seconds")),
+        "back" => space(true).or_else(|| secs("fade", "fade must be seconds, 0 or more")),
+        "onair" => space(true).or_else(|| cmd.get("on").and_then(|v| v.as_bool()).is_none().then(|| "onair needs on: true or false".to_string())),
+        _ => None,
     }
 }

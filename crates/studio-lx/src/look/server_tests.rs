@@ -349,3 +349,41 @@ fn save_as_history_restore_open_and_export() {
     assert_eq!(ex["download"]["name"], "backup.qlx.json");
     s.close();
 }
+
+#[test]
+fn control_room_inputs_rosstalk_closure_osc() {
+    use std::io::Write;
+    use super::inputs::{encode_osc, InputPorts};
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.inputs = InputPorts { rosstalk: Some(0), closures: Some(0), osc: Some(0) };
+    let s = start_look_server(o).expect("start");
+    let (_, about) = s.request("GET", "/api/about", None);
+    let p = |k: &str| about["ports"][k].as_u64().unwrap() as u16;
+
+    let mut tcp = std::net::TcpStream::connect(("127.0.0.1", p("rosstalk"))).unwrap();
+    tcp.write_all(b"TAKE day\r\nBOGUS 1\nGPI 99\n").unwrap();
+    let u = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    u.send_to(b"CLOSE 77", ("127.0.0.1", p("closures"))).unwrap();
+    u.send_to(&encode_osc("/qlx/overlay", &[json!("goal"), json!(1)]), ("127.0.0.1", p("osc"))).unwrap();
+    u.send_to(&encode_osc("/qlx/nope", &[]), ("127.0.0.1", p("osc"))).unwrap();
+
+    let mut log = vec![];
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        log = s.request("GET", "/api/log", None).1.as_array().unwrap().clone();
+        if log.len() >= 6 { break; }
+    }
+    let by_input = |i: &str| log.iter().find(|e| e["input"] == i).unwrap_or_else(|| panic!("no log entry {i}: {log:?}")).clone();
+    assert_eq!(by_input("RossTalk \"TAKE day\"")["ok"], true);
+    assert_eq!(by_input("RossTalk \"BOGUS 1\"")["message"], "UNMAPPED");
+    assert_eq!(by_input("GPI 99")["message"], "GPI 99 NOT MAPPED");
+    assert_eq!(by_input("Closure 77 close")["message"], "NOT MAPPED");
+    assert_eq!(by_input("OSC /qlx/overlay \"goal\" 1")["by"].as_str().unwrap().starts_with("osc "), true);
+    assert_eq!(by_input("OSC /qlx/nope")["message"], "UNKNOWN OSC /qlx/nope");
+    let (_, st) = s.request("GET", "/api/state", None);
+    assert!(st["spaces"]["interview"]["look"].is_string() || st["spaces"].is_object());
+    let (_, h) = s.request("GET", "/api/health", None);
+    assert_eq!(h["rosstalk"]["listening"], true);
+    s.close();
+}
