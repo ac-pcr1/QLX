@@ -52,6 +52,8 @@ struct Shared {
     viewer_on: bool,
     viewer_pack: Option<String>,
     show_pack: PathBuf,
+    /// HTTPS beside HTTP: the certificate, its port, or why it is off.
+    https: Arc<super::tls::HttpsState>,
     /// TSL UMD tally out (None with `--no-tsl`).
     tsl: Option<Arc<Mutex<super::tsl::TslOut>>>,
     inputs: Arc<super::inputs::Inputs>,
@@ -127,6 +129,8 @@ pub struct LookServerOpts {
     /// `--no-viewer`, `--viewer-pack=DIR`.
     pub no_viewer: bool,
     pub viewer_pack: Option<String>,
+    /// HTTPS beside HTTP (None = off).
+    pub https: Option<super::tls::HttpsOpts>,
     /// `--no-tsl`: no TSL tally out.
     pub no_tsl: bool,
 }
@@ -153,6 +157,7 @@ impl LookServerOpts {
             no_viewer: false,
             viewer_pack: None,
             no_tsl: true,
+            https: None,
         }
     }
 }
@@ -165,6 +170,7 @@ pub struct LookServer {
     pub port: u16,
     pub addr: SocketAddr,
     listener: Option<TcpListener>,
+    https_addr: Option<SocketAddr>,
     pub hub: Arc<Hub>,
     stop: Arc<std::sync::atomic::AtomicBool>,
     show_seq: Arc<Mutex<u64>>,
@@ -292,6 +298,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
+        https: Arc::new(super::tls::HttpsState::default()),
         tsl: (!opts.no_tsl).then(|| Arc::new(Mutex::new(super::tsl::TslOut::new()))),
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
             Some(s) => { let mut v: Vec<_> = s.iter().collect(); v.sort(); format!("{}@{}", u.ip, v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("+")) }
@@ -334,6 +341,28 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             }
         });
     }
+    // HTTPS beside HTTP: this box's own CA and engine certificate, or --cert/--key. A failure here leaves HTTP running.
+    let mut https_addr = None;
+    if let Some(h) = &opts.https {
+        let own = h.cert.is_some() && h.key.is_some();
+        let dir = match &h.cert { Some(c) if own => super::persist::absolute(c).parent().map(|p| p.to_path_buf()).unwrap_or_default(), _ => h.dir.clone() };
+        let say = |m: &str| if !opts.quiet { eprintln!("{m}"); };
+        let r = (if let (Some(c), Some(k)) = (&h.cert, &h.key) { super::tls::file_tls(c, k) } else { super::tls::box_tls(&h.dir, &super::tls::box_names(), &say) })
+            .map(Arc::new)
+            .and_then(|info| {
+                let host = if opts.host == "0.0.0.0" || opts.host.is_empty() { "0.0.0.0".to_string() } else { opts.host.clone() };
+                let back = if addr.ip().is_unspecified() { SocketAddr::from(([127, 0, 0, 1], addr.port())) } else { addr };
+                super::tls::serve(&host, h.port, &info, back, Arc::clone(&stop)).map(|(p, l)| (info, p, l))
+            });
+        match r {
+            Ok((info, p, l)) => {
+                if !info.outside.is_empty() { say(&format!("HTTPS: the CA can't vouch for {}. Delete {} to make a new CA, then trust it on each tablet again.", info.outside.join(", "), info.dir.display())); }
+                https_addr = l.local_addr().ok();
+                sh.https.set(Some(info), Some(p), None, own, dir);
+            }
+            Err(e) => { say(&format!("HTTPS off: {e}")); sh.https.set(None, None, Some(e), own, dir); }
+        }
+    }
     install_failtest_hook(&sh);
     {
         let sh = sh.clone();
@@ -368,6 +397,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         port,
         addr,
         listener: Some(listener),
+        https_addr,
         hub,
         stop,
         show_seq,
@@ -377,6 +407,9 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
 }
 
 impl LookServer {
+    /// The HTTPS port, when HTTPS is on.
+    pub fn https_port(&self) -> Option<u16> { self.sh.https.port() }
+
     /// In-process request (no TCP). `method` e.g. `"GET"`, path e.g. `"/api/look"`.
     pub fn request(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
         self.request_as(method, path, body, ReqCtx::default())
@@ -401,6 +434,7 @@ impl LookServer {
         { let (st, sq) = { let e = self.sh.engine.lock().unwrap(); (e.state_json(), e.runtime.seq) }; self.sh.persist.save_state(&st, sq, false); }
         // wake the accept thread so it sees the flag and lets go of the port
         let _ = TcpStream::connect(self.addr);
+        if let Some(a) = self.https_addr { let _ = TcpStream::connect(a); }
         self.hub.close_all();
     }
 }
@@ -477,6 +511,26 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
             return if method == "HEAD" { Ok(()) } else { stream.write_all(body.as_bytes()).map_err(|e| e.to_string()) };
         }
+        // This box's CA certificate, for a tablet to trust once. On HTTP too: that is how a tablet gets it before it
+        // trusts HTTPS. The public certificate only: the key never leaves the box.
+        if p == "/qlx-ca.crt" {
+            return match sh.https.ca_der() {
+                None => write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"),
+                Some(der) => {
+                    let h = format!("HTTP/1.1 200 OK\r\nContent-Type: application/x-x509-ca-cert\r\nContent-Disposition: attachment; filename=\"qlx-ca.crt\"\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", der.len());
+                    stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
+                    if method == "HEAD" { Ok(()) } else { stream.write_all(&der).map_err(|e| e.to_string()) }
+                }
+            };
+        }
+        // The service worker is served from the root so it can control the whole panel (the installed app, tablets).
+        if p == "/sw.js" {
+            let body = crate::assets::serve("/look/sw.js", &format!("{VERSION}-")).map(|r| r.2).unwrap_or_default();
+            if body.is_empty() { return write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"); }
+            let h = format!("HTTP/1.1 200 OK\r\nContent-Type: text/javascript; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nService-Worker-Allowed: /\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
+            return if method == "HEAD" { Ok(()) } else { stream.write_all(&body).map_err(|e| e.to_string()) };
+        }
         if p == "/manifest.webmanifest" {
             let key_ok = q.get("kiosk").map_or(false, |id| sh.access.kiosk_key_ok(id, q.get("key").map(|s| s.as_str()).unwrap_or("")) && super::kiosk::kiosk_of(&sh.doc.lock().unwrap(), &sh.engine.lock().unwrap(), id).is_some());
             let m = manifest(&sh.doc.lock().unwrap(), &q, key_ok);
@@ -497,7 +551,8 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             return write_raw(stream, status, ctype, &bytes, method == "HEAD");
         }
     }
-    let ctx = ReqCtx {
+    let tls_peer = super::tls::bridged_peer(stream.peer_addr().ok().map(|a| a.ip()), stream.local_addr().ok().map(|a| a.ip()), |h| header_value(&raw, h).map(String::from));
+    let mut ctx = ReqCtx {
         setup: header_value(&raw, "x-qlx-setup").map(String::from),
         pair_key: header_value(&raw, "x-qlx-pair").map(String::from),
         host: header_value(&raw, "host").map(String::from),
@@ -513,6 +568,11 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             _ => false,
         },
     };
+    // A request that came through the HTTPS bridge: the browser's own address, not the loopback hop.
+    if let Some((peer, local)) = tls_peer {
+        ctx.local = peer.parse::<std::net::IpAddr>().map_or(false, |p| p.is_loopback() || peer == local);
+        ctx.addr = peer;
+    }
     let (status, json) = dispatch(sh, &method, &path, body, &ctx);
     if let Some(d) = json.get("download") {
         let name: String = d["name"].as_str().unwrap_or("download").chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect();
@@ -1437,8 +1497,8 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "runtime": "rust", "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
-                "ports": { "http": port, "https": null, "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
-                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
+                "ports": { "http": port, "https": sh.https.port(), "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
+                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": sh.https.about() }))
         }
         "GET /api/levels" => {
             let eng = engine.lock().unwrap();
@@ -2367,6 +2427,9 @@ fn path_rows(sh: &Shared) -> Vec<Value> {
         fixed("paths", "PATHS", "SHOW", "file", p.paths_file.clone(), "HOLDS THESE MOVES: MUST BE FOUND BESIDE THE SHOW FILE", None),
         fixed("outputs", "OUTPUTS", "MACHINE", "file", out_file, "SET AT START (--outputs, --data)", None),
     ]);
+    if let Some(d) = sh.https.dir() {
+        rows.push(fixed("tls", "HTTPS CERTIFICATES", "MACHINE", "folder", d, "SET AT START (--tls-dir, --cert)", None));
+    }
     if sh.viewer_on {
         rows.push(fixed("viewer", "VIEWER PACK", "SHOW", "folder", viewer_pack_dir(sh).unwrap_or_else(|| sh.show_pack.clone()), "SET AT START (--viewer-pack) OR <show>.viewer", None));
     }

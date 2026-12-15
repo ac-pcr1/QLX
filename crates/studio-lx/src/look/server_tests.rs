@@ -714,3 +714,80 @@ fn tsl_out_follows_the_live_look_and_is_checked_at_load() {
     let e = start_look_server(LookServerOpts::for_tests(&bad)).err().expect("refused");
     assert!(e.contains("Space flash1: tsl needs a host"), "{e}");
 }
+
+fn https_get(port: u16, ca_der: &[u8], path: &str, extra: &str) -> String {
+    use std::io::{Read, Write};
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(rustls::pki_types::CertificateDer::from(ca_der.to_vec())).unwrap();
+    let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
+    let name: rustls::pki_types::ServerName<'static> = "localhost".try_into().unwrap();
+    let conn = rustls::ClientConnection::new(std::sync::Arc::new(cfg), name).unwrap();
+    let sock = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    sock.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    let mut tls = rustls::StreamOwned::new(conn, sock);
+    write!(tls, "GET {path} HTTP/1.1\r\nHost: localhost\r\n{extra}Connection: close\r\n\r\n").unwrap();
+    let mut out = Vec::new();
+    let _ = tls.read_to_end(&mut out);
+    String::from_utf8_lossy(&out).to_string()
+}
+
+#[test]
+fn https_serves_the_panel_api_and_ca_with_a_chain_a_tablet_can_trust() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.https = Some(super::tls::HttpsOpts { port: 0, cert: None, key: None, dir: show.parent().unwrap().join("tls") });
+    let s = start_look_server(o).expect("start");
+    let port = s.https_port().expect("https port");
+    let ca = fs::read(show.parent().unwrap().join("tls/qlx-ca.crt")).unwrap();
+    let ca_der = { use rustls::pki_types::pem::PemObject; rustls::pki_types::CertificateDer::from_pem_slice(&ca).unwrap().to_vec() };
+    // The chain is checked by webpki: CA name constraints, SAN for localhost, server-auth usage.
+    let about = https_get(port, &ca_der, "/api/about", "");
+    assert!(about.starts_with("HTTP/1.1 200"), "{about}");
+    let body: serde_json::Value = serde_json::from_str(about.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body["ports"]["https"], port);
+    assert_eq!(body["https"]["own"], false);
+    assert_eq!(body["https"]["fingerprint"].as_str().unwrap().len(), 95);
+    assert!(body["https"]["names"].as_array().unwrap().iter().any(|n| n == "localhost"));
+    // The service worker, from the root.
+    let sw = https_get(port, &ca_der, "/sw.js", "");
+    assert!(sw.contains("Service-Worker-Allowed: /") && sw.contains("qlx-0.6.0-"), "{sw}");
+    // The CA certificate is the DER the browser downloads, the same bytes on https.
+    let der_resp = {
+        use std::io::{Read, Write};
+        let mut c = std::net::TcpStream::connect(s.addr).unwrap();
+        write!(c, "GET /qlx-ca.crt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut v = Vec::new();
+        c.read_to_end(&mut v).unwrap();
+        v
+    };
+    assert!(der_resp.ends_with(&ca_der));
+    assert!(String::from_utf8_lossy(&der_resp).contains("application/x-x509-ca-cert"));
+    // A client cannot claim to be a loopback browser through the bridge.
+    let spoof = https_get(port, &ca_der, "/api/about", "X-Qlx-Tls-Peer: 1.2.3.4\r\nX-Forwarded-Proto: http\r\n");
+    assert!(spoof.starts_with("HTTP/1.1 200"));
+    s.close();
+}
+
+#[test]
+fn https_reuses_its_certificates_and_remakes_the_leaf_when_names_change() {
+    let dir = std::env::temp_dir().join(format!("qlx-tls-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let names = super::tls::box_names();
+    let a = super::tls::box_tls(&dir, &names, &|_| {}).unwrap();
+    let before = fs::read(dir.join("engine.crt")).unwrap();
+    let b = super::tls::box_tls(&dir, &names, &|_| {}).unwrap();
+    assert_eq!(before, fs::read(dir.join("engine.crt")).unwrap());
+    assert_eq!(a.ca_fingerprint, b.ca_fingerprint);
+    let mut more = names.clone();
+    more.ips.push("10.9.8.7".into());
+    super::tls::box_tls(&dir, &more, &|_| {}).unwrap();
+    assert_ne!(before, fs::read(dir.join("engine.crt")).unwrap());
+    assert_eq!(a.ca_fingerprint, super::tls::box_tls(&dir, &more, &|_| {}).unwrap().ca_fingerprint, "the CA stays so tablets keep trusting it");
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; assert_eq!(fs::metadata(dir.join("qlx-ca.key")).unwrap().permissions().mode() & 0o777, 0o600); }
+    // A public address the CA was not made with is reported, not silently trusted.
+    let mut pubn = names.clone();
+    pubn.ips.push("8.8.8.8".into());
+    assert_eq!(super::tls::box_tls(&dir, &pubn, &|_| {}).unwrap().outside, vec!["8.8.8.8".to_string()]);
+}

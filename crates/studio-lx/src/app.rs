@@ -26,6 +26,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     let (mut no_sacn, mut unicast, mut iface): (bool, Option<String>, Option<std::net::Ipv4Addr>) = (false, None, None);
     o.pair_cli = serde_json::json!({});
     if let Ok(k) = std::env::var("QLX_PAIR_KEY") { o.pair_cli["key"] = k.into(); }
+    let (mut no_https, mut https_port, mut cert, mut key, mut tls_dir): (bool, u16, Option<std::path::PathBuf>, Option<std::path::PathBuf>, Option<std::path::PathBuf>) = (std::env::var("QLX_HTTPS").map_or(false, |v| v == "0"), 8443, None, None, std::env::var("QLX_TLS_DIR").ok().map(Into::into));
     let mut ports: (u16, u16, u16) = (7788, 7789, 8000);
     for a in argv {
         match a.strip_prefix("--").and_then(|r| Some(r.split_once('=').unwrap_or((r, "")))) {
@@ -38,6 +39,11 @@ pub fn run(argv: Vec<String>) -> i32 {
             Some(("no-sacn-monitor", _)) => o.sacn_monitor = Some(false),
             Some(("sacn-monitor", _)) => o.sacn_monitor = Some(true),
             Some(("no-tsl", _)) => o.no_tsl = true,
+            Some(("no-https", _)) => no_https = true,
+            Some(("https-port", v)) => https_port = v.parse().unwrap_or_else(|_| die("bad --https-port")),
+            Some(("cert", v)) => cert = Some(v.into()),
+            Some(("key", v)) => key = Some(v.into()),
+            Some(("tls-dir", v)) => tls_dir = Some(v.into()),
             Some(("unicast", v)) => unicast = Some(v.to_string()),
             Some(("iface", v)) => iface = Some(v.parse().unwrap_or_else(|_| die("bad --iface"))),
             Some(("state", v)) => o.state_file = Some(v.into()),
@@ -57,6 +63,10 @@ pub fn run(argv: Vec<String>) -> i32 {
         }
     }
     if o.show.is_none() { usage(2) }
+    if !no_https {
+        let dir = tls_dir.unwrap_or_else(|| o.show.as_ref().and_then(|s| s.parent().map(|p| p.to_path_buf())).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| ".".into()).join("tls"));
+        o.https = Some(crate::look::tls::HttpsOpts { port: https_port, cert, key, dir });
+    }
     let on = |p: u16| (p != 0).then_some(p);
     o.inputs = crate::look::inputs::InputPorts { rosstalk: on(ports.0), closures: on(ports.1), osc: on(ports.2) };
     if !no_sacn {
@@ -79,6 +89,6 @@ pub fn run(argv: Vec<String>) -> i32 {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--no-https] [--https-port=8443] [--cert=FILE --key=FILE] [--tls-dir=DIR] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }
