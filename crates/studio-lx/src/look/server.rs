@@ -59,6 +59,8 @@ struct Shared {
     handover_at: Arc<Mutex<Option<std::time::Instant>>>,
     companion_n: Arc<Mutex<u64>>,
     dial_pos: Arc<Mutex<HashMap<String, usize>>>,
+    /// One command bar per panel tab (and per deck or remote box): its selection, open item, history and question.
+    bars: Arc<Mutex<indexmap::IndexMap<String, super::bar::Bar>>>,
 }
 
 /// What a request carries that the routes care about.
@@ -192,6 +194,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         handover_at: Arc::new(Mutex::new(None)),
         companion_n: Arc::new(Mutex::new(0)),
         dial_pos: Arc::new(Mutex::new(HashMap::new())),
+        bars: Arc::new(Mutex::new(indexmap::IndexMap::new())),
         pair_from_cli: opts.pair_cli.get("peer").and_then(|p| p.as_str()).map_or(false, |p| !p.is_empty()),
         instance: { let mut b = [0u8; 16]; getrandom::getrandom(&mut b).ok(); b.iter().map(|x| format!("{x:02x}")).collect() },
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
@@ -207,6 +210,16 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
     };
     apply_outputs(&sh);
     start_pair(&sh, false);
+    {
+        // RossTalk `CMD` and OSC `/qlx/cmd` lines run on a command bar of their own.
+        let hsh = sh.clone();
+        sh.inputs.set_hook(Arc::new(move |by, line, space, mode, wire| {
+            hsh.engine.lock().unwrap().wire = Some((wire.to_string(), 0));
+            let r = remote_line(&hsh, by, line, space, mode);
+            hsh.engine.lock().unwrap().wire = None;
+            r
+        }));
+    }
     sh.files.started(&sh.doc.lock().unwrap());
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1128,6 +1141,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let start = eng.log.len().saturating_sub(n);
             (200, Value::Array(eng.log[start..].iter().map(|e| log_entry(&view, e)).collect()))
         }
+        "POST /api/cmd" => (200, api_cmd(sh, &body, is_setup(false))),
         "POST /api/command" => {
             let view = cli_view(sh);
             let mode = if body["mode"] == "run" { "run" } else { "edit" };
@@ -1418,6 +1432,127 @@ fn base_of(show: &Path) -> String {
 }
 
 
+/// Run one command wherever it belongs: forwarded to the leader of a pair, a show edit, or the engine. Logged either way.
+#[allow(clippy::too_many_arguments)]
+fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, files: &ShowFiles, input: &str, by: &str, forward: bool) -> ExecResult {
+    if forward { if let Some(r) = eng.forward(c, input, by) { return r; } }
+    let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    if op == "place" || op == "recipe" || EDIT_OPS.contains(&op) {
+        let r = match op {
+            "place" => run_place(eng, c, doc, show_seq, warnings, files),
+            "recipe" => run_recipe(eng, c, doc, show_seq, warnings, files),
+            _ => run_edit(eng, c, doc, show_seq, warnings, files),
+        };
+        let at = eng.now();
+        eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": r.ok, "message": r.message }));
+        return r;
+    }
+    eng.exec_raw_logged(c, input, by)
+}
+
+/// The bar's view of the server.
+struct BarSh<'a>(&'a Shared);
+impl super::bar::BarHost for BarSh<'_> {
+    fn view(&self) -> Arc<Value> { cli_view(self.0) }
+    fn exec(&self, cmd: &Value, input: &str, by: &str, _setup: bool) -> ExecResult {
+        let sh = self.0;
+        let mut eng = sh.engine.lock().unwrap();
+        exec_one(&mut eng, cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, input, by, true)
+    }
+    fn show_seq(&self) -> u64 { *self.0.show_seq.lock().unwrap() }
+    fn now(&self) -> f64 { self.0.engine.lock().unwrap().now() }
+    fn space_state(&self, space: &str) -> (bool, bool) {
+        self.0.engine.lock().unwrap().rt_ref(space).map_or((false, false), |r| (!r.programmer.is_empty(), r.on_air))
+    }
+}
+
+/// The bar for a client, made on first use; a bar whose space has gone moves to the first one.
+fn with_bar<R>(sh: &Shared, client: &str, by: &str, f: impl FnOnce(&mut super::bar::Bar) -> R) -> R {
+    let first = sh.engine.lock().unwrap().show.spaces.keys().next().cloned().unwrap_or_default();
+    let mut bars = sh.bars.lock().unwrap();
+    if !bars.contains_key(client) {
+        if bars.len() > 200 { bars.shift_remove_index(0); }
+        bars.insert(client.to_string(), super::bar::Bar::new(first.clone(), "edit", by));
+    }
+    let known = sh.engine.lock().unwrap().show.spaces.contains_key(bars[client].space());
+    let b = bars.get_mut(client).unwrap();
+    if !known { b.set_space(&first); }
+    f(b)
+}
+
+fn run_line(sh: &Shared, bar: &mut super::bar::Bar, line: &str, o: &super::bar::EnterOpts) -> Value {
+    let host = BarSh(sh);
+    let mut r = bar.enter(&host, line, o);
+    r["bar"] = bar.bar(&host);
+    r["mode"] = json!(bar.mode());
+    r
+}
+
+/// A typed line from a control-room box (RossTalk `CMD <line>`, OSC `/qlx/cmd`): in RUN unless it says EDIT.
+fn remote_line(sh: &Shared, by: &str, line: &str, space: Option<&str>, mode: &str) -> Value {
+    with_bar(sh, &format!("{by}:{mode}"), by, |bar| {
+        bar.set_mode(mode);
+        if let Some(sp) = space.filter(|s| !s.is_empty()) {
+            if !sh.engine.lock().unwrap().show.spaces.contains_key(sp) { return json!({ "ok": false, "message": format!("NO SPACE {}", sp.to_uppercase()) }); }
+            bar.set_space(sp);
+        }
+        // Set up in advance on the box that sends it: no question over 50 channels (nobody there to answer).
+        run_line(sh, bar, line, &super::bar::EnterOpts { confirmed: true, ..Default::default() })
+    })
+}
+
+/// `POST /api/cmd`: the command line. client: a tab's id; line, or answer: n, or mode: edit|run, or space.
+fn api_cmd(sh: &Shared, b: &Value, setup: bool) -> Value {
+    use super::bar::EnterOpts;
+    let client: String = b["client"].as_str().map(|c| c.chars().take(64).collect()).unwrap_or_default();
+    if client.is_empty() { return json!({ "ok": false, "message": "NO CLIENT" }); }
+    let by: String = b["by"].as_str().filter(|x| !x.is_empty()).unwrap_or("panel").chars().take(40).collect();
+    let show_seq = *sh.show_seq.lock().unwrap();
+    let host = BarSh(sh);
+    let has = |k: &str| b.get(k).is_some();
+    if has("fixturePick") && b["expectedShow"] != json!(show_seq) { return json!({ "ok": false, "message": "CHANNEL SELECTION TARGET CHANGED" }); }
+    with_bar(sh, &client, &by, |bar| {
+        let tail = |bar: &super::bar::Bar, mut r: Value| { r["bar"] = bar.bar(&host); r["mode"] = json!(bar.mode()); r };
+        if has("libraryChannels") || has("librarySelection") {
+            let selecting = has("librarySelection");
+            let payload = if selecting { &b["librarySelection"] } else { &b["libraryChannels"] };
+            if !payload.is_object() { return json!({ "ok": false, "message": "INVALID LIBRARY CHANNEL REQUEST" }); }
+            let expected_open = b["expectedOpen"].as_u64();
+            let show_matches = b["expectedShow"] == json!(show_seq);
+            let r = if selecting { bar.select_library_channels(&host, payload, expected_open, show_matches) } else { bar.edit_channels(&host, payload, expected_open, show_matches) };
+            return tail(bar, r);
+        }
+        if let Some(m) = b["mode"].as_str().filter(|m| !m.is_empty()) { bar.set_mode(m); }
+        if has("ui") && !b["ui"].is_null() { bar.ui = b["ui"].as_str().filter(|u| ["run", "edit", "setup"].contains(u)).map(String::from); }
+        if let Some(sp) = b["space"].as_str().filter(|s| !s.is_empty()) {
+            if !sh.engine.lock().unwrap().show.spaces.contains_key(sp) { return json!({ "ok": false, "message": format!("NO SPACE {}", sp.to_uppercase()) }); }
+            bar.set_space(sp);
+        }
+        if has("fixturePick") && !b["fixturePick"].is_null() {
+            let pick = &b["fixturePick"];
+            let r = if pick.is_object() { bar.pick_fixtures(&host, pick) } else { json!({ "ok": false, "message": "INVALID FIXTURE SELECTION" }) };
+            return tail(bar, r);
+        }
+        if b["clear"] == "selection" { bar.clear_selection(); }
+        if b["clear"] == "open" { bar.set_open(None); }
+        if !b["answer"].is_null() {
+            let n = b["answer"].as_f64().map(|n| n as i64).unwrap_or(-1);
+            let r = bar.answer(&host, n, &EnterOpts { setup, ..Default::default() });
+            return tail(bar, r);
+        }
+        if b["line"].is_null() {
+            return json!({ "ok": true, "bar": bar.bar(&host), "mode": bar.mode(), "history": bar.history.iter().take(20).collect::<Vec<_>>() });
+        }
+        let line: String = qlx_cli::util::js_str(&b["line"]).chars().take(500).collect();
+        let expected_open = if has("expectedShow") && b["expectedShow"] != json!(show_seq) { None } else { b["expectedOpen"].as_u64() };
+        let o = EnterOpts { expected_open, expected_item: b.get("expectedItem").filter(|v| v.is_object()).cloned(), setup, confirmed: false };
+        let mut r = bar.enter(&host, &line, &o);
+        r["bar"] = bar.bar(&host);
+        r["mode"] = json!(bar.mode());
+        r
+    })
+}
+
 /// The show-file edits: record, update, delete, copy, move, label, fields, convert, lookchannel(s), palvalue, home, and UNDO / REDO.
 const EDIT_OPS: [&str; 14] = ["record", "delete", "copy", "move", "label", "fields", "convert", "lookchannel", "lookchannels", "palvalue", "home", "undo", "redo", "config"];
 
@@ -1462,6 +1597,7 @@ fn run_edit(
             let show_fx: Vec<String> = eng.show.fixtures.keys().cloned().collect();
             eng.rt(&id).programmer.retain(|e| show_fx.contains(&e.f));
         }
+        eng.runtime.seq += 1;
         return ExecResult { ok: true, message: format!("{word}: {}", up_(if step.label.is_empty() { "EDIT" } else { &step.label })), ignored: false, ask: None };
     }
     let current = doc.lock().unwrap().clone();
@@ -1568,24 +1704,7 @@ fn api_command(
         ask: None,
     };
     for c in &cmds {
-        if let Some(r) = eng.forward(c, input, by) {
-            last = r;
-            if !last.ok { break; }
-            continue;
-        }
-        last = if c.get("op").and_then(|v| v.as_str()) == Some("place") || c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
-            let r = if c["op"] == "place" { run_place(&mut eng, c, doc, show_seq, warnings, files) } else { run_recipe(&mut eng, c, doc, show_seq, warnings, files) };
-            let at = eng.now();
-            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": r.ok, "message": r.message }));
-            r
-        } else if EDIT_OPS.contains(&c.get("op").and_then(|v| v.as_str()).unwrap_or("")) {
-            let r = run_edit(&mut eng, c, doc, show_seq, warnings, files);
-            let at = eng.now();
-            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": r.ok, "message": r.message }));
-            r
-        } else {
-            eng.exec_raw_logged(c, input, by)
-        };
+        last = exec_one(&mut eng, c, doc, show_seq, warnings, files, input, by, true);
         if !last.ok {
             break;
         }
@@ -1982,7 +2101,13 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
             r["pair"] = pair_status(sh);
             return (200, r);
         }
-        "line" => return (200, json!({ "ok": false, "message": "COMMAND LINE NOT BUILT YET IN THIS COPY" })),
+        "line" => {
+            // A saved deck key is set up in advance: no question over 50 channels.
+            let id = d.as_ref().and_then(|d| d["id"].as_str()).filter(|i| !i.is_empty()).unwrap_or("companion").to_string();
+            let line = qlx_cli::util::js_str(&key["line"]);
+            let r = with_bar(sh, &format!("deck:{id}"), &by, |bar| run_line(sh, bar, &line, &super::bar::EnterOpts { confirmed: true, ..Default::default() }));
+            return (200, r);
+        }
         _ => {}
     }
     let mut eng = sh.engine.lock().unwrap();

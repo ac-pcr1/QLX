@@ -19,6 +19,7 @@ pub mod output;
 pub mod engine;
 pub mod layers;
 pub mod program;
+pub mod bar;
 pub mod edit;
 pub mod live;
 pub mod server;

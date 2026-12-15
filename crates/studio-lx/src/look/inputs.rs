@@ -129,7 +129,17 @@ fn exec_all(e: &mut LookEngine, cmds: &Value, input: &str, by: &str) -> (bool, S
     (ok, msg, ign)
 }
 
-pub fn handle_rosstalk(engine: &Engine, doc: &Mutex<Value>, line: &str, by: &str) -> Option<Value> {
+/// `CMD <line>`: the text after it, if the line is one.
+fn cmd_text(line: &str) -> Option<&str> {
+    let tl = line.trim_start();
+    if tl.len() < 4 || !tl.is_char_boundary(3) || !tl[..3].eq_ignore_ascii_case("cmd") { return None; }
+    let rest = &tl[3..];
+    let t = rest.trim_start();
+    (t.len() < rest.len() && !t.is_empty()).then_some(t)
+}
+
+pub fn handle_rosstalk(engine: &Engine, doc: &Mutex<Value>, hook: Option<CmdHook>, line: &str, by: &str) -> Option<Value> {
+    if let (Some(h), Some(text)) = (&hook, cmd_text(line)) { return Some(h("rosstalk", text, None, "run", &format!("rosstalk|{line}"))); }
     let triggers = doc.lock().unwrap().get("triggers").cloned();
     let mut e = engine.lock().unwrap();
     e.wire = Some((format!("rosstalk|{line}"), 0));
@@ -251,7 +261,8 @@ fn s_of(v: &Value) -> String { v.as_str().map(String::from).unwrap_or_else(|| v.
 fn n_of(v: &Value) -> Value { v.as_f64().or_else(|| v.as_str().and_then(|x| x.trim().parse().ok())).map_or(Value::Null, float) }
 
 pub enum Osc {
-    Line,
+    /// `/qlx/cmd[/edit] [space] <line>`: a typed line for the command bar.
+    Line { line: String, space: Option<String>, mode: &'static str },
     Cmd(Value),
     Err(String),
 }
@@ -262,7 +273,11 @@ pub fn osc_request(address: &str, a: &[Value]) -> Osc {
     let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty()).collect();
     if parts.first() != Some(&"qlx") { return Osc::Err(format!("NOT A QLX ADDRESS {address}")); }
     let verb = parts.get(1).copied().unwrap_or("");
-    if verb == "cmd" { return if a.is_empty() { Osc::Err("NO COMMAND LINE".into()) } else { Osc::Line }; }
+    if verb == "cmd" {
+        let mode = if parts.get(2) == Some(&"edit") { "edit" } else { "run" };
+        let strs: Vec<String> = a.iter().map(qlx_cli::util::js_str).collect();
+        return match strs.len() { 0 => Osc::Err("NO COMMAND LINE".into()), 1 => Osc::Line { line: strs[0].clone(), space: None, mode }, _ => Osc::Line { line: strs[1..].join(" "), space: Some(strs[0].clone()), mode } };
+    }
     let s0 = a.first().filter(|v| !v.is_null()).map(s_of);
     let all = || s0.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "all".into());
     let on = || truthy(a.get(1));
@@ -289,7 +304,7 @@ pub fn osc_request(address: &str, a: &[Value]) -> Osc {
     }
 }
 
-pub fn handle_osc(engine: &Engine, buf: &[u8], by: &str) -> Vec<Value> {
+pub fn handle_osc(engine: &Engine, hook: Option<CmdHook>, buf: &[u8], by: &str) -> Vec<Value> {
     let msgs = match decode_osc(buf) {
         Ok(m) => m,
         Err(e) => {
@@ -299,10 +314,12 @@ pub fn handle_osc(engine: &Engine, buf: &[u8], by: &str) -> Vec<Value> {
     };
     msgs.into_iter().map(|(address, args)| {
         let input: String = format!("OSC {address}{}", if args.is_empty() { String::new() } else { format!(" {}", args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" ")) }).chars().take(120).collect();
+        let req = osc_request(&address, &args);
+        if let (Osc::Line { line, space, mode }, Some(h)) = (&req, &hook) { return h("osc", line, space.as_deref(), mode, &format!("osc|{}", crate::util::b64_encode(buf))); }
         let mut e = engine.lock().unwrap();
-        match osc_request(&address, &args) {
+        match req {
             Osc::Err(m) => { e.log_fail(&input, by, &m); json!({ "ok": false, "message": m }) }
-            Osc::Line => { e.log_fail(&input, by, "CMD NEEDS THE COMMAND PARSER"); json!({ "ok": false, "message": "CMD NEEDS THE COMMAND PARSER" }) }
+            Osc::Line { .. } => { e.log_fail(&input, by, "CMD NEEDS THE COMMAND PARSER"); json!({ "ok": false, "message": "CMD NEEDS THE COMMAND PARSER" }) }
             Osc::Cmd(c) => { e.wire = Some((format!("osc|{}", crate::util::b64_encode(buf)), 0)); let r = e.exec_logged(&c, &input, by); e.wire = None; json!({ "ok": r.ok, "message": r.message }) }
         }
     }).collect()
@@ -319,13 +336,19 @@ pub struct InputPorts {
 }
 
 /// What the listeners report (Node `health.rosstalk` and friends), and the ports they ended up on.
+/// Runs a typed line on a command bar: (sender, line, space, mode "run" | "edit", the wire key both copies of a pair share).
+pub type CmdHook = Arc<dyn Fn(&str, &str, Option<&str>, &str, &str) -> Value + Send + Sync>;
+
 pub struct Inputs {
     pub bound: InputPorts,
     pub health: Mutex<Map<String, Value>>,
+    hook: Mutex<Option<CmdHook>>,
 }
 
 impl Inputs {
-    pub fn off() -> Arc<Self> { Arc::new(Self { bound: InputPorts::default(), health: Mutex::new(Map::new()) }) }
+    pub fn off() -> Arc<Self> { Arc::new(Self { bound: InputPorts::default(), health: Mutex::new(Map::new()), hook: Mutex::new(None) }) }
+    pub fn set_hook(&self, h: CmdHook) { *self.hook.lock().unwrap() = Some(h); }
+    fn hook(&self) -> Option<CmdHook> { self.hook.lock().unwrap().clone() }
     fn set(&self, k: &str, f: impl FnOnce(&mut Value)) {
         let mut h = self.health.lock().unwrap();
         if let Some(v) = h.get_mut(k) { f(v) }
@@ -371,7 +394,7 @@ pub fn start(ports: InputPorts, engine: Engine, doc: Arc<Mutex<Value>>) -> Arc<I
         }
         health.insert("osc".into(), h);
     }
-    let me = Arc::new(Inputs { bound, health: Mutex::new(health) });
+    let me = Arc::new(Inputs { bound, health: Mutex::new(health), hook: Mutex::new(None) });
 
     if let Some(l) = tcp {
         let (me, engine, doc) = (me.clone(), engine.clone(), doc.clone());
@@ -402,7 +425,7 @@ pub fn start(ports: InputPorts, engine: Engine, doc: Arc<Mutex<Value>>) -> Arc<I
             let mut buf = vec![0u8; 65536];
             while let Ok((n, from)) = s.recv_from(&mut buf) {
                 me.set("osc", |h| h["last"] = json!(now_ms()));
-                handle_osc(&engine, &buf[..n], &format!("osc {}", from.ip()));
+                handle_osc(&engine, me.hook(), &buf[..n], &format!("osc {}", from.ip()));
             }
         });
     }
@@ -424,7 +447,7 @@ fn rosstalk_client(mut s: std::net::TcpStream, me: &Inputs, engine: &Engine, doc
             buf.drain(..i + if crlf { 2 } else { 1 });
             if line.trim().is_empty() { continue; }
             me.set("rosstalk", |h| { h["last"] = json!(now_ms()); h["lastText"] = json!(line.chars().take(80).collect::<String>()); });
-            handle_rosstalk(engine, doc, &line, &by);
+            handle_rosstalk(engine, doc, me.hook(), &line, &by);
             if buf.len() > 65536 { break 'conn; }
         }
     }

@@ -539,3 +539,31 @@ fn show_edits_record_label_undo_and_ask() {
     let r = cmd(json!({ "op": "delete", "kind": "look", "id": "nope" }));
     assert_eq!(r["message"], "NO LOOK \"NOPE\"");
 }
+
+#[test]
+fn command_bar_keeps_selection_asks_and_answers() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let line = |l: &str| s.request("POST", "/api/cmd", Some(json!({ "client": "t1", "line": l }))).1;
+    let r = line("GROUP keys");
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["bar"]["targets"], json!(["group:keys"]));
+    let r = line("AT 55");
+    assert_eq!(r["message"], "PROGRAMMER 2 FIXTURES", "the selection stays: {r}");
+    assert_eq!(r["bar"]["onStage"], true);
+    let r = line("RECORD LOOK shot1");
+    assert_eq!(r["message"], "RECORDED LOOK SHOT1", "{r}");
+    let r = line("RECORD LOOK shot1");
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["ask"]["answers"][0]["label"], "REPLACE");
+    let answer = r["ask"]["answers"][0]["line"].as_str().unwrap().to_string();
+    assert_eq!(answer, "RECORD LOOK shot1 REPLACE");
+    let r = s.request("POST", "/api/cmd", Some(json!({ "client": "t1", "answer": 0 }))).1;
+    assert_eq!(r["message"], "RECORDED LOOK SHOT1", "{r}");
+    let r = line("");
+    assert!(r["recall"].is_string());
+    let r = s.request("POST", "/api/cmd", Some(json!({ "line": "x" }))).1;
+    assert_eq!(r["message"], "NO CLIENT");
+    let r = s.request("POST", "/api/cmd", Some(json!({ "client": "t2", "space": "nowhere" }))).1;
+    assert_eq!(r["message"], "NO SPACE NOWHERE");
+}

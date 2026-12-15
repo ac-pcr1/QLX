@@ -83,3 +83,28 @@ pub fn expand_targets(show: &Value, space: Option<&str>, targets: &[String]) -> 
     }
     (out, errors)
 }
+
+/// Compact only ascending, truly contiguous channel ids in a single space into ranges (`compactFixtureTargets`).
+pub fn compact_fixture_targets(show: &Value, ids: &[String]) -> Vec<String> {
+    let aliases: Vec<f64> = show["fixtures"].as_object().map(|o| o.keys().filter(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()) && channel_id_number(id).is_none()).filter_map(|id| id.parse().ok()).collect()).unwrap_or_default();
+    let mut targets = vec![];
+    let mut start = 0;
+    while start < ids.len() {
+        let id = &ids[start];
+        let first = channel_id_number(id);
+        let space = show["fixtures"][id.as_str()]["space"].as_str();
+        let mut end = start + 1;
+        if let (Some(first), Some(space)) = (first, space) {
+            if !aliases.contains(&first) {
+                while end < ids.len() {
+                    let next = channel_id_number(&ids[end]);
+                    if next != Some(first + (end - start) as f64) || aliases.contains(&next.unwrap()) || show["fixtures"][ids[end].as_str()]["space"].as_str() != Some(space) { break; }
+                    end += 1;
+                }
+            }
+        }
+        targets.push(if end > start + 1 { format!("range:{id}-{}", ids[end - 1]) } else { format!("fix:{id}") });
+        start = end;
+    }
+    targets
+}

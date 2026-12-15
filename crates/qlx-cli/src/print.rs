@@ -247,3 +247,19 @@ fn fx_fields_text(show: &Value, set: &Value) -> String {
 
 #[allow(dead_code)]
 fn _unused(_: &str) -> bool { is_int("") }
+
+/// The bar's summary of a selection, and the line that can be edited back (null when the summary reorders it).
+pub fn selection_text(show: &Value, targets: &[String]) -> (String, Option<String>) {
+    let original = print_targets(show, targets);
+    let plain = !targets.is_empty() && targets.iter().all(|raw| parse_target(raw).map_or(false, |t| !t.neg && (t.typ == "fix" || t.typ == "range")));
+    if !plain { return (original.clone(), Some(original)); }
+    let (fixtures, errors) = crate::targets::expand_targets(show, None, targets);
+    if !errors.is_empty() || fixtures.is_empty() { return (original.clone(), Some(original)); }
+    let first_space = show["fixtures"][fixtures[0].as_str()]["space"].as_str();
+    let one_space = fixtures.iter().all(|f| show["fixtures"][f.as_str()]["space"].as_str() == first_space);
+    let mut canonical = fixtures.clone();
+    if one_space { canonical.sort_by(|a, b| crate::targets::channel_id_number(a).unwrap_or(f64::INFINITY).partial_cmp(&crate::targets::channel_id_number(b).unwrap_or(f64::INFINITY)).unwrap_or(std::cmp::Ordering::Equal)); }
+    let selection = print_targets(show, &crate::targets::compact_fixture_targets(show, &canonical));
+    let input = if canonical == fixtures { Some(selection.clone()) } else { None };
+    (selection, input)
+}
