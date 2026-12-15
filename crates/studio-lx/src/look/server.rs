@@ -1248,7 +1248,8 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         }
         "GET /api/outputs/devices" => {
             refresh_adapters(sh, true);
-            (200, json!({ "ok": true, "adapters": super::outputs::adapters_json(&sh.outputs.lock().unwrap().nics) }))
+            (200, json!({ "ok": true, "adapters": super::outputs::adapters_json(&sh.outputs.lock().unwrap().nics),
+                "serialPorts": super::usbdmx::list_ports().iter().map(|(n, w)| json!({ "name": n, "what": w })).collect::<Vec<_>>() }))
         }
         "GET /api/outputs/live" => (200, outputs_live(sh, q.get("id").map(|s| s.as_str()).unwrap_or(""))),
         "POST /api/outputs" => {
@@ -1708,7 +1709,7 @@ fn outputs_view_json(sh: &Shared, show_kind: &str) -> Value {
     let s = sh.sacn.lock().unwrap();
     let stats: Vec<(String, super::sacn::TargetStats)> = s.as_ref().map_or(vec![], |o| o.target_stats());
     let (held, artnet_held) = match s.as_ref() { Some(o) => (o.hold, h.cfg.mode == "backup" || o.priority_offset > 0), None => (true, false) };
-    let mut v = super::outputs::outputs_view(&h.cfg, &h.nics, &super::outputs::ViewOpts { stats: &stats, show_kind, held, artnet_held });
+    let mut v = super::outputs::outputs_view(&h.cfg, &h.nics, &super::outputs::ViewOpts { stats: &stats, show_kind, held, artnet_held, ports: &super::usbdmx::list_ports() });
     v["file"] = json!(h.file.display().to_string());
     v["engine"] = json!(if s.is_some() { "on" } else { "off" });
     v["unicast"] = json!(sh.unicast_text);

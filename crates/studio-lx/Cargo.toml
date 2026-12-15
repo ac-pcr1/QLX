@@ -23,6 +23,7 @@ sha1_smol = "1"
 getrandom = "0.2"
 socket2 = "0.5"
 if-addrs = "0.13"
+serialport = { version = "4", default-features = false }
 qlx-cli = { path = "../qlx-cli" }
 
 # Windows only: run under the Service Control Manager (--windows-service). Not built on Linux or macOS.

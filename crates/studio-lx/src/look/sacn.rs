@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 
 use socket2::{Domain, Protocol, Socket, Type};
 
+use super::usbdmx::{self, UsbOut};
 use super::show::Show;
 use crate::util::now_ms;
 
@@ -188,6 +189,8 @@ pub struct SendTarget {
     pub universes: Option<HashSet<u16>>,
     pub priority: Option<i64>,
     pub dest: Option<Ipv4Addr>,
+    /// USB DMX (`usbpro` / `usbopen`): the serial port name. No socket; the universe is the one in `universes`.
+    pub serial: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -202,6 +205,7 @@ struct Out {
     t: SendTarget,
     sock: Option<UdpSocket>,
     st: TargetStats,
+    usb: Option<UsbOut>,
 }
 
 pub struct SacnOut {
@@ -227,6 +231,8 @@ pub struct SacnOut {
     pub source_suffix: Option<String>,
     /// The sACN monitor's view of this box's own output (one packet per universe per frame, the highest priority).
     pub tap: Option<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>>,
+    /// How serial ports are opened (the real one, or a fake in tests).
+    pub usb_opener: usbdmx::Opener,
 }
 
 fn random_cid() -> [u8; 16] {
@@ -240,9 +246,9 @@ impl SacnOut {
     pub fn new(cfg: SacnConfig) -> std::io::Result<SacnOut> {
         let mut o = SacnOut {
             cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), art_seq: HashMap::new(), outs: vec![], stats: Stats::default(),
-            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, tap: None, cfg,
+            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, tap: None, usb_opener: usbdmx::real_opener(), cfg,
         };
-        let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None };
+        let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None, serial: None };
         let out = o.open(t);
         if let Some(e) = &out.st.last_error {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, e.clone()));
@@ -255,6 +261,16 @@ impl SacnOut {
 
     fn open(&self, t: SendTarget) -> Out {
         let mut st = TargetStats::default();
+        if let Some(kind) = usbdmx::Kind::from_protocol(&t.protocol) {
+            let usb = match t.serial.as_deref() {
+                None => { st.last_error = Some("NO PORT".into()); None }
+                Some(p) => match UsbOut::start(p, kind, &self.usb_opener) {
+                    Ok(u) => { st.ready = true; Some(u) }
+                    Err(e) => { st.errors += 1; st.last_error = Some(e); None }
+                },
+            };
+            return Out { t, sock: None, st, usb };
+        }
         let mk = || -> std::io::Result<UdpSocket> {
             let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
             s.set_reuse_address(true)?;
@@ -273,7 +289,7 @@ impl SacnOut {
             Ok(s) => { st.ready = true; Some(s) }
             Err(e) => { st.errors += 1; st.last_error = Some(e.to_string()); None }
         };
-        Out { t, sock, st }
+        Out { t, sock, st, usb: None }
     }
 
     /// Rebind to this list; a target whose address, protocol and destination are unchanged keeps its socket and counters.
@@ -281,7 +297,7 @@ impl SacnOut {
         let mut old: Vec<Out> = std::mem::take(&mut self.outs);
         let mut next = Vec::new();
         for t in list {
-            match old.iter().position(|o| o.t.id == t.id && o.t.ip == t.ip && o.t.protocol == t.protocol && o.t.dest == t.dest) {
+            match old.iter().position(|o| o.t.id == t.id && o.t.ip == t.ip && o.t.protocol == t.protocol && o.t.dest == t.dest && o.t.serial == t.serial) {
                 Some(i) => {
                     let mut o = old.remove(i);
                     o.t.universes = t.universes.clone();
@@ -297,7 +313,11 @@ impl SacnOut {
     }
 
     pub fn target_stats(&self) -> Vec<(String, TargetStats)> {
-        self.outs.iter().map(|o| (o.t.id.clone(), o.st.clone())).collect()
+        self.outs.iter().map(|o| {
+            let mut st = o.st.clone();
+            if let Some(u) = &o.usb { let s = u.stats(); st.packets = s.frames; st.errors += s.errors; if s.last_error.is_some() { st.last_error = s.last_error; } }
+            (o.t.id.clone(), st)
+        }).collect()
     }
     pub fn target_ids(&self) -> Vec<String> { self.outs.iter().map(|o| o.t.id.clone()).collect() }
 
@@ -424,6 +444,10 @@ impl SacnOut {
                         arts = true;
                     }
                     if arts { sent.entry(*u).or_default().push(Sent::Art); }
+                    // USB DMX follows Art-Net: no priority on the wire, so a standby copy keeps its hands off the line.
+                    for o in &self.outs {
+                        if let Some(usb) = &o.usb { if o.t.universes.as_ref().map_or(false, |s| s.contains(u)) { usb.push(&fr[u]); } }
+                    }
                 }
             }
             if sync != 0 {
@@ -463,6 +487,8 @@ impl SacnOut {
 
     /// Stream terminated (E1.31 option bit 6), three packets per universe, on every sACN target (KILL, and stop).
     pub fn terminate_all(&mut self, show: &Show) {
+        // A USB widget keeps its last frame, so a stop that must drop the look blanks the line.
+        for o in &self.outs { if let Some(u) = &o.usb { u.blackout(); } }
         for i in 0..self.outs.len() { self.terminate_one(i, show, true); }
     }
 
@@ -517,8 +543,8 @@ mod tests {
         let cfg = SacnConfig { unicast: parse_unicast("127.0.0.1").unwrap(), iface: None, port: Some(rx.local_addr().unwrap().port()), art_port: Some(art.local_addr().unwrap().port()) };
         let mut out = SacnOut::new(cfg).unwrap();
         out.set_targets(vec![
-            SendTarget { id: "a".into(), ip: None, protocol: "sacn".into(), universes: None, priority: Some(77), dest: None },
-            SendTarget { id: "b".into(), ip: None, protocol: "artnet".into(), universes: Some([6].into()), priority: None, dest: Some(Ipv4Addr::LOCALHOST) },
+            SendTarget { id: "a".into(), ip: None, protocol: "sacn".into(), universes: None, priority: Some(77), dest: None, serial: None },
+            SendTarget { id: "b".into(), ip: None, protocol: "artnet".into(), universes: Some([6].into()), priority: None, dest: Some(Ipv4Addr::LOCALHOST), serial: None },
         ]);
         let frames = eng.frames();
         out.tick(&eng.show, &frames);

@@ -32,6 +32,9 @@ pub mod access;
 pub mod settings;
 pub mod files;
 pub mod sacn;
+pub mod usbdmx;
+#[cfg(test)]
+mod output_usb_tests;
 pub mod sacn_monitor;
 pub mod viewer;
 pub mod failsim;

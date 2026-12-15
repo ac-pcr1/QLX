@@ -24,17 +24,22 @@ pub fn is_ipv4(s: &str) -> bool {
 fn ip_num(s: &str) -> u64 { s.split('.').fold(0u64, |n, x| n * 256 + x.parse::<u64>().unwrap_or(0)) }
 fn num_ip(n: u64) -> String { [24, 16, 8, 0].iter().map(|s| ((n >> s) & 255).to_string()).collect::<Vec<_>>().join(".") }
 
-struct Proto { id: &'static str, label: &'static str, rdm_capable: bool, priority: bool }
-const PROTOS: [Proto; 2] = [
-    Proto { id: "sacn", label: "sACN", rdm_capable: false, priority: true },
-    Proto { id: "artnet", label: "ART-NET", rdm_capable: true, priority: false },
+struct Proto { id: &'static str, label: &'static str, rdm_capable: bool, priority: bool, serial: bool }
+const PROTOS: [Proto; 4] = [
+    Proto { id: "sacn", label: "sACN", rdm_capable: false, priority: true, serial: false },
+    Proto { id: "artnet", label: "ART-NET", rdm_capable: true, priority: false, serial: false },
+    Proto { id: "usbpro", label: "USB PRO", rdm_capable: false, priority: false, serial: true },
+    Proto { id: "usbopen", label: "USB OPEN", rdm_capable: false, priority: false, serial: true },
 ];
+fn is_serial(p: &str) -> bool { proto(p).map_or(false, |p| p.serial) }
 fn proto(id: &str) -> Option<&'static Proto> { PROTOS.iter().find(|p| p.id == id) }
 
 pub fn protocols_json() -> Value {
     json!({
         "sacn": { "id": "sacn", "label": "sACN", "kind": "net", "rdmCapable": false, "priority": true },
         "artnet": { "id": "artnet", "label": "ART-NET", "kind": "net", "rdmCapable": true, "priority": false },
+        "usbpro": { "id": "usbpro", "label": "USB PRO", "kind": "serial", "rdmCapable": false, "priority": false },
+        "usbopen": { "id": "usbopen", "label": "USB OPEN", "kind": "serial", "rdmCapable": false, "priority": false },
     })
 }
 
@@ -183,11 +188,13 @@ pub struct Target {
     pub bind: Bind,
     pub dest: Option<String>,
     pub priority: Option<i64>,
+    /// USB DMX: the serial port (`COM3`, `/dev/ttyUSB0`). One universe per adapter.
+    pub port: Option<String>,
 }
 impl Target {
     fn json(&self) -> Value {
-        json!({ "id": self.id, "role": self.role, "name": self.name, "enabled": self.enabled, "rdm": self.rdm, "kind": "net", "protocol": self.protocol,
-            "universes": self.universes, "bind": self.bind.json(), "dest": self.dest, "priority": self.priority })
+        json!({ "id": self.id, "role": self.role, "name": self.name, "enabled": self.enabled, "rdm": self.rdm, "kind": if is_serial(&self.protocol) { "serial" } else { "net" }, "protocol": self.protocol,
+            "universes": self.universes, "bind": self.bind.json(), "dest": self.dest, "priority": self.priority, "port": self.port })
     }
     fn is_route(&self) -> bool { self.bind == Bind::Route }
 }
@@ -235,15 +242,16 @@ fn norm_target(t: &Value, i: usize) -> Option<Target> {
         },
         dest: if protocol == "artnet" { o.get("dest").and_then(str_of).filter(|s| is_ipv4(s)).map(String::from) } else { None },
         priority: if P.priority { o.get("priority").and_then(|v| v.as_i64()).filter(|p| pri_ok(*p)) } else { None },
+        port: if P.serial { o.get("port").and_then(str_of).map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.chars().take(80).collect()) } else { None },
     })
 }
 
 pub fn route_target(enabled: bool) -> Target {
-    Target { id: "t_route".into(), role: Some("route".into()), name: "OS ROUTE".into(), enabled, rdm: false, protocol: "sacn".into(), universes: None, bind: Bind::Route, dest: None, priority: None }
+    Target { id: "t_route".into(), role: Some("route".into()), name: "OS ROUTE".into(), enabled, rdm: false, protocol: "sacn".into(), universes: None, bind: Bind::Route, dest: None, priority: None, port: None }
 }
 fn nic_target(ip: &str) -> Target {
     Target { id: format!("t_nic_{}", slug(ip)), role: None, name: format!("NIC {ip}"), enabled: true, rdm: false, protocol: "sacn".into(), universes: None,
-        bind: Bind::Ipv4 { ipv4: Some(ip.into()), subnet: None, ifname: None }, dest: None, priority: None }
+        bind: Bind::Ipv4 { ipv4: Some(ip.into()), subnet: None, ifname: None }, dest: None, priority: None, port: None }
 }
 
 pub fn normalize(c: &Value) -> Cfg {
@@ -303,6 +311,11 @@ pub fn sacn_out_projection(cfg: &Cfg) -> Value {
 pub struct Resolved { pub state: &'static str, pub ip: Option<String>, pub ifname: Option<String>, pub netmask: Option<String> }
 
 pub fn resolve_target(t: &Target, adapters: &[Adapter]) -> Resolved {
+    if is_serial(&t.protocol) {
+        let one = t.universes.as_ref().map_or(false, |u| u.len() == 1);
+        let state = if !t.enabled { "disabled" } else if t.port.is_none() { "unbound" } else if !one { "nouniverse" } else { "ok" };
+        return Resolved { state, ip: None, ifname: None, netmask: None };
+    }
     let Bind::Ipv4 { ipv4, subnet, ifname } = &t.bind else {
         return Resolved { state: if t.enabled { "ok" } else { "disabled" }, ip: None, ifname: None, netmask: None };
     };
@@ -325,7 +338,12 @@ fn label(p: &str) -> &'static str { proto(p).map_or("SACN", |p| p.label) }
 
 /// Two enabled targets on one adapter (or both on the OS route) with one protocol and a shared universe.
 pub fn conflict(cfg: &Cfg, adapters: &[Adapter]) -> Option<String> {
-    let on: Vec<(&Target, String)> = cfg.targets.iter().filter(|t| t.enabled).filter_map(|t| {
+    let mut serial: Vec<&Target> = vec![];
+    for t in cfg.targets.iter().filter(|t| t.enabled && is_serial(&t.protocol) && t.port.is_some()) {
+        if let Some(o) = serial.iter().find(|o| o.port == t.port) { return Some(format!("CONFLICT: {} AND {} BOTH USE {}", o.name, t.name, t.port.clone().unwrap_or_default())); }
+        serial.push(t);
+    }
+    let on: Vec<(&Target, String)> = cfg.targets.iter().filter(|t| t.enabled && !is_serial(&t.protocol)).filter_map(|t| {
         let r = resolve_target(t, adapters);
         let key = if t.is_route() { Some("route".to_string()) } else { r.ip.or_else(|| match &t.bind { Bind::Ipv4 { ipv4, .. } => ipv4.clone(), _ => None }) };
         key.map(|k| (t, k))
@@ -348,11 +366,14 @@ pub fn sender_targets(cfg: &Cfg, adapters: &[Adapter]) -> Vec<SendTarget> {
     cfg.targets.iter().filter_map(|t| {
         let r = resolve_target(t, adapters);
         if r.state != "ok" { return None; }
+        if is_serial(&t.protocol) {
+            return Some(SendTarget { id: t.id.clone(), ip: None, protocol: t.protocol.clone(), universes: t.universes.as_ref().map(|u| u.iter().copied().collect()), priority: None, dest: None, serial: t.port.clone() });
+        }
         let dest = if t.protocol == "artnet" {
             Some(t.dest.clone().unwrap_or_else(|| directed_broadcast(r.ip.as_deref().unwrap_or(""), r.netmask.as_deref()))).and_then(|d| d.parse::<Ipv4Addr>().ok())
         } else { None };
         Some(SendTarget { id: t.id.clone(), ip: r.ip.and_then(|i| i.parse().ok()), protocol: t.protocol.clone(),
-            universes: t.universes.as_ref().map(|u| u.iter().copied().collect()), priority: t.priority, dest })
+            universes: t.universes.as_ref().map(|u| u.iter().copied().collect()), priority: t.priority, dest, serial: None })
     }).collect()
 }
 
@@ -387,9 +408,23 @@ fn set_bind_ip(t: &mut Target, ip: Option<&Value>) -> Result<(), String> {
         _ => Err(format!("BAD ADDRESS {}", ip.map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).unwrap_or_default())),
     }
 }
+fn set_port(t: &mut Target, v: Option<&Value>) -> Result<(), String> {
+    let Some(v) = v else { return Ok(()) };
+    if !is_serial(&t.protocol) { return Err("PORT IS FOR USB DMX".into()); }
+    match v.as_str().map(|s| s.trim()) {
+        None if v.is_null() => { t.port = None; Ok(()) }
+        Some("") => { t.port = None; Ok(()) }
+        Some(s) if s.len() <= 80 && !s.chars().any(|c| c.is_control()) => { t.port = Some(s.into()); Ok(()) }
+        _ => Err("BAD PORT".into()),
+    }
+}
+fn check_serial_universes(t: &Target) -> Result<(), String> {
+    if is_serial(&t.protocol) && t.universes.as_ref().map_or(false, |u| u.len() != 1) { return Err(format!("{} IS ONE UNIVERSE", label(&t.protocol))); }
+    Ok(())
+}
 fn proto_arg(v: &Value) -> Result<String, String> {
     let p: String = v.as_str().unwrap_or("").to_lowercase().chars().filter(|c| c.is_ascii_lowercase()).collect();
-    if proto(&p).is_some() { Ok(p) } else { Err("PROTOCOL IS SACN OR ARTNET".into()) }
+    if proto(&p).is_some() { Ok(p) } else { Err("PROTOCOL IS SACN, ARTNET, USBPRO OR USBOPEN".into()) }
 }
 
 /// Profile rows for this show type that are not there yet (by role), unbound until REMAP.
@@ -449,14 +484,15 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
         let role = a.get("role").and_then(str_of).filter(|r| ROLES.contains(r) && *r != "route").map(String::from).or_else(|| route.then(|| "route".to_string()));
         if let Some(r) = role.as_deref().filter(|r| *r != "route") { if cfg.targets.iter().any(|t| t.role.as_deref() == Some(r)) { return Err(format!("{} ROW ALREADY LISTED", r.to_uppercase())); } }
         let mut t = Target { id: next_id(&cfg, if route { "route" } else { role.as_deref().unwrap_or(&name) }), role, name: name.clone(), enabled: a.get("enabled") != Some(&json!(false)), rdm: false,
-            protocol: protocol.clone(), universes: parse_universes(a.get("universes").unwrap_or(&Value::Null))?, bind: if route { Bind::Route } else { Bind::unbound() }, dest: None, priority: None };
-        if !route { set_bind_ip(&mut t, a.get("ipv4"))?; }
+            protocol: protocol.clone(), universes: parse_universes(a.get("universes").unwrap_or(&Value::Null))?, bind: if route { Bind::Route } else { Bind::unbound() }, dest: None, priority: None, port: None };
+        if is_serial(&protocol) { set_port(&mut t, a.get("port"))?; } else if !route { set_bind_ip(&mut t, a.get("ipv4"))?; }
         if let Some(d) = a.get("dest").filter(|d| !d.is_null() && *d != &json!("")) {
             if protocol != "artnet" { return Err("DEST IS FOR ART-NET".into()); }
             let d = d.as_str().filter(|s| is_ipv4(s)).ok_or_else(|| format!("BAD ADDRESS {}", d))?;
             t.dest = Some(d.into());
         }
         set_rdm(&mut t, a.get("rdm"))?;
+        check_serial_universes(&t)?;
         cfg.targets.push(t);
         message = format!("ADDED {name}");
     } else if let Some(id) = op.get("id").filter(|v| !v.is_null()) {
@@ -467,6 +503,7 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
             cfg.targets.remove(pos);
         } else if has("remap") {
             if cfg.targets[pos].is_route() { return Err("OS ROUTE HAS NO ADAPTER".into()); }
+            if is_serial(&cfg.targets[pos].protocol) { return Err("USB DMX HAS NO ADAPTER (SET PORT)".into()); }
             let ip = op["remap"].get("ipv4").filter(|v| !v.is_null()).cloned();
             if let Some(s) = ip.as_ref().and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { if !adapters.iter().any(|n| n.ip == s) { return Err(format!("NO ADAPTER {s}")); } }
             let t = &mut cfg.targets[pos];
@@ -483,8 +520,11 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
                 if !P.rdm_capable { t.rdm = false; }
                 if p != "artnet" { t.dest = None; }
                 if !P.priority { t.priority = None; }
+                if !P.serial { t.port = None; }
+                if P.serial && t.is_route() { return Err("OS ROUTE IS A NETWORK TARGET".into()); }
             }
             if s.contains_key("universes") { t.universes = parse_universes(&s["universes"])?; }
+            if s.contains_key("port") { set_port(&mut t, s.get("port"))?; }
             if s.contains_key("priority") {
                 let blank = s["priority"].is_null() || s["priority"] == json!("");
                 if !proto(&t.protocol).unwrap().priority && !blank { return Err(format!("PRIORITY: NOT ON {}", label(&t.protocol))); }
@@ -492,6 +532,7 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
             }
             if s.contains_key("subnet") {
                 let Bind::Ipv4 { subnet, .. } = &mut t.bind else { return Err("OS ROUTE HAS NO ADAPTER".into()) };
+                if is_serial(&t.protocol) { return Err("USB DMX HAS NO SUBNET".into()); }
                 match s["subnet"].as_str().filter(|x| !x.is_empty()) {
                     Some(x) if parse_cidr(x).is_none() => return Err(format!("BAD SUBNET {x} (E.G. 10.0.0.0/8)")),
                     Some(x) => *subnet = Some(x.trim().to_string()),
@@ -507,6 +548,7 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
                 }
             }
             set_rdm(&mut t, s.get("rdm"))?;
+            check_serial_universes(&t)?;
             let only = |k: &str| s.len() == 1 && s.contains_key(k);
             message = if only("priority") { format!("{} PRIORITY {}", t.name, t.priority.map_or("SHOW".to_string(), |p| p.to_string())) }
                 else if only("rdm") && s["rdm"] != Value::Null { format!("{} RDM {}", t.name, if t.rdm { "ON" } else { "OFF" }) }
@@ -523,10 +565,10 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
 // ---------------------------------------------------------------- view
 
 fn state_text(s: &str) -> String {
-    match s { "ok" => "SENDING", "disabled" => "OFF", "down" => "DOWN", "unbound" => "UNBOUND", "ambiguous" => "AMBIGUOUS", "held" => "HELD", "off" => "MODE OFF", "killed" => "KILLED", o => return o.to_uppercase() }.into()
+    match s { "ok" => "SENDING", "disabled" => "OFF", "down" => "DOWN", "unbound" => "UNBOUND", "nouniverse" => "NEEDS 1 UNIVERSE", "ambiguous" => "AMBIGUOUS", "held" => "HELD", "off" => "MODE OFF", "killed" => "KILLED", o => return o.to_uppercase() }.into()
 }
 
-pub struct ViewOpts<'a> { pub stats: &'a [(String, TargetStats)], pub show_kind: &'a str, pub held: bool, pub artnet_held: bool }
+pub struct ViewOpts<'a> { pub stats: &'a [(String, TargetStats)], pub show_kind: &'a str, pub held: bool, pub artnet_held: bool, pub ports: &'a [(String, String)] }
 
 pub fn outputs_view(cfg: &Cfg, adapters: &[Adapter], o: &ViewOpts) -> Value {
     let p = profile_for(o.show_kind);
@@ -536,32 +578,35 @@ pub fn outputs_view(cfg: &Cfg, adapters: &[Adapter], o: &ViewOpts) -> Value {
         let mut state = r.state;
         if state == "ok" && cfg.kill.is_some() { state = "killed" }
         else if state == "ok" && cfg.mode == "off" { state = "off" }
-        else if state == "ok" && (o.held || (o.artnet_held && t.protocol == "artnet")) { state = "held" }
+        else if state == "ok" && (o.held || (o.artnet_held && (t.protocol == "artnet" || is_serial(&t.protocol)))) { state = "held" }
         let st = o.stats.iter().find(|(id, _)| id == &t.id).map(|x| x.1.clone()).unwrap_or_default();
+        let serial = is_serial(&t.protocol);
+        if serial && state == "ok" && !st.ready && st.last_error.is_some() { state = "down" }
         let P = proto(&t.protocol).unwrap();
         let mut resolved = json!({ "ip": r.ip, "ifname": r.ifname });
         if t.protocol == "artnet" { if let Some(ip) = &r.ip { resolved["dest"] = json!(t.dest.clone().unwrap_or_else(|| directed_broadcast(ip, r.netmask.as_deref()))); } }
-        let bind_text = match &t.bind {
+        let bind_text = if serial { t.port.clone().unwrap_or_else(|| "\u{2014}".into()) } else { match &t.bind {
             Bind::Route => "OS ROUTE".to_string(),
             Bind::Ipv4 { ipv4, subnet, .. } => match &r.ip {
                 Some(ip) => format!("{ip}{}", r.ifname.as_ref().map_or(String::new(), |n| format!(" \u{b7} {n}"))),
                 None => ipv4.clone().or_else(|| subnet.as_ref().map(|s| format!("SUBNET {s}"))).unwrap_or_else(|| "\u{2014}".into()),
             },
-        };
+        } };
         if let Some(ip) = &r.ip { match used.iter_mut().find(|(k, _)| k == ip) { Some(u) => u.1.push(t.name.clone()), None => used.push((ip.clone(), vec![t.name.clone()])) } }
         json!({
-            "id": t.id, "role": t.role, "name": t.name, "enabled": t.enabled, "kind": "net", "protocol": t.protocol, "protocolLabel": P.label,
+            "id": t.id, "role": t.role, "name": t.name, "enabled": t.enabled, "kind": if serial { "serial" } else { "net" }, "port": t.port, "protocol": t.protocol, "protocolLabel": P.label,
             "universes": t.universes, "universesText": universes_text(&t.universes),
             "bind": t.bind.json(), "dest": t.dest, "priority": t.priority, "priorityCapable": P.priority,
             "resolved": resolved, "bindText": bind_text,
             "state": state, "stateText": state_text(state),
             "rdmCapable": P.rdm_capable, "rdm": if P.rdm_capable { json!(t.rdm) } else { Value::Null },
             "rdmText": if P.rdm_capable { json!(if t.rdm { "ARMED \u{b7} NO RDM ENGINE" } else { "OFF" }) } else { Value::Null },
-            "live": r.ip.is_some() || t.is_route(),
+            "live": r.ip.is_some() || t.is_route() || (serial && state == "ok"),
             "packets": st.packets, "errors": st.errors, "lastError": st.last_error,
         })
     }).collect();
-    let sending = targets.iter().filter(|t| t["state"] == "ok").count();
+    let sending = targets.iter().filter(|t| t["state"] == "ok" && t["kind"] == "net").count();
+    let sending_usb = targets.iter().filter(|t| t["state"] == "ok" && t["kind"] == "serial").count();
     let missing: Vec<Value> = [("plant", p.plant), ("control", p.control)].iter()
         .filter(|(role, lab)| lab.is_some() && !cfg.targets.iter().any(|t| t.role.as_deref() == Some(role)))
         .map(|(role, lab)| json!({ "role": role, "label": lab })).collect();
@@ -571,7 +616,8 @@ pub fn outputs_view(cfg: &Cfg, adapters: &[Adapter], o: &ViewOpts) -> Value {
         "optionalSlot": p.optional_net && !cfg.targets.iter().any(|t| t.role.as_deref() == Some("optional")),
         "missingRoles": missing, "targets": targets,
         "adapters": adapters.iter().map(|n| json!({ "name": n.name, "ip": n.ip, "netmask": n.netmask, "usedBy": used.iter().find(|(k, _)| k == &n.ip).map(|u| u.1.clone()).unwrap_or_default() })).collect::<Vec<_>>(),
-        "summary": if cfg.kill.is_some() { "KILLED".to_string() } else if sending > 0 { format!("SENDING {sending} NET") } else { "NONE".to_string() },
+        "summary": if cfg.kill.is_some() { "KILLED".to_string() } else if sending > 0 && sending_usb > 0 { format!("SENDING {sending} NET \u{b7} {sending_usb} USB") } else if sending_usb > 0 { format!("SENDING {sending_usb} USB") } else if sending > 0 { format!("SENDING {sending} NET") } else { "NONE".to_string() },
+        "serialPorts": o.ports.iter().map(|(n, w)| json!({ "name": n, "what": w, "usedBy": cfg.targets.iter().filter(|t| t.port.as_deref() == Some(n.as_str())).map(|t| t.name.clone()).collect::<Vec<_>>() })).collect::<Vec<_>>(),
     })
 }
 
