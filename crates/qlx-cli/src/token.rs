@@ -184,3 +184,86 @@ pub fn tokenize(line: &str) -> Tokens {
     let _ = alias;
     Tokens { tokens: out, force, bangs, spans, text }
 }
+
+// ---- natural-language target expressions (`normalizeTargetExpression`) ----
+
+fn is_word(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }
+fn at_boundary(s: &[char], i: usize) -> bool { i == 0 || !is_word(s[i - 1]) }
+fn starts_ci(s: &[char], i: usize, w: &str) -> bool {
+    let n = w.chars().count();
+    i + n <= s.len() && s[i..i + n].iter().zip(w.chars()).all(|(a, b)| a.to_ascii_lowercase() == b)
+}
+fn ws_run(s: &[char], mut i: usize) -> Option<usize> { let a = i; while i < s.len() && s[i].is_whitespace() { i += 1; } if i > a { Some(i) } else { None } }
+/// `\d+(?:\.\d+)?` at `i`: the end.
+fn num_at(s: &[char], i: usize) -> Option<usize> {
+    let mut j = i;
+    while j < s.len() && s[j].is_ascii_digit() { j += 1; }
+    if j == i { return None; }
+    if j + 1 < s.len() && s[j] == '.' && s[j + 1].is_ascii_digit() { j += 1; while j < s.len() && s[j].is_ascii_digit() { j += 1; } }
+    Some(j)
+}
+/// `\b(num)\s+(word)\s+(num)` -> `a-b`, globally.
+fn join_ranges(s: &[char], words: &[&str]) -> Vec<char> {
+    let mut out = vec![];
+    let mut i = 0;
+    'outer: while i < s.len() {
+        if s[i].is_ascii_digit() && at_boundary(s, i) {
+            if let Some(a_end) = num_at(s, i) {
+                if let Some(p) = ws_run(s, a_end) {
+                    for w in words {
+                        if starts_ci(s, p, w) {
+                            if let Some(q) = ws_run(s, p + w.len()) {
+                                if let Some(b_end) = num_at(s, q) {
+                                    out.extend_from_slice(&s[i..a_end]); out.push('-'); out.extend_from_slice(&s[q..b_end]);
+                                    i = b_end; continue 'outer;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out.push(s[i]); i += 1;
+    }
+    out
+}
+
+/// Natural-language spellings of a union selection ("channels 1 thru 5 plus group keys") as the compact form the parser reads.
+pub fn normalize_target_expression(text: &str) -> String {
+    let t = text.trim();
+    let mut s: Vec<char> = t.chars().collect();
+    // /^channels?\s+/i
+    if starts_ci(&s, 0, "channel") {
+        let mut p = 7; if p < s.len() && s[p].to_ascii_lowercase() == 's' { p += 1; }
+        if let Some(q) = ws_run(&s, p) { s = s[q..].to_vec(); }
+    }
+    if s.is_empty() { return String::new(); }
+    s = join_ranges(&s, &["through", "thru"]);
+    s = join_ranges(&s, &["to"]);
+    // \bgroup\s+(?=[A-Za-z0-9])  ->  G
+    let mut out = vec![]; let mut i = 0;
+    while i < s.len() {
+        if at_boundary(&s, i) && starts_ci(&s, i, "group") {
+            if let Some(q) = ws_run(&s, i + 5) { if q < s.len() && s[q].is_ascii_alphanumeric() { out.push('G'); i = q; continue; } }
+        }
+        out.push(s[i]); i += 1;
+    }
+    s = out; out = vec![]; i = 0;
+    // \bplus\b -> +
+    while i < s.len() {
+        if at_boundary(&s, i) && starts_ci(&s, i, "plus") && (i + 4 >= s.len() || !is_word(s[i + 4])) { out.push('+'); i += 4; continue; }
+        out.push(s[i]); i += 1;
+    }
+    // \s*\+\s* -> +
+    let joined: String = out.iter().collect();
+    let mut res = String::new();
+    let mut pending_ws = String::new();
+    let mut skip_ws = false;
+    for c in joined.chars() {
+        if c.is_whitespace() { if skip_ws { continue; } pending_ws.push(c); continue; }
+        if c == '+' { pending_ws.clear(); res.push('+'); skip_ws = true; continue; }
+        res.push_str(&pending_ws); pending_ws.clear(); skip_ws = false; res.push(c);
+    }
+    res.push_str(&pending_ws);
+    res.split_whitespace().collect::<Vec<_>>().join(" ")
+}

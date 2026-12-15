@@ -231,9 +231,13 @@ fn serves_the_panel_and_manifest_over_tcp() {
     assert_eq!(st, 200);
     assert!(head.to_lowercase().contains("text/html"));
     assert!(String::from_utf8_lossy(&body).contains("<html"));
-    let (st, _, body) = http(s.port, "GET /lib/cli/parse.js HTTP/1.1\r\nHost: x\r\n\r\n");
+    let (st, _, body) = http(s.port, "GET /lib/cli/wasm.js HTTP/1.1\r\nHost: x\r\n\r\n");
     assert_eq!(st, 200);
     assert!(body.len() > 1000);
+    let (st, head, body) = http(s.port, "GET /lib/cli/qlx_cli.wasm HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert_eq!(st, 200);
+    assert!(head.to_lowercase().contains("application/wasm"));
+    assert!(body.starts_with(b"\0asm"));
     let (st, _, body) = http(s.port, "GET /manifest.webmanifest HTTP/1.1\r\nHost: x\r\n\r\n");
     assert_eq!(st, 200);
     let m: serde_json::Value = serde_json::from_slice(&body).unwrap();

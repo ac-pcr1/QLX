@@ -1,7 +1,7 @@
 // QLX web UI: live check of the command line and the help panel (F1).
 //
-// The check runs the same parser as the server (src/look/cli/parse.js, served as an ES module) on a copy of the show
-// compiled with the same compiler, so the bar knows a line is wrong before it is sent (AC, Dec 6):
+// The check runs the same parser as the server (the Rust crate qlx-cli, built to WebAssembly: /lib/cli/wasm.js) on a
+// copy of the show compiled with the same compiler, so the bar knows a line is wrong before it is sent (AC, Dec 6):
 //   - a wrong line (GROUP KEYS AT 120 -> BAD LEVEL 120) turns the bar red, marks the bad word and Enter won't send it;
 //   - an unfinished line (TAKE LOOK, COPY LOOK DAY, or a name still being typed) stays neutral and Enter won't send
 //     it; what it still needs shows only when Enter is pressed (AC, Dec 6: no running suggestions while typing);
@@ -10,14 +10,12 @@
 //   - the empty line shows one faint example for the page (app.js), and F1 opens help.
 // The server parses again on Enter, so a stale copy of the show can never run a wrong command, only miss a warning.
 //
-// Help comes from src/look/cli/help.js, the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
+// Help comes from the same crate (crates/qlx-cli/data/cli.json), the same text as the terminal's HELP <topic> and the printed cheat sheet (/help).
 import { migrateShow, compileShow } from '/lib/show.js';
-import { parse, normalizeTargetExpression } from '/lib/cli/parse.js';
-import { TOPICS, KEYS, SHORT, findTopic, commandCatalog } from '/lib/cli/help.js';
-import { ALIAS } from '/lib/cli/aliases.js';
-import { previewLine, needsSecondEnter } from '/lib/cli/preview.js';
+import { cli } from '/lib/cli/wasm.js';
 import { expandTargets, recipeTargetsFromSelection } from '/lib/targets.js';
-import { pageChoices } from '/lib/cli/pages.js';
+
+const { TOPICS, KEYS, SHORT, ALIAS, findTopic, commandCatalog, pageChoices, normalizeTargetExpression } = cli;
 
 const Q = window.QLX;
 const { h, $ } = Q;
@@ -30,7 +28,7 @@ async function showFor() {
     try {
       const doc = await Q.call('GET', '/api/show');
       const { show } = compileShow(migrateShow(doc).doc);
-      compiled = show; compiledSeq = seq;
+      cli.setShow(show); compiled = show; compiledSeq = seq;
     } catch { compiled = null; }
     finally { loading = null; }
     return compiled;
@@ -44,13 +42,10 @@ Q.check = line => {
   if (!String(line).trim()) return { state: 'empty' };
   if (!compiled || compiledSeq !== Q.show?.seq) { showFor(); if (!compiled) return { state: 'unknown' }; }
   const ctx = { space: Q.bar?.space || Q.space, mode: Q.mode === 'run' ? 'run' : 'edit', ui: Q.mode, selection: Q.bar?.targets || [], open: Q.bar?.open || null };
-  let p;
-  try { p = parse(line, ctx, compiled); } catch { return { state: 'unknown' }; }
-  if (p.ok) {
-    let preview = '';
-    try { preview = previewLine(compiled, p); } catch {}
-    return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic, preview, confirm: needsSecondEnter(p) };
-  }
+  let r;
+  try { r = cli.check(line, ctx); } catch { return { state: 'unknown' }; }
+  const p = r.p;
+  if (p.ok) return { state: 'ok', echo: p.echo, help: p.help, topic: p.topic, preview: r.preview, confirm: r.confirm };
   return { state: p.incomplete ? 'incomplete' : 'error', message: p.message, at: p.at };
 };
 showFor();
@@ -89,7 +84,7 @@ Q.parseTargetExpression = (text, space) => {
   const sp = space ?? Q.bar?.space ?? Q.space;
   const ctx = { space: sp, mode: 'edit', selection: [], open: null };
   let p;
-  try { p = parse(line, ctx, compiled); } catch (e) { return { ok: false, message: String(e.message || e) }; }
+  try { p = cli.parse(line, ctx); } catch (e) { return { ok: false, message: String(e.message || e) }; }
   if (!p.ok) return { ok: false, message: p.message, at: p.at };
   if (!p.selection?.length) return { ok: false, message: 'NO TARGETS' };
   const { fixtures, errors } = expandTargets(compiled, sp, p.selection);

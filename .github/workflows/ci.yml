@@ -17,6 +17,24 @@ jobs:
       # Advisory until the copied look code is cleaned up.
       - run: cargo clippy --workspace --locked
         continue-on-error: true
+  wasm:
+    # The command line the browser runs is crates/qlx-cli built to WebAssembly and committed. Build it with the pinned
+    # toolchain (another rustc can give other bytes: bump the pin and rebuild together), fail if the file is stale,
+    # then run the corpus through it in a real browser.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: tools/build-wasm.sh --check
+      - run: cargo build -p studio-lx --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright && npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/wasm-browser-test.mjs
   versions:
     # The desktop shell refuses an engine of another version, so the two crates must carry the same one.
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # Command line
 
-Every page has the command bar (bottom). Typing anywhere goes to it, and every click selection is posted there as text and parsed like typed input. The parser is `crates/qlx-cli`; this file is generated from `crates/qlx-cli/data/cli.json` (source `tools/gen-cli-data.mjs`). In the panel: `F1` or `?` for help, `<command> ?` for one command, `/help` for the full page.
+Every page has the command bar (bottom). Typing anywhere goes to it, and every click selection is posted there as text and parsed like typed input. The parser is `crates/qlx-cli`; this file is generated from `crates/qlx-cli/data/cli.json`. In the panel: `F1` or `?` for help, `<command> ?` for one command, `/help` for the full page.
 
 Words are case-insensitive. Run a line with Enter. `!` after a command skips its confirmation (`RECORD GROUP 1!`).
 

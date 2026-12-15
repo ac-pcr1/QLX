@@ -5,3 +5,12 @@ exclude = ["desktop/src-tauri"]
 
 [profile.release]
 opt-level = 3
+
+# The command parser for the browser (tools/build-wasm.sh): small matters more than fast here.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

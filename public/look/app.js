@@ -907,7 +907,7 @@
     return { ok: true, ...r };
   };
   async function load() {
-    try { Q.pageTable = await import('/lib/cli/pages.js'); } catch { /* no numbers shown; names still jump */ }
+    try { Q.pageTable = (await import('/lib/cli/wasm.js')).cli; } catch { /* no numbers shown; names still jump */ }
     const r = await Q.refreshLook();
     if (!r.ok) {
       document.body.replaceChildren(h('div', { class: 'pad m' },
@@ -942,7 +942,7 @@
   // Pages that moved: RUN > DECK is now SETTINGS > SHOW > DECKS.
   const MOVED = { deck: 'decks' };
   // Page jump from the command line (TAB 41, PAGE FAILOVER, TAB alone for the last page). The parser resolved the
-  // words (src/look/cli/pages.js); this opens the mode, the scope or the page. A half-typed line is not touched:
+  // words (crates/qlx-cli, page table in data/cli.json); this opens the mode, the scope or the page. A half-typed line is not touched:
   // the line was already taken by Enter, and the selection lives on the server, so a jump keeps both.
   let prevPage = null;
   Q.goPage = async go => {

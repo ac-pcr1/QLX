@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(route("/kiosk/desk-1").as_deref(), Some("look/kiosk.html"));
         assert_eq!(route("/viewer").as_deref(), Some("viewer/index.html"));
         assert_eq!(route("/status").as_deref(), Some("look/status.html"));
-        assert_eq!(route("/lib/cli/parse.js?x=1").as_deref(), Some("lib/cli/parse.js"));
+        assert_eq!(route("/lib/cli/wasm.js?x=1").as_deref(), Some("lib/cli/wasm.js"));
         assert_eq!(route("/api/look"), None);
         assert_eq!(route("/etc/passwd"), None);
     }
@@ -140,7 +140,7 @@ mod tests {
         assert!(ct.starts_with("text/html"));
         assert!(String::from_utf8_lossy(&body).contains("<html"));
         // every module the browser imports is served from /lib, not /qlx-src
-        for m in ["show.js", "cli/parse.js", "cli/pages.js", "colour.js", "gels.js", "deck.js"] {
+        for m in ["show.js", "cli/wasm.js", "cli/qlx_cli.wasm", "colour.js", "gels.js", "deck.js"] {
             assert_eq!(serve(&format!("/lib/{m}"), "v").map(|r| r.0), Some(200), "{m}");
         }
         assert_eq!(serve("/v2/core.css", "v").map(|r| r.0), Some(200));

@@ -75,3 +75,5 @@ mod fx_tests;
 mod bus_tests;
 #[cfg(test)]
 mod server_tests;
+#[cfg(test)]
+mod cli_corpus_tests;

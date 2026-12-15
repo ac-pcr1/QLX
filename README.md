@@ -107,7 +107,7 @@ Checked against the code on 2026-12-15. Version 0.6.0.
 
 **Partly done:**
 
-- The WASM parser is built (`public/lib/cli/qlx_cli.wasm`, loader `public/lib/cli/wasm.js`) but the panel still imports the JS parser (`/lib/cli/parse.js`). Switching needs the show compiler in the WASM module too.
+- The command line in the browser is the Rust parser as WebAssembly (`public/lib/cli/qlx_cli.wasm`, loaded by `public/lib/cli/wasm.js`); `tools/build-wasm.sh` rebuilds it and CI fails if the committed file is stale. The browser still compiles the show with `public/lib/show.js`; the parser's results are held to Node's on 17,000 lines (`crates/qlx-cli/tests/corpus`, `tools/wasm-browser-test.mjs`).
 - The Mac app builds in CI and has not been run on a Mac. No notarization, no universal binary, no login item.
 
 **Not tested on real hardware:** `QLX.exe` window, the Windows service under the real service manager, the systemd unit, failover between two machines, Companion on a real deck, an Eos backup.

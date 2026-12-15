@@ -9,6 +9,7 @@ pub mod aliases;
 pub mod help;
 pub mod pages;
 pub mod parse;
+pub mod preview;
 pub mod print;
 pub mod targets;
 pub mod token;

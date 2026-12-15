@@ -77,3 +77,42 @@ pub fn resolve_page(words: &[String], ui: Option<&str>, exact_only: bool) -> Opt
     let list = pick.iter().map(|c| format!("{} {}", c.go["num"].as_i64().map(|n| n.to_string()).unwrap_or_else(|| c.go["id"].as_str().unwrap_or("").to_uppercase()), c.go["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(" / ");
     Some(Hit::Fail(format!("WHICH ONE: {list}")))
 }
+
+/// `pageChoices`: every page a half-typed TAB / PAGE line could still mean, for the bar's chips
+/// (`[{ line: "TAB 26", num, text }]`, the current mode's pages first).
+pub fn page_choices(words: &[String], ui: Option<&str>) -> Vec<Value> {
+    let w: Vec<String> = words.iter().map(|x| x.to_uppercase()).collect();
+    let pages = data()["pages"].as_array().unwrap();
+    let groups = data()["groups"].as_array().unwrap();
+    // (num, text, sort key)
+    let mut items: Vec<(i64, String, i64)> = vec![];
+    let mut add = |num: Option<i64>, text: String, key: i64| {
+        if let Some(n) = num { if !items.iter().any(|i| i.0 == n) { items.push((n, text, key)); } }
+    };
+    let out = |items: Vec<(i64, String, i64)>| items.into_iter().map(|(n, t, _)| json!({ "line": format!("TAB {n}"), "num": n, "text": t })).collect::<Vec<_>>();
+    if w.is_empty() {
+        for g in groups { add(g["num"].as_i64(), g["name"].as_str().unwrap_or("").to_string(), 0); }
+        return out(items);
+    }
+    if w.len() == 1 && crate::util::is_int(&w[0]) {
+        for g in groups { if g["num"].as_i64().map_or(false, |n| n.to_string().starts_with(&w[0])) { add(g["num"].as_i64(), g["name"].as_str().unwrap_or("").to_string(), 0); } }
+        for p in pages { if p["num"].as_i64().map_or(false, |n| n.to_string().starts_with(&w[0])) { add(p["num"].as_i64(), page_text(p), 0); } }
+        return out(items);
+    }
+    let starts = |word: &str, name: &str| name.starts_with(word);
+    for p in pages {
+        let id = p["id"].as_str().unwrap_or("");
+        let mut names = vec![p["label"].as_str().unwrap_or("").to_string()];
+        names.extend(aliases_of(id).into_iter().map(String::from));
+        let hit = names.iter().find(|name| matches(&w, &[mode_word(&p["mode"]), p["scope"].as_str().map(String::from), Some((*name).clone())], &starts));
+        if hit.is_some() { add(p["num"].as_i64(), page_text(p), if p["mode"].as_str() == ui && ui.is_some() { 0 } else { 1 }); }
+    }
+    for g in groups {
+        let name = g["name"].as_str().unwrap_or("");
+        if let Some(scope) = g["scope"].as_str() {
+            if matches(&w, &[mode_word(&g["mode"]), Some(scope.to_string())], &starts) { add(g["num"].as_i64(), name.to_string(), 1); }
+        } else if w.len() == 1 && name.starts_with(&w[0]) { add(g["num"].as_i64(), name.to_string(), 1); }
+    }
+    items.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0)));
+    out(items)
+}
