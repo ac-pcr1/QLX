@@ -25,16 +25,23 @@ Only universes with a live source are recorded. This box's own output is left ou
 - TOOLS > LABS: CAPTURES list with download (JSON) and delete.
 - API: `GET /api/capture[?id=]`, `POST /api/capture { op, ... }`. Operator role.
 
-## Cue-list player
-qlx has no cue-list/tracking engine: the Node UX1 one was not ported, and looks here are fixture-parameter based, not
-raw. So the player has two parts, neither built in this cut:
-1. Raw layer in the output: a universe frame played straight into `SacnOut.tick` below the look engine, owned by LABS.
-2. A small list with GO / BACK over a capture's cues.
-Migrating to the full app later means converting raw cues to looks through the patch.
+## Cue-list player (LABS, `look/player.rs`)
+qlx has no cue-list/tracking engine (the Node one was not ported) and looks are fixture-parameter based, so the player is
+raw and separate from the look engine.
+- LOAD a capture (LABS > PLAYER, or `POST /api/player { op: "load", id }`). Loaded is silent.
+- GO: first cue snaps in; later cues fade from what is on the wire over FADE S (default 1 s). Past the last cue: END OF LIST.
+- BACK: the cue before in a fixed 1 s. A timeline: BACK stops it.
+- TIMELINE: GO starts it from the top; slots change at their recorded times (no loop).
+- RELEASE hands everything back to the look engine.
+While output is live the player replaces the engine's frame for the universes it holds. Only universes the show owns
+are sent; others are held in the player but never leave. Per machine: the peer does not follow, so do not use it on an
+A/B pair expecting failover to carry it. Not a tracking list: each cue is a full frame.
+Migrating to the full app later means converting raw cues to looks through the patch (needs fixture mapping).
 
 ## Not built
 - CLI words (CAPTURE ...): the parser lives in qlx-cli and the WASM build; not touched in this cut.
-- Art-Net input, mapping to fixtures, the raw output layer and the player (above).
+- Art-Net input and mapping to fixtures.
+- Player: no loop, no per-cue fade or follow, no peer sync, not shown in the viewer.
 - Never run against a real console or playback system; tested with unit tests and a hand-made packet feed only.
 
 ## Future source: live Eos console over OSC (not built)

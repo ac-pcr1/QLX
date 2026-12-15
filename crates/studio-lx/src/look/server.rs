@@ -48,6 +48,7 @@ struct Shared {
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
     capture: Arc<super::capture::Recorder>,
+    player: Arc<super::player::Player>,
     fail_test: Arc<Mutex<Option<Value>>>,
     imports: Arc<Mutex<Vec<(String, StoredImport)>>>,
     sim_busy: Arc<std::sync::atomic::AtomicBool>,
@@ -323,6 +324,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(sacn_out)),
         capture: super::capture::Recorder::new(Some(sibling(&show_path, "captures.json")), mon.clone()),
+        player: Arc::new(super::player::Player::default()),
         mon,
         fail_test: Arc::new(Mutex::new(None)),
         imports: Arc::new(Mutex::new(vec![])),
@@ -883,6 +885,11 @@ fn sacn_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             let hz = e.show.output.rate_hz;
             (std::time::Duration::from_secs_f64(1.0 / if hz.is_finite() && hz >= 1.0 { hz } else { 40.0 }), e.frames())
         };
+        // LABS player: its raw universes replace the engine's for the universes the show owns.
+        let mut frames = frames;
+        for (u, data) in sh.player.frames(crate::util::now_ms()) {
+            for sp in frames.values_mut() { if let Some(f) = sp.get_mut(&u) { *f = data.to_vec(); } }
+        }
         {
             let e = sh.engine.lock().unwrap();
             if let Some(out) = sh.sacn.lock().unwrap().as_mut() {
@@ -2039,6 +2046,23 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let sp = q.get("space").map(|s| s.as_str()).unwrap_or("");
             let look = q.get("look").map(|s| s.as_str()).filter(|s| !s.is_empty());
             (200, super::readapi::api_preview(&engine.lock().unwrap(), sp, look))
+        }
+        "GET /api/player" => (200, { let mut v = sh.player.status(); v["ok"] = json!(true); v }),
+        "POST /api/player" => {
+            let now = crate::util::now_ms();
+            let r: Result<String, String> = match body.get("op").and_then(|v| v.as_str()).unwrap_or("") {
+                "load" => {
+                    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                    match sh.capture.view(Some(id)) { v if v["ok"] == true => sh.player.load(&v["capture"]).map(|_| "LOADED: GO STARTS OUTPUT".to_string()), _ => Err("NO SUCH CAPTURE".into()) }
+                }
+                "go" => sh.player.go(now, body.get("fade").and_then(|v| v.as_f64())),
+                "back" => sh.player.back(now),
+                "release" => { sh.player.release(); Ok("RELEASED".into()) }
+                _ => Err("UNKNOWN OP".into()),
+            };
+            let mut v = sh.player.status();
+            match r { Ok(m) => { v["ok"] = json!(true); v["message"] = json!(m); } Err(m) => { v["ok"] = json!(false); v["message"] = json!(m); } }
+            (200, v)
         }
         "GET /api/capture" => (200, sh.capture.view(q.get("id").map(|s| s.as_str()))),
         "POST /api/capture" => {
