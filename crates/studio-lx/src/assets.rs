@@ -52,6 +52,9 @@ pub fn route(path: &str) -> Option<String> {
     if path == "/" || path == "/setup" || path == "/setup/" {
         return Some("look/index.html".into());
     }
+    if path == "/status" {
+        return Some("look/status.html".into());
+    }
     if let Some(id) = path.strip_prefix("/kiosk/") {
         let id = id.trim_end_matches('/');
         if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
@@ -113,6 +116,7 @@ mod tests {
         assert_eq!(route("/setup/").as_deref(), Some("look/index.html"));
         assert_eq!(route("/kiosk/desk-1").as_deref(), Some("look/kiosk.html"));
         assert_eq!(route("/viewer").as_deref(), Some("viewer/index.html"));
+        assert_eq!(route("/status").as_deref(), Some("look/status.html"));
         assert_eq!(route("/lib/cli/parse.js?x=1").as_deref(), Some("lib/cli/parse.js"));
         assert_eq!(route("/api/look"), None);
         assert_eq!(route("/etc/passwd"), None);

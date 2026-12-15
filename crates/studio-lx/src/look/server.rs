@@ -15,15 +15,28 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Map, Value};
 
 use super::engine::{ExecResult, LookEngine};
+use super::hub::{Hub, LevelSub};
 use super::fx::fx_level;
-use super::output::all_frames;
 use super::params::range_of;
-use super::resolve::{entry_value, gm_level, overlay_level, ResolveOpts};
+use super::resolve::{entry_value, overlay_level, ResolveOpts};
 use super::bus::recipe_edit;
 use super::edit::{check_place, place_edit};
 use super::show::{load_show, load_show_file, EntryVal, ShowLoad};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Everything a connection or the pump thread needs.
+#[derive(Clone)]
+struct Shared {
+    engine: Arc<Mutex<LookEngine>>,
+    doc: Arc<Mutex<Value>>,
+    show_seq: Arc<Mutex<u64>>,
+    warnings: Arc<Mutex<Vec<String>>>,
+    show_path: PathBuf,
+    started: f64,
+    port: u16,
+    hub: Arc<Hub>,
+}
 
 #[derive(Clone, Default)]
 pub struct LookServerOpts {
@@ -54,6 +67,8 @@ pub struct LookServer {
     pub port: u16,
     pub addr: SocketAddr,
     listener: Option<TcpListener>,
+    pub hub: Arc<Hub>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
     show_seq: Arc<Mutex<u64>>,
     warnings: Arc<Mutex<Vec<String>>>,
     started: f64,
@@ -95,34 +110,36 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
     let show_seq = Arc::new(Mutex::new(1u64));
     let warnings = Arc::new(Mutex::new(warnings));
 
-    let eng = Arc::clone(&engine);
-    let doc_a = Arc::clone(&doc);
-    let seq_a = Arc::clone(&show_seq);
-    let warn_a = Arc::clone(&warnings);
-    let show_path_a = show_path.clone();
+    let hub = Hub::new();
+    let sh = Shared {
+        engine: Arc::clone(&engine),
+        doc: Arc::clone(&doc),
+        show_seq: Arc::clone(&show_seq),
+        warnings: Arc::clone(&warnings),
+        show_path: show_path.clone(),
+        started,
+        port,
+        hub: Arc::clone(&hub),
+    };
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
-    thread::spawn(move || {
-        for stream in listener_accept.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let eng = Arc::clone(&eng);
-            let doc_a = Arc::clone(&doc_a);
-            let seq_a = Arc::clone(&seq_a);
-            let warn_a = Arc::clone(&warn_a);
-            let show_path_a = show_path_a.clone();
-            thread::spawn(move || {
-                let _ = handle_connection(
-                    &mut stream,
-                    &eng,
-                    &doc_a,
-                    &seq_a,
-                    &warn_a,
-                    &show_path_a,
-                    started,
-                    port,
-                );
-            });
-        }
-    });
+    {
+        let sh = sh.clone();
+        thread::spawn(move || {
+            for stream in listener_accept.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let sh = sh.clone();
+                thread::spawn(move || {
+                    let _ = handle_connection(&mut stream, &sh);
+                });
+            }
+        });
+    }
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || pump(&sh, &stop));
+    }
 
     if !opts.quiet {
         eprintln!("QLX look server on http://{addr}");
@@ -135,6 +152,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         port,
         addr,
         listener: Some(listener),
+        hub,
+        stop,
         show_seq,
         warnings,
         started,
@@ -161,26 +180,60 @@ impl LookServer {
     pub fn close(mut self) {
         // Dropping the listener stops new accepts; accept thread exits on error.
         self.listener.take();
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.hub.close_all();
     }
 }
 
-fn handle_connection(
-    stream: &mut TcpStream,
-    engine: &Arc<Mutex<LookEngine>>,
-    doc: &Arc<Mutex<Value>>,
-    show_seq: &Arc<Mutex<u64>>,
-    warnings: &Arc<Mutex<Vec<String>>>,
-    show_path: &Path,
-    started: f64,
-    port: u16,
-) -> Result<(), String> {
-    let mut buf = [0u8; 65536];
-    let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-    if n == 0 {
-        return Ok(());
+/// Read one request: headers, then the body up to Content-Length. `None` if the client went away.
+fn read_request(stream: &mut TcpStream) -> Option<Vec<u8>> {
+    const MAX: usize = 80 << 20;
+    let mut buf: Vec<u8> = Vec::with_capacity(4096);
+    let mut tmp = [0u8; 16384];
+    let head_end = loop {
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if buf.len() > 64 * 1024 {
+            return None;
+        }
+        let n = stream.read(&mut tmp).ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+    let want = header_value(&head, "content-length").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0).min(MAX);
+    while buf.len() < head_end + want {
+        let n = stream.read(&mut tmp).ok()?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
     }
-    let raw = String::from_utf8_lossy(&buf[..n]);
+    Some(buf)
+}
+
+fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
+    let Some(bytes) = read_request(stream) else { return Ok(()) };
+    let raw = String::from_utf8_lossy(&bytes);
     let (method, path, body) = parse_http(&raw)?;
+    // WebSocket: the panel's live feed.
+    if method == "GET"
+        && path.split('?').next() == Some("/ws")
+        && header_value(&raw, "upgrade").map_or(false, |u| u.eq_ignore_ascii_case("websocket"))
+    {
+        let Some(key) = header_value(&raw, "sec-websocket-key") else {
+            return write_response(stream, 400, &json!({"ok": false, "message": "BAD UPGRADE"}));
+        };
+        let resp = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+            crate::ws::accept_key(key)
+        );
+        stream.write_all(resp.as_bytes()).map_err(|e| e.to_string())?;
+        return serve_socket(stream, sh);
+    }
     // Cross-site write guard: refuse state-changing requests with Sec-Fetch-Site
     // other than same-origin or none (header absent is allowed).
     if method != "GET" && method != "HEAD" {
@@ -193,12 +246,17 @@ fn handle_connection(
     }
     // Panel files (public/), embedded in the binary. GET only; everything else is the JSON API.
     if method == "GET" || method == "HEAD" {
-        if let Some((status, ctype, bytes)) = crate::assets::serve(&path, VERSION) {
+        let (p, q) = query_map(&path);
+        if p == "/manifest.webmanifest" {
+            let m = manifest(&sh.doc.lock().unwrap(), &q);
+            return write_raw(stream, 200, "application/manifest+json; charset=utf-8", m.to_string().as_bytes(), method == "HEAD");
+        }
+        if let Some((status, ctype, bytes)) = crate::assets::serve(&path, &format!("{VERSION}")) {
             return write_raw(stream, status, ctype, &bytes, method == "HEAD");
         }
     }
     let (status, json) = dispatch(
-        &method, &path, body, engine, doc, show_seq, warnings, show_path, started, port,
+        &method, &path, body, &sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &sh.show_path, sh.started, sh.port,
     );
     write_response(stream, status, &json)
 }
@@ -214,6 +272,160 @@ fn write_raw(stream: &mut TcpStream, status: u16, ctype: &str, body: &[u8], head
         stream.write_all(body).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// The web app manifest. A kiosk's own (`?kiosk=id&key=...`) opens that kiosk; the key goes in the start address
+/// only when it is right, because an iPad home-screen app doesn't share Safari's storage.
+fn manifest(doc: &Value, q: &HashMap<String, String>) -> Value {
+    let id = q.get("kiosk").filter(|s| !s.is_empty());
+    let kiosk = id.and_then(|id| doc.get("kiosks").and_then(|k| k.get(id.as_str())));
+    let valid_id = id.filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+    let key_ok = false; // kiosk keys arrive with the access store (not ported yet), so a key is never echoed
+    let start = match valid_id {
+        Some(id) => format!("/kiosk/{id}{}", if key_ok { format!("?key={}", q.get("key").cloned().unwrap_or_default()) } else { String::new() }),
+        None => "/".into(),
+    };
+    let label = match id {
+        Some(id) => format!("QLX {}", kiosk.and_then(|k| k.get("name")).and_then(|n| n.as_str()).filter(|s| !s.is_empty()).unwrap_or(id).to_uppercase()),
+        None => "QLX".into(),
+    };
+    json!({
+        "name": label, "short_name": label.chars().take(12).collect::<String>(),
+        "id": id.map(|i| format!("/kiosk/{i}")).unwrap_or_else(|| "/".into()), "start_url": start, "scope": "/",
+        "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any",
+        "background_color": "#07090b", "theme_color": "#07090b",
+        "icons": [
+            { "src": "/look/icons/qlx-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+            { "src": "/look/icons/qlx-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+        ],
+    })
+}
+
+/// One WebSocket client: hello, then its subscriptions, until it goes away.
+fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
+    let id = sh.hub.add(stream).map_err(|e| e.to_string())?;
+    sh.hub.send(id, &json!({ "type": "hello", "version": VERSION }));
+    let reader = stream.try_clone().map_err(|e| e.to_string())?;
+    crate::ws::read_loop(reader, |m| {
+        match m.get("type").and_then(|t| t.as_str()) {
+            Some("levels") => {
+                let spaces: Vec<String> = m.get("spaces").and_then(|v| v.as_array()).map(|a| a.iter().take(50).map(|s| s.as_str().map(String::from).unwrap_or_else(|| s.to_string())).collect()).unwrap_or_default();
+                let sub = if spaces.is_empty() { None } else { Some(LevelSub { spaces, stage: m.get("stage").and_then(|v| v.as_bool()) == Some(true), programmer: m.get("programmer").and_then(|v| v.as_bool()) == Some(true) }) };
+                sh.hub.set_levels(id, sub);
+            }
+            // the show summary and state now, for a client that cannot fetch /api/look (another origin)
+            Some("show") => {
+                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+                sh.hub.send(id, &json!({ "type": "show", "show": look["show"] }));
+                sh.hub.send(id, &json!({ "type": "state", "state": look["state"] }));
+            }
+            _ => {}
+        }
+    });
+    sh.hub.remove(id);
+    Ok(())
+}
+
+/// The 100 ms pump (Node `setInterval`): tick the engine, push state when it changes (and at least twice a second),
+/// push the show when its sequence changes, push levels to subscribers.
+fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let (mut last_seq, mut last_show, mut last_state_at) = (u64::MAX, 0u64, 0f64);
+    let mut last_log = sh.engine.lock().unwrap().log.len();
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_millis(100));
+        let now = now_ms();
+        let (seq, show_seq) = {
+            let mut e = sh.engine.lock().unwrap();
+            e.tick(None);
+            (e.runtime.seq, *sh.show_seq.lock().unwrap())
+        };
+        if sh.hub.is_empty() {
+            last_seq = u64::MAX; // a client that connects later gets state straight away
+            last_log = sh.engine.lock().unwrap().log.len();
+            continue;
+        }
+        if show_seq != last_show {
+            if last_show != 0 {
+                let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+                sh.hub.broadcast_all(&json!({ "type": "show", "show": look["show"] }));
+                last_seq = u64::MAX;
+            }
+            last_show = show_seq;
+        }
+        if seq != last_seq || now - last_state_at >= 500.0 {
+            last_seq = seq;
+            last_state_at = now;
+            let look = api_look(&sh.engine, &sh.doc, &sh.show_seq, &sh.warnings, &saved_info(&sh.show_path));
+            sh.hub.broadcast_all(&json!({ "type": "state", "state": look["state"] }));
+        }
+        // trigger log entries since last pass
+        {
+            let e = sh.engine.lock().unwrap();
+            for entry in e.log.iter().skip(last_log) {
+                sh.hub.broadcast_events(&json!({ "type": "event", "event": entry }));
+            }
+            last_log = e.log.len();
+        }
+        for (id, sub) in sh.hub.subscriptions() {
+            let msg = levels_message(&sh.engine, &sub, show_seq);
+            sh.hub.send(id, &msg);
+        }
+    }
+}
+
+fn levels_message(engine: &Arc<Mutex<LookEngine>>, sub: &LevelSub, show_seq: u64) -> Value {
+    let eng = engine.lock().unwrap();
+    let now = eng.now();
+    let spaces: Vec<&String> = sub.spaces.iter().filter(|s| eng.show.spaces.contains_key(*s)).collect();
+    if sub.programmer {
+        let mut out = Map::new();
+        for id in spaces {
+            // An Edit readout, not the live DMX: untouched fields come from the base and overlays.
+            let S = &eng.show.spaces[id];
+            let mut rt = eng.runtime.spaces.get(id).cloned().unwrap_or_default();
+            rt.manual.clear();
+            rt.safe = false;
+            rt.gm = None;
+            rt.blackout = false;
+            let opts = ResolveOpts { preview: true, fx: false, ..ResolveOpts::default() };
+            let values = super::resolve::resolve_space(&eng.show, S, &rt, now, &opts);
+            out.insert(id.clone(), fix_values_json(&values));
+        }
+        return json!({ "type": "programmerLevels", "seq": show_seq, "spaces": out });
+    }
+    let names: Vec<String> = spaces.iter().map(|s| (*s).clone()).collect();
+    let out = levels_spaces(&eng, &names, sub.stage);
+    json!({ "type": "levels", "stage": sub.stage, "spaces": out })
+}
+
+/// Swatches (`{i, c}`) per space, as the panel draws them. `stage` previews what the stage view shows.
+fn levels_spaces(eng: &LookEngine, spaces: &[String], stage: bool) -> Value {
+    let now = eng.now();
+    let opts = ResolveOpts { preview: stage, ..ResolveOpts::default() };
+    let resolved = super::resolve::resolve(&eng.show, &eng.runtime, now, &opts);
+    let mut out = Map::new();
+    for id in spaces.iter().filter(|s| eng.show.spaces.contains_key(*s)) {
+        out.insert(id.clone(), super::swatch::space_swatches(&eng.show.spaces[id].fixtures, resolved.get(id)));
+    }
+    Value::Object(out)
+}
+
+fn fix_values_json(space: &super::resolve::SpaceState) -> Value {
+    let mut o = Map::new();
+    for (f, vals) in space {
+        let mut m = Map::new();
+        for (p, v) in vals {
+            if p == "_cm" {
+                if let Some(cm) = super::resolve::cm_from_tag(*v) {
+                    m.insert("_cm".into(), json!(cm));
+                }
+            } else {
+                m.insert(p.clone(), json!(v));
+            }
+        }
+        o.insert(f.clone(), Value::Object(m));
+    }
+    Value::Object(o)
 }
 
 fn header_value<'a>(raw: &'a str, name: &str) -> Option<&'a str> {
@@ -335,9 +547,12 @@ fn dispatch(
     let (path, q) = query_map(path_full);
     let key = format!("{method} {path}");
     match key.as_str() {
-        "GET /api/look" => (200, api_look(engine, doc, show_seq)),
+        "GET /api/look" => (200, api_look(engine, doc, show_seq, warnings, &saved_info(show_path))),
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
-        "GET /api/state" => (200, api_state(engine)),
+        "GET /api/state" => {
+            let eng = engine.lock().unwrap();
+            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &saved_info(show_path)))
+        }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
             let warns = warnings.lock().unwrap().len();
@@ -371,15 +586,13 @@ fn dispatch(
             )
         }
         "GET /api/levels" => {
-            let space = q
-                .get("space")
-                .cloned()
-                .unwrap_or_else(|| {
-                    let eng = engine.lock().unwrap();
-                    eng.show.spaces.keys().cloned().collect::<Vec<_>>().join(",")
-                });
+            let eng = engine.lock().unwrap();
+            let spaces: Vec<String> = match q.get("space").filter(|s| !s.is_empty()) {
+                Some(s) => s.split(',').map(String::from).collect(),
+                None => eng.show.spaces.keys().cloned().collect(),
+            };
             let stage = q.get("stage").map(|s| s == "1").unwrap_or(false);
-            (200, api_levels(engine, &space, stage))
+            (200, json!({ "spaces": levels_spaces(&eng, &spaces, stage) }))
         }
         "GET /api/library" => {
             let kind = q.get("kind").map(|s| s.as_str()).unwrap_or("");
@@ -408,6 +621,32 @@ fn dispatch(
     }
 }
 
+/// The save readout: when the show file was last written. (Revision counting comes with show saving.)
+pub(crate) fn saved_info(show_path: &Path) -> Value {
+    let at = std::fs::metadata(show_path).and_then(|m| m.modified()).ok().map(|t| {
+        let ms = t.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        iso_ms(ms)
+    });
+    json!({ "at": at, "ok": true, "message": null, "rev": 1, "pending": 0, "savedAs": null, "savedAt": null })
+}
+
+/// `2026-12-15T09:29:47.081Z` from epoch milliseconds (UTC), like JS `toISOString`.
+pub(crate) fn iso_ms(ms: i64) -> String {
+    let (days, rem) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    // civil from days (Howard Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", rem / 3_600_000, rem / 60_000 % 60, rem / 1000 % 60, rem % 1000)
+}
+
 fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -415,192 +654,16 @@ fn now_ms() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>) -> Value {
+fn api_look(engine: &Arc<Mutex<LookEngine>>, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, saved: &Value) -> Value {
     let eng = engine.lock().unwrap();
     let seq = *show_seq.lock().unwrap();
-    let (profile_names, live) = {
-        let d = doc.lock().unwrap();
-        (d.get("profiles").cloned().unwrap_or(Value::Null), super::live::live_fixtures(&d))
-    };
-    let fixtures: Map<String, Value> = eng
-        .show
-        .fixtures
-        .iter()
-        .map(|(id, F)| {
-            let mut params: Vec<&String> = F.params.iter().collect();
-            params.sort();
-            let mut o = json!({
-                "label": F.label,
-                "space": F.space,
-                "universe": F.universe,
-                "address": F.address,
-                "footprint": F.mode.footprint,
-                "profile": F.profile,
-                "type": profile_names.get(&F.profile).and_then(|p| p.get("name")).and_then(|v| v.as_str()).unwrap_or(&F.profile),
-                "params": params,
-            });
-            if live.contains(id) {
-                o.as_object_mut().unwrap().insert("live".into(), Value::Bool(true));
-            }
-            if let Some((x, y)) = F.map {
-                o.as_object_mut().unwrap().insert("map".into(), json!({ "x": x, "y": y }));
-            }
-            (id.clone(), o)
-        })
-        .collect();
-    let spaces: Vec<Value> = eng
-        .show
-        .spaces
-        .values()
-        .map(|S| {
-            json!({
-                "id": S.id,
-                "name": S.name,
-                "hasSafe": !S.safe.is_empty(),
-                "fixtures": S.fixtures,
-            })
-        })
-        .collect();
-    let looks: Map<String, Value> = eng
-        .show
-        .looks
-        .iter()
-        .map(|(id, L)| {
-            (
-                id.clone(),
-                json!({ "id": id, "name": L.name, "space": L.space, "number": 1 }),
-            )
-        })
-        .collect();
-    let overlays: Map<String, Value> = eng
-        .show
-        .overlays
-        .iter()
-        .map(|(id, O)| {
-            (
-                id.clone(),
-                json!({ "id": id, "name": O.name, "space": O.space, "number": 1 }),
-            )
-        })
-        .collect();
-    let fx: Map<String, Value> = eng
-        .show
-        .fx
-        .iter()
-        .map(|(id, X)| {
-            (
-                id.clone(),
-                json!({
-                    "id": id,
-                    "name": X.name,
-                    "space": X.space,
-                    "type": X.type_,
-                    "number": X.number.unwrap_or(1.0),
-                }),
-            )
-        })
-        .collect();
-    let bus_recipes: Map<String, Value> = eng
-        .show
-        .effects_bus
-        .recipes
-        .iter()
-        .map(|(id, R)| {
-            (
-                id.clone(),
-                json!({
-                    "name": R.fx.name,
-                    "space": R.fx.space,
-                    "kind": R.kind,
-                    "type": R.fx.type_,
-                }),
-            )
-        })
-        .collect();
-    let presets: Map<String, Value> = eng
-        .show
-        .presets
-        .iter()
-        .map(|(id, P)| (id.clone(), json!({ "id": id, "name": P.name })))
-        .collect();
-    let state_spaces: Map<String, Value> = eng
-        .runtime
-        .spaces
-        .iter()
-        .map(|(id, rt)| {
-            (
-                id.clone(),
-                json!({
-                    "look": rt.base.as_ref().and_then(|b| b.look.clone()),
-                    "onAir": rt.on_air,
-                    "safe": rt.safe,
-                    "blackout": rt.blackout,
-                    "gm": gm_level(rt, eng.now()),
-                    "fxgm": super::bus::fxgm_level(rt, eng.now()),
-                }),
-            )
-        })
-        .collect();
+    let d = doc.lock().unwrap();
+    let w = warnings.lock().unwrap();
     json!({
-        "show": {
-            "name": eng.show.name,
-            "seq": seq,
-            "spaces": spaces,
-            "fixtures": fixtures,
-            "looks": looks,
-            "overlays": overlays,
-            "fx": fx,
-            "effectsBus": { "recipes": bus_recipes },
-            "presets": presets,
-        },
-        "state": { "spaces": state_spaces, "seq": eng.runtime.seq },
+        "show": super::summary::show_summary(&eng, &d, seq, &w),
+        "state": super::summary::runtime_state(&eng, seq, saved),
         "version": VERSION,
     })
-}
-
-fn api_state(engine: &Arc<Mutex<LookEngine>>) -> Value {
-    let eng = engine.lock().unwrap();
-    // Minimal runtime dump
-    let mut spaces = Map::new();
-    for (id, rt) in &eng.runtime.spaces {
-        spaces.insert(
-            id.clone(),
-            json!({
-                "look": rt.base.as_ref().and_then(|b| b.look.clone()),
-                "overlays": rt.overlays.iter().map(|i| i.overlay.clone()).collect::<Vec<_>>(),
-                "fx": rt.fx.iter().map(|i| i.fx.clone()).collect::<Vec<_>>(),
-                "onAir": rt.on_air,
-                "safe": rt.safe,
-                "blackout": rt.blackout,
-            }),
-        );
-    }
-    json!({ "seq": eng.runtime.seq, "spaces": spaces })
-}
-
-fn api_levels(engine: &Arc<Mutex<LookEngine>>, spaces: &str, _stage: bool) -> Value {
-    let eng = engine.lock().unwrap();
-    let resolved = eng.resolved(None);
-    let mut out = Map::new();
-    for sp in spaces.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        if let Some(st) = resolved.get(sp) {
-            let mut fixtures = Map::new();
-            for (f, vals) in st {
-                let mut o = Map::new();
-                for (p, v) in vals {
-                    if p == "_cm" {
-                        continue;
-                    }
-                    o.insert(p.clone(), json!(v));
-                }
-                fixtures.insert(f.clone(), Value::Object(o));
-            }
-            out.insert(sp.to_string(), Value::Object(fixtures));
-        }
-    }
-    // Also expose DMX frames summary for tests that want wire levels
-    let _frames = all_frames(&eng.show, &resolved);
-    json!({ "spaces": out })
 }
 
 fn api_library(engine: &Arc<Mutex<LookEngine>>, kind: &str, id: &str, seq: u64) -> Value {

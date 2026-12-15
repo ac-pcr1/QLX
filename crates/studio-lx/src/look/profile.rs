@@ -294,28 +294,38 @@ pub fn norm_mode(m: &Value, where_: &str) -> (Option<Mode>, Vec<String>) {
     )
 }
 
-pub fn mode_params(mode: &Mode) -> HashSet<String> {
-    let mut ps: HashSet<String> = HashSet::from(["intensity".into()]);
+/// The parameters a mode can drive, in the order Node's `modeParams` produces them (a JS Set keeps insertion order).
+pub fn mode_params_ordered(mode: &Mode) -> Vec<String> {
+    let mut ps: Vec<String> = vec!["intensity".into()];
+    let mut add = |ps: &mut Vec<String>, p: &str| {
+        if !ps.iter().any(|x| x == p) {
+            ps.push(p.to_string());
+        }
+    };
     for s in &mode.slots {
         if s.fixed.is_some() {
             continue;
         }
         if s.param == "warm" || s.param == "cool" {
-            ps.insert("cct".into());
+            add(&mut ps, "cct");
             continue;
         }
-        ps.insert(s.param.clone());
+        add(&mut ps, &s.param);
     }
     if mode.slots.iter().any(|s| EMITTERS.contains(&s.param.as_str())) {
         for p in ["cct", "tint", "hue", "sat"] {
-            ps.insert(p.into());
+            add(&mut ps, p);
         }
     }
     if gamut_of(Some(mode)).kind.is_some() {
-        ps.insert("x".into());
-        ps.insert("y".into());
+        add(&mut ps, "x");
+        add(&mut ps, "y");
     }
     ps
+}
+
+pub fn mode_params(mode: &Mode) -> HashSet<String> {
+    mode_params_ordered(mode).into_iter().collect()
 }
 
 /// Cached gamut for a mode (Node `profile.js` `gamut`).

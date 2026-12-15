@@ -22,6 +22,10 @@ pub mod live;
 pub mod server;
 pub mod triggers;
 pub mod osc;
+pub mod library_numbers;
+pub mod swatch;
+pub mod hub;
+pub mod summary;
 
 pub use params::*;
 pub use colour::{gamut_of, native_xy, xy_for, xy_to_cct, cct_to_xy, hs_to_xy, xy_to_hs};

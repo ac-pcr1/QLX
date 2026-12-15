@@ -84,7 +84,7 @@ pub struct Preset {
     pub id: String,
     pub name: String,
     /// fixture id → param → value
-    pub values: HashMap<String, HashMap<String, f64>>,
+    pub values: IndexMap<String, HashMap<String, f64>>,
 }
 
 #[derive(Debug, Clone)]
@@ -248,9 +248,10 @@ fn section_items<'a>(
 }
 
 /// Compile a raw show JSON value.
-pub fn load_show(raw: Value) -> ShowLoad {
+pub fn load_show(mut raw: Value) -> ShowLoad {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
+    super::library_numbers::fill_library_numbers(&mut raw);
     let doc = raw.clone();
 
     let out_raw = raw.get("output").cloned().unwrap_or(Value::Object(Map::new()));
@@ -556,13 +557,24 @@ pub fn load_show(raw: Value) -> ShowLoad {
 
     for id in raw_groups.keys().cloned().collect::<Vec<_>>() {
         let members = expand_group(id.as_str(), &raw_groups, &show.fixtures, &mut vec![], &mut errors);
+        // Group numbers may be decimal (60.1 slots in after 60), as on Eos.
+        let number = match raw.get("groups").and_then(|g| g.get(id.as_str())).and_then(|g| g.get("number")) {
+            None | Some(Value::Null) => None,
+            Some(n) => match n.as_f64().filter(|n| n.is_finite() && *n > 0.0) {
+                Some(n) => Some(n),
+                None => {
+                    errors.push(format!("Group {id}: number must be a number above 0"));
+                    None
+                }
+            },
+        };
         show.groups.insert(
             id.clone(),
             Group {
                 id: id.clone(),
                 name: group_names.get(&id).cloned().unwrap_or(id.clone()),
                 members,
-                number: None,
+                number,
             },
         );
     }
@@ -580,7 +592,7 @@ pub fn load_show(raw: Value) -> ShowLoad {
 
     // Presets
     for (id, p) in section_items(&raw, "presets", &mut errors) {
-        let mut by_fix: HashMap<String, HashMap<String, f64>> = HashMap::new();
+        let mut by_fix: IndexMap<String, HashMap<String, f64>> = IndexMap::new();
         if let Some(profiles) = p.get("profiles").and_then(|v| v.as_object()) {
             for (pid, ps) in profiles {
                 let Some(ps) = ps.as_object() else { continue };
