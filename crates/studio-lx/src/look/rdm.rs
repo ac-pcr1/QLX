@@ -281,6 +281,20 @@ mod tests {
         assert_eq!(decode_disc_reply(&[0xFE, 0xFE]), None);
     }
 
+    /// Byte vectors that ETCLabs' open-source E1.20 library (ETCLabs/RDM, Apache-2.0) tests with, retyped as facts about
+    /// the wire format: a GET request, its ACK response, and a discovery reply for UID 2000:400000. Reference only; no code is shared.
+    #[test]
+    fn matches_the_etclabs_reference_vectors() {
+        let req = Request { dest: Uid { man: 3, dev: 4 }, src: Uid { man: 1, dev: 2 }, tn: 5, port: 6, sub: 7, cc: CC_GET, pid: 0x0050, pd: vec![] };
+        assert_eq!(req.encode(true), vec![0xCC, 0x01, 0x18, 0, 3, 0, 0, 0, 4, 0, 1, 0, 0, 0, 2, 5, 6, 0, 0, 7, 0x20, 0x00, 0x50, 0x00, 0x01, 0x71]);
+        let resp = vec![0xCC, 0x01, 0x1C, 0, 1, 0, 0, 0, 2, 0, 3, 0, 0, 0, 4, 5, 0, 6, 0, 7, 0x21, 0x00, 0x50, 0x04, 0x00, 0x40, 0x00, 0x50, 0x02, 0x0A];
+        let r = decode_response(&resp).unwrap();
+        assert_eq!((r.src, r.dest, r.tn, r.rtype, r.cc, r.pid, r.pd.clone()), (Uid { man: 3, dev: 4 }, Uid { man: 1, dev: 2 }, 5, RespType::Ack, CC_GET_RESP, 0x0050, vec![0, 0x40, 0, 0x50]));
+        let d = encode_disc_reply(Uid { man: 2000, dev: 400_000 }, 7);
+        assert_eq!(&d[..], &[0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xAA, 0xAF, 0x57, 0xFA, 0xD5, 0xAA, 0x55, 0xAE, 0x57, 0xBA, 0x5F, 0xAA, 0xD5, 0xAF, 0x57, 0xFB, 0x75][..]);
+        assert_eq!(decode_disc_reply(&d), Some(Uid { man: 2000, dev: 400_000 }));
+    }
+
     #[test]
     fn device_info_round_trip() {
         let d = DeviceInfo { rdm_version: 0x0100, model_id: 5, category: 0x0101, software: 0x0102_0304, footprint: 36, personality: 2, personalities: 4, address: 101, sub_devices: 0, sensors: 1 };
