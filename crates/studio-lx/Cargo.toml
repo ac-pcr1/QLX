@@ -25,6 +25,7 @@ socket2 = "0.5"
 if-addrs = "0.13"
 serialport = { version = "4", default-features = false }
 qlx-cli = { path = "../qlx-cli" }
+qlx-native = { path = "../qlx-native" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rcgen = { version = "0.14", features = ["x509-parser"] }
 x509-parser = "0.18"

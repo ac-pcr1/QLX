@@ -927,15 +927,44 @@ fn viewer_map(sh: &Shared, b: &Value) -> Value {
     }
     let loaded = load_show(doc);
     if let Some(e) = loaded.errors.first() { return fail(format!("REFUSED: {}", e.to_uppercase())); }
-    eng.undo.push(super::engine::UndoStep { doc: before, label: "VIEWER MAP".into(), setup: true });
+    commit_keep_undo(sh, &mut eng, before, loaded, "VIEWER MAP");
+    let out: Map<String, Value> = maps.keys().map(|id| (id.clone(), sh.doc.lock().unwrap()["fixtures"][id].get("map").cloned().unwrap_or(Value::Null))).collect();
+    json!({ "ok": true, "message": format!("VIEWER MAP: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len()), "fixtures": out })
+}
+
+/// Swap a checked document in as a Setup step on the undo stack (Node `replaceDoc(..., { keepUndo: true })`).
+fn commit_keep_undo(sh: &Shared, eng: &mut LookEngine, before: Value, loaded: ShowLoad, label: &str) {
+    eng.undo.push(super::engine::UndoStep { doc: before, label: label.into(), setup: true });
     if eng.undo.len() > 50 { eng.undo.remove(0); }
     eng.redo.clear();
-    swap_in(&mut eng, loaded, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files);
+    swap_in(eng, loaded, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files);
     let ids: Vec<String> = eng.runtime.spaces.keys().cloned().collect();
     for id in ids { let fx: Vec<String> = eng.show.fixtures.keys().cloned().collect(); eng.rt(&id).programmer.retain(|e| fx.contains(&e.f)); }
     eng.runtime.seq += 1;
-    let out: Map<String, Value> = maps.keys().map(|id| (id.clone(), sh.doc.lock().unwrap()["fixtures"][id].get("map").cloned().unwrap_or(Value::Null))).collect();
-    json!({ "ok": true, "message": format!("VIEWER MAP: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len()), "fixtures": out })
+}
+
+fn native_patch_apply(sh: &Shared, b: &Value) -> Value {
+    let fail = |m: &str| json!({ "ok": false, "message": m });
+    if b["confirm"].is_null() || !crate::util::truthy(&b["confirm"]) {
+        return json!({ "ok": false, "message": "CONFIRMATION REQUIRED", "problems": [{ "code": "confirmation-required", "message": "Apply needs confirm: true" }] });
+    }
+    let token = qlx_cli::util::js_str(&b["token"]).trim().to_string();
+    if token.is_empty() || b["token"].is_null() { return fail("TOKEN REQUIRED"); }
+    let session = if crate::util::truthy(&b["session"]) { qlx_cli::util::js_str(&b["session"]) } else { "setup".into() };
+    let mut applied = super::native::apply(&sh.show_path, &token, &session);
+    if applied["ok"] != true { return applied; }
+    let next = match super::show::load_show_file(&sh.show_path) {
+        Ok(n) => n,
+        Err(e) => return json!({ "ok": false, "message": format!("APPLIED ON DISK BUT RELOAD FAILED: {}", e.to_uppercase()) }),
+    };
+    if let Some(e) = next.errors.first() { return json!({ "ok": false, "message": format!("APPLIED ON DISK BUT RELOAD REFUSED: {}", e.to_uppercase()) }); }
+    let mut eng = sh.engine.lock().unwrap();
+    let before = sh.doc.lock().unwrap().clone();
+    commit_keep_undo(sh, &mut eng, before, next, "NATIVE PATCH APPLY");
+    applied["message"] = json!(format!("NATIVE PATCH APPLY: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len()));
+    applied["showFile"] = json!(sh.show_path.display().to_string());
+    applied.as_object_mut().map(|o| { o.remove("bin"); o.remove("available"); o.remove("showPath"); o.remove("exitCode"); });
+    applied
 }
 
 fn show_universes(sh: &Shared) -> Vec<u16> {
@@ -1767,6 +1796,37 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             if !sh.viewer_on { return (200, json!({ "ok": false, "message": "VIEWER OFF" })); }
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
             (200, viewer_map(sh, &body))
+        }
+        "GET /api/native/profile" => (200, json!({ "ok": true, "available": true, "bin": "built in", "showFile": show_path.display().to_string(),
+            "profiles": super::native::profile_catalog(&doc.lock().unwrap()), "readOnly": true })),
+        "GET /api/native/profile/inspect" => {
+            let (profile, mode) = (q.get("profile").cloned().unwrap_or_default(), q.get("mode").cloned().unwrap_or_default());
+            if profile.is_empty() || mode.is_empty() { return (200, json!({ "ok": false, "message": "PROFILE AND MODE REQUIRED" })); }
+            let d = doc.lock().unwrap().clone();
+            let cat = super::native::profile_catalog(&d);
+            let Some(entry) = cat.iter().find(|p| p["id"] == profile.as_str()) else { return (200, json!({ "ok": false, "message": format!("NO PROFILE {}", profile.to_uppercase()) })) };
+            if !entry["modes"].as_array().map_or(false, |m| m.iter().any(|x| x == mode.as_str())) { return (200, json!({ "ok": false, "message": format!("NO MODE {}/{}", profile.to_uppercase(), mode.to_uppercase()) })); }
+            (200, super::native::inspect(show_path, &d, &profile, &mode))
+        }
+        "GET /api/native/patch" => {
+            if !is_setup(false) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            (200, json!({ "ok": true, "available": true, "bin": "built in", "showFile": show_path.display().to_string(),
+                "profiles": super::native::profile_catalog(&doc.lock().unwrap()), "confirmRequired": true }))
+        }
+        "POST /api/native/patch/review" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let fail = |m: &str| (200, json!({ "ok": false, "message": m }));
+            let (p, m) = (qlx_cli::util::js_str(&body["profile"]), qlx_cli::util::js_str(&body["mode"]));
+            if body["profile"].is_null() || p.trim().is_empty() || body["mode"].is_null() || m.trim().is_empty() { return fail("PROFILE AND MODE REQUIRED"); }
+            let Some(req) = super::native::request_from(&body) else { return fail("DRAFT_MODE REQUIRED") };
+            let d = doc.lock().unwrap().clone();
+            if let Err(e) = write_json_atomic(show_path, &d) { return (200, json!({ "ok": false, "message": format!("SHOW NOT WRITABLE: {}", e.to_uppercase()) })); }
+            let session = if crate::util::truthy(&body["session"]) { qlx_cli::util::js_str(&body["session"]) } else { "setup".into() };
+            (200, super::native::review(show_path, Value::Object(req), &session))
+        }
+        "POST /api/native/patch/apply" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            (200, native_patch_apply(sh, &body))
         }
         "GET /api/layers" => (200, super::readapi::api_layers(&engine.lock().unwrap(), q.get("space").map(|s| s.as_str()).unwrap_or(""))),
         "GET /api/preset" => {

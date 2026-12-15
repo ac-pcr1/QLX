@@ -39,6 +39,7 @@ mod output_usb_tests;
 pub mod sacn_monitor;
 pub mod viewer;
 pub mod failsim;
+pub mod native;
 pub mod tsl;
 pub mod tls;
 pub mod store;
