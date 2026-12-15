@@ -96,8 +96,6 @@ jobs:
           $n = (([Environment]::GetEnvironmentVariable('Path','User')) -split ';' | Where-Object { $_ -eq $dir }).Count
           if ($n -ne 1) { throw "PATH has $n entries for $dir after an update" }
           # Update while the installed engine is running (the lock that gave "DeleteFile failed; code 5")
-          $eng = Start-Process (Join-Path $dir 'qlx-engine.exe') -ArgumentList '--help' -PassThru -ErrorAction SilentlyContinue
-          Copy-Item (Join-Path $dir 'qlx-engine.exe') (Join-Path $env:RUNNER_TEMP 'hold.exe')
           $held = Start-Process (Join-Path $dir 'QLX.exe') -PassThru -ErrorAction SilentlyContinue
           Start-Sleep 3
           Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath','/LOG=setup2.log' -Wait
