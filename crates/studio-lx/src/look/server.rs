@@ -588,6 +588,24 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
         if !sh.viewer_on && (p == "/viewer" || p.starts_with("/viewer/")) {
             return write_raw(stream, 404, "text/plain", b"not found", method == "HEAD");
         }
+        // The plan editor under /viewer/room/: a fixed list of its files.
+        if let Some(rest) = p.strip_prefix("/viewer/room") {
+            let rest = rest.strip_prefix('/');
+            if rest.is_none() && p == "/viewer/room" || rest == Some("") || rest == Some("editor") {
+                let h = "HTTP/1.1 302 Found\r\nLocation: /viewer/room/editor/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                return stream.write_all(h.as_bytes()).map_err(|e| e.to_string());
+            }
+            if let Some(rest) = rest {
+                let rel = if rest == "editor/" { "editor/index.html" } else { rest };
+                let ok = matches!(rel, "editor/index.html" | "editor/editor.js" | "editor/model.js" | "room.js" | "eos.js")
+                    || rel.strip_prefix("examples/").and_then(|n| n.strip_suffix(".room.json")).map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+                if !ok { return write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"); }
+                return match crate::assets::serve(&format!("/viewer/room/{rel}"), &format!("{VERSION}")) {
+                    Some((st, ct, bytes)) => write_raw(stream, st, ct, &bytes, method == "HEAD"),
+                    None => write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"),
+                };
+            }
+        }
         if let Some(f) = p.strip_prefix("/viewer/pack/") {
             let ctype = super::viewer::PACK_FILES.iter().find(|(n, _)| *n == f).map(|(_, c)| *c);
             let data = ctype.and_then(|_| viewer_pack_dir(sh)).and_then(|d| std::fs::read(d.join(f)).ok());
@@ -1053,7 +1071,7 @@ fn native_patch_apply(sh: &Shared, b: &Value) -> Value {
 }
 
 #[derive(Clone)]
-pub(crate) struct StoredImport { imp: super::import::Imported, name: String, at: f64 }
+pub(crate) struct StoredImport { imp: super::import::Imported, name: String, at: f64, room: Option<(Option<Value>, usize, Vec<String>)> }
 
 fn new_uuid() -> String {
     let mut b = [0u8; 16];
@@ -1098,6 +1116,7 @@ fn import_read(sh: &Shared, b: &Value) -> Value {
     let opts = if b["options"].is_object() { b["options"].clone() } else { json!({}) };
     let rest: Vec<FileIn> = many.iter().skip(1).map(|f| FileIn { name: f.name.clone(), buf: f.buf.clone() }).collect();
     let mut imp = match read_import(&first_name, &buf, &rest, &opts, &cur) { Ok(i) => i, Err(e) => return fail(&e.to_uppercase()) };
+    let room = if sh.viewer_on { imp.asc.as_ref().map(|t| super::room::room_from_asc(t, imp.spaces.first().map(|s| s.as_str()).unwrap_or("space"), if imp.title.is_empty() { None } else { Some(imp.title.as_str()) })) } else { None };
     imp.asc = None;
     let id = new_uuid();
     {
@@ -1105,13 +1124,21 @@ fn import_read(sh: &Shared, b: &Value) -> Value {
         let now = now_ms();
         g.retain(|(_, v)| now - v.at <= 30.0 * 60_000.0);
         while g.len() >= 5 { g.remove(0); }
-        g.push((id.clone(), StoredImport { imp: imp.clone(), name: name.clone(), at: now }));
+        g.push((id.clone(), StoredImport { imp: imp.clone(), name: name.clone(), at: now, room: room.clone() }));
     }
+    let room_json = match &room {
+        Some((_, placed, notes)) => {
+            let dir = viewer_pack_dir(sh);
+            let replaces = match &dir { Some(d) => if d.join("room.json").exists() { json!("room") } else { json!("pack") }, None => Value::Null };
+            json!({ "placed": placed, "notes": notes.iter().take(8).collect::<Vec<_>>(), "replaces": replaces })
+        }
+        None => Value::Null,
+    };
     let mode = if imp.whole { "replace" } else { "merge" };
     let sections: Vec<&str> = SECTIONS.iter().copied().filter(|s| imp.show[*s].as_object().map_or(false, |m| !m.is_empty())).collect();
     let mo = super::import::MergeOpts { mode: mode.into(), sections: sections.iter().map(|s| s.to_string()).collect(), spaces: imp.spaces.clone(), ..Default::default() };
     json!({ "ok": true, "id": id, "name": name, "format": imp.format, "label": imp.label, "report": imp.report, "options": imp.options, "whole": imp.whole,
-        "spaces": imp.spaces, "sections": sections, "mode": mode, "room": null, "review": review(&cur, &merge_show(&cur, &imp, &mo)) })
+        "spaces": imp.spaces, "sections": sections, "mode": mode, "room": room_json, "review": review(&cur, &merge_show(&cur, &imp, &mo)) })
 }
 
 /// Node `replaceDoc` for a whole document: checked, refused whole on the first error. keep_undo leaves a Setup step.
@@ -1140,7 +1167,47 @@ fn import_apply(sh: &Shared, b: &Value) -> Value {
     sh.imports.lock().unwrap().retain(|(k, _)| b["id"].as_str() != Some(k.as_str()));
     r["kept"] = json!(kept);
     r["viewer"] = Value::Null;
+    if let Some((Some(spec), _, _)) = &st.room {
+        if b["room"] != json!(false) { r["viewer"] = save_pack(sh, spec); }
+    }
     r
+}
+
+/// Node `writePack`: room.json, rig.json, model.glb into `dir`; the files they replace go to `dir/.prev/`.
+fn write_pack(dir: &Path, room: &Value, rig: &Value, glb: &[u8]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let old: Vec<&str> = ["room.json", "rig.json", "model.glb"].into_iter().filter(|f| dir.join(f).exists()).collect();
+    if !old.is_empty() {
+        let prev = dir.join(".prev");
+        let _ = std::fs::remove_dir_all(&prev);
+        std::fs::create_dir_all(&prev).map_err(|e| e.to_string())?;
+        for f in &old { std::fs::copy(dir.join(f), prev.join(f)).map_err(|e| e.to_string())?; }
+    }
+    super::files::write_json_atomic(&dir.join("room.json"), room)?;
+    super::files::write_json_atomic(&dir.join("rig.json"), rig)?;
+    let tmp = dir.join(format!("model.glb.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, glb).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join("model.glb")).map_err(|e| e.to_string())
+}
+
+/// Node `savePack`: a pack from a room spec (with the live show's plan positions), written where the viewer reads it.
+fn save_pack(sh: &Shared, spec: &Value) -> Value {
+    let cur = sh.doc.lock().unwrap().clone();
+    let p = match super::room::room_pack(spec, Some(&cur)) {
+        Ok(p) => p,
+        Err(problems) => return json!({ "ok": false, "message": format!("ROOM: {}", problems.iter().take(3).cloned().collect::<Vec<_>>().join("; ").to_uppercase()), "problems": problems }),
+    };
+    if !p.problems.is_empty() {
+        return json!({ "ok": false, "message": format!("ROOM: {}", p.problems.iter().take(3).cloned().collect::<Vec<_>>().join("; ").to_uppercase()), "problems": p.problems });
+    }
+    let dir = room_dir(sh, viewer_pack_dir(sh).as_deref());
+    if let Err(e) = write_pack(&dir, spec, &p.rig, &p.glb) { return json!({ "ok": false, "message": format!("ROOM: {}", e.to_uppercase()) }); }
+    sh.hub.broadcast_all(&json!({ "type": "viewer", "pack": super::viewer::pack_info(&dir) }));
+    json!({ "ok": true, "fixtures": p.rig["fixtures"].as_object().map_or(0, |m| m.len()), "notes": p.notes })
+}
+
+fn read_room(dir: &Path) -> Value {
+    std::fs::read_to_string(dir.join("room.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null)
 }
 
 fn show_universes(sh: &Shared) -> Vec<u16> {
@@ -2057,11 +2124,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         "GET /api/viewer" => (200, if !sh.viewer_on { json!({ "ok": false, "message": "VIEWER OFF" }) } else {
             let dir = viewer_pack_dir(sh);
             let has_room = |d: &Path| d.join("room.json").exists();
-            json!({ "ok": true, "pack": dir.as_ref().map(|d| super::viewer::pack_info(d)), "station": null, "plain": true, "room": false,
+            json!({ "ok": true, "pack": dir.as_ref().map(|d| super::viewer::pack_info(d)), "station": null, "plain": true, "room": true,
                 "roomFile": has_room(&room_dir(sh, dir.as_deref())), "glbOnly": dir.as_ref().map_or(false, |d| !has_room(d)) })
         }),
-        "GET /api/viewer/room" => (200, json!({ "ok": false, "message": "ROOM EDITOR NOT INSTALLED" })),
-        "POST /api/viewer/room" => (200, if !is_setup(true) { json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" }) } else { json!({ "ok": false, "message": "ROOM EDITOR NOT INSTALLED" }) }),
+        "GET /api/viewer/room" => (200, json!({ "ok": true, "room": read_room(&room_dir(sh, viewer_pack_dir(sh).as_deref())), "show": engine.lock().unwrap().show.name.clone() })),
+        "POST /api/viewer/room" => (200, if !is_setup(true) { json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" }) }
+            else if !crate::util::truthy(&body["room"]) || !(body["room"].is_object() || body["room"].is_array()) { json!({ "ok": false, "message": "NO ROOM" }) }
+            else { save_pack(sh, &body["room"]) }),
         "POST /api/viewer/map" => {
             if !sh.viewer_on { return (200, json!({ "ok": false, "message": "VIEWER OFF" })); }
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }

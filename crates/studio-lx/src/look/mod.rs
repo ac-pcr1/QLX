@@ -70,6 +70,7 @@ pub mod talent;
 pub mod kiosk;
 pub mod readapi;
 pub mod demos;
+pub mod room;
 
 pub use params::*;
 pub use colour::{gamut_of, native_xy, xy_for, xy_to_cct, cct_to_xy, hs_to_xy, xy_to_hs};

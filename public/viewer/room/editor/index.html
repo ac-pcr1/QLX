@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QLX ROOM</title>
+<style>
+:root { --bg: #111317; --panel: #1a1d23; --line: #2c313a; --text: #d6dae1; --dim: #8a919c; --acc: #f0a030; --sel: #4aa3ff; --bad: #ff5a5a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.3 system-ui, sans-serif; }
+body { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 132px 1fr 260px; grid-template-areas: "top top top" "tools plan insp" "foot foot foot"; }
+button, select, input { font: inherit; color: var(--text); background: #232730; border: 1px solid var(--line); border-radius: 3px; padding: 4px 6px; }
+button { cursor: pointer; text-transform: uppercase; letter-spacing: .03em; }
+button:hover { border-color: #3d4450; }
+button.on { border-color: var(--acc); color: var(--acc); }
+button:disabled { opacity: .4; cursor: default; }
+input { width: 100%; }
+input[type=checkbox] { width: auto; }
+#top { grid-area: top; display: flex; gap: 4px; align-items: center; padding: 6px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+#top .title { font-weight: 600; letter-spacing: .08em; margin-right: 8px; }
+#top .sp { flex: 1; }
+#top a { color: inherit; text-decoration: none; border: 1px solid var(--line); padding: 2px 8px; letter-spacing: .03em; }
+#tools { grid-area: tools; padding: 6px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+#tools h4, #insp h4 { margin: 8px 0 4px; font-size: 10px; color: var(--dim); letter-spacing: .08em; font-weight: 600; }
+#tools button { display: block; width: 100%; margin: 2px 0; text-align: left; }
+#planwrap { grid-area: plan; position: relative; overflow: hidden; touch-action: none; }
+#plan { width: 100%; height: 100%; display: block; user-select: none; }
+#insp { grid-area: insp; padding: 6px 8px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+#insp label { display: grid; grid-template-columns: 74px 1fr; gap: 4px; align-items: center; margin: 3px 0; color: var(--dim); }
+#insp .row { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+#insp .chk { display: inline-flex; gap: 3px; align-items: center; color: var(--dim); }
+#msgs { margin-top: 8px; color: var(--dim); white-space: pre-wrap; }
+#msgs .bad { color: var(--bad); }
+#foot { grid-area: foot; display: flex; gap: 10px; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); align-items: center; }
+#foot .sp { flex: 1; }
+.lbl { fill: #c9ced6; pointer-events: none; }
+.sel { stroke: var(--sel) !important; }
+.hdl { fill: var(--sel); stroke: none; cursor: grab; }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto auto; grid-template-areas: "top" "tools" "plan" "insp" "foot"; }
+  #tools { display: flex; flex-wrap: wrap; gap: 3px; border-right: 0; border-bottom: 1px solid var(--line); max-height: 30vh; }
+  #tools h4 { width: 100%; margin: 2px 0; }
+  #tools button { display: inline-block; width: auto; margin: 0; }
+  #insp { max-height: 34vh; border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="title">QLX ROOM</span>
+  <button id="new" title="New room">NEW</button>
+  <button id="open" title="Open room spec, survey export or Eos ASCII export (.asc)">OPEN</button>
+  <button id="save" title="Download room spec">SAVE</button>
+  <button id="pack" title="Download rig.json and model.glb">PACK</button>
+  <button id="toqlx" title="Save to QLX: rebuilds the viewer pack in place" hidden>SAVE TO QLX</button>
+  <a id="toviewer" href="/viewer/" hidden>VIEWER</a>
+  <button id="undo" title="Undo (Ctrl+Z)">UNDO</button>
+  <button id="redo" title="Redo (Ctrl+Y)">REDO</button>
+  <span class="sp"></span>
+  <select id="space" title="Space"></select>
+  <button id="addspace" title="Add space">SPACE +</button>
+  <input id="file" type="file" accept=".json,.asc,.txt,application/json" hidden>
+  <input id="ulfile" type="file" accept=".asc,.txt,.svg,image/svg+xml" hidden>
+</div>
+<div id="tools">
+  <h4>POSITION</h4>
+  <button data-tool="pipe:x">PIPE X</button>
+  <button data-tool="pipe:z">PIPE Z</button>
+  <button data-tool="truss:x">TRUSS</button>
+  <button data-tool="catwalk:x">CATWALK</button>
+  <button data-tool="boom">BOOM</button>
+  <button data-tool="stand">STAND</button>
+  <button data-tool="grid">GRID</button>
+  <button data-tool="floor">FLOOR</button>
+  <h4>SET</h4>
+  <button data-tool="set:riser">RISER</button>
+  <button data-tool="set:desk">DESK</button>
+  <button data-tool="set:box">BOX</button>
+  <button data-tool="set:flat">FLAT</button>
+  <button data-tool="set:wall">WALL</button>
+  <button data-tool="set:screen">SCREEN</button>
+  <button data-tool="set:column">COLUMN</button>
+  <button data-tool="set:green">GREEN</button>
+  <h4>TALENT / RIG</h4>
+  <button data-tool="mark">MARK</button>
+  <button data-tool="fixture">FIXTURE</button>
+</div>
+<div id="planwrap"><svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div id="insp"></div>
+<div id="foot">
+  <span id="cursor">X — Z —</span>
+  <span id="tool">SELECT</span>
+  <span class="sp"></span>
+  <label class="chk"><input type="checkbox" id="snap" checked> SNAP</label>
+  <button id="zin" title="Zoom in">+</button>
+  <button id="zout" title="Zoom out">−</button>
+  <button id="fit" title="Fit space (F)">FIT</button>
+</div>
+<script type="module" src="./editor.js"></script>
+</body>
+</html>
