@@ -356,6 +356,38 @@ document.addEventListener('keydown', e => {
   Q.cmdEngaged = true;
 });
 
+// ---------- TAB as a modifier (Eos): hold TAB, type the page number, release = jump ----------
+// Hold TAB and type 22: jumps to page 22 on release, nothing is posted to the command line. TAB pressed and
+// released alone still types "TAB " on the line. Only on an empty line or with nothing focused.
+{
+  let held = false, digits = '';
+  const idle = e => {
+    if (document.querySelector('dialog[open]')) return false;
+    const t = e.target, inp = $('#cmdline');
+    return t === document.body || !t || t === document.documentElement || (t === inp && !inp.value);
+  };
+  addEventListener('keydown', e => {
+    if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (held || idle(e))) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!held) { held = true; digits = ''; }
+      return;
+    }
+    if (held && /^[0-9]$/.test(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (digits.length < 4) digits += e.key;
+    }
+  }, true);
+  addEventListener('keyup', e => {
+    if (e.key !== 'Tab' || !held) return;
+    held = false;
+    const n = digits; digits = '';
+    if (n) { Q.line(`TAB ${n}`, {}, { quiet: true }); return; }
+    const inp = $('#cmdline');
+    if (inp && !inp.value && !document.querySelector('dialog[open]')) { inp.focus(); inp.value = 'TAB '; inp.dispatchEvent(new Event('input')); Q.cmdEngaged = true; }
+  }, true);
+  addEventListener('blur', () => { held = false; digits = ''; });
+}
+
 // ---------- help panel ----------
 let panel = null;
 function closeHelp() { panel?.close(); }
