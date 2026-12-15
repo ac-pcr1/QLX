@@ -31,6 +31,8 @@ pub mod files;
 pub mod sacn;
 pub mod summary;
 pub mod inputs;
+pub mod deck;
+pub mod companion_export;
 pub mod outputs;
 pub mod pair;
 pub mod peer;

@@ -54,6 +54,9 @@ struct Shared {
     pair_ignored: Arc<Mutex<Option<String>>>,
     doc_tag: Arc<Mutex<(u64, String)>>,
     unicast_text: Option<String>,
+    handover_at: Arc<Mutex<Option<std::time::Instant>>>,
+    companion_n: Arc<Mutex<u64>>,
+    dial_pos: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 /// What a request carries that the routes care about.
@@ -63,6 +66,9 @@ pub(crate) struct ReqCtx {
     pub setup: Option<String>,
     /// `x-qlx-pair`: the pair key the other copy sends.
     pub pair_key: Option<String>,
+    /// `Host` and `x-forwarded-proto`, for Companion's Base URL.
+    pub host: Option<String>,
+    pub proto: Option<String>,
     pub addr: String,
     /// The browser is on this machine (its address is loopback or this machine's own).
     pub local: bool,
@@ -180,6 +186,9 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         pair: Arc::new(Mutex::new(None)),
         pair_ignored: Arc::new(Mutex::new(None)),
         doc_tag: Arc::new(Mutex::new((0, String::new()))),
+        handover_at: Arc::new(Mutex::new(None)),
+        companion_n: Arc::new(Mutex::new(0)),
+        dial_pos: Arc::new(Mutex::new(HashMap::new())),
         pair_from_cli: opts.pair_cli.get("peer").and_then(|p| p.as_str()).map_or(false, |p| !p.is_empty()),
         instance: { let mut b = [0u8; 16]; getrandom::getrandom(&mut b).ok(); b.iter().map(|x| format!("{x:02x}")).collect() },
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
@@ -343,6 +352,8 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
     let ctx = ReqCtx {
         setup: header_value(&raw, "x-qlx-setup").map(String::from),
         pair_key: header_value(&raw, "x-qlx-pair").map(String::from),
+        host: header_value(&raw, "host").map(String::from),
+        proto: header_value(&raw, "x-forwarded-proto").map(String::from),
         addr: stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default(),
         local: match (stream.peer_addr(), stream.local_addr()) {
             (Ok(p), Ok(l)) => p.ip().is_loopback() || p.ip() == l.ip(),
@@ -848,6 +859,10 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 },
             }
         }
+        "GET /api/deck/companion" | "GET /api/deck/companion-export" | "GET /api/deck/companion-export-all" | "GET /api/deck/companion-poll" => deck_companion(sh, &path, &q, ctx),
+        "GET /api/companion" => (200, companion_json(sh)),
+        "GET /api/deck/press" => deck_press(sh, &q, ctx),
+        "GET /api/deck/dial" => (200, deck_dial(sh, &q)),
         "GET /api/outputs" => {
             if q.get("refresh").map(|s| s.as_str()) == Some("1") { refresh_adapters(sh, true); }
             let kind = show_kind(sh);
@@ -1695,4 +1710,157 @@ fn kill_logged(sh: &Shared, by: &str) {
     eprintln!("Outputs: {} ({by})", message.to_lowercase());
     sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "KILL", "by": by, "cmd": null, "ok": true,
         "message": format!("{message} \u{b7} {}", by.to_uppercase()).chars().take(160).collect::<String>() }));
+}
+
+// ---------------------------------------------------------------- Stream Deck and Companion
+
+fn handover_armed(sh: &Shared) -> bool {
+    sh.handover_at.lock().unwrap().map_or(false, |t| t.elapsed().as_millis() as u64 <= super::deck::HANDOVER_ARM_MS)
+}
+
+fn companion_json(sh: &Shared) -> Value {
+    let st = Value::Object(sh.engine.lock().unwrap().status(None).into_iter().collect());
+    let mut v = super::deck::companion_vars(&sh.doc.lock().unwrap(), &st);
+    let n = { let mut n = sh.companion_n.lock().unwrap(); *n = (*n + 1) % 1_000_000_000; *n };
+    let os = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
+    v.insert("out_state".into(), os["label"].clone());
+    v.insert("out_live".into(), json!((os["state"] == "live") as i32));
+    v.insert("out_killed".into(), json!((!os["kill"].is_null()) as i32));
+    v.insert("out_priority".into(), if os["priority"].is_null() { json!("") } else { os["priority"].clone() });
+    v.insert("out_text".into(), json!(super::deck::output_text(&os)));
+    for (k, x) in super::deck::companion_pair_vars(&pair_status(sh), n, handover_armed(sh)) { v.insert(k, x); }
+    Value::Object(v)
+}
+
+fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, Value) {
+    let doc = sh.doc.lock().unwrap().clone();
+    let deck_id = q.get("deck").cloned().unwrap_or_default();
+    let d = super::deck::deck_of(&doc, &deck_id);
+    let page: i64 = q.get("page").and_then(|p| p.trim().parse().ok()).unwrap_or(0);
+    let k: i64 = q.get("key").and_then(|p| p.trim().parse().ok()).unwrap_or(-1);
+    let pg = d.as_ref().and_then(|d| d["pages"].as_array()).and_then(|a| usize::try_from(page).ok().and_then(|i| a.get(i)));
+    let own = super::deck::key_from_query(&doc, q);
+    let key: Option<Value> = match &own {
+        Ok(Some(o)) => Some(o.clone()),
+        Err(_) => None,
+        Ok(None) => pg.and_then(|p| p["keys"].get(k.to_string()).cloned()),
+    };
+    let Some(key) = key else {
+        let message = match own { Err(m) => m, _ => if d.is_none() { format!("NO DECK {} ON THIS SERVER", deck_id.to_uppercase().chars().take(40).collect::<String>()) } else { "NO SUCH KEY ON THIS SERVER".into() } };
+        let from = ctx.addr.trim_start_matches("::ffff:");
+        let by = q.get("by").cloned().unwrap_or_else(|| format!("deck{}", if from.is_empty() { String::new() } else { format!(" {from}") }));
+        let input = format!("DECK {} PAGE {} KEY {}", if deck_id.is_empty() { "?".to_string() } else { deck_id.chars().take(40).collect() }, page + 1, k + 1);
+        sh.engine.lock().unwrap().log_fail(&input, &by.chars().take(60).collect::<String>(), &message);
+        return (404, json!({ "ok": false, "message": message }));
+    };
+    let deck_name = d.as_ref().map(|d| d["name"].as_str().unwrap_or("").to_string()).unwrap_or_else(|| if deck_id.is_empty() { "COMPANION".into() } else { deck_id.clone() });
+    let page_name = pg.and_then(|p| p["name"].as_str()).filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| format!("PAGE {}", page + 1));
+    let dflt = format!("deck {}", d.as_ref().map(|d| d["id"].as_str().unwrap_or("").to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| if deck_id.is_empty() { "companion".into() } else { deck_id.clone() }));
+    let by: String = q.get("by").filter(|b| !b.is_empty()).cloned().unwrap_or(dflt).chars().take(60).collect();
+    let input = format!("DECK {deck_name} {page_name} KEY {}", k + 1);
+    match key["do"].as_str().unwrap_or("") {
+        "page" => return (200, json!({ "ok": true, "page": key["page"], "message": format!("PAGE {}", key["page"].as_i64().unwrap_or(-1) + 1) })),
+        "pair" => return (200, json!({ "ok": true, "message": super::deck::pair_text(&pair_status(sh)) })),
+        "handover" => {
+            let Some(p) = sh.pair.lock().unwrap().clone() else { return (200, json!({ "ok": false, "message": "NOT PAIRED" })) };
+            if !handover_armed(sh) { *sh.handover_at.lock().unwrap() = Some(std::time::Instant::now()); return (200, json!({ "ok": true, "armed": true, "message": "HAND OVER ARMED \u{b7} PRESS AGAIN" })); }
+            *sh.handover_at.lock().unwrap() = None;
+            let mut r = pair_handover(&p, &by);
+            let msg = format!("HAND OVER \u{b7} {}", r["message"].as_str().unwrap_or(""));
+            sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": input, "by": by, "cmd": null, "ok": r["ok"], "message": msg }));
+            r["pair"] = pair_status(sh);
+            return (200, r);
+        }
+        "line" => return (200, json!({ "ok": false, "message": "COMMAND LINE NOT BUILT YET IN THIS COPY" })),
+        _ => {}
+    }
+    let mut eng = sh.engine.lock().unwrap();
+    let st = Value::Object(eng.status(None).into_iter().collect());
+    let Some(cmd) = super::deck::key_command(&doc, &st, &key) else { return (200, json!({ "ok": false, "message": "NOTHING TO DO" })) };
+    let r = eng.exec_logged(&cmd, &input, &by);
+    (200, json!({ "ok": r.ok, "message": r.message }))
+}
+
+fn deck_dial(sh: &Shared, q: &HashMap<String, String>) -> Value {
+    let doc = sh.doc.lock().unwrap().clone();
+    let deck = super::deck::deck_of(&doc, q.get("deck").map(|s| s.as_str()).unwrap_or(""));
+    let i: usize = q.get("dial").and_then(|d| d.trim().parse().ok()).unwrap_or(usize::MAX);
+    let sp = deck.as_ref().and_then(|d| d["dials"].get(i)).and_then(|s| s.as_str()).filter(|s| doc["spaces"].get(*s).is_some()).map(String::from);
+    let (Some(d), Some(sp)) = (deck, sp) else { return json!({ "ok": false, "message": "NO SUCH DIAL" }) };
+    let looks: Vec<String> = doc["looks"].as_object().map(|o| o.iter().filter(|(_, l)| l["space"] == sp.as_str() && l["archived"] != true).map(|(id, _)| id.clone()).collect()).unwrap_or_default();
+    if looks.is_empty() { return json!({ "ok": false, "message": "NO LOOKS" }); }
+    let live = sh.engine.lock().unwrap().status(None).get(&sp).and_then(|s| s["look"].as_str().map(String::from));
+    let key = format!("{}:{i}", d["id"].as_str().unwrap_or(""));
+    let mut pos_map = sh.dial_pos.lock().unwrap();
+    let mut pos = pos_map.get(&key).copied().unwrap_or_else(|| live.as_ref().and_then(|l| looks.iter().position(|x| x == l)).unwrap_or(0)) as i64;
+    if let Some(step) = q.get("step").filter(|s| !s.is_empty()) {
+        let n = looks.len() as i64;
+        pos = (((pos + step.parse::<f64>().unwrap_or(0.0).trunc() as i64) % n) + n) % n;
+    }
+    pos_map.insert(key, pos as usize);
+    let id = looks[pos as usize].clone();
+    let name = doc["looks"][&id]["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(&id).to_string();
+    let text = format!("{name}{}", if live.as_deref() == Some(id.as_str()) { " \u{b7} LIVE" } else { "" });
+    if q.get("push").map_or(false, |p| !p.is_empty()) {
+        let cmd = json!({ "op": "fire", "space": sp, "look": id });
+        let r = sh.engine.lock().unwrap().exec_logged(&cmd, &format!("DECK {} DIAL {}", d["name"].as_str().unwrap_or(""), i + 1), &format!("deck {}", d["id"].as_str().unwrap_or("")));
+        return json!({ "ok": r.ok, "message": r.message, "text": text });
+    }
+    json!({ "ok": true, "text": text, "look": id })
+}
+
+/// Companion's Base URL: `base=`, else the address this request reached the controller on.
+fn companion_base(q: &HashMap<String, String>, ctx: &ReqCtx) -> String {
+    let given = q.get("base").map(|s| s.trim().to_string()).unwrap_or_default();
+    if !given.is_empty() {
+        let l = given.to_lowercase();
+        let g = if l.starts_with("http://") || l.starts_with("https://") { given } else { format!("http://{given}") };
+        return g.trim_end_matches('/').to_string();
+    }
+    let proto = ctx.proto.as_deref().unwrap_or("http").split(',').next().unwrap_or("http").trim().to_string();
+    format!("{proto}://{}", ctx.host.as_deref().unwrap_or("CONTROLLER:8080")).trim_end_matches('/').to_string()
+}
+
+fn deck_companion(sh: &Shared, path: &str, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, Value) {
+    use super::companion_export as ce;
+    let doc = sh.doc.lock().unwrap().clone();
+    let cfg = sh.pair_cfg.lock().unwrap().clone();
+    let base = companion_base(q, ctx);
+    let paired = q.get("pair").map(|s| s.as_str()) != Some("0") && cfg["enabled"] == true && cfg["peer"].as_str().map_or(false, |p| !p.is_empty());
+    let pair = if paired {
+        let peer = q.get("peer").and_then(|p| super::pair::peer_url(p)).unwrap_or_else(|| cfg["peer"].as_str().unwrap_or("").to_string());
+        Some(if cfg["node"] == "B" { (peer, base.clone()) } else { (base.clone(), peer) })
+    } else { None };
+    let opts = ce::Opts { base: base.clone(), key: q.get("key").map(|s| s.as_str()) == Some("1"), build: format!("qlx {VERSION}"), pair, start: 1 };
+    let deck_id = q.get("deck").cloned().unwrap_or_default();
+    let deck = super::deck::deck_of(&doc, &deck_id);
+    let bad = |m: &str| (200, json!({ "ok": false, "message": m }));
+    let dl = |name: String, ctype: Option<&str>, body: String| {
+        let mut d = json!({ "name": name, "body": body });
+        if let Some(c) = ctype { d["type"] = json!(c); }
+        (200, json!({ "download": d }))
+    };
+    if path == "/api/deck/companion-poll" {
+        let name = if opts.pair.is_some() { "qlx-tally-poll-pair.companionconfig" } else { "qlx-tally-poll.companionconfig" };
+        return dl(name.into(), None, ce::pretty(&ce::poll_export(&opts)));
+    }
+    let Some(d) = deck else { return bad("NO SUCH DECK") };
+    let did = d["id"].as_str().unwrap_or("").to_string();
+    match path {
+        "/api/deck/companion" => dl(format!("companion-{did}.md"), Some("text/markdown; charset=utf-8"), ce::sheet(&doc, &did, &d, &base)),
+        "/api/deck/companion-export" => {
+            let n = q.get("page").filter(|p| !p.is_empty()).map_or(Some(0.0), |p| p.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
+            if n.fract() != 0.0 || n < 0.0 || d["pages"].get(n as usize).is_none() { return bad("NO SUCH PAGE"); }
+            let n = n as usize;
+            let name = format!("qlx-{}-p{}-{}.companionconfig", ce::file_slug(&did), n + 1, ce::file_slug(d["pages"][n]["name"].as_str().unwrap_or("")));
+            match ce::page_export(&doc, &did, &d, n, &opts) { Ok(v) => dl(name, None, ce::pretty(&v)), Err(e) => bad(&e) }
+        }
+        _ => {
+            if d["pages"].as_array().map_or(true, |a| a.is_empty()) { return bad("NO PAGES"); }
+            let start = q.get("start").filter(|p| !p.is_empty()).map_or(Some(1.0), |p| p.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
+            if start.fract() != 0.0 || start < 1.0 { return bad("BAD START PAGE"); }
+            let opts = ce::Opts { start: start as usize, ..opts };
+            match ce::deck_export(&doc, &did, &d, &opts) { Ok(v) => dl(format!("qlx-{}-all-pages.companionconfig", ce::file_slug(&did)), None, ce::pretty(&v)), Err(e) => bad(&e) }
+        }
+    }
 }

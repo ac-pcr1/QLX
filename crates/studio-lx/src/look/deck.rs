@@ -1,0 +1,234 @@
+//! Stream Deck keys: what a key does, how it reads, when it is lit, and the flat variables Companion polls.
+//! Port of `src/look/deck.js` (press/dial/companion parts) and the pair/output text helpers.
+
+use serde_json::{json, Map, Value};
+
+pub const HANDOVER_ARM_MS: u64 = 3000;
+
+/// (name, cols, rows, dials)
+pub fn model(m: &str) -> Option<(&'static str, usize, usize, usize)> {
+    Some(match m {
+        "studio" => ("Stream Deck Studio", 16, 2, 2),
+        "xl" => ("Stream Deck XL", 8, 4, 0),
+        "mk2" => ("Stream Deck MK.2", 5, 3, 0),
+        "plus" => ("Stream Deck +", 4, 2, 4),
+        "neo" => ("Stream Deck Neo", 4, 2, 0),
+        "mini" => ("Stream Deck Mini", 3, 2, 0),
+        _ => return None,
+    })
+}
+
+fn sect(d: &str) -> Option<&'static str> {
+    match d { "look" => Some("looks"), "overlay" => Some("overlays"), "fx" => Some("fx"), _ => None }
+}
+fn s<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(|x| x.as_str()).unwrap_or("") }
+
+/// A deck from the show document, as the compiled show has it.
+pub fn deck_of(doc: &Value, id: &str) -> Option<Value> {
+    let d = doc.get("decks")?.get(id)?;
+    if !d.is_object() { return None; }
+    let name = d.get("name").and_then(|v| v.as_str()).filter(|x| !x.is_empty()).unwrap_or(id);
+    let pages: Vec<Value> = d.get("pages").and_then(|v| v.as_array()).map(|a| a.iter().map(|p| json!({
+        "name": p.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+        "keys": p.get("keys").filter(|k| k.is_object()).cloned().unwrap_or(json!({})),
+    })).collect()).unwrap_or_default();
+    Some(json!({ "id": id, "name": name, "model": d.get("model").cloned().unwrap_or(Value::Null), "pages": pages,
+        "dials": d.get("dials").and_then(|v| v.as_array()).cloned().unwrap_or_default() }))
+}
+
+pub fn key_space(doc: &Value, key: &Value) -> Option<String> {
+    let d = s(key, "do");
+    if let Some(sec) = sect(d) {
+        return doc.get(sec)?.get(s(key, "id"))?.get("space")?.as_str().map(String::from);
+    }
+    key.get("space").and_then(|v| v.as_str()).filter(|x| !x.is_empty()).map(String::from)
+}
+
+pub fn key_label(doc: &Value, key: &Value) -> String {
+    if key.is_null() { return String::new(); }
+    if let Some(l) = key.get("label").filter(|l| l.as_str().map_or(!l.is_null() && **l != json!(0) && **l != json!(false), |t| !t.is_empty())) {
+        return l.as_str().map(String::from).unwrap_or_else(|| l.to_string());
+    }
+    let d = s(key, "do");
+    if let Some(sec) = sect(d) {
+        let id = s(key, "id");
+        return doc.get(sec).and_then(|x| x.get(id)).and_then(|o| o.get("name")).and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(id).to_string();
+    }
+    match d {
+        "page" => return format!("PAGE {}", key.get("page").and_then(|p| p.as_i64()).map_or("NaN".to_string(), |p| (p + 1).to_string())),
+        "line" => return s(key, "line").to_string(),
+        "handover" => return "HAND OVER".into(),
+        "pair" => return "PAIR".into(),
+        _ => {}
+    }
+    let sp = s(key, "space");
+    let sp = doc.get("spaces").and_then(|x| x.get(sp)).and_then(|x| x.get("name")).and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(sp);
+    match d {
+        "fxstop" => "STOP ALL FX".into(),
+        "release" => format!("{sp} OFF"),
+        "onair" => "ON AIR".into(),
+        "blackout" => "BLACKOUT".into(),
+        "safe" => "SAFE".into(),
+        _ => String::new(),
+    }
+}
+
+pub fn key_live(doc: &Value, status: &Value, key: &Value) -> bool {
+    let Some(sp) = key_space(doc, key) else { return false };
+    let Some(st) = status.get(&sp) else { return false };
+    let has = |list: &str, f: &str| st.get(list).and_then(|l| l.as_array()).map_or(false, |l| l.iter().any(|o| o.get(f) == key.get("id")));
+    match s(key, "do") {
+        "look" => st.get("look") == key.get("id") && !st["look"].is_null(),
+        "overlay" => has("overlays", "overlay"),
+        "fx" => has("fx", "fx"),
+        "fxstop" => st.get("fx").and_then(|l| l.as_array()).map_or(false, |l| !l.is_empty()),
+        "onair" => st["onAir"] == true,
+        "blackout" => st["blackout"] == true,
+        "safe" => st["safe"] == true,
+        _ => false,
+    }
+}
+
+pub fn enc(v: &str) -> String {
+    let mut o = String::new();
+    for b in v.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { o.push(b as char) } else { o.push_str(&format!("%{b:02X}")) }
+    }
+    o
+}
+
+const QUERY_DOS: [&str; 8] = ["look", "overlay", "fx", "fxstop", "release", "onair", "blackout", "safe"];
+
+pub fn key_query(key: &Value) -> String {
+    let d = s(key, "do");
+    if !QUERY_DOS.contains(&d) { return String::new(); }
+    if sect(d).is_some() { format!("do={}&id={}", enc(d), enc(s(key, "id"))) } else { format!("do={}&kspace={}", enc(d), enc(s(key, "space"))) }
+}
+
+/// Ok(Some(key)) for a key the URL describes, Ok(None) when it carries no action, Err(message) when it names nothing here.
+pub fn key_from_query(doc: &Value, q: &std::collections::HashMap<String, String>) -> Result<Option<Value>, String> {
+    let Some(what) = q.get("do").filter(|w| !w.is_empty()) else { return Ok(None) };
+    if !QUERY_DOS.contains(&what.as_str()) { return Err(format!("UNKNOWN KEY ACTION {}", what.to_uppercase().chars().take(20).collect::<String>())); }
+    if let Some(sec) = sect(what) {
+        let id = q.get("id").cloned().unwrap_or_default();
+        return if doc.get(sec).and_then(|x| x.get(&id)).is_some() { Ok(Some(json!({ "do": what, "id": id }))) }
+            else { Err(format!("NO {} {} ON THIS SERVER", what.to_uppercase(), id.to_uppercase().chars().take(40).collect::<String>())) };
+    }
+    let space = q.get("kspace").cloned().unwrap_or_default();
+    if doc.get("spaces").and_then(|x| x.get(&space)).is_some() { Ok(Some(json!({ "do": what, "space": space }))) }
+    else { Err(format!("NO SPACE {} ON THIS SERVER", space.to_uppercase().chars().take(40).collect::<String>())) }
+}
+
+pub fn key_command(doc: &Value, status: &Value, key: &Value) -> Option<Value> {
+    let sp = key_space(doc, key).unwrap_or_default();
+    let st = status.get(&sp).cloned().unwrap_or(json!({}));
+    let live = key_live(doc, status, key);
+    let id = key.get("id").cloned().unwrap_or(Value::Null);
+    Some(match s(key, "do") {
+        "look" => json!({ "op": "fire", "space": sp, "look": id }),
+        "overlay" => json!({ "op": "overlay", "space": sp, "overlay": id, "on": !live }),
+        "fx" => json!({ "op": "fx", "space": sp, "fx": id, "on": !live }),
+        "fxstop" => json!({ "op": "fx", "space": sp, "fx": "all", "on": false }),
+        "release" => json!({ "op": "release", "space": sp }),
+        "onair" => json!({ "op": "onair", "space": sp, "on": st["onAir"] != true }),
+        "blackout" => json!({ "op": "blackout", "space": sp, "on": st["blackout"] != true }),
+        "safe" => json!({ "op": "panic", "space": sp, "on": st["safe"] != true }),
+        _ => return None,
+    })
+}
+
+/// 'A LEAD · B OK', 'B FOLLOW · A DOWN', 'NO PAIR'.
+pub fn pair_text(st: &Value) -> String {
+    if st["paired"] != true { return "NO PAIR".into(); }
+    let role = match st["role"].as_str() { Some("leader") => "LEAD", Some("follower") => "FOLLOW", Some("syncing") => "SYNC", _ => "\u{2014}" };
+    let other = st["peer"]["node"].as_str().map(String::from).unwrap_or_else(|| if st["node"] == "A" { "B".into() } else { "A".into() });
+    format!("{} {role} \u{b7} {other} {}", st["node"].as_str().unwrap_or(""), if st["peer"]["ok"] == true { "OK" } else { "DOWN" })
+}
+
+pub fn companion_pair_vars(st: &Value, n: u64, armed: bool) -> Map<String, Value> {
+    let paired = st["paired"] == true;
+    let mut v = Map::new();
+    v.insert("pair_n".into(), json!(n));
+    v.insert("pair_on".into(), json!(paired as i32));
+    v.insert("pair_node".into(), json!(st["node"].as_str().unwrap_or("")));
+    v.insert("pair_role".into(), if paired { json!(st["role"].as_str().unwrap_or("")) } else { json!("single") });
+    v.insert("pair_lead".into(), json!((!paired || st["role"] == "leader") as i32));
+    v.insert("pair_leader".into(), if paired { json!(st["leader"].as_str().unwrap_or("")) } else { json!(st["node"].as_str().unwrap_or("")) });
+    v.insert("pair_peer_ok".into(), json!((paired && st["peer"]["ok"] == true) as i32));
+    v.insert("pair_term".into(), if paired { st.get("term").filter(|t| !t.is_null()).cloned().unwrap_or(json!(0)) } else { json!(0) });
+    v.insert("pair_armed".into(), json!(armed as i32));
+    v.insert("pair_text".into(), json!(pair_text(st)));
+    v
+}
+
+/// One line: 'LIVE · A PRIMARY · B SECONDARY · sACN 150 · U 1-4'.
+pub fn output_text(st: &Value) -> String {
+    let who = if st["paired"] == true {
+        let a = if st["primary"].is_object() { format!("{} PRIMARY", st["primary"]["node"].as_str().unwrap_or("")) } else { "NO PRIMARY".into() };
+        let b = if st["secondary"].is_object() {
+            let x = &st["secondary"];
+            format!("{} {}", x["node"].as_str().unwrap_or(""), if x["self"] == true || x["ok"] == true { "SECONDARY" } else { "DOWN" })
+        } else { String::new() };
+        format!("{a} \u{b7} {b}")
+    } else {
+        match st["backup"].as_object() { Some(b) => format!("SINGLE \u{b7} {} BACKUP {}", b["name"].as_str().unwrap_or(""), jsn(&b["priority"])), None => "SINGLE".into() }
+    };
+    let state = st["state"].as_str().unwrap_or("");
+    let reason = st["reason"].as_str().unwrap_or("");
+    let mut parts = vec![format!("{}{}", st["label"].as_str().unwrap_or(""), if !reason.is_empty() && state != "live" { format!(" ({reason})") } else { String::new() }), who];
+    if !st["priority"].is_null() { parts.push(format!("sACN {}", jsn(&st["priority"]))); }
+    parts.push(format!("U {}", jsn(&st["universes"])));
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+}
+fn jsn(v: &Value) -> String { v.as_str().map(String::from).unwrap_or_else(|| v.to_string()) }
+
+/// `GET /api/companion`: flat variables, one per thing a button wants to light up.
+pub fn companion_vars(doc: &Value, st: &Value) -> Map<String, Value> {
+    let mut v = Map::new();
+    let list = |s: &Value, k: &str, f: &str| s.get(k).and_then(|l| l.as_array()).map(|l| l.iter().filter_map(|o| o.get(f).and_then(|x| x.as_str())).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    let n = |s: &Value, k: &str| s.get(k).and_then(|x| x.as_array()).map_or(0, |a| a.len());
+    let spaces: Vec<String> = doc.get("spaces").and_then(|x| x.as_object()).map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    for id in &spaces {
+        let Some(sp) = st.get(id) else { continue };
+        let look = sp["look"].as_str().unwrap_or("");
+        v.insert(format!("{id}_look"), json!(look));
+        v.insert(format!("{id}_look_name"), json!(if look.is_empty() { "HOME".to_string() } else { doc["looks"][look]["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(look).to_string() }));
+        v.insert(format!("{id}_onair"), json!((sp["onAir"] == true) as i32));
+        v.insert(format!("{id}_safe"), json!((sp["safe"] == true) as i32));
+        v.insert(format!("{id}_blackout"), json!((sp["blackout"] == true) as i32));
+        v.insert(format!("{id}_gm"), sp["gm"].clone());
+        v.insert(format!("{id}_programmer"), sp["programmer"].clone());
+        v.insert(format!("{id}_manual"), sp["manual"].clone());
+        v.insert(format!("{id}_overlays"), json!(list(sp, "overlays", "overlay")));
+        v.insert(format!("{id}_fx"), json!(list(sp, "fx", "fx")));
+        v.insert(format!("{id}_fx_running"), json!((n(sp, "fx") > 0) as i32));
+        v.insert(format!("{id}_bus"), json!(list(sp, "bus", "recipe")));
+        v.insert(format!("{id}_fxgm"), if sp["fxgm"].is_null() { json!(100) } else { sp["fxgm"].clone() });
+    }
+    let on = |sp: &str, k: &str, f: &str, id: &str| st.get(sp).and_then(|x| x.get(k)).and_then(|l| l.as_array()).map_or(false, |l| l.iter().any(|o| o[f] == id));
+    if let Some(o) = doc.get("looks").and_then(|x| x.as_object()) {
+        for (id, l) in o { v.insert(format!("look_{id}"), json!((st.get(s(l, "space")).map_or(false, |x| x["look"] == id.as_str())) as i32)); }
+    }
+    if let Some(o) = doc.get("overlays").and_then(|x| x.as_object()) { for (id, l) in o { v.insert(format!("overlay_{id}"), json!(on(s(l, "space"), "overlays", "overlay", id) as i32)); } }
+    if let Some(o) = doc.get("fx").and_then(|x| x.as_object()) { for (id, l) in o { v.insert(format!("fx_{id}"), json!(on(s(l, "space"), "fx", "fx", id) as i32)); } }
+    if let Some(o) = doc.get("effectsBus").and_then(|x| x.get("recipes")).and_then(|x| x.as_object()) {
+        for (id, l) in o { v.insert(format!("bus_{id}"), json!(on(s(l, "space"), "bus", "recipe", id) as i32)); }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn keys() {
+        let doc = json!({ "spaces": { "main": { "name": "Main" } }, "looks": { "main.am": { "name": "AM", "space": "main" } } });
+        let st = json!({ "main": { "look": "main.am", "onAir": false, "fx": [], "overlays": [] } });
+        let k = json!({ "do": "look", "id": "main.am" });
+        assert!(key_live(&doc, &st, &k));
+        assert_eq!(key_label(&doc, &k), "AM");
+        assert_eq!(key_query(&k), "do=look&id=main.am");
+        assert_eq!(key_command(&doc, &st, &json!({ "do": "onair", "space": "main" })).unwrap()["on"], true);
+        assert_eq!(pair_text(&json!({ "paired": false })), "NO PAIR");
+    }
+}

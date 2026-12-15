@@ -286,7 +286,7 @@ fn setup_pin_and_tablet_defaults() {
     // the first unlock sets the PIN
     assert_eq!(s.request("POST", "/api/setup/unlock", Some(json!({ "pin": "1" }))).1["needPin"], true);
     let key = s.unlock_setup("2468").expect("key");
-    let ctx = super::server::ReqCtx { setup: Some(key.clone()), pair_key: None, addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key.clone()), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
     assert_eq!(s.request_as("GET", "/api/setup/whoami", None, ctx.clone()).1, json!({ "setup": true, "pinSet": true }));
     let (code, body) = s.request_as("POST", "/api/settings", Some(json!({ "set": { "chipPrefix": 60 } })), ctx.clone());
     assert_eq!(code, 200);
@@ -312,7 +312,7 @@ fn save_as_history_restore_open_and_export() {
     let show = sample_copy();
     let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
     let key = s.unlock_setup("2468").unwrap();
-    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
     // an edit counts as pending, then SAVE AS clears it and names the show
     let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "place", "positions": { "key-l": { "x": 10, "y": 20 } } } })));
     assert_eq!(r["ok"], true, "{r}");
@@ -424,7 +424,7 @@ fn two_copies_pair_forward_hand_over_and_fail_over() {
 
     // hand over on purpose
     let key_a = a.unlock_setup("1234").unwrap();
-    let ctx = ReqCtx { setup: Some(key_a), pair_key: None, addr: String::new(), local: true };
+    let ctx = ReqCtx { setup: Some(key_a), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
     let (_, h) = a.request_as("POST", "/api/pair/handover", Some(json!({})), ctx);
     assert_eq!(h["ok"], true, "{h}");
     wait_for("B leads", || role(&b) == "leader" && role(&a) == "follower");
@@ -434,4 +434,40 @@ fn two_copies_pair_forward_hand_over_and_fail_over() {
     wait_for("A takes over", || role(&a) == "leader");
     assert_eq!(look(&a), json!("day"));
     a.close();
+}
+
+#[test]
+fn stream_deck_press_dial_companion_and_export() {
+    let show = sample_copy();
+    let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&show).unwrap()).unwrap();
+    let sp = doc["spaces"].as_object().unwrap().keys().next().unwrap().clone();
+    let look = doc["looks"].as_object().unwrap().iter().find(|(_, l)| l["space"] == sp.as_str()).unwrap().0.clone();
+    doc["decks"] = json!({ "d": { "name": "Deck", "model": "studio", "dials": [sp],
+        "pages": [{ "name": "One", "keys": { "0": { "do": "look", "id": look }, "1": { "do": "onair", "space": sp }, "2": { "do": "page", "page": 0 } } }] } });
+    std::fs::write(&show, doc.to_string()).unwrap();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+
+    let (st, r) = s.request("GET", "/api/deck/press?deck=d&page=0&key=0", None);
+    assert_eq!((st, r["ok"].clone()), (200, json!(true)), "{r}");
+    let (_, c) = s.request("GET", "/api/companion", None);
+    assert_eq!(c[format!("look_{look}")], 1);
+    assert_eq!(c[format!("{sp}_look")], look.as_str());
+    let (_, r) = s.request("GET", "/api/deck/press?deck=d&page=0&key=2", None);
+    assert_eq!(r["message"], "PAGE 1");
+    let (st, r) = s.request("GET", "/api/deck/press?deck=nope&page=0&key=0", None);
+    assert_eq!((st, r["message"].as_str().unwrap()), (404, "NO DECK NOPE ON THIS SERVER"));
+    let (st, _) = s.request("GET", "/api/deck/press?deck=d&page=0&key=9&do=look&id=zz", None);
+    assert_eq!(st, 404);
+    let (_, r) = s.request("GET", "/api/deck/dial?deck=d&dial=0&step=1", None);
+    assert_eq!(r["ok"], true);
+    assert!(r["text"].is_string());
+    let (_, r) = s.request("GET", "/api/deck/dial?deck=d&dial=7", None);
+    assert_eq!(r["message"], "NO SUCH DIAL");
+    // export files are downloads
+    let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=0", None);
+    let f: serde_json::Value = serde_json::from_str(r["download"]["body"].as_str().unwrap()).unwrap();
+    assert_eq!(f["version"], 12);
+    assert_eq!(f["page"]["controls"]["0"]["1"]["type"], "button");
+    let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=5", None);
+    assert_eq!(r["message"], "NO SUCH PAGE");
 }
