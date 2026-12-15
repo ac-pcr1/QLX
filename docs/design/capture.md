@@ -39,9 +39,20 @@ Migrating to the full app later means converting raw cues to looks through the p
 
 ## Future source: live Eos console over OSC (not built)
 ETCLabs EosSyncLib (github.com/ETCLabs/EosSyncLib, unofficial, MIT) reads show data live from a running Eos console
-over OSC. A small Rust Eos client on Q-LX's existing OSC codec (`look/osc.rs`) could read the console's patch, groups
-and cue boundaries. Uses:
-- Map recorded raw levels to fixtures (the gap noted above).
-- Use cue boundaries to place STEP cues instead of a key press.
-- A live import-from-console option for the Eos importer.
-Later phase. Idea from AC, Dec 15.
+over OSC. A small Rust Eos client on Q-LX's existing OSC codec (`look/osc.rs`) could do the same. Idea from AC, Dec 15.
+Reference: ETC "Eos Integration via OSC" (Eos 2.6.0), condensed in the project file eos-osc/eos-osc-sync-notes.md.
+
+What the console gives over OSC (TCP 3032, 4-byte size before each packet; String RX/TX on in Show Control Setup):
+- Patch (channel, address, intensity address, label, model, gel), groups, subs, palettes, presets, macros, fx.
+- Cue lists and cues: labels, up/down/focus/color/beam times and delays, follow/hang/link, parts, notes.
+- Events when a cue fires (`/eos/out/event/cue/<list>/<cue>/fire`) and change notifications (`/eos/subscribe 1`).
+- UIDs that stay the same across saves, so a re-sync can match items.
+
+What it does not give: the channel levels a cue holds. So recorded levels still come from sACN while the cue plays;
+the console supplies the structure around them.
+
+Uses, in order of value:
+1. Map recorded raw levels to fixtures through the console's patch (the gap noted above).
+2. Cue-triggered STEP: the cue fire event adds the cue (with its Eos number and label) instead of a key press, and
+   the cue's timing fills the cue's fade.
+3. Live import-from-console option for the Eos importer (patch, groups, palettes, cue lists with labels).
