@@ -6,30 +6,37 @@ cloud; the first run is yours. No Node + Rust mixed pair test (dropped, AC Dec 1
 Machines: STUDIO = studio test PC (3x5 Stream Deck, Companion). A = failover server .140. B = its backup (172.24.121.x).
 Rollback target: `ac-pcr1/qlx-dev` main (Node look server), untouched until step 9.
 
-## 0. Gaps found in the code
+## 0. What is built in Rust (main f330115, Dec 15)
 
-AC Dec 15: these are late-stage items and do not block cutover. They are mapped here, and the build can go to labs with them open. Close each in the Rust server after cutover; each row says what to use meanwhile. (Dec 15, main d350963)
+Built on qlx main, checked against Node in code and tests only. Every real-hardware or real-service check is `[?]`.
 
-Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rust:
-
-| Missing | Effect | Block cutover? |
+| Area | State | Check on the real thing |
 | --- | --- | --- |
-| `/api/locations*` (folder, S3, Google Drive) | no OPEN/SAVE to a location. The hosted `QLX_STORE` mirror is CLOSED Dec 15 (below) | Routes thread owns the rest |
-| ~~`QLX_STORE` S3 store~~ | CLOSED Dec 15: `look/store.rs`. Same variables (`QLX_STORE`, `STUDIOSHARE_STORE_<NAME>_*`, `QLX_STORE_BUCKET/_PREFIX/_REGION/_ENDPOINT/_PATH_STYLE/_LABEL`), same keys (`<prefix>/<data folder name>/<file>`), same credential chain, so a bucket written by Node is read by Rust. The data folder is the show's folder. Docker seeds the sample with `--seed` after the restore. | Check against a real bucket [?] |
-| `/api/import/*` (Eos ASCII, MA XML, zip) | no importers | No, if shows are already built |
-| `/api/native/*` (profile, patch review/apply) | PATCH profile inspect and apply | Check PATCH page by hand |
-| `/api/sacn`, `/api/sacn/watch` | no sACN monitor (RIG warnings, PAIR banner RIG) | Pair test needs sACNView instead |
-| `/api/viewer*` (map, room) | viewer pack/room editing | No |
-| ~~HTTPS, `/qlx-ca.crt`~~ | CLOSED Dec 15: local CA + engine cert (same `tls` folder format as Node, so a copied folder keeps the tablets' trust), rustls on 8443, `/qlx-ca.crt`, about/PATHS rows. `/qlx-src/` is not needed: the panel loads `/lib/`. | Check on a tablet [?] |
-| ~~`/sw.js`~~ | CLOSED Dec 15: served from the root with `Service-Worker-Allowed: /` | Check on a tablet [?] |
-| ~~TSL out~~ | CLOSED Dec 15: TSL 3.1 and 5.0, UDP and TCP, `spaces.<id>.tsl` checked at load, health `tsl.destinations`, `--no-tsl` | Check a multiviewer [?] |
-| `Dockerfile` ships no `qlx-profile`/`qlx-patch` | n/a (now in-process crate) | No |
+| Pair, handover, TEST/SIMULATE FAILOVER, peer routes | built | `[?]` two real machines (section 4) |
+| sACN/Art-Net, per-NIC mode, priority, KILL/RELEASE | built | `[?]` sACNView (section 3) |
+| sACN monitor (`/api/sacn`, RIG warnings) | built | `[?]` |
+| RossTalk, closures, OSC, TSL 3.1/5.0 out (`--no-tsl` to disable) | built | `[?]` switcher, GPI, a multiviewer |
+| HTTPS (rustls, 8443), local CA, `/qlx-ca.crt`, `/sw.js` | built; same `tls` folder format as Node, so a copied folder keeps tablet trust | `[?]` a tablet installs the app and opens `https://` |
+| `QLX_STORE` S3 store (`look/store.rs`, same variables and keys as Node) | built | `[?]` a real bucket written by Node |
+| Locations: folder, S3, sync folder, autosave | built | `[?]` |
+| Importers: station, Eos ASCII/CSV, MA2/3 XML, GDTF, MVR, CSV, OFL | built (MA macros, effects, layouts, executors, timecode and binary `.show` not imported) | `[?]` a real Eos/MA file |
+| Native patch/profile (in process) | built | `[?]` PATCH page by hand |
+| Viewer (map, pack files), room builder and plan editor | built; pack files byte-identical to Node | `[?]` |
+| Kiosks, talent, demos/wizard, state/log/diagnostics export, Companion/deck export, Setup PIN | built | `[?]` |
 
-Present in Rust: pair/handover/failtest/simulate, peer routes, outputs (per-NIC mode), kiosks, state/log, command bar,
-Companion/deck export, settings, setup PIN (`access.json`), demos.
+Deferred (not blockers, AC Dec 15; keep qlx-dev for anything that needs one):
 
-- [ ] 0.1 Re-run the route diff on the day (`grep` each server's `"GET /api/..."` arms); every row above is still listed (deferred, not blocking).
-- [ ] 0.2 CI on qlx main is green (`ci.yml`: rust, versions, windows, windows-installer). [V] last seen green on 1342cc6; recheck.
+| Item | Meanwhile |
+| --- | --- |
+| Cloud sign-in on real services (Google Drive, OneDrive, Dropbox): tested only against mock servers; needs client ids (`QLX_GDRIVE_CLIENT_ID/SECRET`, Microsoft app id, Dropbox app key) | use folder or S3 locations, or Node |
+| Room editor magic-sheet underlay (Eos `$Patch` only is read) | use Node room editor |
+| Eos map-file-only importer extras | use Node |
+| Node undo-stack setup subtleties, numeric fixture-id ordering (Rust keeps document order) | check PATCH order after load |
+| Frontend tests under `web/test` | none yet |
+| LABS section of the app | not part of this checklist |
+
+- [ ] 0.1 Re-run the route diff on the day (`grep` each server's `"GET /api/..."` arms); anything Node has that Rust lacks is listed above or added.
+- [ ] 0.2 CI on qlx main is green (`ci.yml`: rust, versions, windows, windows-installer). [V] last seen green on 1342cc6; recheck. Latest main is f330115 and CI there is unchecked.
 - [ ] 0.3 `cargo test` locally: `two_copies_pair_forward_hand_over_and_fail_over` is flaky in CI; rerun once, note result. [?]
 - [ ] 0.4 Version: Rust says `0.6.0` on `/api/about`; qlx-dev is 0.6.0. Same panel Base URL contract.
 
@@ -73,6 +80,7 @@ Run sACNView on the lighting VLAN.
 - [ ] 3.3 `--iface` set to the lighting NIC IP on every copy with two NICs.
 - [ ] 3.4 No sACN on the control-room VLAN: capture UDP 5568 on the control-room NIC with the copy running; expect nothing. Set that NIC OFF if not.
 - [ ] 3.5 Look-for-look compare against Node on the same show and frozen levels: sACNView DMX values equal for 3 looks (one with FX, one with a sub). Golden frames were not yet recorded: record them from Node first. [?]
+- [ ] 3.5a sACN monitor (`/api/sacn`) sees the other copy's stream; RIG warning appears when a stream is added at equal priority. [?]
 - [ ] 3.6 Nodes set to hold last look on loss of data.
 
 ## 4. Rust A/B pair (A and B; no Node in the pair)
@@ -115,8 +123,8 @@ Current: `qlx.launch.wds.io` rebuilds from GitLab main of qlx-dev (Node `Dockerf
 - [ ] 6.1 `docker build -t qlx . && docker run --rm -p 8080:8080 -v qlx-data:/data qlx`; `/api/health` ok, healthcheck green.
 - [ ] 6.2 Copy the real show folder into the volume (2.1). Container user is uid 1000: `chown -R 1000 /data`.
 - [ ] 6.3 `LX_STATION` and `stations/` are gone: remove `LX_STATION` from the host's env; add `LX_SHOW` only if not `/data/show.qlx.json`.
-- [ ] 6.4 `QLX_SETUP_PIN` env: Rust reads `--setup-pin`; pass via `LX_ARGS=--setup-pin=...` or keep `access.json` in the volume. Confirm the env var is honoured. [?]
-- [ ] 6.5 `QLX_STORE` (S3) is not ported: the hosted deploy keeps `/data` only; redeploys lose data unless the volume persists. Deferred (section 0).
+- [ ] 6.4 Setup PIN: `QLX_SETUP_PIN` is not read by the Rust code (grep found nothing). Pass `LX_ARGS=--setup-pin=...` or keep `access.json` in the volume; update the host's env accordingly. [V]
+- [ ] 6.5 `QLX_STORE` and `STUDIOSHARE_STORE_<NAME>_*` carry over unchanged: set the same variables on the host. The container restores `/data` from the bucket before start and seeds the sample (`--seed`) only if empty. Check a redeploy keeps edits against the real bucket. [?]
 - [ ] 6.6 Host networking for sACN/RossTalk/OSC as in `docker-compose.yml` (qlx-dev); copy it into qlx if the deploy uses compose. The qlx repo has none yet.
 - [ ] 6.7 GitLab: import `ac-pcr1/qlx` as a new project (gitlab.disney.com, from the PC; the cloud cannot reach it). Do NOT flip the deploy's source URL until 7.x passes. Then change the source to the new project's main.
 - [ ] 6.8 Deploy rebuild succeeds, panel loads at `qlx.launch.wds.io`, data intact. [?]
@@ -137,10 +145,11 @@ git pull origin main && git push gitlab main
 
 ## 8. Go / no-go
 
-Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass and one full rehearsal show ran on the Rust pair. The section 0 gaps (TSL, HTTPS, S3 store, locations, importers, sACN monitor, viewer) are deferred, not blockers; keep Node (qlx-dev) running for anything that needs one until it is ported.
+Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass and one full rehearsal show ran on the Rust pair. Section 0 is built, with every `[?]` row run at least once on real hardware or services. The deferred items in section 0 are not blockers.
 
 - [ ] 8.1 Rehearsal: a full rundown on the Rust pair with RossTalk from the switcher, no operator edits.
-- [ ] 8.2 Decision recorded: date, who. Gaps deferred per section 0.
+- [ ] 8.1a Each `[?]` row in section 0 ticked or consciously skipped (write which).
+- [ ] 8.2 Decision recorded: date, who. Deferred items per section 0.
 
 ## 9. Cutover order (on the day, off air)
 
@@ -153,7 +162,7 @@ Go only if all of: 1.x, 2.x, 3.1 to 3.4, 4.1 to 4.7, 5.x pass and one full rehea
 
 ## 10. Rollback to qlx-dev
 
-Trigger: any failed 4.x item on air, levels differ from Node, or a missing feature (HTTPS, TSL, importers) is needed.
+Trigger: any failed 4.x item on air, levels differ from Node, or a deferred item from section 0 is needed on air.
 
 - [ ] 10.1 Stop Rust on both copies (`Stop-Service QLX` sends stream-terminated, nodes switch at once).
 - [ ] 10.2 Start Node A, then Node B from the snapshot of 9.1 (or the Rust data folder: show file is the same format; `access.json` and `pair.json` carry back). Pair as in `docs/PAIR.md` section 1 (Node uses its own `pair.json`, set again).
