@@ -274,6 +274,77 @@
       h('p', { class: 'dim m' }, 'EVERY TARGET, sACN AND ART-NET. KEPT OVER A RESTART UNTIL RELEASE. PAIRED: BOTH COPIES; NEITHER TAKES OVER.'));
   }
 
+  // ---------- RDM (USB PRO rows; Setup PIN; docs/design/rdm.md) ----------
+  // The session lives in the server: it lends the line from the output sender, so a refresh never leaves it paused.
+  let rdm = null, rdmTimer = null, rdmBusy = '';
+  async function rdmLoad() { rdm = await Q.call('GET', '/api/rdm'); }
+  async function rdmCall(path, body, quiet) {
+    if (rdmBusy) return null;
+    rdmBusy = path; rdmDraw();
+    const r = await Q.call('POST', '/api/rdm/' + path, body || {});
+    rdmBusy = '';
+    if (!r.ok || !quiet) Q.toast(r.message || (r.ok ? 'OK' : 'REFUSED'), !r.ok);
+    await rdmLoad(); rdmDraw();
+    clearInterval(rdmTimer);
+    rdmTimer = rdm?.open ? setInterval(async () => { if (!rdmBusy && rootEl) { await rdmLoad(); rdmDraw(); } else if (!rootEl) clearInterval(rdmTimer); }, 5000) : null;
+    return r;
+  }
+  async function rdmOpen(t) {
+    if (!await Q.confirm(`RDM ON ${t.name} (${t.port}). THIS LINE IS MINE AND ITS NODE OUTPUT IS OFF. SHOW OUTPUT ON THIS LINE PAUSES (ZERO) UNTIL CLOSE.`, 'OPEN')) return;
+    await rdmCall('open', { target: t.id, mine: true });
+  }
+  async function rdmAddress(d) {
+    const v = await Q.prompt(`START ADDRESS FOR ${d.uid} ${U(d.label || d.model)} (NOW ${d.address}), 1-512`, String(d.address));
+    if (v == null || v === '' || Number(v) === d.address) return;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 512) return Q.toast('ADDRESS: 1-512', true);
+    const clash = (rdm.devices || []).filter(x => x.uid !== d.uid && n < x.address + x.footprint && x.address < n + d.footprint).map(x => x.label || x.uid);
+    if (!await Q.confirm(`${d.uid}: ADDRESS ${d.address} → ${n}.${clash.length ? ' OVERLAPS ' + clash.map(U).join(', ') + '.' : ''} THIS CHANGES THE FIXTURE.`, 'SET', true)) return;
+    await rdmCall('set', { uid: d.uid, address: n });
+  }
+  async function rdmMode(d) {
+    const v = await Q.prompt(`MODE NUMBER FOR ${d.uid} (NOW ${d.personality} OF ${d.personalities})`, String(d.personality));
+    if (v == null || v === '' || Number(v) === d.personality) return;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > d.personalities) return Q.toast(`MODE: 1-${d.personalities}`, true);
+    if (!await Q.confirm(`${d.uid}: MODE ${d.personality} → ${n}. THE FOOTPRINT CHANGES.`, 'SET', true)) return;
+    await rdmCall('set', { uid: d.uid, personality: n });
+  }
+  const rdmBox = h('div', {});
+  function rdmDraw() {
+    if (!rdm) return;
+    if (rdm.setup === false) { rdmBox.replaceChildren(h('p', { class: 'dim m' }, 'RDM: SETUP PIN')); return; }
+    const usb = (info?.targets || []).filter(t => t.protocol === 'usbpro');
+    if (!rdm.open && !usb.length) { rdmBox.replaceChildren(); return; }
+    if (!rdm.open) {
+      rdmBox.replaceChildren(h('div', { style: { marginTop: '14px' } },
+        h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('span', { class: 'hd' }, 'RDM'),
+          usb.map(t => h('button', { disabled: !!rdmBusy || rdm.onAir || rdm.follower || t.state === 'unbound', title: rdm.onAir ? 'ON AIR' : rdm.follower ? 'FOLLOWER' : '', onclick: () => rdmOpen(t) }, `OPEN ${t.name}`)),
+          rdm.onAir ? h('span', { class: 'warn m' }, 'ON AIR') : null, rdm.follower ? h('span', { class: 'warn m' }, 'FOLLOWER COPY') : null),
+        h('p', { class: 'dim m' }, 'USB PRO ONLY (NEVER sACN, NEVER USB OPEN). OPENING PAUSES THE SHOW ON THAT LINE. SETUP ONLY, OFF AIR.')));
+      return;
+    }
+    const devs = rdm.devices || [];
+    rdmBox.replaceChildren(h('div', { style: { marginTop: '14px' } },
+      h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('span', { class: 'hd' }, `RDM · ${U(rdm.name || '')} · ${rdm.port || ''}`),
+        h('span', { class: 'warn m' }, 'SHOW OUTPUT ON THIS LINE: PAUSED'),
+        rdm.busy ? h('span', { class: 'dim m' }, 'WORKING…') : null,
+        h('span', { style: { flex: 1 } }),
+        h('span', { class: 'dim m' }, `IDLE CLOSE IN ${Math.ceil((rdm.idleLeft || 0) / 60)} MIN`),
+        h('button', { class: 'on', disabled: !!rdmBusy, onclick: () => rdmCall('discover', {}) }, rdmBusy === 'discover' ? 'DISCOVERING…' : 'DISCOVER'),
+        h('button', { class: 'danger', disabled: !!rdmBusy, onclick: () => rdmCall('close', {}) }, 'CLOSE')),
+      h('table', { class: 't' },
+        h('tr', {}, ['UID', 'MANUFACTURER', 'MODEL', 'LABEL', 'MODE', 'ADDR', 'ID', ''].map(x => h('th', {}, x))),
+        devs.length ? devs.map(d => h('tr', {},
+          h('td', { class: 'm' }, d.uid), h('td', { class: 'm' }, U(d.manufacturer)), h('td', { class: 'm' }, U(d.model)), h('td', { class: 'm' }, U(d.label)),
+          h('td', {}, h('button', { class: 'm', disabled: !!rdmBusy || !!d.error, onclick: () => rdmMode(d) }, U(d.mode || '—'))),
+          h('td', {}, h('button', { class: 'm', disabled: !!rdmBusy || !!d.error, onclick: () => rdmAddress(d) }, d.error ? '—' : String(d.address))),
+          h('td', {}, h('button', { class: d.identify ? 'sel' : '', disabled: !!rdmBusy, onclick: () => rdmCall('identify', { uid: d.uid, on: !d.identify }, true) }, 'IDENTIFY')),
+          h('td', { class: 'warn m', title: d.error || '' }, d.error ? U(d.error) : ''))) : h('tr', {}, h('td', { class: 'dim m', colspan: 8 }, 'NO FIXTURES · DISCOVER'))),
+      h('p', { class: 'dim m' }, 'AN ADDRESS OR MODE CHANGE IS WRITTEN TO THE FIXTURE AND READ BACK. IT DOES NOT CHANGE THE PATCH.')));
+  }
+
   // ---------- adapters ----------
   function adapters() {
     const list = info.adapters || [];
@@ -344,11 +415,13 @@
       table(),
       actions(),
       livePanel(),
+      rdmBox,
       priority(),
       adapters(),
       killBlock(),
       h('p', { class: 'dim m' }, `THIS MACHINE ONLY · ${info.file || 'outputs.json'} · NOT IN THE SHOW, NOT SENT TO THE PAIR PEER`)));
     if (liveId) pollLive();
+    rdmLoad().then(rdmDraw);
   }
   // Counters and states only: the table is rebuilt when something structural changed, never while REMAP is open.
   async function poll() {
@@ -375,7 +448,7 @@
       await load(); draw();
       clearInterval(timer); timer = setInterval(poll, POLL_MS);
     },
-    leave() { rootEl = null; liveEl = null; liveId = null; remapId = null; clearInterval(timer); clearInterval(liveTimer); timer = liveTimer = null; },
+    leave() { if (rdm?.open) Q.call('POST', '/api/rdm/close', {}); rdm = null; clearInterval(rdmTimer); rdmTimer = null; rootEl = null; liveEl = null; liveId = null; remapId = null; clearInterval(timer); clearInterval(liveTimer); timer = liveTimer = null; },
     render() {},
   });
 })();

@@ -1,6 +1,6 @@
 # RDM: discovery and fixture addressing from the panel
 
-Status: DESIGN. Nothing here is built. It pulls together the older notes in `ac-pcr1/qlx-dev` (`docs/design/2026-12-05-local-rdm.md`, `2026-12-10-rdm-in-patch-wizard.md`, `2026-12-11-rdm-usb-session-plan.md`, `docs/handoff/agent-handoff-outputs-rdm-quota.md`) and fits them to the Rust-only repo and the USB DMX output that now exists (`docs/DMX-OUTPUT.md`).
+Status: PARTLY BUILT (Dec 15). Built: E1.20 packets and discovery (`look/rdm.rs`, checked against ETCLabs' open-source RDM test vectors), the Pro transport (`rdm_usb.rs`, UNVERIFIED on hardware), the exclusive-line session and `/api/rdm/*` (`rdm_session.rs`, Setup PIN), and an RDM block on SETTINGS > SYSTEM > OUTPUTS for USB PRO rows (open, discover, identify, set address / mode with read-back, close, 5 minute idle close). Not built: Art-Net RDM, CLI verbs (`RDM DISCOVER` needs the WASM parser), a separate page number 46, ESTA manufacturer table, address clash check against the patch. It pulls together the older notes in `ac-pcr1/qlx-dev` (`docs/design/2026-12-05-local-rdm.md`, `2026-12-10-rdm-in-patch-wizard.md`, `2026-12-11-rdm-usb-session-plan.md`, `docs/handoff/agent-handoff-outputs-rdm-quota.md`) and fits them to the Rust-only repo and the USB DMX output that now exists (`docs/DMX-OUTPUT.md`).
 
 ## 1. What it is for
 

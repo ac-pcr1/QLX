@@ -890,3 +890,22 @@ fn scheduled_backup_settings_now_list_and_restore() {
     // restoring left a copy of what was live in the show history
     assert!(s.request("GET", "/api/show/history", None).1["items"].as_array().unwrap().iter().any(|i| i["why"] == "before backup restore"));
 }
+
+#[test]
+fn rdm_routes_need_setup_and_refuse_without_a_line() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    assert_eq!(s.request("GET", "/api/rdm", None).1["setup"], false);
+    assert_eq!(s.request("POST", "/api/rdm/open", Some(json!({ "target": "u1", "mine": true }))).1["setup"], false);
+    let ctx = || super::server::ReqCtx { setup: Some(s.unlock_setup("1234").unwrap()), ..Default::default() };
+    let (_, st) = s.request_as("GET", "/api/rdm", None, ctx());
+    assert_eq!((st["ok"].clone(), st["open"].clone(), st["targets"].clone()), (json!(true), json!(false), json!([])));
+    let (_, r) = s.request_as("POST", "/api/rdm/open", Some(json!({ "target": "u1" })), ctx());
+    assert_eq!(r["message"], "CONFIRM THIS LINE IS YOURS AND ITS NODE OUTPUT IS OFF");
+    let (_, r) = s.request_as("POST", "/api/rdm/open", Some(json!({ "target": "u1", "mine": true })), ctx());
+    assert_eq!(r["message"], "NOT A USB PRO TARGET");
+    assert_eq!(s.request_as("POST", "/api/rdm/discover", Some(json!({})), ctx()).1["message"], "NO RDM SESSION OPEN");
+    s.close();
+}

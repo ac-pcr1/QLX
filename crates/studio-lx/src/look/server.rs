@@ -46,6 +46,7 @@ struct Shared {
     /// OPEN SHOW: files read and checked, waiting to be taken (id → (name, doc, at ms, shows-folder name)).
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
+    rdm: Arc<super::rdm_session::Slot>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
     capture: Arc<super::capture::Recorder>,
     player: Arc<super::player::Player>,
@@ -323,6 +324,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(sacn_out)),
+        rdm: Arc::new(Mutex::new(None)),
         capture: super::capture::Recorder::new(Some(sibling(&show_path, "captures.json")), mon.clone()),
         player: Arc::new(super::player::Player::default()),
         mon,
@@ -934,6 +936,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let (mut last_seq, mut last_show, mut last_state_at) = (u64::MAX, 0u64, 0f64);
     let mut last_log = sh.engine.lock().unwrap().log_total;
     let mut last_poll = std::time::Instant::now();
+    let mut last_rdm = std::time::Instant::now();
     let mut last_save = std::time::Instant::now();
     let (mut last_watch, mut last_sacn) = (0u64, std::time::Instant::now());
     while !stop.load(std::sync::atomic::Ordering::SeqCst) {
@@ -949,6 +952,7 @@ fn pump(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             let (st, sq) = { let e = sh.engine.lock().unwrap(); (e.state_json(), e.runtime.seq) };
             sh.persist.save_state(&st, sq, false);
         }
+        if last_rdm.elapsed().as_secs() >= 5 { last_rdm = std::time::Instant::now(); rdm_with(sh, |c| super::rdm_session::expire(c)); }
         if last_poll.elapsed().as_secs() >= 5 { last_poll = std::time::Instant::now(); refresh_adapters(sh, false); }
         if let Some(m) = &sh.mon {
             let cur = *sh.show_seq.lock().unwrap();
@@ -1828,6 +1832,24 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, json!({ "ok": true, "adapters": super::outputs::adapters_json(&sh.outputs.lock().unwrap().nics),
                 "serialPorts": super::usbdmx::list_ports().iter().map(|(n, w)| json!({ "name": n, "what": w })).collect::<Vec<_>>() }))
         }
+        "GET /api/rdm" => {
+            if !is_setup(false) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            (200, rdm_with(sh, |c| super::rdm_session::status(c)))
+        }
+        "POST /api/rdm/open" | "POST /api/rdm/discover" | "POST /api/rdm/identify" | "POST /api/rdm/set" | "POST /api/rdm/close" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            use super::rdm_session as rs;
+            let uid = body["uid"].as_str().unwrap_or("").to_string();
+            let r = rdm_with(sh, |c| match key.as_str() {
+                "POST /api/rdm/open" => rs::open(c, body["target"].as_str().unwrap_or(""), body["mine"] == true),
+                "POST /api/rdm/discover" => rs::discover(c),
+                "POST /api/rdm/identify" => rs::identify(c, &uid, body["on"] != false),
+                "POST /api/rdm/set" => rs::set(c, &uid, body["address"].as_u64().map(|n| n.min(65535) as u16), body["personality"].as_u64().map(|n| n.min(255) as u8)),
+                _ => rs::close(c, ""),
+            });
+            if key == "POST /api/rdm/open" || key == "POST /api/rdm/close" { sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "RDM", "by": "setup", "cmd": null, "ok": r["ok"], "message": r["message"] })); }
+            (200, r)
+        }
         "GET /api/outputs/live" => (200, outputs_live(sh, q.get("id").map(|s| s.as_str()).unwrap_or(""))),
         "POST /api/outputs" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
@@ -2391,6 +2413,16 @@ fn control_info(sh: &Shared, o: &super::summary::OutInfo) -> Option<Value> {
 fn outputs_info(sh: &Shared) -> super::summary::OutInfo {
     let h = sh.outputs.lock().unwrap();
     super::summary::OutInfo { pair: Some(pair_status(sh)), mode: h.cfg.mode.clone(), kill: h.cfg.kill.clone(), other: h.cfg.other.as_ref().map(|_| h.cfg.other_json()), ..Default::default() }
+}
+
+/// RDM session calls: the context the session module needs, built from the server's state.
+fn rdm_with<R>(sh: &Shared, f: impl FnOnce(&super::rdm_session::Ctx) -> R) -> R {
+    let on_air = sh.engine.lock().unwrap().status(None).values().any(|s| s["onAir"] == true);
+    let follower = pair_status(sh)["role"] == "follower";
+    let targets: Vec<(String, String, String)> = sh.outputs.lock().unwrap().cfg.targets.iter()
+        .filter(|t| t.protocol == "usbpro" && t.enabled).filter_map(|t| t.port.clone().map(|p| (t.id.clone(), t.name.clone(), p))).collect();
+    let wrap = |l: Box<dyn super::usbdmx::SerialLink>| super::rdm_usb::ProRdm::new(l);
+    f(&super::rdm_session::Ctx { sacn: &sh.sacn, slot: &sh.rdm, on_air, follower, targets, wrap: &wrap })
 }
 
 /// Push the OUTPUTS list to the sender (after an edit, a kill, or an adapter coming or going).

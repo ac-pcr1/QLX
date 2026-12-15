@@ -23,7 +23,7 @@ Add with **+ USB DMX**, pick the port, set one universe. The panel lists the por
 - **USB OPEN**: 250000 baud 8N2, the break is the port's BREAK condition made by the PC (about 30 frames per second). Timing is the operating system's. Use USB PRO where you can.
 - A widget keeps repeating the last frame it was given. Q-LX therefore writes zeros when the row is removed, switched off, the mode goes OFF, KILL > STREAM TERMINATED, or the server stops. KILL > STOP SENDING leaves the line as it is, like receivers holding after an sACN stop.
 - USB follows Art-Net for BACKUP and pair follower: no priority on the wire, so a standby copy does not drive the line.
-- No RDM on a USB row yet: [design/rdm.md](design/rdm.md).
+- RDM on USB PRO rows: an RDM block under the OUTPUTS table (Setup PIN, off air, not on a follower). OPEN confirms the line is yours, writes zeros and pauses the show on that line, DISCOVER lists fixtures, IDENTIFY, SET ADDRESS / MODE read back what the fixture reports, CLOSE (or leaving the page, or 5 idle minutes) resumes the show. Never on sACN or USB OPEN. Design and status: [design/rdm.md](design/rdm.md). Untested on a real widget.
 
 **Verified:** framing against the Enttec API sheet (byte for byte in unit tests), the worker (coalescing, keep-alive, blackout on close, errors and recovery) and the OUTPUTS rules (one universe, one row per port, no priority / destination / RDM) against a fake serial device.
 **Not verified:** any real adapter. First run on hardware: open the port, check the fixture follows, unplug the cable while running (expect errors counting; reopening after a replug is NOT automatic yet: switch the row OFF and ON, or restart), and time a full-universe fade.
