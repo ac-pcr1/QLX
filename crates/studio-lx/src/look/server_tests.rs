@@ -645,3 +645,35 @@ fn talent_assigns_to_a_position_and_trims_the_look() {
     assert_eq!(run(json!({ "op": "talent", "space": "interview", "position": "desk_a", "person": "none" }))["message"], "TALENT DESK A NONE");
     assert_eq!(s.request("GET", "/api/levels?space=interview", None).1, before);
 }
+
+#[test]
+fn setup_edits_need_the_pin_and_bad_patches_and_triggers_are_refused() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let cfg = |v: serde_json::Value| json!({ "cmd": { "op": "config", "section": "output", "key": "rateHz", "value": v } });
+    let (st, r) = s.request("POST", "/api/command", Some(cfg(json!(30))));
+    assert_eq!((st, r["message"].as_str()), (403, Some("SETUP PIN")));
+    let key = s.unlock_setup("1234").unwrap();
+    let ctx = || super::server::ReqCtx { setup: Some(key.clone()), ..Default::default() };
+    let (_, r) = s.request_as("POST", "/api/command", Some(cfg(json!(30))), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    // an overlapping address is refused whole
+    let patch = json!({ "cmd": { "op": "config", "section": "fixtures", "key": ["key-r", "address"], "value": 1 } });
+    let (_, r) = s.request_as("POST", "/api/command", Some(patch), ctx());
+    assert!(r["message"].as_str().unwrap().starts_with("REFUSED: FIXTURE KEY-R"), "{r}");
+    assert!(r["message"].as_str().unwrap().contains("OVERLAPS"), "{r}");
+    // a trigger that isn't a playback command is refused
+    let trig = json!({ "cmd": { "op": "config", "section": "triggers", "key": ["gpi", "9"], "value": { "op": "set", "space": "interview" } } });
+    let (_, r) = s.request_as("POST", "/api/command", Some(trig), ctx());
+    assert!(r["message"].as_str().unwrap().contains("IS NOT A PLAYBACK COMMAND"), "{r}");
+    // undoing a Setup edit needs the PIN too
+    let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "undo" } })));
+    assert_eq!(r["message"], "SETUP PIN");
+    let (_, r) = s.request_as("POST", "/api/command", Some(json!({ "cmd": { "op": "undo" } })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    // RESET STATE asks, then goes home
+    let (_, r) = s.request_as("POST", "/api/command", Some(json!({ "cmd": { "op": "reset" } })), ctx());
+    assert!(r["ask"]["question"].as_str().unwrap().starts_with("RESET STATE"), "{r}");
+}

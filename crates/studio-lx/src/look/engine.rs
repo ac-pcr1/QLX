@@ -153,6 +153,10 @@ pub struct LookEngine {
     pub undo: Vec<UndoStep>,
     pub redo: Vec<UndoStep>,
     /// Every logged entry goes here too (the trigger log file).
+    /// The caller has checked the Setup PIN for the command being run.
+    pub setup: bool,
+    /// RESET STATE keeps a copy of the state first: Ok(file name) or Err(message). No hook, no copy.
+    pub on_reset: Option<std::sync::Arc<dyn Fn(&Value) -> Result<String, String> + Send + Sync>>,
     pub log_sink: Option<std::sync::Arc<dyn Fn(&Value) + Send + Sync>>,
 }
 
@@ -195,7 +199,35 @@ impl LookEngine {
             undo: vec![],
             redo: vec![],
             log_sink: None,
+            setup: false,
+            on_reset: None,
         }
+    }
+
+    /// RESET STATE: every space home as RELEASE ALL takes it (with its fades), the effects bus off, the parked programmer
+    /// dropped, BACK forgotten. Masters, SAFE, BLACKOUT, ON AIR and talent stay. A copy of the state is kept first.
+    fn _reset(&mut self, cmd: &Value, now: f64) -> ExecResult {
+        if cmd.get("confirm").map_or(true, |c| !crate::util::truthy(c)) {
+            let question = "RESET STATE \u{b7} PROGRAMMER, MANUAL, OVERLAYS, FX, BUS TO HOME?".to_string();
+            let mut c2 = cmd.clone();
+            c2["confirm"] = json!(true);
+            return ExecResult { ok: false, message: question.clone(), ignored: false, ask: Some(json!({ "question": question, "options": [{ "label": "RESET", "cmd": c2 }] })) };
+        }
+        let kept = match &self.on_reset { Some(h) => match h(&self.state_json()) { Ok(f) => Some(f), Err(m) => return fail(m) }, None => None };
+        let spaces: Vec<String> = self.runtime.spaces.keys().cloned().collect();
+        for s in spaces {
+            self.release(&s, now);
+            let recipes = self.show.effects_bus.recipes.clone();
+            let rt = self.rt(&s);
+            for i in rt.bus.iter_mut() {
+                if i.rel.is_none() {
+                    i.rel = Some(recipes.get(&i.recipe).and_then(|R| bus_release_at(R, i)).unwrap_or(now).min(now));
+                }
+            }
+            rt.parked.clear();
+            rt.prev = None;
+        }
+        ok_msg(format!("STATE RESET \u{b7} HOME{}", kept.map_or(String::new(), |f| format!(" \u{b7} OLD STATE {f}"))))
     }
 
     /// Assign or clear a talent person on a named position. person null or NONE clears.
@@ -667,6 +699,7 @@ impl LookEngine {
             "clear" => self.op_clear(cmd, at),
             "parked" => self.op_parked(cmd),
             "talent" => self._talent(cmd),
+            "reset" => self._reset(cmd, at),
             other => fail(format!("UNKNOWN OP {}", other.to_uppercase())),
         };
         if r.ok && !r.ignored {
@@ -1351,6 +1384,22 @@ impl LookEngine {
             return ok_ignored(format!("BUS {} NOT RUNNING", up(id)));
         }
         ok_msg(format!("KILL BUS {}", up(id)))
+    }
+}
+
+const PLAYBACK_OPS_ALL: [&str; 14] = ["fire", "overlay", "release", "back", "fx", "fxrate", "bus", "fxgm", "buskill", "panic", "gm", "blackout", "onair", "talent"];
+const OTHER_OPS: [&str; 20] = ["set", "clear", "parked", "reset", "record", "delete", "copy", "move", "label", "fields", "convert", "lookchannel", "lookchannels", "config", "home", "palvalue", "place", "recipe", "undo", "redo"];
+
+/// What is wrong with a trigger's command (a RossTalk line, a GPI, a closure), if anything: playback commands only.
+pub fn check_trigger(show: &Show, cmd: &Value) -> Option<String> {
+    let Some(_) = cmd.as_object() else { return Some("command is not an object".into()) };
+    let op = cmd.get("op");
+    let name = op.and_then(|o| o.as_str());
+    match name {
+        Some(n) if PLAYBACK_OPS_ALL.contains(&n) => check_playback(show, cmd),
+        Some(n) if OTHER_OPS.contains(&n) => Some(format!("\"{n}\" is not a playback command")),
+        Some(n) => Some(format!("unknown op \"{n}\"")),
+        None => Some(format!("unknown op \"{}\"", match op { None | Some(Value::Null) => "undefined".to_string(), Some(o) => o.to_string() })),
     }
 }
 

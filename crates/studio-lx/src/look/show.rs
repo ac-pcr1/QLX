@@ -411,6 +411,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         }
     }
 
+    let mut slot_owner: HashMap<(u16, u16), String> = HashMap::new();
     for (id, f) in section_items(&raw, "fixtures", &mut errors) {
         let profile = f.get("profile").and_then(|v| v.as_str()).unwrap_or("");
         let mode_id = f.get("mode").and_then(|v| v.as_str()).unwrap_or("");
@@ -423,21 +424,66 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             errors.push(format!("Fixture {id}: no space \"{space}\""));
             continue;
         };
-        let u = f.get("universe").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
-        let a = f.get("address").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
-        if !S.universes.contains_key(&u) {
-            errors.push(format!(
-                "Fixture {id}: universe {u} is not one of space {space}'s universes"
-            ));
-            continue;
+        let js_num = |v: Option<&Value>| -> f64 {
+            match v {
+                Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+                Some(Value::String(t)) => { let t = t.trim(); if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(f64::NAN) } }
+                Some(Value::Null) | None => if v.is_none() { f64::NAN } else { 0.0 },
+                Some(Value::Bool(b)) => *b as u8 as f64,
+                _ => f64::NAN,
+            }
+        };
+        let (uf, af) = (js_num(f.get("universe")), js_num(f.get("address")));
+        let shown = |v: Option<&Value>| match v { None | Some(Value::Null) => "undefined".to_string(), Some(Value::String(t)) => t.clone(), Some(o) => o.to_string() };
+        // "also": more addresses the same fixture is patched to (an Eos multi-patch), each "u/a" or { universe, address }.
+        struct Patch { u: f64, a: f64, primary: bool, raw: String }
+        let mut patches = vec![Patch { u: uf, a: af, primary: true, raw: String::new() }];
+        match f.get("also") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(list)) => for x in list {
+                let parsed = x.as_str().and_then(|t| {
+                    let (l, r) = t.split_once('/')?;
+                    if l.is_empty() || r.is_empty() || !l.bytes().all(|b| b.is_ascii_digit()) || !r.bytes().all(|b| b.is_ascii_digit()) { return None; }
+                    Some((l.parse::<f64>().ok()?, r.parse::<f64>().ok()?))
+                });
+                let (pu, pa) = match (&parsed, x.as_str()) { (Some(p), _) => *p, (None, Some(_)) => (js_num(x.get("universe")), js_num(x.get("address"))), (None, None) => (js_num(x.get("universe")), js_num(x.get("address"))) };
+                let raw_s = match x { Value::String(t) => t.clone(), _ => format!("{}/{}", shown(x.get("universe")), shown(x.get("address"))) };
+                patches.push(Patch { u: pu, a: pa, primary: false, raw: raw_s });
+            },
+            Some(_) => { errors.push(format!("Fixture {id}: also must be a list of addresses")); continue; }
         }
-        if a < 1 || a as usize + mode.footprint as usize - 1 > 512 {
-            errors.push(format!(
-                "Fixture {id}: address {a} with footprint {} does not fit 1..512",
-                mode.footprint
-            ));
-            continue;
+        let mut bad = false;
+        for P in &patches {
+            let where_ = if P.primary { format!("universe {}", shown(f.get("universe"))) } else { format!("also {}: universe {}", P.raw, P.u) };
+            let known = P.u.fract() == 0.0 && P.u >= 0.0 && P.u <= 65535.0 && S.universes.contains_key(&(P.u as u16));
+            if !known {
+                let mut keys: Vec<u16> = S.universes.keys().copied().collect();
+                keys.sort();
+                let list = if keys.is_empty() { "none".to_string() } else { keys.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ") };
+                errors.push(format!("Fixture {id}: {where_} is not one of space {space}'s universes ({list})"));
+                bad = true;
+                break;
+            }
+            if !(P.a.fract() == 0.0 && P.a >= 1.0) || P.a + mode.footprint as f64 - 1.0 > 512.0 {
+                errors.push(format!("Fixture {id}: address {} with footprint {} does not fit 1..512", if P.primary { shown(f.get("address")) } else { P.raw.clone() }, mode.footprint));
+                bad = true;
+                break;
+            }
+            let (pu, pa) = (P.u as u16, P.a as u16);
+            for i in pa..pa + mode.footprint as u16 {
+                let k = (pu, i);
+                if let Some(o) = slot_owner.get(&k) {
+                    errors.push(format!("Fixture {id} ({pu}/{pa}) overlaps {} at {pu}/{i}: a fixture can have several addresses, but each address belongs to one fixture", if o == id { "its own other address" } else { o.as_str() }));
+                    bad = true;
+                    break;
+                }
+                slot_owner.insert(k, id.to_string());
+            }
+            if bad { break; }
         }
+        if bad { continue; }
+        let (u, a) = (uf as u16, af as u16);
+        let also: Vec<(u16, u16)> = patches.iter().filter(|p| !p.primary).map(|p| (p.u as u16, p.a as u16)).collect();
         let mut trim = HashMap::new();
         if let Some(t) = f.get("trim").and_then(|v| v.as_object()) {
             for (p, v) in t {
@@ -492,7 +538,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 space: space.into(),
                 universe: u,
                 address: a,
-                also: vec![],
+                also,
                 mode: mode.clone(),
                 params,
                 trim,
@@ -1038,6 +1084,26 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 }
             }
         }
+    }
+
+    // Triggers: RossTalk text, GPI and closure inputs, each one playback command or a list run in order.
+    match raw.get("triggers") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(t)) => {
+            for sect in ["gpi", "rosstalk", "closures"] {
+                for (k, cmd) in t.get(sect).and_then(|s| s.as_object()).into_iter().flatten() {
+                    if k.starts_with('_') { continue; }
+                    let one = |x: &Value| super::engine::check_trigger(&show, x);
+                    let check = |c: &Value| -> Option<String> {
+                        match c { Value::Array(a) => if a.is_empty() { Some("empty command list".into()) } else { a.iter().find_map(|x| one(x)) }, _ => one(c) }
+                    };
+                    let open = cmd.as_object().and_then(|o| o.get("onOpen")).filter(|o| !o.is_null());
+                    let e = check(cmd).or_else(|| open.and_then(|o| check(o)).map(|m| format!("onOpen: {m}")));
+                    if let Some(e) = e { errors.push(format!("Trigger {sect} \"{k}\": {e}")); }
+                }
+            }
+        }
+        Some(_) => errors.push("\"triggers\" must be an object".to_string()),
     }
 
     // Kiosks: a locked-down playback page for one space, firing only what it lists.

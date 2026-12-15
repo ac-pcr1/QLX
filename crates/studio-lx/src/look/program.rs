@@ -35,6 +35,13 @@ fn ask<T>(question: String, options: Vec<Value>) -> Result<T, Stop> {
 fn done(doc: Value, message: impl Into<String>) -> Out { Ok(Done { doc, message: message.into(), programmer: None }) }
 
 pub fn up(s: &str) -> String { s.to_uppercase() }
+fn js_trim(s: &str) -> String { s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').to_string() }
+
+/// Setup edits (patch, universes, triggers, output ...) and RESET STATE need the Setup PIN. Talent edits don't.
+pub fn needs_setup(cmd: &Value) -> bool {
+    let op = cmd["op"].as_str().unwrap_or("");
+    (op == "config" && cmd["section"] != "talent") || op == "reset" || op == "pairtest"
+}
 fn ust(v: &Value) -> String { up(&js_str(v)) }
 fn s_of(v: &Value) -> &str { v.as_str().unwrap_or("") }
 fn num_of(v: &Value) -> Option<f64> { v.as_f64().filter(|n| n.is_finite()) }
@@ -53,6 +60,7 @@ pub fn round(v: f64) -> f64 { if v.abs() < 1.0 { js_round(v * 1e5) / 1e5 } else 
 pub fn section_of(kind: &str) -> &'static str {
     match kind { "look" => "looks", "overlay" => "overlays", "preset" => "presets", "group" => "groups", "fx" => "fx", _ => "" }
 }
+pub const CONFIG_SECTIONS: [&str; 9] = ["spaces", "fixtures", "profiles", "triggers", "output", "kiosks", "decks", "show", "talent"];
 const KINDS: [&str; 5] = ["look", "overlay", "preset", "group", "fx"];
 const FIELD_KINDS: [&str; 3] = ["look", "overlay", "fx"];
 const NUMBERED: [&str; 5] = ["preset", "group", "look", "overlay", "fx"];
@@ -230,6 +238,15 @@ pub fn check_edit(show: &Value, cmd: &Value) -> Option<String> {
         }
         "lookchannel" | "lookchannels" => check_look_channel(show, cmd),
         "palvalue" => check_palvalue(show, cmd),
+        "config" => {
+            let section = s_of(&cmd["section"]);
+            if !CONFIG_SECTIONS.contains(&section) { return Some(format!("can't configure \"{}\"", js_text(cmd.get("section")))); }
+            let key: Vec<&Value> = match cmd.get("key") { None | Some(Value::Null) => vec![], Some(Value::Array(a)) => a.iter().collect(), Some(k) => vec![k] };
+            if key.len() > 2 || key.iter().any(|k| !k.as_str().map_or(false, |k| !k.is_empty() && !k.starts_with('_'))) { return Some("key must be a name, or [name, name]".into()); }
+            if key.is_empty() && !is_obj(&cmd["value"]) { return Some(format!("{section} must be an object")); }
+            if cmd.get("value").is_none() { return Some("config needs a value (null deletes)".into()); }
+            None
+        }
         _ => None,
     }
 }
@@ -956,6 +973,81 @@ pub fn home_edit(doc: &Value, cmd: &Value) -> Out {
     block[param] = cmd["value"].clone();
     P[sect][k] = block;
     done(next, format!("{what} {}", js_str(&cmd["value"])))
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CONFIG (config.js configEdit): Setup edits of one show-file section
+
+fn show_meta_edit(doc: &Value, cmd: &Value) -> Out {
+    let mut next = doc.clone();
+    let key: Vec<&Value> = match cmd.get("key") { None | Some(Value::Null) => vec![], Some(Value::Array(a)) => a.iter().collect(), Some(k) => vec![k] };
+    let dest_of = |f: &str| match f { "name" => Some("name"), "showKind" => Some("showKind"), "location" => Some("location"), "about" => Some("_about"), "homePalette" => Some("homePalette"), _ => None };
+    let field = key.first().map(|k| js_str(k)).unwrap_or_default();
+    if key.len() != 1 || dest_of(&field).is_none() { return fail("SHOW NEEDS name, showKind, location, about OR homePalette"); }
+    let dest = dest_of(&field).unwrap();
+    let what = format!("SHOW {}", up(&field));
+    let v = &cmd["value"];
+    if v.is_null() {
+        if next.get(dest).is_none() { return fail(format!("NO {what}")); }
+        del(&mut next, dest);
+        return done(next, format!("CLEARED {what}"));
+    }
+    if field == "name" || field == "showKind" || field == "about" {
+        let Some(t) = v.as_str() else { return fail(format!("{what} MUST BE TEXT")) };
+        let text: String = js_trim(t).chars().take(if field == "about" { 500 } else { 80 }).collect();
+        if field == "name" && text.is_empty() { return fail("SHOW NAME REQUIRED"); }
+        if field == "showKind" && text.is_empty() { del(&mut next, "showKind"); return done(next, format!("CLEARED {what}")); }
+        next[dest] = json!(text);
+        return done(next, format!("SET {what}"));
+    }
+    if field == "homePalette" {
+        let Some(t) = v.as_str().map(js_trim).filter(|t| !t.is_empty()) else { return fail("HOME PALETTE MUST BE A PRESET ID") };
+        next["homePalette"] = json!(t);
+        return done(next, format!("SET {what}"));
+    }
+    if let Some(t) = v.as_str() {
+        let text: String = js_trim(t).chars().take(120).collect();
+        if text.is_empty() { del(&mut next, "location"); return done(next, format!("CLEARED {what}")); }
+        next["location"] = json!(text);
+        return done(next, format!("SET {what}"));
+    }
+    let Some(m) = v.as_object() else { return fail("LOCATION MUST BE TEXT OR { VENUE, SITE, NOTE }") };
+    let mut loc = serde_json::Map::new();
+    for k in ["venue", "site", "note"] {
+        let x = m.get(k);
+        if x.map_or(true, |x| x.is_null() || *x == "") { continue; }
+        let Some(t) = x.and_then(|x| x.as_str()) else { return fail(format!("LOCATION {} MUST BE TEXT", up(k))) };
+        loc.insert(k.into(), json!(js_trim(t).chars().take(if k == "note" { 200 } else { 80 }).collect::<String>()));
+    }
+    if loc.is_empty() { del(&mut next, "location"); return done(next, format!("CLEARED {what}")); }
+    next["location"] = Value::Object(loc);
+    done(next, format!("SET {what}"))
+}
+
+pub fn config_edit(doc: &Value, cmd: &Value) -> Out {
+    let section = s_of(&cmd["section"]);
+    if section == "show" { return show_meta_edit(doc, cmd); }
+    let mut next = doc.clone();
+    let key: Vec<String> = match cmd.get("key") { None | Some(Value::Null) => vec![], Some(Value::Array(a)) => a.iter().map(|k| js_str(k)).collect(), Some(k) => vec![js_str(k)] };
+    let what = std::iter::once(section.to_string()).chain(key.iter().cloned()).collect::<Vec<_>>().join(" ");
+    if key.is_empty() {
+        next[section] = cmd["value"].clone();
+        return done(next, format!("SET {}", up(&what)));
+    }
+    if !is_obj(&next[section]) { next[section] = json!({}); }
+    let mut o = &mut next[section];
+    for k in &key[..key.len() - 1] {
+        if !is_obj(&o[k.as_str()]) { o[k.as_str()] = json!({}); }
+        o = &mut o[k.as_str()];
+    }
+    let last = key.last().unwrap();
+    if cmd["value"].is_null() {
+        if o.get(last.as_str()).is_none() { return fail(format!("NO {}", up(&what))); }
+        del(o, last);
+        return done(next, format!("DELETED {}", up(&what)));
+    }
+    o[last.as_str()] = cmd["value"].clone();
+    done(next, format!("SET {}", up(&what)))
 }
 
 // ---------------------------------------------------------------------------------------------------------------

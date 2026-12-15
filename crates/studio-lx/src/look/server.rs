@@ -196,6 +196,19 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
     engine.log_push(json!({ "at": at, "input": "SYSTEM", "by": "system", "cmd": null, "ok": true,
         "message": format!("QLX {VERSION} STARTED{}{}", if resumed { " \u{b7} STATE RESUMED" } else { "" }, if parked > 0 { format!(" \u{b7} PROGRAMMER PARKED {parked}") } else { String::new() }) }));
     *persist.saved_seq.lock().unwrap() = engine.runtime.seq;
+    {
+        let dir = PathBuf::from(format!("{}.state-history", base_of(&show_path)));
+        engine.on_reset = Some(Arc::new(move |st: &Value| {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("STATE NOT RESET: COPY FAILED ({e})"))?;
+            let file = format!("{}__reset.state.json", crate::util::iso(crate::util::now_ms()).replace([':', '.'], "-"));
+            write_json_atomic(&dir.join(&file), st).map_err(|e| format!("STATE NOT RESET: COPY FAILED ({e})"))?;
+            let mut old: Vec<String> = std::fs::read_dir(&dir).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|f| f.ends_with(".state.json")).collect()).unwrap_or_default();
+            old.sort();
+            old.reverse();
+            for f in old.into_iter().skip(20) { let _ = std::fs::remove_file(dir.join(f)); }
+            Ok(file)
+        }));
+    }
     let engine = Arc::new(Mutex::new(engine));
     let doc = Arc::new(Mutex::new(doc));
     let show_seq = Arc::new(Mutex::new(1u64));
@@ -1383,8 +1396,8 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             }
             let by: String = body["by"].as_str().filter(|b| !b.is_empty()).unwrap_or("panel").chars().take(40).collect();
             let input = format!("PANEL \"{}\"", echo.chars().take(100).collect::<String>());
-            let mut r = api_command(engine, doc, show_seq, warnings, &sh.files, &body, &input, &by);
-            if !cmds.is_empty() { r["echo"] = json!(echo); }
+            let mut r = api_command(engine, doc, show_seq, warnings, &sh.files, &body, &input, &by, is_setup(cmds.iter().any(|c| program::needs_setup(c))));
+            if !cmds.is_empty() && r.get("setup") != Some(&json!(false)) { r["echo"] = json!(echo); }
             (200, r)
         }
         "POST /api/about/check" => {
@@ -1655,6 +1668,11 @@ fn base_of(show: &Path) -> String {
 /// Run one command wherever it belongs: forwarded to the leader of a pair, a show edit, or the engine. Logged either way.
 #[allow(clippy::too_many_arguments)]
 fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, files: &ShowFiles, input: &str, by: &str, forward: bool) -> ExecResult {
+    if program::needs_setup(c) && !eng.setup {
+        let at = eng.now();
+        eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": false, "message": "SETUP PIN" }));
+        return ExecResult { ok: false, message: "SETUP PIN".into(), ignored: false, ask: None };
+    }
     if forward { if let Some(r) = eng.forward(c, input, by) { return r; } }
     let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
     if op == "place" || op == "recipe" || EDIT_OPS.contains(&op) {
@@ -1674,10 +1692,13 @@ fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: 
 struct BarSh<'a>(&'a Shared);
 impl super::bar::BarHost for BarSh<'_> {
     fn view(&self) -> Arc<Value> { cli_view(self.0) }
-    fn exec(&self, cmd: &Value, input: &str, by: &str, _setup: bool) -> ExecResult {
+    fn exec(&self, cmd: &Value, input: &str, by: &str, setup: bool) -> ExecResult {
         let sh = self.0;
         let mut eng = sh.engine.lock().unwrap();
-        exec_one(&mut eng, cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, input, by, true)
+        eng.setup = setup;
+        let r = exec_one(&mut eng, cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, input, by, true);
+        eng.setup = false;
+        r
     }
     fn show_seq(&self) -> u64 { *self.0.show_seq.lock().unwrap() }
     fn now(&self) -> f64 { self.0.engine.lock().unwrap().now() }
@@ -1799,12 +1820,11 @@ fn run_edit(
     let refuse = |message: String| ExecResult { ok: false, message, ignored: false, ask: None };
     let op = cmd["op"].as_str().unwrap_or("");
     let now = eng.now();
-    if op == "config" { return refuse("SETUP PIN".into()); }
     if op == "undo" || op == "redo" {
         let (word, none) = if op == "undo" { ("UNDONE", "NOTHING TO UNDO") } else { ("REDONE", "NOTHING TO REDO") };
         let step = if op == "undo" { eng.undo.last().cloned() } else { eng.redo.last().cloned() };
         let Some(step) = step else { return refuse(none.into()) };
-        if step.setup { return refuse("SETUP PIN".into()); }
+        if step.setup && !eng.setup { return refuse("SETUP PIN".into()); }
         let loaded = load_show(step.doc.clone());
         if let Some(e) = loaded.errors.first() { return refuse(format!("REFUSED: {}", up_(e))); }
         let current = doc.lock().unwrap().clone();
@@ -1878,13 +1898,14 @@ fn run_edit(
         "convert" => program::convert(&view, &current, cmd),
         "home" => program::home_edit(&current, cmd),
         "palvalue" => program::palette_value(&view, &current, cmd),
+        "config" => program::config_edit(&current, cmd),
         "lookchannel" | "lookchannels" => program::look_channel(&view, &current, cmd),
         _ => program::housekeeping(&view, &current, cmd),
     };
     let r = match result { Ok(r) => r, Err(s) => return ExecResult { ok: false, message: s.message, ignored: false, ask: s.ask } };
     let loaded = load_show(r.doc);
     if let Some(e) = loaded.errors.first() { return refuse(format!("REFUSED: {}", up_(e))); }
-    eng.undo.push(super::engine::UndoStep { doc: current, label: r.message.clone(), setup: false });
+    eng.undo.push(super::engine::UndoStep { doc: current, label: r.message.clone(), setup: program::needs_setup(cmd) });
     if eng.undo.len() > 50 { eng.undo.remove(0); }
     eng.redo.clear();
     swap_in(eng, loaded, doc, show_seq, warnings, files);
@@ -1905,6 +1926,7 @@ fn api_command(
     body: &Value,
     input: &str,
     by: &str,
+    setup: bool,
 ) -> Value {
     let cmds: Vec<Value> = if let Some(arr) = body.get("cmds").and_then(|v| v.as_array()) {
         arr.clone()
@@ -1916,7 +1938,9 @@ fn api_command(
     if cmds.is_empty() {
         return json!({ "ok": false, "message": "NO COMMAND" });
     }
+    if cmds.iter().any(program::needs_setup) && !setup { return json!({ "ok": false, "setup": false, "message": "SETUP PIN" }); }
     let mut eng = engine.lock().unwrap();
+    eng.setup = setup;
     let mut last = ExecResult {
         ok: true,
         message: String::new(),
@@ -1929,6 +1953,7 @@ fn api_command(
             break;
         }
     }
+    eng.setup = false;
     let mut r = json!({ "ok": last.ok, "message": last.message });
     if last.ignored { r["ignored"] = json!(true); }
     if let Some(a) = last.ask { r["ask"] = a; }
