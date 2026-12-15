@@ -50,7 +50,7 @@ fn slug(s: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
-fn eos_param(name: &str) -> String {
+pub(super) fn eos_param(name: &str) -> String {
     match slug(name).as_str() {
         "intens" | "intensity" | "dimmer" => "intensity".into(),
         "red" => "red".into(),

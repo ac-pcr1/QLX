@@ -641,7 +641,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         if let Some(g) = show.groups.get(t) {
             return Some(g.members.clone());
         }
-        errors.push(format!("{where_}: no fixture or group \"{t}\""));
+        if raw.get("fixtures").and_then(|f| f.get(&*t)).map_or(true, |f| !crate::util::truthy(f)) && !raw_groups.contains_key(&*t) { errors.push(format!("{where_}: no fixture or group \"{t}\"")); }
         None
     };
 
@@ -737,7 +737,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             } else if let Some(g) = show.groups.get(t) {
                 Some(g.members.clone())
             } else {
-                errors.push(format!("{where_}: no fixture or group \"{t}\""));
+                if raw.get("fixtures").and_then(|f| f.get(&*t)).map_or(true, |f| !crate::util::truthy(f)) && !raw_groups.contains_key(&*t) { errors.push(format!("{where_}: no fixture or group \"{t}\"")); }
                 None
             }) else {
                 continue;
@@ -1002,7 +1002,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             if let Some(g) = show.groups.get(t) {
                 return Some(g.members.clone());
             }
-            errors.push(format!("{where_}: no fixture or group \"{t}\""));
+            if raw.get("fixtures").and_then(|f| f.get(&*t)).map_or(true, |f| !crate::util::truthy(f)) && !raw_groups.contains_key(&*t) { errors.push(format!("{where_}: no fixture or group \"{t}\"")); }
             None
         };
         let cs = |set: &Value,
@@ -1068,7 +1068,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                         if let Some(g) = show.groups.get(t) {
                             return Some(g.members.clone());
                         }
-                        errors.push(format!("{where_}: no fixture or group \"{t}\""));
+                        if raw.get("fixtures").and_then(|f| f.get(&*t)).map_or(true, |f| !crate::util::truthy(f)) && !raw_groups.contains_key(&*t) { errors.push(format!("{where_}: no fixture or group \"{t}\"")); }
                         None
                     };
                     let cs = |set: &Value,
