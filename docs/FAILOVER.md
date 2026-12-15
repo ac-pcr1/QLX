@@ -154,6 +154,8 @@ FAILOVER > ADVANCED > ALERT OUT (host, port, ON text, OFF text; per machine in `
 to the host 3 s after trouble starts and 1 s after it clears, repeated every 2 s (default `QLX PAIR ALERT 1` / `0`). A
 GPIO or relay box that takes a UDP text command can act on it directly.
 
+Long-run and timing check on real machines: `qlx-soak` ([SOAK.md](SOAK.md)) kills and restarts a copy on a schedule and records sACN independently.
+
 ## Not covered
 
 - Dial positions are kept per copy.
