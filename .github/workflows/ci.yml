@@ -41,3 +41,46 @@ jobs:
       - run: cargo test --workspace --locked
         continue-on-error: true
       - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+  windows-installer:
+    # Builds the desktop app and its Setup.exe, installs it silently, checks the PATH logic. The Setup.exe is kept as an artifact.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            desktop/src-tauri -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build Setup.exe
+        run: ./tools/installer/windows/build.ps1
+      - name: PATH logic and silent install smoke test
+        run: |
+          $setup = (Get-ChildItem dist/QLX-*-windows-x64-setup.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'qlx-install'
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath','/LOG=setup.log' -Wait
+          foreach ($f in 'QLX.exe','qlx-engine.exe','sample-show.qlx.json') { if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" } }
+          $user = [Environment]::GetEnvironmentVariable('Path','User')
+          if (($user -split ';') -notcontains $dir) { throw "PATH has no $dir" }
+          # Update over the same folder: still one entry
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath' -Wait
+          $n = (([Environment]::GetEnvironmentVariable('Path','User')) -split ';' | Where-Object { $_ -eq $dir }).Count
+          if ($n -ne 1) { throw "PATH has $n entries for $dir after an update" }
+          $un = Join-Path $dir (Get-ChildItem $dir -Filter 'unins*.exe' | Select-Object -First 1).Name
+          Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          if ((([Environment]::GetEnvironmentVariable('Path','User')) -split ';') -contains $dir) { throw 'PATH entry left after uninstall' }
+          Write-Host 'install, update and uninstall keep the PATH right'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QLX-windows-setup
+          path: dist/*-setup.exe
