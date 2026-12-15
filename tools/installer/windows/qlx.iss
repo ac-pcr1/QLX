@@ -126,9 +126,22 @@ begin
   end;
 end;
 
+// True when Dir is one of the Path entries. (Not "PathWithout differs from Path": a Path that ends in ';' or has an
+// empty entry, which a user Path often does, differs after PathWithout rebuilds it, and the folder was never added.)
 function PathHas(const Path, Dir: String): Boolean;
+var
+  Rest, Item: String;
+  N: Integer;
 begin
-  Result := PathWithout(Path, Dir) <> Path;
+  Result := False;
+  Rest := Path;
+  while Rest <> '' do
+  begin
+    N := Pos(';', Rest);
+    if N = 0 then begin Item := Rest; Rest := ''; end
+    else begin Item := Copy(Rest, 1, N - 1); Rest := Copy(Rest, N + 1, MaxInt); end;
+    if (Item <> '') and (NormDir(Item) = NormDir(Dir)) then begin Result := True; exit; end;
+  end;
 end;
 
 procedure PathRemove(const Dir: String);

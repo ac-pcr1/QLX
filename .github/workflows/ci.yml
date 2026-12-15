@@ -71,7 +71,8 @@ jobs:
           Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath','/LOG=setup.log' -Wait
           foreach ($f in 'QLX.exe','qlx-engine.exe','sample-show.qlx.json') { if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" } }
           $user = [Environment]::GetEnvironmentVariable('Path','User')
-          if (($user -split ';') -notcontains $dir) { throw "PATH has no $dir" }
+          Write-Host "user PATH: $user"
+          if (($user -split ';') -notcontains $dir) { Get-Content setup.log -Tail 40; throw "PATH has no $dir" }
           # Update over the same folder: still one entry
           Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath' -Wait
           $n = (([Environment]::GetEnvironmentVariable('Path','User')) -split ';' | Where-Object { $_ -eq $dir }).Count
