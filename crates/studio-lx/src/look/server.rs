@@ -47,6 +47,7 @@ struct Shared {
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
+    capture: Arc<super::capture::Recorder>,
     fail_test: Arc<Mutex<Option<Value>>>,
     imports: Arc<Mutex<Vec<(String, StoredImport)>>>,
     sim_busy: Arc<std::sync::atomic::AtomicBool>,
@@ -321,6 +322,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(sacn_out)),
+        capture: super::capture::Recorder::new(Some(sibling(&show_path, "captures.json")), mon.clone()),
         mon,
         fail_test: Arc::new(Mutex::new(None)),
         imports: Arc::new(Mutex::new(vec![])),
@@ -2037,6 +2039,25 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let sp = q.get("space").map(|s| s.as_str()).unwrap_or("");
             let look = q.get("look").map(|s| s.as_str()).filter(|s| !s.is_empty());
             (200, super::readapi::api_preview(&engine.lock().unwrap(), sp, look))
+        }
+        "GET /api/capture" => (200, sh.capture.view(q.get("id").map(|s| s.as_str()))),
+        "POST /api/capture" => {
+            let ids = |b: &Value| -> Vec<u16> { b.get("universes").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect()).unwrap_or_default() };
+            let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let r: Result<String, String> = match body.get("op").and_then(|v| v.as_str()).unwrap_or("") {
+                "snapshot" => sh.capture.snapshot(&ids(&body), name).map(|c| format!("RECORDED {}", c["name"].as_str().unwrap_or(""))),
+                "step" => sh.capture.step_start(&ids(&body), name).map(|c| format!("STEP RECORDING {} OPEN: STEP ADDS A CUE", c["name"].as_str().unwrap_or(""))),
+                "stepadd" => sh.capture.step_add().map(|c| format!("CUE {} ADDED", c["cues"].as_array().map_or(0, |a| a.len()))),
+                "timeline" => sh.capture.timeline_start(&ids(&body), name).map(|c| format!("TIMELINE {} RECORDING", c["name"].as_str().unwrap_or(""))),
+                "stop" => sh.capture.stop().map(|c| format!("STOPPED {}", c["name"].as_str().unwrap_or(""))),
+                "delete" => sh.capture.delete(id).map(|_| "DELETED".to_string()),
+                "rename" => sh.capture.rename(id, name).map(|_| "RENAMED".to_string()),
+                _ => Err("UNKNOWN OP".into()),
+            };
+            let mut v = sh.capture.view(None);
+            match r { Ok(m) => { v["message"] = json!(m); } Err(m) => { v["ok"] = json!(false); v["message"] = json!(m); } }
+            (200, v)
         }
         "GET /api/sacn" => (200, match &sh.mon {
             Some(m) => { let mut v = m.snapshot(q.get("universe").and_then(|u| u.parse::<u16>().ok()).filter(|u| *u > 0), q.get("mini").map(|s| s.as_str()) == Some("1")); v["ok"] = true.into(); v }

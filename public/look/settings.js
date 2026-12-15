@@ -263,6 +263,27 @@
     ];
   }
 
+  // CAPTURES (LABS): what the sACN page's REC saved. Recording happens on the sACN page; docs/design/capture.md.
+  const caps = { list: null, at: 0 };
+  function capsLoad() {
+    if (Date.now() - caps.at < 3000) return;
+    caps.at = Date.now();
+    fetch('/api/capture').then(r => r.json()).then(r => { const k = JSON.stringify(r.captures); if (k !== caps.k) { caps.k = k; caps.list = r; redraw(true); } }).catch(() => {});
+  }
+  async function capsDel(id) {
+    await fetch('/api/capture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'delete', id }) });
+    caps.at = 0; caps.k = null; capsLoad();
+  }
+  function capsPanel() {
+    capsLoad();
+    const l = caps.list?.captures || [];
+    return h('div', { class: 'panel setpanel' },
+      h('div', { class: 'hd' }, 'CAPTURES', h('span', { class: 'r dim m' }, `${l.length}`)),
+      setrow('RECORD', 'sACN stream to cues: SNAPSHOT, STEP, TIMELINE.', h('a', { class: 'btn', href: '/sacn/' }, 'OPEN SACN'), h('span', { class: 'tag dim' }, 'LAB')),
+      ...l.map(c => setrow(c.name, `${c.mode.toUpperCase()} U${(c.universes || []).join(',')} ${c.mode === 'timeline' ? c.events + ' EV' : c.cues + ' CUE'}`,
+        h('span', {}, h('a', { class: 'btn', href: `/api/capture?id=${c.id}`, download: `${c.name}.json` }, 'JSON'), ' ', h('button', { onclick: () => capsDel(c.id) }, 'DEL')))));
+  }
+
   // ---- TOOLS > LABS ----
   function labsPanels() {
     return [
@@ -271,6 +292,7 @@
         h('p', { class: 'dim m' }, 'Test tweaks. May change or go.'),
         ...userRows(LAB_ROWS)),
       defaultsPanel(LAB_ROWS, 'LABS DEFAULTS'),
+      capsPanel(),
       h('div', { class: 'panel setpanel' },
         h('div', { class: 'hd' }, 'SIMULATORS'),
         setrow('REDUNDANCY', 'A/B handover drill. Simulation only: no peer, no DMX. Real failover: SYSTEM > FAILOVER.',
