@@ -50,11 +50,11 @@ Rust takes one show file; everything else sits beside it as `<show>.<thing>.json
 | Node (qlx-dev) | Rust (same folder as the show) |
 | --- | --- |
 | `/data/kgo/show.qlx.json` | `<data>/show.qlx.json` (copy as is) |
-| `<show>.access.json` (Setup PIN hash, kiosk keys) | `<data>/show.access.json`? Check the real name: code uses `sibling(show, "access.json")` |
-| `pair.json`, `settings.json`, `outputs` config, `state.json`, `log.jsonl`, `paths.json` | same names beside the show |
+| `<show>.access.json` (Setup PIN hash, kiosk keys) | `show.access.json` (show `show.qlx.json` gives base `show`; same hash format, works in both) [V] |
+| `<show>.pair.json`, `.settings.json`, `.state.json`, `.log.jsonl`, `.paths.json` | same names beside the show [V] for pair, settings, access |
 
 - [ ] 2.1 Stop the Node copy (never the on-air leader). Copy the show folder from Node `/data/<station>/` (Docker volume `qlx-data`) to the Rust data folder: Windows `C:\ProgramData\QLX\data\`, Linux `/var/lib/qlx/`, Docker `/data`.
-- [ ] 2.2 Rename to match the show file's base name if the sibling names differ; list the folder and compare against what Rust wrote on a first start with a scratch show. [?] naming not confirmed against a real Node data folder.
+- [ ] 2.2 Sibling files are `<show base>.<thing>.json`: if the show file is renamed, rename the siblings with it. Compare the folder listing with Node's. [?] not run against a real Node data folder.
 - [ ] 2.3 Start Rust. SETTINGS > SYSTEM > PATHS shows each file at the copied location.
 - [ ] 2.4 Setup PIN: unlock with the existing PIN (hash carried in `access.json`). If it fails, start once with `--setup-pin=<PIN>` and change it.
 - [ ] 2.5 Kiosk URLs and keys still open (`/kiosk/<id>?key=`). [?]
