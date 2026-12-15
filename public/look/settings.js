@@ -263,6 +263,83 @@
     ];
   }
 
+  // ---- TOOLS > LABS > TALENT FROM EOS ----
+  // One cue list per person in an Eos show: the cue is a whole-rig snapshot. The server measures each person against a
+  // baseline and averages the difference over the Eos groups given for each role (key, fill, back, side) into the trims
+  // TALENT keeps. Nothing is written until APPLY, which uses the ordinary `config talent` command (one UNDO step).
+  const ROLE_IDS = ['key', 'fill', 'back', 'side'];
+  let eosT = null; // { name, data, res, lists: Set, ticks: Set, roles: {key: '1, 2'}, baseline, busy }
+  const readB64 = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+  const idList = text => String(text || '').split(/[\s,]+/).filter(Boolean);
+  async function eosTalentRead(first) {
+    const E = eosT; if (!E) return;
+    E.busy = true; redraw(true);
+    const options = first ? {} : { lists: [...E.lists], baseline: E.baseline, roles: Object.fromEntries(ROLE_IDS.map(r => [r, idList(E.roles[r])])) };
+    const r = await Q.call('POST', '/api/labs/eos-talent', { name: E.name, data: E.data, options });
+    E.busy = false;
+    if (!r.ok) { Q.toast(r.message || 'CAN\'T READ THAT FILE', true); if (first) eosT = null; return redraw(true); }
+    E.res = r;
+    if (first) {
+      E.lists = new Set(r.picked); E.baseline = 'median';
+      E.roles = Object.fromEntries(ROLE_IDS.map(k => [k, (r.roles[k] || []).join(', ')]));
+    }
+    // First read: tick the people in the picked lists who have levels. After that the ticks are the user's.
+    if (first) E.ticks = new Set(r.people.filter(p => E.lists.has(p.list) && p.levels > 0).map(p => p.id));
+    redraw(true);
+  }
+  async function eosTalentFile(file) {
+    if (!file) return;
+    eosT = { name: file.name, data: await readB64(file), res: null, lists: new Set(), ticks: new Set(), roles: {}, baseline: 'median', busy: true };
+    await eosTalentRead(true);
+  }
+  async function eosTalentApply() {
+    const E = eosT, rows = E.res.people.filter(p => E.ticks.has(p.id) && E.lists.has(p.list));
+    if (!rows.length) return Q.toast('TICK PEOPLE FIRST', true);
+    const have = Q.show?.talent || {};
+    const upd = rows.filter(p => have[p.id]).length;
+    if (!await Q.confirm(`${rows.length} PEOPLE (${rows.length - upd} NEW, ${upd} UPDATED: TRIMS ONLY). ONE UNDO STEP.`, 'APPLY')) return;
+    const cmds = rows.map(p => ({ op: 'config', section: 'talent', key: p.id, value: { ...(have[p.id] || {}), name: have[p.id]?.name || p.name, trims: { ...(have[p.id]?.trims || {}), ...p.trims } } }));
+    const r = await Q.send(cmds);
+    Q.actionResult('TALENT FROM EOS', r);
+    if (r.ok) { Q.toast(`TALENT: ${rows.length} FROM ${U(E.name)}`); eosT = null; redraw(true); }
+  }
+  function eosTalentPanel() {
+    const E = eosT, R = E?.res;
+    const head = h('div', { class: 'hd' }, 'TALENT FROM EOS', h('span', { class: 'r dim m' }, R ? U(`${R.title || E.name} · ${R.baseline}`) : 'EOS ASCII (.ASC)'));
+    const pick = h('input', { type: 'file', accept: '.asc,.txt,text/plain', hidden: true, onchange: e => eosTalentFile(e.target.files[0]) });
+    const open = h('button', { disabled: !Q.setupOk || E?.busy, title: Q.setupOk ? '' : 'SETUP PIN', onclick: () => pick.click() }, E?.busy ? 'READING…' : R ? 'OTHER FILE…' : 'CHOOSE FILE…');
+    if (!R) return h('div', { class: 'panel setpanel wide' }, head,
+      h('p', { class: 'dim m' }, 'One cue list per person in an Eos show becomes TALENT trims. Measured against the median of the people picked, or one cue.'),
+      h('div', { class: 'setrow' }, open, pick));
+    const again = () => eosTalentRead(false);
+    const groupName = id => R.groups.find(g => g.id === id)?.label || '?';
+    const roleRow = r => h('div', { class: 'setrow' }, h('div', { class: 'setlab' }, h('b', {}, U(r)), h('span', { class: 'dim' }, idList(E.roles[r]).map(id => `${id} ${U(groupName(id))}`).join(' · ') || 'NO GROUP: NOT SET')),
+      h('input', { type: 'text', value: E.roles[r], size: 14, 'aria-label': `Eos groups for ${r}`, onchange: ev => { E.roles[r] = ev.target.value; again(); } }));
+    const listRows = R.lists.filter(l => l.kind !== 'empty').map(l => h('tr', { class: l.kind === 'talent' ? '' : 'dim' },
+      h('td', {}, h('input', { type: 'checkbox', checked: E.lists.has(l.id), 'aria-label': `List ${l.id}`, onchange: ev => { for (const p of R.people.filter(x => x.list === l.id)) { if (ev.target.checked && p.levels > 0) E.ticks.add(p.id); else if (!ev.target.checked) E.ticks.delete(p.id); } if (ev.target.checked) E.lists.add(l.id); else E.lists.delete(l.id); again(); } })),
+      h('td', { class: 'm' }, l.id), h('td', {}, U(l.label)), h('td', { class: 'm' }, l.cues), h('td', { class: 'm' }, U(l.kind))));
+    const people = R.people.filter(p => E.lists.has(p.list));
+    const personRows = people.map(p => h('tr', {},
+      h('td', {}, h('input', { type: 'checkbox', checked: E.ticks.has(p.id), 'aria-label': p.name, onchange: ev => { if (ev.target.checked) E.ticks.add(p.id); else E.ticks.delete(p.id); redraw(true); } })),
+      h('td', {}, U(p.name)), h('td', { class: 'm dim' }, `${p.list}/${p.cue}`),
+      ...ROLE_IDS.map(r => h('td', { class: 'm' }, p.trims[r] == null ? '' : (p.trims[r] > 0 ? '+' : '') + p.trims[r])),
+      h('td', { class: 'm dim', title: 'Share of this cue\'s difference from the baseline that sits inside the role groups' }, p.captured == null ? 'NO LEVELS' : `${p.captured}%`),
+      h('td', { class: 'm dim' }, p.exists ? 'UPDATE' : 'NEW')));
+    const nTick = people.filter(p => E.ticks.has(p.id)).length;
+    return h('div', { class: 'panel setpanel wide' }, head,
+      h('p', { class: 'dim m' }, 'TRIM = MEAN POINTS ABOVE THE BASELINE ON THE ROLE\'S GROUPS. SHARE = HOW MUCH OF THE CUE\'S DIFFERENCE THE ROLES COVER; THE REST (CHAIRS, SETS, TRAFFIC) IS NOT KEPT.'),
+      h('div', { class: 'setrow' }, h('div', { class: 'setlab' }, h('b', {}, 'BASELINE'), h('span', { class: 'dim' }, 'TRIM 0 = THIS LOOK')),
+        h('select', { 'aria-label': 'Baseline', onchange: ev => { E.baseline = ev.target.value; again(); } },
+          h('option', { value: 'median', selected: E.baseline === 'median' }, 'MEDIAN OF PICKED PEOPLE'),
+          ...R.baselines.map(b => h('option', { value: b.key, selected: E.baseline === b.key }, `CUE ${b.key} ${U(b.label)}`)))),
+      ...ROLE_IDS.map(roleRow),
+      h('table', { class: 't' }, h('tr', {}, ['USE', 'LIST', 'LABEL', 'CUES', 'KIND'].map(x => h('th', {}, x))), listRows),
+      h('table', { class: 't' }, h('tr', {}, ['', 'PERSON', 'CUE', ...ROLE_IDS.map(U), 'SHARE', ''].map(x => h('th', {}, x))), personRows),
+      h('div', { class: 'setrow' }, open, pick,
+        h('button', { class: 'go', disabled: !nTick || E.busy, onclick: eosTalentApply }, `APPLY ${nTick}`),
+        h('button', { onclick: () => { eosT = null; redraw(true); } }, 'CLOSE')));
+  }
+
   // ---- TOOLS > LABS ----
   function labsPanels() {
     return [
@@ -271,6 +348,7 @@
         h('p', { class: 'dim m' }, 'Test tweaks. May change or go.'),
         ...userRows(LAB_ROWS)),
       defaultsPanel(LAB_ROWS, 'LABS DEFAULTS'),
+      eosTalentPanel(),
       h('div', { class: 'panel setpanel' },
         h('div', { class: 'hd' }, 'SIMULATORS'),
         setrow('REDUNDANCY', 'A/B handover drill. Simulation only: no peer, no DMX. Real failover: SYSTEM > FAILOVER.',

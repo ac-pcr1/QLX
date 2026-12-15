@@ -46,6 +46,7 @@ pub mod zipxml;
 pub mod import;
 pub mod import_station;
 pub mod eos_ascii;
+pub mod eos_talent;
 pub mod eos_csv;
 pub mod ma_xml;
 pub mod tsl;
