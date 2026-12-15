@@ -102,7 +102,7 @@ pub fn detect(name: &str, buf: &[u8]) -> Result<Option<String>, String> {
     let ident = line_starts(&head, |l| l.strip_prefix("Ident").map_or(false, |r| r.chars().next().map_or(false, |c| c.is_whitespace())));
     let cue = head.split('\n').any(|l| l.starts_with("Cue") && l[3..].chars().next().map_or(false, |c| c.is_whitespace()));
     if ident || head.contains("$Patch") || head.contains("$ParamType") || cue || ext == "asc" { return Ok(Some("eos".into())); }
-    if let Some(ma) = super::ma_xml::detect_ma(name, buf) { return Ok(Some(ma)); }
+    if let Some(ma) = super::ma_xml::detect_ma(name, buf)? { return Ok(Some(ma)); }
     let first = head.split(|c| c == '\n' || c == '\r').next().unwrap_or("");
     if first.contains(|c| c == ',' || c == ';' || c == '\t') { return Ok(Some("csv".into())); }
     Ok(None)
