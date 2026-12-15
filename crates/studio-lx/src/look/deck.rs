@@ -158,6 +158,10 @@ pub fn companion_pair_vars(st: &Value, n: u64, armed: bool) -> Map<String, Value
     v.insert("pair_term".into(), if paired { st.get("term").filter(|t| !t.is_null()).cloned().unwrap_or(json!(0)) } else { json!(0) });
     v.insert("pair_armed".into(), json!(armed as i32));
     v.insert("pair_text".into(), json!(pair_text(st)));
+    let (code, text, alert) = super::pair_health::pair_health(st);
+    v.insert("pair_health".into(), json!(code));
+    v.insert("pair_alert".into(), json!(alert as i32));
+    v.insert("pair_alert_text".into(), json!(text));
     v
 }
 

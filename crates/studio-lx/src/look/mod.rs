@@ -44,6 +44,7 @@ pub mod companion_export;
 pub mod outputs;
 pub mod pair;
 pub mod peer;
+pub mod pair_health;
 pub mod runtime_json;
 pub mod httpc;
 pub mod persist;

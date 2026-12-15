@@ -17,7 +17,8 @@
     info = await Q.call('GET', '/api/pair?reveal=1');
     const c = info.config || {};
     draft = { node: c.node || 'A', peer: c.peer ? c.peer.replace(/^http:\/\//, '').replace(/:8080$/, '') : '', key: c.key || '',
-      failoverMs: c.failoverMs, pollMs: c.pollMs, priorityOffset: c.priorityOffset };
+      failoverMs: c.failoverMs, pollMs: c.pollMs, priorityOffset: c.priorityOffset,
+      alertHost: c.alertHost || '', alertPort: c.alertPort, alertOn: c.alertOn, alertOff: c.alertOff };
     test = null;
     if (advOpen == null) advOpen = !info.paired;
   }
@@ -96,6 +97,12 @@
     return i;
   };
 
+  const txtIn = (k, ph, w) => {
+    const i = h('input', { class: 'm', value: draft[k] ?? '', placeholder: ph || '', style: { width: w } });
+    i.oninput = () => { draft[k] = i.value.trim(); };
+    return i;
+  };
+
   function advanced() {
     const L = info?.limits || {}, c = info?.config || {};
     const peer = h('input', { class: 'm', value: draft.peer, placeholder: 'HOST[:PORT]', style: { width: '24ch' } });
@@ -117,7 +124,8 @@
       if (!test?.ok && !await Q.confirm('LINK NOT TESTED OK. SAVE ANYWAY?', 'SAVE', true)) return;
       busy = true; draw();
       const r = await Q.call('POST', '/api/pair', { set: { enabled: true, node: draft.node, peer: draft.peer, key: draft.key,
-        failoverMs: draft.failoverMs, pollMs: draft.pollMs, priorityOffset: draft.priorityOffset } });
+        failoverMs: draft.failoverMs, pollMs: draft.pollMs, priorityOffset: draft.priorityOffset,
+        alertHost: draft.alertHost, alertPort: draft.alertPort, alertOn: draft.alertOn, alertOff: draft.alertOff } });
       busy = false;
       Q.toast(r.message || (r.ok ? 'SAVED' : 'REFUSED'), !r.ok);
       if (r.ok) { await load(); advOpen = false; }
@@ -143,6 +151,10 @@
       field('FAILOVER', numIn('failoverMs', L.failoverMs), `MS · DEFAULT ${info?.defaults?.failoverMs}`),
       field('POLL', numIn('pollMs', L.pollMs), `MS · UNDER ⅓ FAILOVER · DEFAULT ${info?.defaults?.pollMs}`),
       field('STANDBY sACN', numIn('priorityOffset', L.priorityOffset), `BELOW SHOW · DEFAULT ${info?.defaults?.priorityOffset}${maxOff != null ? ` · MAX ${maxOff} TO STAY ABOVE ${info?.output?.other?.name || 'OTHER'}` : ''}`),
+      field('ALERT OUT', txtIn('alertHost', 'HOST OR IP · BLANK = OFF', '22ch'), 'UDP TEXT LINE WHILE THE PAIR IS NOT WHOLE (3 S TO RAISE, 1 S TO CLEAR, REPEATED EVERY 2 S)'),
+      field('ALERT PORT', numIn('alertPort', [1, 65535]), `DEFAULT ${info?.defaults?.alertPort}`),
+      field('ALERT ON', txtIn('alertOn', info?.defaults?.alertOn, '24ch'), 'TEXT SENT WHILE IN TROUBLE'),
+      field('ALERT OFF', txtIn('alertOff', info?.defaults?.alertOff, '24ch'), 'TEXT SENT WHEN WHOLE'),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' } },
         h('button', { disabled: busy || !draft.peer || !draft.key, onclick: run }, 'TEST LINK'),
         h('button', { class: 'on', disabled: busy || ro || !draft.peer || !draft.key, onclick: save }, info?.paired ? 'SAVE · RESTART PAIR' : 'SAVE · START PAIR'),

@@ -9,7 +9,7 @@ pub const PEER_PORT: u16 = 8080;
 const LIMITS: [(&str, i64, i64); 3] = [("failoverMs", 500, 10000), ("pollMs", 50, 1000), ("priorityOffset", 1, 100)];
 
 pub fn defaults() -> Value {
-    json!({ "enabled": false, "node": "A", "peer": "", "key": "", "failoverMs": 1500, "pollMs": 200, "priorityOffset": 10 })
+    json!({ "enabled": false, "node": "A", "peer": "", "key": "", "failoverMs": 1500, "pollMs": 200, "priorityOffset": 10, "alertHost": "", "alertPort": 7790, "alertOn": "QLX PAIR ALERT 1", "alertOff": "QLX PAIR ALERT 0" })
 }
 pub fn limits() -> Value {
     let mut m = Map::new();
@@ -78,6 +78,11 @@ pub fn config(raw: &Value) -> Value {
     if let Some(n) = raw.get("node").and_then(|v| v.as_str()).map(|s| s.trim().to_uppercase()).filter(|s| s == "A" || s == "B") { out["node"] = json!(n); }
     out["peer"] = json!(raw.get("peer").and_then(|v| v.as_str()).and_then(peer_url).unwrap_or_default());
     if let Some(k) = raw.get("key").and_then(|v| v.as_str()).filter(|k| key_ok(k)) { out["key"] = json!(k); }
+    if let Some(h) = raw.get("alertHost").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| s.len() <= 253 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')) { out["alertHost"] = json!(h); }
+    if let Some(p) = raw.get("alertPort").and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))).filter(|p| *p >= 1.0 && *p <= 65535.0) { out["alertPort"] = json!(p.round() as i64); }
+    for k in ["alertOn", "alertOff"] {
+        if let Some(t) = raw.get(k).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty() && s.len() <= 80 && s.chars().all(|c| !c.is_control())) { out[k] = json!(t); }
+    }
     for (k, lo, hi) in LIMITS {
         if let Some(v) = raw.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))).filter(|v| v.is_finite() && *v >= lo as f64 && *v <= hi as f64) { out[k] = json!(v.round() as i64); }
     }
@@ -98,6 +103,8 @@ pub fn problems(r: &Value) -> Vec<String> {
         let n = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
         if !n.map_or(false, |n| n.is_finite() && n >= lo as f64 && n <= hi as f64) { p.push(format!("{}: {lo}-{hi}", k.to_uppercase())); }
     }
+    if let Some(v) = given("alertHost") { let s = js_str(v); if config(&json!({ "alertHost": s.clone() }))["alertHost"] != json!(s.trim()) { p.push("ALERT HOST: HOST OR IP".into()); } }
+    if let Some(v) = given("alertPort") { let s = js_str(v); if !s.is_empty() && !s.trim().parse::<f64>().map_or(false, |n| (1.0..=65535.0).contains(&n)) { p.push("ALERT PORT: 1-65535".into()); } }
     let c = config(r);
     if r.get("enabled") == Some(&json!(true)) {
         if c["peer"] == "" { p.push("PEER ADDRESS NEEDED".into()); }

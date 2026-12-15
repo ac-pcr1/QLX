@@ -277,8 +277,13 @@ pub fn output_status(show: &Show, o: &OutInfo, self_url: Option<&str>) -> Value 
         "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": artnet,
         "universes": universes, "sentUniverses": sent,
         "control": if state == "off" { Value::Null } else { json!({ "text": "QLX", "kind": "self" }) },
-        "kill": o.kill, "warnings": [],
+        "kill": o.kill, "warnings": pair_warnings(&pair), "health": super::pair_health::health_json(&pair),
     })
+}
+
+fn pair_warnings(pair: &Value) -> Vec<String> {
+    let (_, text, alert) = super::pair_health::pair_health(pair);
+    if alert { vec![format!("PAIR: {text}")] } else { vec![] }
 }
 
 /// Runtime state (`GET /api/look` → `state`, and the WebSocket `state` message).

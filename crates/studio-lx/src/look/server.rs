@@ -350,6 +350,11 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let stop = Arc::clone(&stop);
         thread::spawn(move || sacn_loop(&sh, &stop));
     }
+    {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || pair_alert_loop(&sh, &stop));
+    }
 
     if !opts.quiet {
         eprintln!("QLX look server on http://{addr}");
@@ -602,6 +607,31 @@ fn tsl_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
         let force = last_force.elapsed().as_millis() > 2000;
         if force { last_force = std::time::Instant::now(); }
         if let Some(t) = &sh.tsl { t.lock().unwrap().send(&targets, force); }
+    }
+}
+
+/// Pair alert output: a UDP text line to `alertHost` while the pair is in trouble (3 s of it to raise, 1 s of health to
+/// clear), repeated every 2 s so a relay bridge that restarted catches up. Nothing is sent with no `alertHost`.
+fn pair_alert_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else { return };
+    let mut al = super::pair_health::Alerter::new(3000.0, 1000.0);
+    let mut last_send = 0.0f64;
+    let mut sent_state: Option<bool> = None;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_millis(250));
+        let now = now_ms();
+        let st = pair_status(sh);
+        let (code, text, bad) = super::pair_health::pair_health(&st);
+        let changed = al.step(now, bad);
+        if changed { eprintln!("Pair alert {} ({code}: {text})", if al.on { "ON" } else { "OFF" }); }
+        let cfg = sh.pair_cfg.lock().unwrap().clone();
+        let Some((host, port, on, off)) = super::pair_health::alert_cfg(&cfg) else { sent_state = None; continue };
+        if changed || sent_state != Some(al.on) || now - last_send >= 2000.0 {
+            if sent_state.is_none() && !al.on && !changed { sent_state = Some(false); last_send = now; continue; } // never announce "all well" at start
+            if let Err(e) = super::pair_health::send_line(&sock, &host, port, if al.on { &on } else { &off }) { eprintln!("Pair alert: {e}"); }
+            sent_state = Some(al.on);
+            last_send = now;
+        }
     }
 }
 

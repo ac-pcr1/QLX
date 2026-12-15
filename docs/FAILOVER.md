@@ -15,7 +15,7 @@ Page: SETTINGS > SYSTEM > FAILOVER (`TAB 43`). Service install: [deploy/RUNBOOK.
 | KILL | SETTINGS > SYSTEM > OUTPUTS > KILL OUTPUT (Setup PIN, confirm): STOP SENDING (default) or STREAM TERMINATED (3 packets per universe). Pair-wide. RELEASE sends again. Kept over a restart. |
 | Restart | State saved every 500 ms to `<show>.state.json` and resumed at start. A copy restarted with no peer leads with its last state after a 3 s start grace. |
 | Status page | `/status`: PAIR panel (role, leader, term, takeovers, peer URL, RTT or last OK, failover time, errors). |
-| Companion vars | `GET /api/companion` adds `pair_n` (counts up each poll), `pair_on`, `pair_node`, `pair_role` (`leader`/`follower`/`syncing`/`single`), `pair_lead`, `pair_leader`, `pair_peer_ok`, `pair_term`, `pair_armed`, `pair_text` (`A LEAD · B OK`), and `out_state` (`LIVE`/`STANDBY`/`OUTPUT OFF`), `out_live`, `out_killed`, `out_priority`, `out_text`. |
+| Companion vars | `GET /api/companion` adds `pair_n` (counts up each poll), `pair_on`, `pair_node`, `pair_role` (`leader`/`follower`/`syncing`/`single`), `pair_lead`, `pair_leader`, `pair_peer_ok`, `pair_term`, `pair_armed`, `pair_text` (`A LEAD · B OK`), `pair_health` (`single`/`ok`/`sync`/`alone`/`degraded`/`ignored`), `pair_alert` (0/1), `pair_alert_text` (`A ALONE · B DOWN`), and `out_state` (`LIVE`/`STANDBY`/`OUTPUT OFF`), `out_live`, `out_killed`, `out_priority`, `out_text`. |
 | Deck keys | PAIR STATUS (text `pair_text`; green paired + peer OK, red peer down; press refreshes). HAND OVER (press twice within 3 s; first press arms it, amber). Add in SETTINGS > SHOW > DECKS. |
 | Companion routing | On a paired copy, EXPORT COMPANION · ALL PAGES and COMPANION TALLY TRIGGER write both copies' addresses. Every key URL is `$(custom:qlx_url)/api/…`. The tally trigger polls A and B once a second and points `qlx_url` at the leader that answers, else at any copy that answers (a follower forwards presses to the leader). |
 | Self-pair guard | A peer address that is this machine on this copy's port, or that answers with this copy's instance id, is refused on TEST and SAVE. A pair file pointing at this copy is ignored at start: the copy runs alone and the banner's first line is `PAIR FILE POINTS AT THIS COPY · IGNORED`. SETTINGS > SYSTEM > FAILOVER shows this copy's host, port and ID; TEST shows the peer's. |
@@ -129,6 +129,30 @@ Eos: Eos takes the rig for that time.
 
 "Pass back" is the return of control: Eos to QLX is RELEASE (or starting QLX), B to A is FORCE FAILOVER or HAND OVER.
 KILL is for handing the rig to Eos on purpose; it is not on the main panel or the Stream Deck.
+
+## 8. Split brain, the witness question, pair alerts
+
+**Is a third-party witness needed?** No. Both copies reach the same fixtures, so the sACN wire is the witness. A copy
+that loses the control link checks its sACN monitor before it takes over: if the other copy is still sending at the show
+priority (source name `<show source> <letter>`), it stays follower (`wireHold`, banner `LINK TO A DOWN · A ON sACN`) and
+takes over only when the other copy leaves the wire. Needs the sACN monitor on (default with sACN out) and both copies
+on the same lighting network segment/multicast.
+
+What happens without the wire check (monitor off, multicast blocked): both lose the link, B takes over with a higher
+term, A keeps leading, so two senders at the full show priority (HTP merge of two copies of the same state; each copy
+still receives every RossTalk line and closure). Tie-break: if the link is down and a copy sees the other leading on the
+wire, the higher letter (B) yields to follower; A never yields. When the link returns the existing rule applies (higher
+term, then lower letter, wins) and the loser re-copies the winner's state. A standby copy always sends `STANDBY` below
+the show priority, so a normal follower is never mistaken for a leader (the check needs priority at or above the show's).
+Unit tests: `look::peer::wire_tests` (4 cases: dead peer, link-only cut, double lead, startup).
+
+**Pair health alerts.** `pair_health` is `ok` when paired and the other copy answers; `alone` when this copy leads and the
+other is down; `degraded` for a follower whose leader is silent, link down with the peer on the wire, or the show copy
+failing; `sync` while starting; `ignored` for a pair file pointing at this copy. Every state except `ok`/`single`/a clean
+`sync` has `pair_alert` = 1. The same text shows in the status bar as `⚠ PAIR: …`. Alert output: SETTINGS > SYSTEM >
+FAILOVER > ADVANCED > ALERT OUT (host, port, ON text, OFF text; per machine in `<show>.pair.json`). A UDP text line goes
+to the host 3 s after trouble starts and 1 s after it clears, repeated every 2 s (default `QLX PAIR ALERT 1` / `0`). A
+GPIO or relay box that takes a UDP text command can act on it directly.
 
 ## Not covered
 
