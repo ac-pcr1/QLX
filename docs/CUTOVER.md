@@ -4,6 +4,7 @@ Tick each box on the machine named. `[V]` = checked from the cloud (code read or
 cloud; the first run is yours. No Node + Rust mixed pair test (dropped, AC Dec 15): both copies are Rust after cutover.
 
 Machines: STUDIO = studio test PC (3x5 Stream Deck, Companion). A = failover server .140. B = its backup (172.24.121.x).
+NICs (AC Dec 15): every machine is dual-NIC. NIC 1 = control-room/facility network (panel, Companion, peer link by default). NIC 2 = the 10.x ETC lighting network, which carries sACN; addresses may change. `--iface` is always NIC 2's IP; NIC 1 stays OFF in OUTPUTS.
 Rollback target: `ac-pcr1/qlx-dev` main (Node look server), untouched until step 9.
 
 ## 0. What is built in Rust (main f330115, Dec 15)
