@@ -4,7 +4,7 @@ Tick each box on the machine named. `[V]` = checked from the cloud (code read or
 cloud; the first run is yours. No Node + Rust mixed pair test (dropped, AC Dec 15): both copies are Rust after cutover.
 
 Machines: STUDIO = studio test PC (3x5 Stream Deck, Companion). A = failover server .140. B = its backup (172.24.121.x).
-NICs (AC Dec 15): every machine is dual-NIC. NIC 1 = control-room/facility network (panel, Companion, peer link by default). NIC 2 = the 10.x ETC lighting network, which carries sACN; addresses may change. `--iface` is always NIC 2's IP; NIC 1 stays OFF in OUTPUTS.
+NICs (AC Dec 15): every machine is dual-NIC. NIC 1 = control-room/facility network (panel, Companion, peer link by default). NIC 2 = the 10.x ETC lighting network, which carries sACN; addresses may change. `--iface` is always NIC 2's IP; NIC 1 may also carry sACN where needed (B studios, other external devices): set its mode per destination, not blanket OFF.
 Rollback target: `ac-pcr1/qlx-dev` main (Node look server), untouched until step 9.
 
 ## 0. What is built in Rust (main f330115, Dec 15)
@@ -79,7 +79,7 @@ Run sACNView on the lighting VLAN.
 - [ ] 3.1 Standalone copy sends at priority 150 (KGO show priority) on each universe. Leader rule: a copy with no peer leads at 150.
 - [ ] 3.2 Per NIC: mode ON sends; BACKUP sends at the standby offset; OFF is silent. Flip each in OUTPUTS and watch sACNView.
 - [ ] 3.3 `--iface` set to the lighting NIC IP on every copy with two NICs.
-- [ ] 3.4 No sACN on the control-room VLAN: capture UDP 5568 on the control-room NIC with the copy running; expect nothing. Set that NIC OFF if not.
+- [ ] 3.4 NIC 1 (facility VLAN): sACN only where intended. Capture UDP 5568 on it: expect nothing, or only the universes meant for B studios or external devices. Anything else: set that NIC OFF or limit it with `--unicast=IP@universes`. Check the standalone-leader rule (150) does not double-send a universe another source already drives on that VLAN.
 - [ ] 3.5 Look-for-look compare against Node on the same show and frozen levels: sACNView DMX values equal for 3 looks (one with FX, one with a sub). Golden frames were not yet recorded: record them from Node first. [?]
 - [ ] 3.5a sACN monitor (`/api/sacn`) sees the other copy's stream; RIG warning appears when a stream is added at equal priority. [?]
 - [ ] 3.6 Nodes set to hold last look on loss of data.
