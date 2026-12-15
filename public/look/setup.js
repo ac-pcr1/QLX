@@ -1439,8 +1439,18 @@
         const spSel = h('select', {}, spaces.map(([id, S]) => h('option', { value: id, selected: id === opts.space }, `${String(S.name || id).toUpperCase()} (${id})`)),
           isNew ? h('option', { value: opts.space, selected: true }, `NEW SPACE: ${String(impNames.space || opts.space).toUpperCase()}`) : null,
           h('option', { value: '__new' }, 'NEW SPACE…'));
-        const lists = opts.lists ? h('div', { class: 'implists' }, opts.lists.map(l => h('label', { class: 'chk' },
-          h('input', { type: 'checkbox', class: 'pick', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}`))) : null;
+        // Lists that are one person each (LABS > TALENT FROM EOS), name-only or empty are hidden until SHOW; ticked ones still count.
+        const hideKind = l => ['talent', 'name only', 'empty'].includes(l.kind);
+        const nHidden = (opts.lists || []).filter(l => hideKind(l) && !(opts.picked || []).includes(l.id)).length;
+        const rows = (opts.lists || []).map(l => h('label', { class: 'chk', hidden: hideKind(l) && !(opts.picked || []).includes(l.id) },
+          h('input', { type: 'checkbox', class: 'pick', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}${hideKind(l) ? ` · ${U(l.kind)}` : ''}`));
+        const showHidden = nHidden ? h('button', { type: 'button', class: 'mini', title: 'Per-person, name-only and empty cue lists', onclick: e => {
+          const open = e.currentTarget.dataset.open !== '1';
+          e.currentTarget.dataset.open = open ? '1' : '0';
+          e.currentTarget.textContent = open ? 'HIDE PERSON AND EMPTY LISTS' : `SHOW ${nHidden} PERSON AND EMPTY LISTS`;
+          rows.forEach((r, i) => { if (hideKind(opts.lists[i]) && !r.querySelector('input').checked) r.hidden = !open; });
+        } }, `SHOW ${nHidden} PERSON AND EMPTY LISTS`) : null;
+        const lists = opts.lists ? h('div', { class: 'implists' }, ...rows, showHidden) : null;
         const picked = () => (lists ? [...lists.querySelectorAll('input:checked')].map(x => x.value) : undefined);
         // Eos CSV export: suggested looks (macros that recall palettes, labelled presets), ticked ones become looks.
         const looks = opts.looks ? h('div', { class: 'implists' }, opts.looks.map(L => h('label', { class: 'chk' },
