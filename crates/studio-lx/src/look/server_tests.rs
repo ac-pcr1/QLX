@@ -286,7 +286,7 @@ fn setup_pin_and_tablet_defaults() {
     // the first unlock sets the PIN
     assert_eq!(s.request("POST", "/api/setup/unlock", Some(json!({ "pin": "1" }))).1["needPin"], true);
     let key = s.unlock_setup("2468").expect("key");
-    let ctx = super::server::ReqCtx { setup: Some(key.clone()), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key.clone()), pair_key: None, host: None, proto: None, addr: String::new(), local: true, ..Default::default() };
     assert_eq!(s.request_as("GET", "/api/setup/whoami", None, ctx.clone()).1, json!({ "setup": true, "pinSet": true }));
     let (code, body) = s.request_as("POST", "/api/settings", Some(json!({ "set": { "chipPrefix": 60 } })), ctx.clone());
     assert_eq!(code, 200);
@@ -312,7 +312,7 @@ fn save_as_history_restore_open_and_export() {
     let show = sample_copy();
     let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
     let key = s.unlock_setup("2468").unwrap();
-    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, host: None, proto: None, addr: String::new(), local: true, ..Default::default() };
     // an edit counts as pending, then SAVE AS clears it and names the show
     let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "place", "positions": { "key-l": { "x": 10, "y": 20 } } } })));
     assert_eq!(r["ok"], true, "{r}");
@@ -424,7 +424,7 @@ fn two_copies_pair_forward_hand_over_and_fail_over() {
 
     // hand over on purpose
     let key_a = a.unlock_setup("1234").unwrap();
-    let ctx = ReqCtx { setup: Some(key_a), pair_key: None, host: None, proto: None, addr: String::new(), local: true };
+    let ctx = ReqCtx { setup: Some(key_a), pair_key: None, host: None, proto: None, addr: String::new(), local: true, ..Default::default() };
     let (_, h) = a.request_as("POST", "/api/pair/handover", Some(json!({})), ctx);
     assert_eq!(h["ok"], true, "{h}");
     wait_for("B leads", || role(&b) == "leader" && role(&a) == "follower");
@@ -566,4 +566,39 @@ fn command_bar_keeps_selection_asks_and_answers() {
     assert_eq!(r["message"], "NO CLIENT");
     let r = s.request("POST", "/api/cmd", Some(json!({ "client": "t2", "space": "nowhere" }))).1;
     assert_eq!(r["message"], "NO SPACE NOWHERE");
+}
+
+#[test]
+fn state_and_trigger_log_survive_a_restart_and_paths_move() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.persist = true;
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "fire", "look": "day", "fade": 0 } })));
+    assert_eq!(r["ok"], true);
+    // PATHS: a bad path and a locked Setup are refused; a good one moves the log
+    let (st, _) = s.request("POST", "/api/paths", Some(json!({ "id": "log", "path": "x.txt" })));
+    assert_eq!(st, 403);
+    let key = s.unlock_setup("1234").unwrap();
+    let ctx = || super::server::ReqCtx { setup: Some(key.clone()), ..Default::default() };
+    let (_, r) = s.request_as("POST", "/api/paths", Some(json!({ "id": "log", "path": "x.txt" })), ctx());
+    assert_eq!(r["message"], "MUST END .JSONL");
+    let (_, r) = s.request_as("GET", "/api/paths", None, ctx());
+    assert!(r["rows"].as_array().unwrap().iter().any(|x| x["id"] == "state" && x["movable"] == true));
+    let (_, r) = s.request_as("POST", "/api/paths", Some(json!({ "id": "history", "path": "h2" })), ctx());
+    assert_eq!(r["ok"], true);
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    drop(s);
+    let mut o = LookServerOpts::for_tests(&show);
+    o.persist = true;
+    let s2 = start_look_server(o).expect("restart");
+    let (_, st) = s2.request("GET", "/api/state", None);
+    assert_eq!(st["spaces"]["interview"]["look"], "day");
+    let (_, log) = s2.request("GET", "/api/log", None);
+    let msgs: Vec<String> = log.as_array().unwrap().iter().map(|e| e["message"].as_str().unwrap_or("").to_string()).collect();
+    assert!(msgs.iter().any(|m| m.contains("STARTED") && !m.contains("RESUMED")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("STATE RESUMED")), "{msgs:?}");
+    let (_, h) = s2.request("GET", "/api/show/history", None);
+    assert!(h["dir"].as_str().unwrap().ends_with("h2"), "{h}");
 }

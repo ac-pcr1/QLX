@@ -127,6 +127,23 @@ impl LookEngine {
         true
     }
 
+    /// At start: a programmer that came back with the saved state waits parked, off stage, until RESTORE or DISCARD
+    /// PROGRAMMER. Returns how many fixtures were parked.
+    pub fn park_programmer(&mut self) -> usize {
+        let mut n = 0;
+        for rt in self.runtime.spaces.values_mut() {
+            let live: Vec<LayerEntry> = rt.programmer.iter().filter(|e| !e.out).cloned().collect();
+            if live.is_empty() { rt.programmer.clear(); continue; }
+            let have: std::collections::HashSet<(String, String)> = live.iter().map(|e| (e.f.clone(), e.p.clone())).collect();
+            rt.parked.retain(|e| !have.contains(&(e.f.clone(), e.p.clone())));
+            n += live.iter().map(|e| &e.f).collect::<std::collections::HashSet<_>>().len();
+            rt.parked.extend(live);
+            rt.programmer.clear();
+        }
+        if n > 0 { self.runtime.seq += 1; }
+        n
+    }
+
     /// What is up stays up only where the show still has it.
     pub fn drop_missing(&mut self) {
         let show = &self.show;

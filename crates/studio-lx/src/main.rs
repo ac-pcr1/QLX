@@ -4,7 +4,7 @@
 use studio_lx::look::{start_look_server, LookServerOpts};
 
 fn main() {
-    let mut o = LookServerOpts { port: 8080, host: "0.0.0.0".into(), log: true, ..Default::default() };
+    let mut o = LookServerOpts { port: 8080, host: "0.0.0.0".into(), log: true, persist: true, ..Default::default() };
     let (mut no_sacn, mut unicast, mut iface): (bool, Option<String>, Option<std::net::Ipv4Addr>) = (false, None, None);
     o.pair_cli = serde_json::json!({});
     if let Ok(k) = std::env::var("QLX_PAIR_KEY") { o.pair_cli["key"] = k.into(); }
@@ -17,6 +17,9 @@ fn main() {
             Some(("no-sacn", _)) => no_sacn = true,
             Some(("unicast", v)) => unicast = Some(v.to_string()),
             Some(("iface", v)) => iface = Some(v.parse().unwrap_or_else(|_| die("bad --iface"))),
+            Some(("state", v)) => o.state_file = Some(v.into()),
+            Some(("log", v)) => o.log_file = Some(v.into()),
+            Some(("no-log", _)) => o.no_log_file = true,
             Some(("setup-pin", v)) => o.setup_pin = Some(v.into()),
             Some(("setup-timeout", v)) => o.setup_timeout = v.parse().ok(),
             Some(("public", v)) => studio_lx::assets::use_folder(v),
@@ -45,6 +48,6 @@ fn main() {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }

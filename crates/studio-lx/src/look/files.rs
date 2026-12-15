@@ -86,8 +86,8 @@ struct Rev {
 
 pub struct ShowFiles {
     pub show_path: PathBuf,
-    pub hist_dir: PathBuf,
-    pub lib_dir: PathBuf,
+    hist_dir: std::sync::RwLock<PathBuf>,
+    lib_dir: std::sync::RwLock<PathBuf>,
     rev_path: PathBuf,
     rev: Mutex<Rev>,
     info: Mutex<Value>,
@@ -107,8 +107,8 @@ impl ShowFiles {
         let at = fs::metadata(show_path).and_then(|m| m.modified()).ok().map(|t| iso(t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)));
         let f = ShowFiles {
             show_path: show_path.to_path_buf(),
-            hist_dir: PathBuf::from(format!("{base}.history")),
-            lib_dir,
+            hist_dir: std::sync::RwLock::new(PathBuf::from(format!("{base}.history"))),
+            lib_dir: std::sync::RwLock::new(lib_dir),
             rev_path,
             rev: Mutex::new(rev),
             info: Mutex::new(Value::Null),
@@ -117,6 +117,11 @@ impl ShowFiles {
         *f.info.lock().unwrap() = f.fields(json!({ "at": at, "ok": true, "message": null }));
         f
     }
+
+    pub fn hist(&self) -> PathBuf { self.hist_dir.read().unwrap().clone() }
+    pub fn lib(&self) -> PathBuf { self.lib_dir.read().unwrap().clone() }
+    pub fn set_hist(&self, p: PathBuf) { *self.hist_dir.write().unwrap() = p; }
+    pub fn set_lib(&self, p: PathBuf) { *self.lib_dir.write().unwrap() = p; }
 
     fn fields(&self, mut base: Value) -> Value {
         let r = self.rev.lock().unwrap();
@@ -198,7 +203,7 @@ impl ShowFiles {
 
     pub fn save_show_to(&self, doc: &Value, name: Option<&str>, why: &str) -> Value {
         let written = write_json_atomic(&self.show_path, doc).and_then(|_| match name {
-            Some(n) => write_json_atomic(&self.lib_dir.join(format!("{n}.qlx.json")), doc),
+            Some(n) => write_json_atomic(&self.lib().join(format!("{n}.qlx.json")), doc),
             None => Ok(()),
         });
         if let Err(e) = written {
@@ -218,7 +223,7 @@ impl ShowFiles {
         o.insert("ok".into(), json!(true));
         o.insert("message".into(), json!(name.map_or("SAVED".to_string(), |n| format!("SAVED: {}", n.to_uppercase()))));
         o.insert("file".into(), json!(self.show_path.display().to_string()));
-        o.insert("savedTo".into(), json!(name.map_or(self.show_path.clone(), |n| self.lib_dir.join(format!("{n}.qlx.json"))).display().to_string()));
+        o.insert("savedTo".into(), json!(name.map_or(self.show_path.clone(), |n| self.lib().join(format!("{n}.qlx.json"))).display().to_string()));
         o.insert("kept".into(), json!(kept));
         out
     }
@@ -226,7 +231,7 @@ impl ShowFiles {
     // ---- history ----
 
     fn hist_index_path(&self) -> PathBuf {
-        self.hist_dir.join("index.json")
+        self.hist().join("index.json")
     }
 
     fn read_hist_index(&self) -> Map<String, Value> {
@@ -237,7 +242,7 @@ impl ShowFiles {
     /// is the same as the newest copy).
     pub fn snapshot(&self, doc: &Value, why: &str, named: bool, show_name: Option<&Value>) -> Option<String> {
         let _ = show_name;
-        fs::create_dir_all(&self.hist_dir).ok()?;
+        fs::create_dir_all(&self.hist()).ok()?;
         let mut slug = String::new();
         let mut dash = false;
         for c in why.to_lowercase().chars() {
@@ -247,11 +252,11 @@ impl ShowFiles {
         let slug = if slug.is_empty() { "copy".to_string() } else { slug };
         let mut idx = self.read_hist_index();
         let hash = doc_hash(doc);
-        let mut copies: Vec<String> = fs::read_dir(&self.hist_dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string())
+        let mut copies: Vec<String> = fs::read_dir(&self.hist()).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string())
             .filter(|x| x.ends_with(".qlx.json") && !x.ends_with(".named.qlx.json")).collect();
         copies.sort();
         if let (Some(newest), false) = (copies.last().cloned(), named) {
-            let h = idx.get(&newest).and_then(|r| r["hash"].as_str()).map(String::from).or_else(|| read_json(&self.hist_dir.join(&newest)).map(|d| doc_hash(&d)));
+            let h = idx.get(&newest).and_then(|r| r["hash"].as_str()).map(String::from).or_else(|| read_json(&self.hist().join(&newest)).map(|d| doc_hash(&d)));
             if h.as_deref() == Some(hash.as_str()) {
                 return Some(newest);
             }
@@ -259,23 +264,23 @@ impl ShowFiles {
                 if !slug.starts_with("saved") {
                     return Some(newest);
                 }
-                let _ = fs::remove_file(self.hist_dir.join(&newest));
+                let _ = fs::remove_file(self.hist().join(&newest));
                 copies.pop();
                 idx.remove(&newest);
             }
         }
         let f = format!("{}__{}{}.qlx.json", iso(now_ms()).replace([':', '.'], "-"), slug, if named { ".named" } else { "" });
-        write_json_atomic(&self.hist_dir.join(&f), doc).ok()?;
+        write_json_atomic(&self.hist().join(&f), doc).ok()?;
         if !named {
             copies.push(f.clone());
         }
         let excess = copies.len().saturating_sub(KEEP);
         for old in copies.iter().take(excess) {
-            let _ = fs::remove_file(self.hist_dir.join(old));
+            let _ = fs::remove_file(self.hist().join(old));
         }
         idx.insert(f.clone(), json!({ "show": doc.get("name").cloned().unwrap_or(Value::Null), "savedAs": self.saved_as(),
             "showFile": fs::canonicalize(&self.show_path).unwrap_or_else(|_| self.show_path.clone()).display().to_string(), "hash": hash }));
-        let have: std::collections::HashSet<String> = fs::read_dir(&self.hist_dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        let have: std::collections::HashSet<String> = fs::read_dir(&self.hist()).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         idx.retain(|k, _| have.contains(k));
         let _ = write_json_atomic(&self.hist_index_path(), &Value::Object(idx));
         Some(f)
@@ -284,27 +289,27 @@ impl ShowFiles {
     /// A history file name that exists (and is a plain file name), or None.
     pub fn hist_file(&self, f: &str) -> Option<String> {
         let ok = !f.is_empty() && f.ends_with(".qlx.json") && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-');
-        (ok && self.hist_dir.join(f).is_file()).then(|| f.to_string())
+        (ok && self.hist().join(f).is_file()).then(|| f.to_string())
     }
 
     pub fn read_history_file(&self, f: &str) -> Option<Value> {
-        read_json(&self.hist_dir.join(f))
+        read_json(&self.hist().join(f))
     }
 
     pub fn list_history(&self, live_doc: &Value) -> Value {
-        let mut all: Vec<String> = fs::read_dir(&self.hist_dir).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|x| x.ends_with(".qlx.json")).collect()).unwrap_or_default();
+        let mut all: Vec<String> = fs::read_dir(&self.hist()).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|x| x.ends_with(".qlx.json")).collect()).unwrap_or_default();
         all.sort();
         all.reverse();
         let idx = self.read_hist_index();
-        let dir = fs::canonicalize(&self.hist_dir).unwrap_or_else(|_| self.hist_dir.clone());
+        let dir = fs::canonicalize(&self.hist()).unwrap_or_else(|_| self.hist().clone());
         let cur_show = live_doc.get("name").cloned().unwrap_or(Value::Null);
         let cur_as = json!(self.saved_as());
         let rows: Vec<Value> = all.iter().map(|f| {
             let named = f.ends_with(".named.qlx.json");
             let why = why_of(f).replace('-', " ");
-            let size = fs::metadata(self.hist_dir.join(f)).map(|m| m.len()).unwrap_or(0);
+            let size = fs::metadata(self.hist().join(f)).map(|m| m.len()).unwrap_or(0);
             let rec = idx.get(f).filter(|r| r.is_object());
-            let show = match rec { Some(r) => r.get("show").cloned().unwrap_or(Value::Null), None => read_json(&self.hist_dir.join(f)).and_then(|d| d.get("name").filter(|n| n.is_string()).cloned()).unwrap_or(Value::Null) };
+            let show = match rec { Some(r) => r.get("show").cloned().unwrap_or(Value::Null), None => read_json(&self.hist().join(f)).and_then(|d| d.get("name").filter(|n| n.is_string()).cloned()).unwrap_or(Value::Null) };
             let saved_as = rec.and_then(|r| r["savedAs"].as_str()).map_or(Value::Null, |s| json!(s));
             let kind = if named { "version" } else if why == "auto" { "autosave" } else if why == "saved" || why.starts_with("saved ") { "save" } else { "copy" };
             let current = if !saved_as.is_null() && !cur_as.is_null() { same_show(&saved_as, &cur_as) } else { same_show(&show, &cur_show) };
@@ -321,12 +326,12 @@ impl ShowFiles {
 
     pub fn lib_file(&self, name: &str) -> Option<PathBuf> {
         let s = lib_slug(name);
-        (!s.is_empty()).then(|| self.lib_dir.join(format!("{s}.qlx.json")))
+        (!s.is_empty()).then(|| self.lib().join(format!("{s}.qlx.json")))
     }
 
     pub fn list_library(&self) -> Value {
         let live = fs::canonicalize(&self.show_path).unwrap_or_else(|_| self.show_path.clone());
-        let mut rows: Vec<(String, Value)> = fs::read_dir(&self.lib_dir).map(|r| r.flatten().filter_map(|e| {
+        let mut rows: Vec<(String, Value)> = fs::read_dir(&self.lib()).map(|r| r.flatten().filter_map(|e| {
             let f = e.file_name().to_string_lossy().to_string();
             if !f.ends_with(".qlx.json") || e.path() == live { return None; }
             let m = e.metadata().ok()?;

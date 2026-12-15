@@ -147,6 +147,8 @@ pub struct LookEngine {
     /// UNDO / REDO: the show document before each edit (never playback).
     pub undo: Vec<UndoStep>,
     pub redo: Vec<UndoStep>,
+    /// Every logged entry goes here too (the trigger log file).
+    pub log_sink: Option<std::sync::Arc<dyn Fn(&Value) + Send + Sync>>,
 }
 
 /// One step of UNDO or REDO: the show document as it was, what the edit was called, and whether it was a Setup edit.
@@ -187,10 +189,12 @@ impl LookEngine {
             wire: None,
             undo: vec![],
             redo: vec![],
+            log_sink: None,
         }
     }
 
     pub fn log_push(&mut self, entry: Value) {
+        if let Some(s) = &self.log_sink { s(&entry); }
         self.log.push(entry);
         self.log_total += 1;
         if self.log.len() > 500 {
