@@ -286,7 +286,7 @@ fn setup_pin_and_tablet_defaults() {
     // the first unlock sets the PIN
     assert_eq!(s.request("POST", "/api/setup/unlock", Some(json!({ "pin": "1" }))).1["needPin"], true);
     let key = s.unlock_setup("2468").expect("key");
-    let ctx = super::server::ReqCtx { setup: Some(key.clone()), addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key.clone()), pair_key: None, addr: String::new(), local: true };
     assert_eq!(s.request_as("GET", "/api/setup/whoami", None, ctx.clone()).1, json!({ "setup": true, "pinSet": true }));
     let (code, body) = s.request_as("POST", "/api/settings", Some(json!({ "set": { "chipPrefix": 60 } })), ctx.clone());
     assert_eq!(code, 200);
@@ -312,7 +312,7 @@ fn save_as_history_restore_open_and_export() {
     let show = sample_copy();
     let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
     let key = s.unlock_setup("2468").unwrap();
-    let ctx = super::server::ReqCtx { setup: Some(key), addr: String::new(), local: true };
+    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, addr: String::new(), local: true };
     // an edit counts as pending, then SAVE AS clears it and names the show
     let (_, r) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "place", "positions": { "key-l": { "x": 10, "y": 20 } } } })));
     assert_eq!(r["ok"], true, "{r}");

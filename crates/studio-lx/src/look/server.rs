@@ -46,6 +46,10 @@ struct Shared {
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     inputs: Arc<super::inputs::Inputs>,
     outputs: Arc<Mutex<super::outputs::OutputsHost>>,
+    pair_cfg: Arc<Mutex<Value>>,
+    pair_file: PathBuf,
+    pair_from_cli: bool,
+    instance: String,
     unicast_text: Option<String>,
 }
 
@@ -54,6 +58,8 @@ struct Shared {
 pub(crate) struct ReqCtx {
     /// `x-qlx-setup`: the Setup session key.
     pub setup: Option<String>,
+    /// `x-qlx-pair`: the pair key the other copy sends.
+    pub pair_key: Option<String>,
     pub addr: String,
     /// The browser is on this machine (its address is loopback or this machine's own).
     pub local: bool,
@@ -75,6 +81,8 @@ pub struct LookServerOpts {
     pub sacn: Option<super::sacn::SacnConfig>,
     /// RossTalk TCP, closures UDP and OSC UDP ports (None = off, Some(0) = any free port).
     pub inputs: super::inputs::InputPorts,
+    /// `--node`, `--peer`, `--pair-key`: override the pair file for this run.
+    pub pair_cli: Value,
 }
 
 impl LookServerOpts {
@@ -89,6 +97,7 @@ impl LookServerOpts {
             setup_timeout: None,
             sacn: None,
             inputs: Default::default(),
+            pair_cli: Value::Null,
         }
     }
 }
@@ -159,6 +168,14 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         settings_file: sibling(&show_path, "settings.json"),
         files: Arc::new(super::files::ShowFiles::new(&show_path, &base_of(&show_path))),
         opens: Arc::new(Mutex::new(Vec::new())),
+        pair_cfg: Arc::new(Mutex::new({
+            let mut raw = std::fs::read_to_string(sibling(&show_path, "pair.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(json!({}));
+            if let (Some(c), Some(r)) = (opts.pair_cli.as_object(), raw.as_object_mut()) { for (k, v) in c { r.insert(k.clone(), v.clone()); } }
+            super::pair::config(&raw)
+        })),
+        pair_file: sibling(&show_path, "pair.json"),
+        pair_from_cli: opts.pair_cli.get("peer").and_then(|p| p.as_str()).map_or(false, |p| !p.is_empty()),
+        instance: { let mut b = [0u8; 16]; getrandom::getrandom(&mut b).ok(); b.iter().map(|x| format!("{x:02x}")).collect() },
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(match &opts.sacn {
@@ -313,6 +330,7 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
     }
     let ctx = ReqCtx {
         setup: header_value(&raw, "x-qlx-setup").map(String::from),
+        pair_key: header_value(&raw, "x-qlx-pair").map(String::from),
         addr: stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default(),
         local: match (stream.peer_addr(), stream.local_addr()) {
             (Ok(p), Ok(l)) => p.ip().is_loopback() || p.ip() == l.ip(),
@@ -874,6 +892,63 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 }
             }
         }
+        "GET /api/pair" => (200, pair_view(sh, &q, is_setup(false))),
+        "POST /api/pair" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            if sh.pair_from_cli { return (200, json!({ "ok": false, "message": "SET BY --peer ON THE COMMAND LINE" })); }
+            let cur = sh.pair_cfg.lock().unwrap().clone();
+            let cfg = match super::pair::edit(&cur, body.get("set").unwrap_or(&Value::Null)) {
+                Err(p) => return (200, json!({ "ok": false, "message": p[0], "problems": p })),
+                Ok(c) => c,
+            };
+            let on = cfg["enabled"] == true && cfg["peer"] != "";
+            if on && super::pair::points_at_self(cfg["peer"].as_str().unwrap_or(""), port) { return (200, json!({ "ok": false, "message": "PEER IS THIS COPY" })); }
+            if on && super::pair::hello_peer(cfg["peer"].as_str().unwrap_or(""), cfg["key"].as_str().unwrap_or(""), cfg["node"].as_str(), Some(&sh.instance), std::time::Duration::from_millis(1500))["self"] == true {
+                return (200, json!({ "ok": false, "message": "PEER IS THIS COPY" }));
+            }
+            if let Err(e) = write_json_atomic(&sh.pair_file, &cfg) { return (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })); }
+            *sh.pair_cfg.lock().unwrap() = cfg.clone();
+            let m = if cfg["enabled"] == true { format!("PAIR ON \u{b7} {} \u{b7} PEER {}", cfg["node"].as_str().unwrap_or(""), cfg["peer"].as_str().unwrap_or("")) } else { "PAIR OFF".to_string() };
+            sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "SETUP PAIR", "by": "panel", "cmd": null, "ok": true, "message": m }));
+            let mut v = pair_view(sh, &q, false);
+            v["message"] = json!(if cfg["enabled"] == true { format!("PAIRED AS {}", cfg["node"].as_str().unwrap_or("")) } else { "UNPAIRED".to_string() });
+            (200, v)
+        }
+        "POST /api/pair/newkey" => (200, if is_setup(true) { json!({ "ok": true, "key": super::pair::new_key() }) } else { json!({ "ok": false, "setup": false, "message": "SETUP PIN" }) }),
+        "POST /api/pair/test" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let cfg = sh.pair_cfg.lock().unwrap().clone();
+            let peer = body.get("peer").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| cfg["peer"].as_str().unwrap_or("").to_string());
+            let Some(url) = super::pair::peer_url(&peer) else { return (200, json!({ "ok": false, "message": "PEER: HOST OR HOST:PORT" })) };
+            let key = body.get("key").and_then(|v| v.as_str()).filter(|k| !k.is_empty()).map(String::from).unwrap_or_else(|| cfg["key"].as_str().unwrap_or("").to_string());
+            let node = body.get("node").and_then(|v| v.as_str()).map(|s| s.to_uppercase()).unwrap_or_else(|| cfg["node"].as_str().unwrap_or("A").to_string());
+            if super::pair::points_at_self(&url, port) { return (200, json!({ "ok": false, "self": true, "reachable": true, "message": "PEER IS THIS COPY", "url": url, "notes": ["THIS MACHINE AND PORT"] })); }
+            let mut r = super::pair::hello_peer(&url, &key, Some(&node), Some(&sh.instance), std::time::Duration::from_millis(1500));
+            r["url"] = json!(url);
+            if r["self"] == true { r["notes"] = json!([]); return (200, r); }
+            let mut notes: Vec<String> = vec![];
+            if r["ok"] == true && r["node"] == json!(node) { notes.push(format!("BOTH COPIES ARE NODE {node}")); }
+            if let Some(v) = r["version"].as_str().filter(|v| *v != VERSION) { notes.push(format!("VERSION {v} THERE, {VERSION} HERE")); }
+            let here = engine.lock().unwrap().show.name.clone();
+            if let Some(s) = r["show"].as_str().filter(|_| r["ok"] == true).filter(|s| *s != here) { notes.push(format!("SHOW THERE: {}", s.to_uppercase())); }
+            r["ok"] = json!(r["ok"] == true && r["node"] != json!(node));
+            r["notes"] = json!(notes);
+            (200, r)
+        }
+        "POST /api/pair/simulate" | "POST /api/pair/failtest" | "POST /api/pair/handover" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            (200, json!({ "ok": false, "message": "NOT PAIRED" }))
+        }
+        "POST /api/peer/hello" => {
+            let cfg = sh.pair_cfg.lock().unwrap().clone();
+            if cfg["enabled"] != true || cfg["key"] == "" { return (403, json!({ "ok": false, "paired": false, "version": VERSION, "instance": sh.instance })); }
+            if !super::pair::key_matches(ctx.pair_key.as_deref(), cfg["key"].as_str().unwrap_or("")) { return (403, json!({ "ok": false, "paired": true, "version": VERSION, "instance": sh.instance })); }
+            let name = engine.lock().unwrap().show.name.clone();
+            (200, json!({ "ok": true, "node": cfg["node"], "role": null, "version": VERSION, "show": name, "peer": cfg["peer"], "instance": sh.instance, "host": super::pair::hostname() }))
+        }
+        "POST /api/peer/sync" | "POST /api/peer/kill" | "POST /api/peer/apply" | "POST /api/peer/promote" | "POST /api/peer/frames" | "POST /api/peer/handover" => {
+            (503, json!({ "ok": false, "paired": false, "message": "NOT PAIRED" }))
+        }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
             let rate = eng.show.output.rate_hz;
@@ -1327,4 +1402,46 @@ fn outputs_live(sh: &Shared, id: &str) -> Value {
     json!({ "ok": true, "id": id, "name": t.name, "protocol": v["protocolLabel"], "bind": v["bindText"], "state": v["state"], "stateText": v["stateText"],
         "packets": v["packets"], "errors": v["errors"],
         "universes": frames.iter().map(|(u, d)| json!({ "universe": u, "data": if sending { json!(crate::util::b64_encode(d)) } else { Value::Null } })).collect::<Vec<_>>() })
+}
+
+/// This machine's address on the link to the peer: the adapter in the peer's subnet, else the first adapter.
+fn self_address(nics: &[super::outputs::Adapter], peer: &str) -> Option<String> {
+    let host = peer.split_once("://").map(|x| x.1).unwrap_or(peer).rsplit_once(':').map(|x| x.0).unwrap_or("");
+    if super::outputs::is_ipv4(host) {
+        let n = |s: &str| s.split('.').fold(0u32, |a, x| (a << 8) | x.parse::<u32>().unwrap_or(0));
+        if let Some(h) = nics.iter().find(|a| a.netmask.as_deref().map_or(false, |m| super::outputs::is_ipv4(m) && n(&a.ip) & n(m) == n(host) & n(m))) { return Some(h.ip.clone()); }
+    }
+    nics.first().map(|a| a.ip.clone())
+}
+
+fn pair_view(sh: &Shared, q: &HashMap<String, String>, revealed: bool) -> Value {
+    let cfg = sh.pair_cfg.lock().unwrap().clone();
+    let (show_name, out_state, plan) = {
+        let name = sh.engine.lock().unwrap().show.name.clone();
+        let ov = outputs_view_json(sh, &show_kind(sh));
+        let st = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh));
+        (name, st, ov["plan"].clone())
+    };
+    let port = sh.port;
+    let enabled = cfg["enabled"] == true;
+    let ignored = if enabled && cfg["peer"] != "" {
+        Some(if super::pair::points_at_self(cfg["peer"].as_str().unwrap_or(""), port) { "PAIR FILE POINTS AT THIS COPY \u{b7} IGNORED" } else { "PAIR NOT RUNNING IN THIS BUILD YET \u{b7} RUNNING ALONE" })
+    } else { None };
+    let self_url = self_address(&sh.outputs.lock().unwrap().nics, cfg["peer"].as_str().unwrap_or("")).map(|ip| format!("http://{ip}:{port}"));
+    let mut config = cfg.clone();
+    config["keySet"] = json!(cfg["key"] != "");
+    if !(q.contains_key("reveal") && revealed) { config.as_object_mut().unwrap().remove("key"); }
+    let mut v = json!({ "ok": true, "paired": false, "node": cfg["node"], "role": null, "enabled": enabled });
+    if let Some(i) = ignored { v["ignored"] = json!(i); }
+    v["self"] = json!({ "host": super::pair::hostname(), "instance": sh.instance, "port": port, "show": show_name, "version": VERSION });
+    v["fromCli"] = json!(sh.pair_from_cli);
+    v["defaults"] = super::pair::defaults();
+    v["limits"] = super::pair::limits();
+    v["version"] = json!(VERSION);
+    v["show"] = json!(show_name);
+    v["selfUrl"] = json!(self_url);
+    v["output"] = out_state;
+    v["plan"] = plan;
+    v["config"] = config;
+    v
 }

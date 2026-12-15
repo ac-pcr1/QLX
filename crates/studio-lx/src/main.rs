@@ -6,6 +6,8 @@ use studio_lx::look::{start_look_server, LookServerOpts};
 fn main() {
     let mut o = LookServerOpts { port: 8080, host: "0.0.0.0".into(), log: true, ..Default::default() };
     let (mut no_sacn, mut unicast, mut iface): (bool, Option<String>, Option<std::net::Ipv4Addr>) = (false, None, None);
+    o.pair_cli = serde_json::json!({});
+    if let Ok(k) = std::env::var("QLX_PAIR_KEY") { o.pair_cli["key"] = k.into(); }
     let mut ports: (u16, u16, u16) = (7788, 7789, 8000);
     for a in std::env::args().skip(1) {
         match a.strip_prefix("--").and_then(|r| Some(r.split_once('=').unwrap_or((r, "")))) {
@@ -21,6 +23,9 @@ fn main() {
             Some(("rosstalk", v)) => ports.0 = v.parse().unwrap_or_else(|_| die("bad --rosstalk")),
             Some(("closures", v)) => ports.1 = v.parse().unwrap_or_else(|_| die("bad --closures")),
             Some(("osc", v)) => ports.2 = v.parse().unwrap_or_else(|_| die("bad --osc")),
+            Some(("node", v)) => o.pair_cli["node"] = v.into(),
+            Some(("peer", v)) => o.pair_cli["peer"] = v.into(),
+            Some(("pair-key", v)) => o.pair_cli["key"] = v.into(),
             Some(("help", _)) => usage(0),
             _ => usage(2),
         }
@@ -40,6 +45,6 @@ fn main() {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }
