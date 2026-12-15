@@ -7,7 +7,7 @@ Rust-only successor to [`ac-pcr1/qlx-dev`](https://github.com/ac-pcr1/qlx-dev) (
 ## What it does
 
 - **Triggers in:** RossTalk (UDP 7788), contact closures / GPIO (UDP 7789), OSC (UDP 8000), HTTP. Stream Deck through Bitfocus Companion ([docs/STREAM-DECK.md](docs/STREAM-DECK.md)). Kiosk pages for fixed touch screens.
-- **Output:** sACN (E1.31) and Art-Net, one sender per network card, each ON / BACKUP / OFF (SETTINGS > SYSTEM > OUTPUTS). Unicast targets with `--unicast`.
+- **Output:** sACN (E1.31) and Art-Net, one sender per network card, plus USB DMX (Enttec Pro / Open DMX, one universe per adapter), each ON / BACKUP / OFF (SETTINGS > SYSTEM > OUTPUTS). Unicast targets with `--unicast`. See [docs/DMX-OUTPUT.md](docs/DMX-OUTPUT.md).
 - **Looks:** layers (looks, overlays and hits, FX, programmer, manual, SAFE, grand master, blackout), timed takes, palettes, groups, talent positions, a small FX engine (wave, chase, random).
 - **Command line:** Eos-style, on every page. `TAB 43` jumps to a page, autocomplete on Tab and arrows. See [docs/CLI.md](docs/CLI.md).
 - **A/B pair:** two copies run the same show; the follower mirrors the leader and takes over 1.5 s after it stops answering. See [docs/FAILOVER.md](docs/FAILOVER.md).
@@ -87,6 +87,10 @@ Show data, station configs, PINs, tokens and installer binaries are not in the r
 
 - [docs/CLI.md](docs/CLI.md): command line, short forms, keys, page numbers
 - [docs/STREAM-DECK.md](docs/STREAM-DECK.md): Stream Deck through Companion
+- [docs/OSC.md](docs/OSC.md): OSC addresses
+- [docs/KIOSK.md](docs/KIOSK.md): kiosk pages, keys, full-screen launch
+- [docs/DMX-OUTPUT.md](docs/DMX-OUTPUT.md): sACN, Art-Net and USB DMX output
+- [docs/design/rdm.md](docs/design/rdm.md): RDM design (not built)
 - [docs/FAILOVER.md](docs/FAILOVER.md): A/B pair, sACN priorities, Eos as backup, test procedure
 - [docs/DESIGN.md](docs/DESIGN.md): design notes that still live in `qlx-dev`
 - [deploy/RUNBOOK.md](deploy/RUNBOOK.md), [desktop/README.md](desktop/README.md), [tools/installer/windows/README.md](tools/installer/windows/README.md), [tools/installer/mac/README.md](tools/installer/mac/README.md)
@@ -95,12 +99,14 @@ Show data, station configs, PINs, tokens and installer binaries are not in the r
 
 Checked against the code on 2026-12-15. Version 0.6.0.
 
-**Working (tested in CI or against `qlx-dev` on the same show):** HTTPS (local CA on 8443, `/qlx-ca.crt`, `/sw.js`), TSL tally out, parser and command bar (`/api/cmd`, `/api/parse|print|help`), look engine, layers, show edits with undo, kiosks, talent, sACN and Art-Net output, RossTalk / closures / OSC, A/B pair sync and handover, Stream Deck and Companion export, show open / save / history, Windows installer and CI.
+**Working (tested in CI or against `qlx-dev` on the same show):** HTTPS (local CA on 8443, `/qlx-ca.crt`, `/sw.js`), TSL tally out, parser and command bar (`/api/cmd`, `/api/parse|print|help`), look engine, layers, show edits with undo, kiosks, talent, sACN and Art-Net output (Art-Net against a loopback receiver), RossTalk / closures / OSC, A/B pair sync and handover, Stream Deck and Companion export, show open / save / history, Windows installer and CI.
 
 **Not built yet:**
 
 - `TEST FAILOVER` and `SIMULATE FAILOVER` (the routes answer `NOT BUILT YET IN THIS COPY`).
 - Update check, and the Setup-PIN config edits that depend on it (check SETTINGS pages before relying on one).
+- RDM (design only: [docs/design/rdm.md](docs/design/rdm.md)) and OSC out (feedback).
+- A `--kiosk` flag on the desktop shell (a browser in kiosk mode does the same, docs/KIOSK.md).
 - Importers (Eos, MA) and the old Director UI. They stay in `qlx-dev`.
 - Not every `qlx-dev` route is ported. The panel shows an error for the ones that are missing; compare against `qlx-dev` before cutover.
 
@@ -109,6 +115,6 @@ Checked against the code on 2026-12-15. Version 0.6.0.
 - The command line in the browser is the Rust parser as WebAssembly (`public/lib/cli/qlx_cli.wasm`, loaded by `public/lib/cli/wasm.js`); `tools/build-wasm.sh` rebuilds it and CI fails if the committed file is stale. The browser still compiles the show with `public/lib/show.js`; the parser's results are held to Node's on 17,000 lines (`crates/qlx-cli/tests/corpus`, `tools/wasm-browser-test.mjs`).
 - The Mac app builds in CI and has not been run on a Mac. No notarization, no universal binary, no login item.
 
-**Not tested on real hardware:** `QLX.exe` window, the Windows service under the real service manager, the systemd unit, failover between two machines, Companion on a real deck, an Eos backup.
+**Not tested on real hardware:** USB DMX output (Enttec Pro and Open DMX: framing and sender tested against a fake serial device only, docs/DMX-OUTPUT.md), Art-Net on a real node, `QLX.exe` window, the Windows service under the real service manager, the systemd unit, failover between two machines, Companion on a real deck, an Eos backup.
 
 Known flaky test: the two-copy pair test (`two_copies_pair_forward_hand_over_and_fail_over`) fails sometimes when tests run in parallel.
