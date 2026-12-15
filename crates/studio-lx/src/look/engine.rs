@@ -147,6 +147,8 @@ pub struct LookEngine {
     pub log_total: u64,
     /// A paired copy: commands go through here first (leader runs them, follower forwards).
     pub pair_hook: Option<PairHook>,
+    /// TEST FAILOVER (op pairtest): runs on the copy it was typed on, with the engine locked (the server's hook).
+    pub on_pairtest: Option<std::sync::Arc<dyn Fn(&mut LookEngine, &Value, &str, &str) -> ExecResult + Send + Sync>>,
     /// A wire input (RossTalk line, closure, OSC packet) both copies receive: its key and how many commands it has run.
     pub wire: Option<(String, usize)>,
     /// UNDO / REDO: the show document before each edit (never playback).
@@ -195,6 +197,7 @@ impl LookEngine {
             log: vec![],
             log_total: 0,
             pair_hook: None,
+            on_pairtest: None,
             wire: None,
             undo: vec![],
             redo: vec![],

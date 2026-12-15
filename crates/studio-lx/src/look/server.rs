@@ -46,6 +46,8 @@ struct Shared {
     opens: Arc<Mutex<Vec<(String, String, Value, f64, Option<String>)>>>,
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
+    fail_test: Arc<Mutex<Option<Value>>>,
+    sim_busy: Arc<std::sync::atomic::AtomicBool>,
     /// Studio viewer: on unless `--no-viewer`; `--viewer-pack` / QLX_VIEWER_PACK (empty = no pack from the home folder).
     viewer_on: bool,
     viewer_pack: Option<String>,
@@ -280,6 +282,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         inputs: super::inputs::start(opts.inputs, Arc::clone(&engine), Arc::clone(&doc)),
         sacn: Arc::new(Mutex::new(sacn_out)),
         mon,
+        fail_test: Arc::new(Mutex::new(None)),
+        sim_busy: Arc::new(Default::default()),
         viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
@@ -324,6 +328,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             }
         });
     }
+    install_failtest_hook(&sh);
     {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
@@ -1237,9 +1242,36 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             r["notes"] = json!(notes);
             (200, r)
         }
-        "POST /api/pair/simulate" | "POST /api/pair/failtest" => {
+        "POST /api/pair/simulate" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
-            (200, json!({ "ok": false, "message": "NOT BUILT YET IN THIS COPY" }))
+            if sh.sim_busy.swap(true, std::sync::atomic::Ordering::SeqCst) { return (200, json!({ "ok": false, "message": "SIMULATION RUNNING" })); }
+            let (show_doc, state, cfg) = (doc.lock().unwrap().clone(), engine.lock().unwrap().state_json(), sh.pair_cfg.lock().unwrap().clone());
+            let show = { let e = engine.lock().unwrap(); super::show::load_show(show_doc.clone()); e.show.clone() };
+            let mut r = super::failsim::simulate(&show, &show_doc, &state, &cfg);
+            sh.sim_busy.store(false, std::sync::atomic::Ordering::SeqCst);
+            if r.get("steps").is_some() {
+                let ok = r["ok"] == true;
+                let msg = format!("SIMULATE FAILOVER \u{b7} {}{}", if ok { "PASS" } else { "FAIL" }, r["takeoverMs"].as_i64().map_or(String::new(), |t| format!(" \u{b7} TAKEOVER {t} MS")));
+                { let mut e = engine.lock().unwrap(); let at = e.now(); e.log_push(json!({ "at": at, "input": "SETUP PAIR", "by": "panel", "cmd": null, "ok": ok, "message": msg })); }
+                r["message"] = json!(if ok { "FAILOVER OK".to_string() } else { r["steps"].as_array().and_then(|a| a.iter().find(|x| x["ok"] != true)).and_then(|x| x["label"].as_str()).unwrap_or("FAILED").to_string() });
+            }
+            (200, r)
+        }
+        "POST /api/pair/failtest" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let by = format!("panel {}", ctx.operator.clone().unwrap_or_else(|| ctx.addr.clone())).trim().to_string();
+            let cmd = json!({ "op": "pairtest", "holdMs": body.get("holdMs"), "confirm": true });
+            let r = {
+                let mut e = engine.lock().unwrap();
+                e.setup = true;
+                let r = exec_one(&mut e, &cmd, doc, show_seq, warnings, &sh.files, "SETUP PAIR", &by, false);
+                e.setup = false;
+                r
+            };
+            let mut v = pair_status(sh);
+            v["ok"] = json!(r.ok);
+            v["message"] = json!(r.message);
+            (200, v)
         }
         "POST /api/pair/handover" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
@@ -1823,8 +1855,11 @@ fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: 
         eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": false, "message": "SETUP PIN" }));
         return ExecResult { ok: false, message: "SETUP PIN".into(), ignored: false, ask: None };
     }
-    if forward { if let Some(r) = eng.forward(c, input, by) { return r; } }
+    if forward && c.get("op").and_then(|v| v.as_str()) != Some("pairtest") { if let Some(r) = eng.forward(c, input, by) { return r; } }
     let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    if op == "pairtest" {
+        if let Some(h) = eng.on_pairtest.clone() { return h(eng, c, input, by); }
+    }
     if op == "place" || op == "recipe" || EDIT_OPS.contains(&op) {
         let r = match op {
             "place" => run_place(eng, c, doc, show_seq, warnings, files),
@@ -2409,6 +2444,12 @@ fn self_url(sh: &Shared) -> Option<String> {
 
 /// The pair's status as the panel reads it: the running pair's, or "not paired" (with why it is not running).
 pub(crate) fn pair_status(sh: &Shared) -> Value {
+    let mut v = pair_status_base(sh);
+    if let Some(f) = sh.fail_test.lock().unwrap().as_ref() { v["failTest"] = f.clone(); }
+    v
+}
+
+fn pair_status_base(sh: &Shared) -> Value {
     if let Some(p) = sh.pair.lock().unwrap().as_ref() { return p.status(); }
     let cfg = sh.pair_cfg.lock().unwrap().clone();
     let mut v = json!({ "paired": false, "node": cfg["node"], "role": null, "enabled": cfg["enabled"] });
@@ -2756,4 +2797,154 @@ fn api_parse(sh: &Shared, b: &Value) -> Value {
     if b["playback"].as_bool().unwrap_or(false) && cmds.iter().any(|c| !PLAYBACK_OPS.contains(&c["op"].as_str().unwrap_or(""))) { return json!({ "ok": false, "message": "TRIGGERS CARRY PLAYBACK COMMANDS ONLY", "echo": p["echo"] }); }
     if cmds.is_empty() { return json!({ "ok": false, "message": "NOTHING TO RUN", "echo": p["echo"] }); }
     json!({ "ok": true, "echo": p["echo"], "commands": cmds })
+}
+
+
+// ---------------------------------------------------------------- TEST FAILOVER
+
+const FAILTEST_DEFAULT_MS: u64 = 10000;
+const FAILTEST_MIN_MS: u64 = 3000;
+const FAILTEST_MAX_MS: u64 = 120000;
+
+fn fail_test_hold_ms(v: &Value) -> u64 {
+    let n = if v.is_null() || v == "" { f64::NAN } else { crate::util::to_num(v) };
+    if n.is_finite() { (n.round().max(FAILTEST_MIN_MS as f64).min(FAILTEST_MAX_MS as f64)) as u64 } else { FAILTEST_DEFAULT_MS }
+}
+
+fn fail_test_problem(sh: &Shared, eng: &LookEngine) -> Option<String> {
+    let Some(p) = sh.pair.lock().unwrap().clone() else { return Some("NOT PAIRED".into()) };
+    if sh.fail_test.lock().unwrap().as_ref().map_or(false, |f| f["running"] == true) { return Some("TEST FAILOVER RUNNING".into()); }
+    if p.role() == super::peer::ROLE_SYNCING { return Some("SYNCING".into()); }
+    let st = p.status();
+    if st["peer"]["ok"] != true { return Some("PEER NOT ANSWERING".into()); }
+    if st["peer"]["role"] == "syncing" { return Some("PEER SYNCING".into()); }
+    if p.leader_letter().is_none() { return Some("NO LEADER".into()); }
+    let mut air: Vec<String> = eng.runtime.spaces.iter().filter(|(_, rt)| rt.on_air).map(|(id, _)| id.to_uppercase()).collect();
+    air.sort();
+    if !air.is_empty() { return Some(format!("ON AIR ({})", air.join(", "))); }
+    None
+}
+
+fn install_failtest_hook(sh: &Shared) {
+    let sh2 = sh.clone();
+    sh.engine.lock().unwrap().on_pairtest = Some(Arc::new(move |eng: &mut LookEngine, cmd: &Value, input: &str, by: &str| {
+        let sh = &sh2;
+        let at = eng.now();
+        let mut done = |eng: &mut LookEngine, ok: bool, message: String| {
+            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": ok, "message": message }));
+            ExecResult { ok, message, ignored: false, ask: None }
+        };
+        if !eng.setup { return done(eng, false, "SETUP PIN".into()); }
+        if let Some(problem) = fail_test_problem(sh, eng) { return done(eng, false, format!("TEST FAILOVER REFUSED \u{b7} {problem}")); }
+        let hold = fail_test_hold_ms(&cmd["holdMs"]);
+        let p = sh.pair.lock().unwrap().clone().unwrap();
+        let node = sh.pair_cfg.lock().unwrap()["node"].as_str().unwrap_or("A").to_string();
+        let from = p.leader_letter().unwrap_or_default();
+        let to = if from == node { p.status()["peer"]["node"].as_str().unwrap_or("").to_string() } else { node };
+        let what = format!("{to} LEADS FOR {} S WITH REAL OUTPUT, THEN HANDS BACK TO {from}", qlx_cli::util::js_num(hold as f64 / 1000.0));
+        if cmd["confirm"] != true {
+            let q = format!("TEST FAILOVER \u{b7} {what}");
+            return ExecResult { ok: false, message: q.clone(), ignored: false, ask: Some(json!({ "question": q, "options": [{ "label": "TEST", "cmd": { "op": "pairtest", "holdMs": hold, "confirm": true } }] })) };
+        }
+        let (sh3, by3) = (sh.clone(), by.to_string());
+        thread::spawn(move || run_fail_test(&sh3, p, hold, &by3));
+        done(eng, true, format!("TEST FAILOVER \u{b7} {what}"))
+    }));
+}
+
+fn fail_test_show(sh: &Shared, patch: Value) {
+    {
+        let mut g = sh.fail_test.lock().unwrap();
+        let mut cur = g.take().unwrap_or_else(|| json!({}));
+        for (k, v) in patch.as_object().cloned().unwrap_or_default() { cur[k] = v; }
+        *g = Some(cur);
+    }
+    sh.hub.broadcast_all(&json!({ "type": "pair", "pair": pair_status(sh) }));
+}
+
+fn decode_frames(v: &Value) -> super::failsim::Frames {
+    let mut out = super::failsim::Frames::new();
+    for (sp, us) in v.as_object().into_iter().flatten() {
+        let m = out.entry(sp.clone()).or_default();
+        for (u, b) in us.as_object().into_iter().flatten() {
+            if let Ok(u) = u.parse::<u16>() { m.insert(u, crate::util::b64_decode(b.as_str().unwrap_or(""))); }
+        }
+    }
+    out
+}
+
+/// The leading copy's levels at a time: here, or asked of the other copy. None when it can't say.
+fn leader_frames(sh: &Shared, p: &Arc<super::peer::PairRun>, at: f64) -> Option<super::failsim::Frames> {
+    if p.leading() {
+        let e = sh.engine.lock().unwrap();
+        return Some(super::output::all_frames(&e.show, &e.resolved(Some(at))));
+    }
+    match p.post_peer("/api/peer/frames", &json!({ "at": at }), 3000) {
+        Ok(r) if r["ok"] == true && r["frames"].is_object() => Some(decode_frames(&r["frames"])),
+        _ => None,
+    }
+}
+
+fn levels_text(d: &Option<(u64, u64)>) -> String {
+    match d { None => "LEVELS NOT CHECKED".into(), Some((c, 0)) => { let _ = c; "LEVELS MATCH".into() } Some((c, x)) => format!("LEVELS DIFFER \u{b7} {x} OF {c}") }
+}
+fn diff_json(d: &Option<(u64, u64)>) -> Value { d.map_or(Value::Null, |(c, x)| json!({ "compared": c, "differ": x })) }
+
+fn wait_until(ms: u64, f: impl Fn() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    while !f() && std::time::Instant::now() < end { thread::sleep(std::time::Duration::from_millis(50)); }
+    f()
+}
+
+fn run_fail_test(sh: &Shared, p: Arc<super::peer::PairRun>, hold: u64, by: &str) {
+    let node = sh.pair_cfg.lock().unwrap()["node"].as_str().unwrap_or("A").to_string();
+    let from = p.leader_letter().unwrap_or_default();
+    let to = if from == node { p.status()["peer"]["node"].as_str().unwrap_or("").to_string() } else { node.clone() };
+    let tag = format!("TEST FAILOVER {by}").trim().to_string();
+    let log = |ok: bool, message: String| {
+        let mut e = sh.engine.lock().unwrap();
+        let at = e.now();
+        e.log_push(json!({ "at": at, "input": "SETUP PAIR", "by": if by.is_empty() { "panel" } else { by }, "cmd": null, "ok": ok, "message": message.chars().take(200).collect::<String>() }));
+    };
+    let finish = |ok: bool, message: String| {
+        fail_test_show(sh, json!({ "running": false, "step": "DONE", "ok": ok, "message": message, "at": now_ms() }));
+        log(ok, format!("TEST FAILOVER \u{b7} {message}"));
+    };
+    *sh.fail_test.lock().unwrap() = Some(json!({ "running": true, "step": "TAKEOVER", "startedAt": now_ms(), "holdMs": hold, "by": by, "from": from, "to": to,
+        "takeoverMs": null, "handbackMs": null, "levelsTakeover": null, "levelsHandback": null, "ok": null, "message": format!("{to} TAKING OVER") }));
+    fail_test_show(sh, json!({}));
+    log(true, format!("TEST FAILOVER \u{b7} START \u{b7} {from} \u{2192} {to} \u{b7} HOLD {} S", qlx_cli::util::js_num(hold as f64 / 1000.0)));
+    let mut at = sh.engine.lock().unwrap().now();
+    let before = leader_frames(sh, &p, at);
+    let t0 = std::time::Instant::now();
+    let r1 = p.handover(&tag);
+    if r1["ok"] != true { return finish(false, format!("TAKEOVER REFUSED \u{b7} {} \u{b7} {from} STILL LEADS", r1["message"].as_str().unwrap_or(""))); }
+    let takeover_ms = t0.elapsed().as_millis() as i64;
+    wait_until(2000, || p.leader_letter().as_deref() == Some(to.as_str()));
+    let after = before.as_ref().and_then(|_| leader_frames(sh, &p, at));
+    let lt: Option<(u64, u64)> = match (&before, &after) { (Some(b), Some(a)) => Some(super::failsim::frame_diff(b, a)), _ => None };
+    fail_test_show(sh, json!({ "step": "HOLD", "takeoverMs": takeover_ms, "levelsTakeover": diff_json(&lt), "holdUntil": now_ms() + hold as f64,
+        "message": format!("{to} LEADS \u{b7} TAKEOVER {takeover_ms} MS \u{b7} {}", levels_text(&lt)) }));
+    log(lt.map_or(true, |d| d.1 == 0), format!("TEST FAILOVER \u{b7} {to} LEADS \u{b7} TAKEOVER {takeover_ms} MS \u{b7} {}", levels_text(&lt)));
+    thread::sleep(std::time::Duration::from_millis(hold));
+    if !sh.pair.lock().unwrap().as_ref().map_or(false, |x| Arc::ptr_eq(x, &p)) { return finish(false, "PAIR CHANGED DURING THE TEST".into()); }
+    wait_until(2000, || p.leader_letter().is_some());
+    if p.leader_letter().as_deref() != Some(to.as_str()) {
+        return finish(false, match p.leader_letter() { Some(l) => format!("{l} TOOK THE LEAD DURING THE HOLD \u{b7} NOT HANDED BACK"), None => "NO LEADER AFTER THE HOLD".into() });
+    }
+    fail_test_show(sh, json!({ "step": "HANDBACK", "message": format!("HANDING BACK TO {from}") }));
+    at = sh.engine.lock().unwrap().now();
+    let before2 = leader_frames(sh, &p, at);
+    let t1 = std::time::Instant::now();
+    let r2 = pair_handover(&p, &tag);
+    if r2["ok"] != true { return finish(false, format!("HANDBACK REFUSED \u{b7} {} \u{b7} {to} STILL LEADS \u{b7} FORCE FAILOVER TO GO BACK", r2["message"].as_str().unwrap_or(""))); }
+    let handback_ms = t1.elapsed().as_millis() as i64;
+    wait_until(2000, || p.leader_letter().as_deref() == Some(from.as_str()));
+    let after2 = before2.as_ref().and_then(|_| leader_frames(sh, &p, at));
+    let lh: Option<(u64, u64)> = match (&before2, &after2) { (Some(b), Some(a)) => Some(super::failsim::frame_diff(b, a)), _ => None };
+    fail_test_show(sh, json!({ "handbackMs": handback_ms, "levelsHandback": diff_json(&lh) }));
+    let differ = lt.map_or(false, |d| d.1 > 0) || lh.map_or(false, |d| d.1 > 0);
+    let levels = if differ { format!("LEVELS DIFFER (TAKEOVER {}, HANDBACK {})", lt.map_or("\u{2014}".to_string(), |d| d.1.to_string()), lh.map_or("\u{2014}".to_string(), |d| d.1.to_string())) }
+        else if lt.is_some() && lh.is_some() { "LEVELS MATCH".into() } else { "LEVELS NOT CHECKED".into() };
+    finish(!differ, format!("{} \u{b7} TAKEOVER {takeover_ms} MS \u{b7} HANDBACK {handback_ms} MS \u{b7} {levels} \u{b7} {from} LEADS", if differ { "FAIL" } else { "PASS" }));
 }
