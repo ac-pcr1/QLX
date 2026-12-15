@@ -1,8 +1,7 @@
 # Q-LX: running the A/B pair as a service
 
 This is the install and operations runbook for running the controller (`studio-lx`) as a service on
-two machines that back each other up. The failover logic itself is in the controller (README, "Redundancy: two
-copies"). This folder only makes each copy start on boot, restart when it falls over, and keep its settings and data
+two machines that back each other up. The failover logic itself is in the controller ([docs/FAILOVER.md](../docs/FAILOVER.md)). This folder only makes each copy start on boot, restart when it falls over, and keep its settings and data
 in the right place.
 
 Think of it as two pilots in one cockpit. Both watch every instrument (both hear every trigger). One flies (the
