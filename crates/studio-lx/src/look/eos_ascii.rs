@@ -518,7 +518,7 @@ pub fn build_space(show: &EosShow, looks_map: &IndexMap<String, (String, String)
 pub fn read_eos(buf: &[u8], options: &Value, current: &Value) -> Result<Imported, String> {
     let eos = parse_show(&latin1(buf));
     let sid = target_space(options, current);
-    let lists: Vec<Value> = js_order(&eos.lists).into_iter().map(|(_, l)| json!({ "id": l.id, "label": l.label, "cues": l.cues.len(), "labelled": l.cues.iter().filter(|c| !c.label.is_empty()).count() })).collect();
+    let lists: Vec<Value> = js_order(&eos.lists).into_iter().map(|(_, l)| json!({ "id": l.id, "label": l.label, "cues": l.cues.len(), "labelled": l.cues.iter().filter(|c| !c.label.is_empty()).count(), "kind": super::eos_talent::list_kind(l) })).collect();
     let mut pick: Vec<String> = vec![];
     for x in options["lists"].as_array().into_iter().flatten() { let s = js_str(x); if !pick.contains(&s) { pick.push(s); } }
     // Looks: every labelled cue of the lists picked, named after its label (unique within the space).

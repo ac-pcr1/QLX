@@ -8,6 +8,7 @@ Where: TOOLS > LABS > TALENT FROM EOS. Choose the `.asc` export (File > Export >
 `POST /api/labs/eos-talent` (read only; `crates/studio-lx/src/look/eos_talent.rs`). APPLY writes with the ordinary `config talent`
 command, so it is one UNDO step and a copy of the show is not needed.
 
+- **General importer**: SHOW > IMPORT hides TALENT, NAME ONLY and EMPTY lists behind SHOW n PERSON AND EMPTY LISTS (ticked lists stay visible). Nothing else changed.
 - **Lists** are classified TALENT (up to 4 cues, first cue labelled, at least 300 channel levels, label has no look word such as
   BASE, MORNING, NEWS), NAME ONLY (labelled, no levels), PARTIAL (a few dozen channels), LOOK (base looks and playback lists) and
   EMPTY (hidden). Only TALENT lists are ticked; any list can be ticked by hand.

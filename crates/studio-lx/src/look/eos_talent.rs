@@ -15,7 +15,7 @@
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use super::eos_ascii::{js_order, parse_show, Cue, EosShow};
+use super::eos_ascii::{js_order, parse_show, Cue, EosShow, List};
 use super::import::{latin1, slug};
 use super::talent::ROLES;
 
@@ -62,6 +62,18 @@ fn guess_role_groups(show: &EosShow) -> [Vec<String>; 4] {
     out
 }
 
+/// TALENT, NAME ONLY, PARTIAL, LOOK or EMPTY: see docs/LABS-EOS-TALENT.md. The general importer hides all but LOOK and PARTIAL.
+pub fn list_kind(l: &List) -> &'static str {
+    let labelled = l.cues.iter().filter(|c| !c.label.is_empty()).count();
+    let first = l.cues.first();
+    let levels = first.map_or(0, |c| c.levels.len());
+    if l.cues.is_empty() || labelled == 0 { "empty" }
+    else if looks_like_look(&l.label) || looks_like_look(first.map_or("", |c| c.label.as_str())) || l.cues.len() > MAX_CUES { "look" }
+    else if levels >= MIN_LEVELS { "talent" }
+    else if levels == 0 { "name only" }
+    else { "partial" }
+}
+
 struct Person<'a> { list: &'a str, cue: &'a Cue, name: String, kind: &'static str }
 
 fn person_name(list_label: &str, c: &Cue) -> String {
@@ -85,11 +97,7 @@ pub fn analyze(buf: &[u8], options: &Value, current: &Value) -> Result<Value, St
         let labelled = l.cues.iter().filter(|c| !c.label.is_empty()).count();
         let first = l.cues.first();
         let levels = first.map_or(0, |c| c.levels.len());
-        let kind = if l.cues.is_empty() || labelled == 0 { "empty" }
-            else if looks_like_look(&l.label) || looks_like_look(first.map_or("", |c| c.label.as_str())) || l.cues.len() > MAX_CUES { "look" }
-            else if levels >= MIN_LEVELS { "talent" }
-            else if levels == 0 { "name only" }
-            else { "partial" };
+        let kind = list_kind(l);
         if kind == "talent" { default_pick.push(l.id.clone()); }
         if kind == "look" {
             if let Some(c) = l.cues.iter().find(|c| !c.label.is_empty() && c.levels.len() >= MIN_LEVELS) { baselines.push(json!({ "key": format!("{}/{}", l.id, c.num), "label": format!("{} ({})", c.label, l.id) })); }
