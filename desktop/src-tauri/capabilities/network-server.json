@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "network-server",
+  "description": "The panel of a QLX on the network may read and change which server this app opens (SETUP > SERVER). Those commands only.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://*:*", "https://*:*"]
+  },
+  "permissions": [
+    "allow-server-info",
+    "allow-connect-server",
+    "allow-test-server"
+  ]
+}

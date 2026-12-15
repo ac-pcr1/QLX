@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/studio-lx", "crates/qlx-native", "crates/qlx-cli"]
+exclude = ["desktop/src-tauri"]
 
 [profile.release]
 opt-level = 3

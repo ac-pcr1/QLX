@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QLX · SERVER</title>
+  <!-- CONNECT page (Dec 15): which QLX this app opens. A network server (the failover pair) or this PC's own
+       engine. Shown with QLX.exe --choose-server, or when the kept server doesn't answer. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0f14; color: #e8eef7; font-family: "Segoe UI", system-ui, sans-serif; }
+    .wrap { min-height: 100%; display: grid; place-items: center; padding: 2rem; }
+    .box { width: min(560px, 100%); }
+    h1 { font-size: 1.3rem; font-weight: 600; letter-spacing: 0.1em; margin: 0 0 1.2rem; }
+    label { display: block; font-size: 0.8rem; letter-spacing: 0.1em; opacity: 0.7; margin-bottom: 0.4rem; }
+    input { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.1rem; padding: 0.6rem 0.7rem; background: #131a22;
+      color: inherit; border: 1px solid #2a3542; border-radius: 4px; }
+    input:focus { outline: 2px solid #3d8bfd; border-color: transparent; }
+    .row { display: flex; gap: 0.6rem; margin-top: 1rem; flex-wrap: wrap; }
+    button { font: inherit; font-weight: 600; letter-spacing: 0.08em; padding: 0.7rem 1.2rem; border-radius: 4px; border: 1px solid #2a3542;
+      background: #1b2430; color: inherit; cursor: pointer; }
+    button.on { background: #2b6fd6; border-color: #2b6fd6; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .msg { min-height: 1.4em; margin-top: 1rem; font-size: 0.95rem; letter-spacing: 0.04em; }
+    .err { color: #ff8a7a; }
+    .dim { opacity: 0.6; font-size: 0.85rem; margin-top: 1.6rem; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="box">
+      <h1>QLX · SERVER</h1>
+      <label for="server">SERVER ADDRESS</label>
+      <input id="server" placeholder="10.0.0.140:8080" spellcheck="false" autocomplete="off" />
+      <div class="row">
+        <button id="connect" class="on">CONNECT</button>
+        <button id="local">THIS PC</button>
+      </div>
+      <div id="msg" class="msg"></div>
+      <div class="dim">THIS PC: STARTS THE LOOK SERVER HERE. KEPT FOR NEXT START.<br />QLX.exe --choose-server OPENS THIS PAGE. <span id="ver"></span></div>
+    </div>
+  </div>
+  <script>
+    const T = window.__TAURI_INTERNALS__;
+    const $ = id => document.getElementById(id);
+    const say = (text, bad = false) => { $('msg').textContent = text || ''; $('msg').className = 'msg' + (bad ? ' err' : ''); };
+    const busy = on => { for (const b of document.querySelectorAll('button')) b.disabled = on; };
+    async function go(server) {
+      if (!T) return say('OPEN THIS PAGE FROM THE QLX APP', true);
+      busy(true); say(server === 'local' ? 'STARTING THIS PC…' : `CONNECTING ${server}…`);
+      try { await T.invoke('connect_server', { server }); }
+      catch (e) { say(String(e), true); busy(false); }
+    }
+    $('connect').onclick = () => { const v = $('server').value.trim(); if (v) go(v); else say('TYPE THE SERVER ADDRESS', true); };
+    $('local').onclick = () => go('local');
+    $('server').addEventListener('keydown', e => { if (e.key === 'Enter') $('connect').click(); });
+    (async () => {
+      if (!T) return;
+      try {
+        const info = await T.invoke('server_info');
+        if (info.server) $('server').value = info.server.replace(/\/$/, '');
+        if (info.error) say(info.error, true);
+        $('ver').textContent = `v${info.version}`;
+      } catch (e) { say(String(e), true); }
+      $('server').focus();
+    })();
+  </script>
+</body>
+</html>
