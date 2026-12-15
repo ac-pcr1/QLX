@@ -36,6 +36,9 @@ pub trait Env: Send + Sync {
     fn exec(&self, env: &Value) -> Value;
     fn on_role(&self, role: &str, prev: Option<&str>, reason: &str);
     fn on_self(&self);
+    /// The second heartbeat: is the other copy (`peer_node`, a letter) seen on the lighting network, sending
+    /// sACN at the leader's priority? Lets a copy that lost the control link tell "peer dead" from "link down".
+    fn wire_peer_leading(&self, _peer_node: &str) -> bool { false }
 }
 
 /// The calls to the other copy.
@@ -100,6 +103,8 @@ struct Core {
     forward_due: bool,
     start_as_leader: bool,
     role_init: bool,
+    /// The control link is silent but the peer is still on the wire: we hold off taking over.
+    wire_hold: bool,
 }
 
 pub struct PairRun {
@@ -123,7 +128,7 @@ impl PairRun {
         let now = env.now();
         let p = Arc::new(PairRun {
             core: Mutex::new(Core { rank: rank_of(&node), node, station: "qlx".into(), instance, s, term: 0, started_at: now, last_peer_ok: None, peer: Peer::default(),
-                polling: false, takeovers: 0, self_seen: false, forward_due: false, start_as_leader, role_init: false }),
+                polling: false, takeovers: 0, self_seen: false, forward_due: false, start_as_leader, role_init: false, wire_hold: false }),
             q: Arc::new(Mutex::new(Queues::default())), public: Arc::new(Pub::default()),
             role: Arc::new(AtomicU8::new(ROLE_SYNCING)), env, link, stop: Arc::new(Default::default()), cfg, copy_error: Mutex::new(None),
         });
@@ -184,7 +189,7 @@ impl PairRun {
         let mut st = json!({
             "paired": true, "node": c.node, "role": role_name(role), "term": c.term, "takeovers": c.takeovers, "pending": pending,
             "peerUrl": self.cfg["peer"], "failoverMs": self.cfg["failoverMs"], "pollMs": self.cfg["pollMs"], "priorityOffset": self.cfg["priorityOffset"],
-            "leader": leader, "copyError": *self.copy_error.lock().unwrap(), "peer": peer,
+            "leader": leader, "wireHold": c.wire_hold, "copyError": *self.copy_error.lock().unwrap(), "peer": peer,
         });
         if c.peer.node.is_none() && c.peer.error.is_none() && !c.peer.ok { st["peer"] = json!({ "node": null, "role": null, "term": null, "ok": false, "lastOkMsAgo": null, "rttMs": null, "error": null }); }
         *self.public.status.lock().unwrap() = st;
@@ -235,6 +240,7 @@ impl PairRun {
         }
         c.peer = Peer { node: rnode.clone(), rank: rrank, role: rrole.clone(), term: rterm, ok: true, last_ok: Some(now), rtt_ms: Some(rtt), error: None };
         c.last_peer_ok = Some(now);
+        c.wire_hold = false;
         let role = self.role();
         let peer_rank = rrank.unwrap_or(0);
         let pn = rnode.unwrap_or_default();
@@ -265,17 +271,45 @@ impl PairRun {
         match self.role() {
             ROLE_SYNCING => {
                 let quiet = c.last_peer_ok.map_or(true, |t| now - t >= c.s.failover_ms);
-                if now - c.started_at >= c.s.startup_grace_ms && quiet { self.lead(c, "peer not answering at startup"); }
+                if now - c.started_at >= c.s.startup_grace_ms && quiet {
+                    if self.wire_alive(c) { return; }
+                    c.wire_hold = false;
+                    self.lead(c, "peer not answering at startup");
+                } else if !quiet { c.wire_hold = false; }
             }
             ROLE_FOLLOWER => {
                 if c.last_peer_ok.map_or(true, |t| now - t >= c.s.failover_ms) {
+                    if self.wire_alive(c) { return; }
+                    c.wire_hold = false;
                     let ago = c.last_peer_ok.map_or("?".to_string(), |t| ((now - t) as i64).to_string());
                     let r = format!("leader {} not answering for {} ms", c.peer.node.clone().unwrap_or_default(), ago).replace("  ", " ");
                     self.lead(c, &r);
                 }
             }
-            _ => {}
+            _ => {
+                // Both copies lead because the control link broke while both still reach the fixtures: the higher
+                // letter yields when it sees the other leading on the wire. The lower letter never yields.
+                let silent = c.last_peer_ok.map_or(true, |t| now - t >= c.s.failover_ms);
+                let peer_rank = c.peer.rank.unwrap_or(if c.rank == 1 { 2 } else { 1 });
+                if silent && c.rank > peer_rank && now - c.started_at >= c.s.startup_grace_ms && self.wire_alive(c) {
+                    let pn = c.peer.node.clone().unwrap_or_default();
+                    self.set_role(c, ROLE_FOLLOWER, &format!("{pn} is leading on the wire and the link is down; {} yields", c.node), true);
+                }
+            }
         }
+    }
+
+    /// Link silent: is the peer still sending at leader priority on the wire? Then it is alive and we do not lead
+    /// (two leaders would both send at the show priority). Costs nothing when the monitor is off (always false).
+    fn wire_alive(&self, c: &mut Core) -> bool {
+        let peer = match c.peer.node.clone() { Some(n) => n, None => (if c.node == "A" { "B" } else { "A" }).to_string() };
+        let alive = self.env.wire_peer_leading(&peer);
+        if alive != c.wire_hold {
+            c.wire_hold = alive;
+            self.env.log(if alive { "wire" } else { "role" }, json!({ "node": c.node, "reason": if alive { format!("link to {peer} is down but {peer} is sending sACN; not taking over") } else { format!("{peer} no longer on the wire") } }));
+            self.publish(c);
+        }
+        alive
     }
 
     fn follow(&self, c: &mut Core, resp: &Value) {
@@ -498,5 +532,110 @@ impl PairRun {
             g.outbox.push(env.clone());
             Some(json!({ "ok": true, "forwarded": true, "message": format!("SENT TO {to}") }))
         }
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    //! Split brain: both copies lose the control link but both reach the fixtures. Two `PairRun`s joined by direct
+    //! calls that can be cut, and a "wire" flag per copy that stands for the sACN monitor seeing the other copy.
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::sync::OnceLock;
+
+    struct E { wire_sees_peer: Arc<AtomicBool> }
+    impl Env for E {
+        fn now(&self) -> f64 { crate::util::now_ms() }
+        fn log(&self, _t: &str, _d: Value) {}
+        fn looks_tag(&self) -> String { "t".into() }
+        fn export_state(&self, _w: bool) -> Value { json!({}) }
+        fn import_state(&self, _s: &Value) {}
+        fn exec(&self, _e: &Value) -> Value { json!({ "ok": true }) }
+        fn on_role(&self, _r: &str, _p: Option<&str>, _w: &str) {}
+        fn on_self(&self) {}
+        fn wire_peer_leading(&self, _n: &str) -> bool { self.wire_sees_peer.load(SeqCst) }
+    }
+    struct L { other: Arc<OnceLock<Arc<PairRun>>>, cut: Arc<AtomicBool> }
+    impl Link for L {
+        fn sync(&self, b: &Value) -> Result<Value, String> {
+            if self.cut.load(SeqCst) { return Err("cut".into()); }
+            self.other.get().map(|p| p.handle_sync(b)).ok_or_else(|| "none".to_string())
+        }
+        fn apply(&self, _b: &Value) -> Result<Value, String> { Err("n/a".into()) }
+        fn promote(&self, _b: &Value) -> Result<Value, String> { Err("n/a".into()) }
+        fn post(&self, _p: &str, _b: &Value, _ms: u64) -> Result<Value, String> { Err("n/a".into()) }
+    }
+
+    struct Rig { a: Arc<PairRun>, b: Arc<PairRun>, cut: Arc<AtomicBool>, a_sees_b: Arc<AtomicBool>, b_sees_a: Arc<AtomicBool> }
+    fn rig() -> Rig {
+        let cut = Arc::new(AtomicBool::new(false));
+        let (a_sees_b, b_sees_a) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (oa, ob) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
+        let cfg = |n: &str| json!({ "node": n, "pollMs": 50, "failoverMs": 500, "priorityOffset": 10, "peer": "x" });
+        let a = PairRun::start(cfg("A"), "ia".into(), true, Arc::new(E { wire_sees_peer: a_sees_b.clone() }), Arc::new(L { other: ob.clone(), cut: cut.clone() }));
+        let b = PairRun::start(cfg("B"), "ib".into(), false, Arc::new(E { wire_sees_peer: b_sees_a.clone() }), Arc::new(L { other: oa.clone(), cut: cut.clone() }));
+        oa.set(a.clone()).ok();
+        ob.set(b.clone()).ok();
+        Rig { a, b, cut, a_sees_b, b_sees_a }
+    }
+    fn wait(f: impl Fn() -> bool, ms: u64) -> bool {
+        let t = std::time::Instant::now();
+        while t.elapsed().as_millis() < ms as u128 { if f() { return true; } std::thread::sleep(Duration::from_millis(20)); }
+        f()
+    }
+    fn settle(r: &Rig) { assert!(wait(|| r.a.role() == ROLE_LEADER && r.b.role() == ROLE_FOLLOWER, 3000), "pair did not form"); }
+
+    #[test]
+    fn link_cut_and_peer_dead_on_the_wire_follower_takes_over() {
+        let r = rig();
+        settle(&r);
+        r.cut.store(true, SeqCst); // wire flag stays false: A is really gone
+        assert!(wait(|| r.b.role() == ROLE_LEADER, 3000), "B should lead");
+        r.a.close(); r.b.close();
+    }
+
+    #[test]
+    fn link_cut_but_leader_on_the_wire_follower_waits_then_takes_over_when_wire_goes() {
+        let r = rig();
+        settle(&r);
+        r.cut.store(true, SeqCst);
+        r.b_sees_a.store(true, SeqCst); // B's monitor sees A at leader priority
+        std::thread::sleep(Duration::from_millis(1500)); // 3x failoverMs
+        assert_eq!(r.b.role(), ROLE_FOLLOWER, "B must not lead while A is on the wire");
+        assert_eq!(r.b.status()["wireHold"], json!(true));
+        assert_eq!(r.a.role(), ROLE_LEADER);
+        r.b_sees_a.store(false, SeqCst); // A really dies now
+        assert!(wait(|| r.b.role() == ROLE_LEADER, 3000), "B should lead once A leaves the wire");
+        assert_eq!(r.b.status()["wireHold"], json!(false));
+        r.a.close(); r.b.close();
+    }
+
+    #[test]
+    fn both_lead_after_a_cut_and_the_higher_letter_yields_on_the_wire() {
+        let r = rig();
+        settle(&r);
+        r.cut.store(true, SeqCst); // monitor blind at first: B takes over
+        assert!(wait(|| r.b.role() == ROLE_LEADER, 3000));
+        assert_eq!(r.a.role(), ROLE_LEADER, "split brain: two leaders");
+        // the monitors now see each other's full-priority streams
+        r.a_sees_b.store(true, SeqCst);
+        r.b_sees_a.store(true, SeqCst);
+        assert!(wait(|| r.b.role() == ROLE_FOLLOWER, 3000), "B (higher letter) yields");
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(r.a.role(), ROLE_LEADER, "A (lower letter) never yields");
+        r.a.close(); r.b.close();
+    }
+
+    #[test]
+    fn startup_with_peer_on_the_wire_but_no_link_does_not_lead() {
+        let r = rig();
+        r.cut.store(true, SeqCst);
+        r.a.close();
+        r.b_sees_a.store(true, SeqCst);
+        std::thread::sleep(Duration::from_millis(4500)); // startup grace 3 s
+        assert_ne!(r.b.role(), ROLE_LEADER);
+        r.b_sees_a.store(false, SeqCst);
+        assert!(wait(|| r.b.role() == ROLE_LEADER, 3000));
+        r.b.close();
     }
 }

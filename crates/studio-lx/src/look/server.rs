@@ -2572,6 +2572,15 @@ impl super::peer::Env for ServerEnv {
         if let Some(p) = prev { eprintln!("Pair: {p} -> {role} ({reason})"); }
         apply_role(&self.sh, Some(role));
     }
+    fn wire_peer_leading(&self, peer_node: &str) -> bool {
+        let Some(mon) = self.sh.mon.as_ref() else { return false };
+        let (name, unis): (String, Vec<(u16, i64)>) = {
+            let e = self.sh.engine.lock().unwrap();
+            (format!("{} {peer_node}", e.show.output.source_name).chars().take(63).collect(),
+             e.show.spaces.values().flat_map(|sp| sp.universes.iter().map(|(u, m)| (*u, m.priority))).collect())
+        };
+        unis.iter().any(|(u, pr)| mon.live_foreign(*u).iter().any(|(_, p, n)| *n == name && p.map_or(false, |p| p as i64 >= *pr)))
+    }
     fn on_self(&self) {
         let sh = self.sh.clone();
         thread::spawn(move || ignore_pair(&sh, "it answered with this copy's id"));
