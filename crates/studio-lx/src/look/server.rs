@@ -2216,6 +2216,15 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             (200, import_read(sh, &body))
         }
+        // LABS: talent people from an Eos ASCII export. Read-only: the panel applies the ticked people with `config talent`.
+        "POST /api/labs/eos-talent" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let data = crate::util::b64_decode(&if body["data"].is_null() { String::new() } else { qlx_cli::util::js_str(&body["data"]) });
+            if data.is_empty() { return (200, json!({ "ok": false, "message": "EMPTY FILE" })); }
+            let cur = doc.lock().unwrap().clone();
+            let opts = if body["options"].is_object() { body["options"].clone() } else { json!({}) };
+            (200, match super::eos_talent::analyze(&data, &opts, &cur) { Ok(v) => v, Err(e) => json!({ "ok": false, "message": e.to_uppercase() }) })
+        }
         "POST /api/import/review" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             let imp = sh.imports.lock().unwrap().iter().find(|(k, _)| body["id"].as_str() == Some(k.as_str())).map(|(_, v)| v.clone());
