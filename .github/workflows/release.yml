@@ -45,7 +45,9 @@ jobs:
           [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "tag $GITHUB_REF_NAME but crates/studio-lx is $ver"; exit 1; }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
+      # One test thread: two_copies_pair_forward_hand_over_and_fail_over is flaky when tests run in parallel (known), and a
+      # release must not depend on a coin flip.
+      - run: cargo test --workspace --locked -- --test-threads=1
       - run: cargo build --release --locked -p studio-lx --bin studio-lx
       - name: Starts and serves the panel
         run: |
