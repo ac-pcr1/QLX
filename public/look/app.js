@@ -1937,6 +1937,22 @@
     : u.newer ? `UPDATE AVAILABLE: ${u.latest} (RUNNING ${u.current})`
     : u.branchBehind ? `NEWER COMMITS ON ORIGIN/${String(u.branch).toUpperCase()}`
     : `UP TO DATE${u.latest ? ` (LATEST RELEASE ${u.latest})` : ' (NO RELEASES YET)'}`;
+  // Release check for installed copies (no git): the browser asks GitHub for the latest release. Operator-initiated only;
+  // nothing is downloaded or installed here. A site with no internet just shows the failure.
+  const relNum = v => String(v).replace(/^v/, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const relNewer = (a, b) => { const x = relNum(a), y = relNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  Q.checkRelease = async current => {
+    const at = new Date().toISOString();
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch('https://api.github.com/repos/ac-pcr1/qlx/releases/latest', { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } });
+      clearTimeout(t);
+      if (r.status === 404) return { ok: true, at, current, latest: null, newer: false };
+      if (!r.ok) return { ok: false, at, message: `GITHUB ANSWERED ${r.status}` };
+      const j = await r.json(), latest = String(j.tag_name || '').replace(/^v/, '');
+      return { ok: true, at, current, latest, newer: relNewer(latest, current), url: j.html_url, assets: (j.assets || []).map(a => ({ name: a.name, url: a.browser_download_url })) };
+    } catch { return { ok: false, at, message: 'CANNOT REACH GITHUB (NO INTERNET FROM THIS BROWSER?)' }; }
+  };
   const ago = s => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}D ${hh}H` : hh ? `${hh}H ${m}M` : `${m}M`; };
   const kv = rows => h('div', { class: 'kv' }, ...rows.filter(r => r && r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('span', {}, k), h('b', {}, String(v))]));
   let abBusy = false;
@@ -1953,6 +1969,7 @@
     render() {
       const a = Q.about; if (!a || !$('#abver')) return;
       const b = a.build || {}, u = a.update;
+      const onAir = Object.values(Q.state?.spaces || {}).some(sp => sp.onAir);
       $('#abver').replaceChildren(h('div', { class: 'hd' }, 'QLX'), h('div', { class: 'abbig' }, a.version), kv([
         ['COMMIT', b.commit ? `${b.commit}${b.dirty ? ' + LOCAL CHANGES' : ''}` : 'UNKNOWN'],
         ['BRANCH', b.branch], ['RELEASE', b.tag || (b.git ? 'NONE (UNTAGGED BUILD)' : null)],
@@ -1961,16 +1978,23 @@
         ['STARTED', new Date(a.started).toLocaleString()], ['UPTIME', ago(a.uptime)]]));
       $('#abupd').replaceChildren(h('div', { class: 'hd' }, 'UPDATES'),
         h('div', { class: `abstat ${u?.newer || u?.branchBehind ? 'warn' : u?.ok ? 'ok' : 'dim'}` }, abBusy ? 'CHECKING…' : Q.updateText(u)),
-        kv([['LAST CHECK', u?.at ? new Date(u.at).toLocaleString() : 'NEVER'], ['SOURCE', b.git ? 'GIT REMOTE ORIGIN, TAGS vX.Y.Z' : null]]),
+        kv([['LAST CHECK', u?.at ? new Date(u.at).toLocaleString() : 'NEVER'], ['SOURCE', b.git ? 'GIT REMOTE ORIGIN, TAGS vX.Y.Z' : 'GITHUB RELEASES (FROM THIS BROWSER)']]),
         h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('button', { disabled: abBusy || !b.git, onclick: async () => {
+          h('button', { disabled: abBusy, onclick: async () => {
             abBusy = true; Q.render();
-            const r = await Q.call('POST', '/api/about/check');
+            let r;
+            if (b.git) r = await Q.call('POST', '/api/about/check');
+            else { const update = await Q.checkRelease(a.version); r = { ok: true, update }; }
             Q.actionResult('CHECK FOR UPDATES', { ok: r.ok && r.update?.ok });
-            abBusy = false; if (r.ok) Q.about = r; Q.render();
-          } }, 'CHECK NOW')),
+            abBusy = false; if (r.ok) Q.about = { ...Q.about, ...r, update: r.update }; Q.render();
+          } }, 'CHECK NOW'),
+          // Installed copy: link to the release page, and the installer for this platform. Never while a space is on air.
+          !b.git && u?.newer && u.url ? (onAir
+            ? h('span', { class: 'abstat warn' }, 'ON AIR: UPDATE AFTER THE SHOW, BACKUP COPY FIRST')
+            : h('span', { class: 'row' }, h('a', { class: 'btn primary', href: u.url, target: '_blank', rel: 'noopener' }, 'RELEASE PAGE'),
+               ...(u.assets || []).filter(x => /windows-x64-setup\.exe$/.test(x.name) && /win/i.test(a.platform || '') || /\.dmg$/.test(x.name) && /mac|darwin/i.test(a.platform || '')).map(x => h('a', { class: 'btn', href: x.url }, 'DOWNLOAD INSTALLER')))) : null),
         h('div', { class: 'hd', style: { marginTop: '14px' } }, 'TO UPDATE'),
-        h('pre', { class: 'abcmd' }, b.singleFile ? 'download the new release zip\nquit QLX, replace the app, start it' : 'git pull\nthen restart the server'),
+        h('pre', { class: 'abcmd' }, b.git ? 'git pull\nthen restart the server' : 'update the copy that is NOT on air first\nHAND OVER, then update the other copy\n(deploy/RUNBOOK.md, planned work)'),
         h('div', { class: 'dim m' }, 'NOTHING IS DOWNLOADED OR INSTALLED AUTOMATICALLY.'));
       const saved = Q.state?.saved ? (Q.state.saved.ok ? (Q.state.saved.at ? new Date(Q.state.saved.at).toLocaleString() : 'YES') : Q.state.saved.message) : null;
       const filePath = a.show?.file || '';
