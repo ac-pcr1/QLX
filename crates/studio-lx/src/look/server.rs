@@ -48,6 +48,7 @@ struct Shared {
     sacn: Arc<Mutex<Option<super::sacn::SacnOut>>>,
     mon: Option<Arc<super::sacn_monitor::SacnMonitor>>,
     fail_test: Arc<Mutex<Option<Value>>>,
+    imports: Arc<Mutex<Vec<(String, StoredImport)>>>,
     sim_busy: Arc<std::sync::atomic::AtomicBool>,
     /// Studio viewer: on unless `--no-viewer`; `--viewer-pack` / QLX_VIEWER_PACK (empty = no pack from the home folder).
     viewer_on: bool,
@@ -311,6 +312,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         sacn: Arc::new(Mutex::new(sacn_out)),
         mon,
         fail_test: Arc::new(Mutex::new(None)),
+        imports: Arc::new(Mutex::new(vec![])),
         sim_busy: Arc::new(Default::default()),
         viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
@@ -965,6 +967,97 @@ fn native_patch_apply(sh: &Shared, b: &Value) -> Value {
     applied["showFile"] = json!(sh.show_path.display().to_string());
     applied.as_object_mut().map(|o| { o.remove("bin"); o.remove("available"); o.remove("showPath"); o.remove("exitCode"); });
     applied
+}
+
+#[derive(Clone)]
+pub(crate) struct StoredImport { imp: super::import::Imported, name: String, at: f64 }
+
+fn new_uuid() -> String {
+    let mut b = [0u8; 16];
+    getrandom::getrandom(&mut b).ok();
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+}
+
+fn js_slice(s: &str, n: usize) -> String { s.chars().take(n).collect() }
+
+/// Import options from the review screen: replace only for a whole show; sections and spaces from what was read.
+fn import_opts(imp: &super::import::Imported, b: &Value) -> super::import::MergeOpts {
+    use super::import::{MergeOpts, SECTIONS};
+    let mode = match b["mode"].as_str() {
+        Some("replace") if imp.whole => "replace",
+        Some("new") if !imp.whole && !imp.spaces.is_empty() => "new",
+        Some("sync") => "sync",
+        _ => "merge",
+    };
+    let sections: Vec<String> = match b["sections"].as_array() {
+        Some(a) => a.iter().filter_map(|s| s.as_str()).filter(|s| SECTIONS.contains(s)).map(String::from).collect(),
+        None => SECTIONS.iter().map(|s| s.to_string()).collect(),
+    };
+    let txt = |k: &str, n: usize| if crate::util::truthy(&b[k]) { js_slice(qlx_cli::util::js_str(&b[k]).trim(), n) } else { String::new() };
+    MergeOpts { mode: mode.into(), sections, spaces: imp.spaces.clone(), show_name: txt("showName", 80), space_name: txt("spaceName", 60), conflict: "theirs".into() }
+}
+
+fn import_read(sh: &Shared, b: &Value) -> Value {
+    use super::import::{detect, merge_show, read_import, review, FileIn, SECTIONS};
+    let fail = |m: &str| json!({ "ok": false, "message": m });
+    let dec = |v: &Value| crate::util::b64_decode(&if v.is_null() { String::new() } else { qlx_cli::util::js_str(v) });
+    let many: Vec<FileIn> = b["files"].as_array().map(|a| a.iter().take(4).map(|f| FileIn { name: js_slice(&if crate::util::truthy(&f["name"]) { qlx_cli::util::js_str(&f["name"]) } else { "file".into() }, 200), buf: dec(&f["data"]) }).collect()).unwrap_or_default();
+    let name = if !many.is_empty() { many.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(" + ") } else { js_slice(&if crate::util::truthy(&b["name"]) { qlx_cli::util::js_str(&b["name"]) } else { "file".into() }, 200) };
+    let (first_name, buf) = if !many.is_empty() { (many[0].name.clone(), many[0].buf.clone()) } else { (name.clone(), dec(&b["data"])) };
+    if buf.is_empty() || many.iter().any(|f| f.buf.is_empty()) { return fail("EMPTY FILE"); }
+    if many.is_empty() && detect(&first_name, &buf).ok().flatten().as_deref() == Some("qlx") {
+        return json!({ "ok": false, "use": "open", "message": "QLX SHOW FILE: USE OPEN SHOW" });
+    }
+    let cur = sh.doc.lock().unwrap().clone();
+    let opts = if b["options"].is_object() { b["options"].clone() } else { json!({}) };
+    let rest: Vec<FileIn> = many.iter().skip(1).map(|f| FileIn { name: f.name.clone(), buf: f.buf.clone() }).collect();
+    let mut imp = match read_import(&first_name, &buf, &rest, &opts, &cur) { Ok(i) => i, Err(e) => return fail(&e.to_uppercase()) };
+    imp.asc = None;
+    let id = new_uuid();
+    {
+        let mut g = sh.imports.lock().unwrap();
+        let now = now_ms();
+        g.retain(|(_, v)| now - v.at <= 30.0 * 60_000.0);
+        while g.len() >= 5 { g.remove(0); }
+        g.push((id.clone(), StoredImport { imp: imp.clone(), name: name.clone(), at: now }));
+    }
+    let mode = if imp.whole { "replace" } else { "merge" };
+    let sections: Vec<&str> = SECTIONS.iter().copied().filter(|s| imp.show[*s].as_object().map_or(false, |m| !m.is_empty())).collect();
+    let mo = super::import::MergeOpts { mode: mode.into(), sections: sections.iter().map(|s| s.to_string()).collect(), spaces: imp.spaces.clone(), ..Default::default() };
+    json!({ "ok": true, "id": id, "name": name, "format": imp.format, "label": imp.label, "report": imp.report, "options": imp.options, "whole": imp.whole,
+        "spaces": imp.spaces, "sections": sections, "mode": mode, "room": null, "review": review(&cur, &merge_show(&cur, &imp, &mo)) })
+}
+
+/// Node `replaceDoc` for a whole document: checked, refused whole on the first error. keep_undo leaves a Setup step.
+fn replace_doc_keep(sh: &Shared, new_doc: Value, why: &str, keep_undo: bool) -> Value {
+    if !keep_undo { return replace_doc(sh, new_doc, why); }
+    let loaded = load_show(new_doc);
+    if let Some(e) = loaded.errors.first() { return json!({ "ok": false, "message": format!("REFUSED: {}", e.to_uppercase()) }); }
+    let mut eng = sh.engine.lock().unwrap();
+    let before = sh.doc.lock().unwrap().clone();
+    commit_keep_undo(sh, &mut eng, before, loaded, why);
+    json!({ "ok": true, "message": format!("{why}: {} FIXTURES, {} LOOKS", eng.show.fixtures.len(), eng.show.looks.len()) })
+}
+
+fn import_apply(sh: &Shared, b: &Value) -> Value {
+    let imp = sh.imports.lock().unwrap().iter().find(|(k, _)| b["id"].as_str() == Some(k.as_str())).map(|(_, v)| v.clone());
+    let Some(st) = imp else { return json!({ "ok": false, "message": "IMPORT EXPIRED: READ THE FILE AGAIN" }) };
+    let o = import_opts(&st.imp, b);
+    if o.mode == "new" && o.space_name.is_empty() { return json!({ "ok": false, "message": "NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)" }); }
+    let cur = sh.doc.lock().unwrap().clone();
+    let kept = sh.files.snapshot(&cur, &format!("before import {}", st.name), false, None);
+    let merged = super::import::merge_show(&cur, &st.imp, &o);
+    let keep = o.mode == "merge" || o.mode == "sync";
+    let mut r = replace_doc_keep(sh, merged, &format!("IMPORTED {}", st.imp.label.to_uppercase()), keep);
+    if r["ok"] != true { return r; }
+    if o.mode == "replace" || o.mode == "new" { sh.files.forget_saved_as(); }
+    sh.imports.lock().unwrap().retain(|(k, _)| b["id"].as_str() != Some(k.as_str()));
+    r["kept"] = json!(kept);
+    r["viewer"] = Value::Null;
+    r
 }
 
 fn show_universes(sh: &Shared) -> Vec<u16> {
@@ -1827,6 +1920,21 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         "POST /api/native/patch/apply" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             (200, native_patch_apply(sh, &body))
+        }
+        "POST /api/import/read" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            (200, import_read(sh, &body))
+        }
+        "POST /api/import/review" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let imp = sh.imports.lock().unwrap().iter().find(|(k, _)| body["id"].as_str() == Some(k.as_str())).map(|(_, v)| v.clone());
+            let Some(imp) = imp else { return (200, json!({ "ok": false, "message": "IMPORT EXPIRED: READ THE FILE AGAIN" })) };
+            let cur = doc.lock().unwrap().clone();
+            (200, json!({ "ok": true, "review": super::import::review(&cur, &super::import::merge_show(&cur, &imp.imp, &import_opts(&imp.imp, &body))) }))
+        }
+        "POST /api/import/apply" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            (200, import_apply(sh, &body))
         }
         "GET /api/layers" => (200, super::readapi::api_layers(&engine.lock().unwrap(), q.get("space").map(|s| s.as_str()).unwrap_or(""))),
         "GET /api/preset" => {

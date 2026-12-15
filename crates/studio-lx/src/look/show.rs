@@ -579,6 +579,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         id: &str,
         raw_groups: &IndexMap<String, Vec<String>>,
         fixtures: &IndexMap<String, Fixture>,
+        raw_fixtures: &Value,
         seen: &mut Vec<String>,
         errors: &mut Vec<String>,
     ) -> Vec<String> {
@@ -593,8 +594,8 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 if fixtures.contains_key(m) {
                     out.push(m.clone());
                 } else if raw_groups.contains_key(m) {
-                    out.extend(expand_group(m, raw_groups, fixtures, seen, errors));
-                } else {
+                    out.extend(expand_group(m, raw_groups, fixtures, raw_fixtures, seen, errors));
+                } else if raw_fixtures.get(m.as_str()).map_or(true, |f| f.is_null()) {
                     errors.push(format!("Group {id}: no fixture or group \"{m}\""));
                 }
             }
@@ -610,7 +611,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
     }
 
     for id in raw_groups.keys().cloned().collect::<Vec<_>>() {
-        let members = expand_group(id.as_str(), &raw_groups, &show.fixtures, &mut vec![], &mut errors);
+        let members = expand_group(id.as_str(), &raw_groups, &show.fixtures, raw.get("fixtures").unwrap_or(&Value::Null), &mut vec![], &mut errors);
         // Group numbers may be decimal (60.1 slots in after 60), as on Eos.
         let number = match raw.get("groups").and_then(|g| g.get(id.as_str())).and_then(|g| g.get("number")) {
             None | Some(Value::Null) => None,
@@ -860,6 +861,23 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             &mut errors,
             &mut warnings,
         );
+        // Variable-CCT white sources with no setpoint rest at 5600 K: say so.
+        {
+            let S = &show.spaces[&sid];
+            let homed: HashSet<&str> = home.iter().filter(|e| e.p == "cct").map(|e| e.f.as_str()).collect();
+            let pal = S.home_palette.as_ref().and_then(|h| show.presets.get(h));
+            let var_cct = |F: &Fixture| F.mode.bicolour.is_some() || F.mode.slots.iter().any(|x| x.param == "cct");
+            let no_set: Vec<&String> = S.fixtures.iter().filter(|f| {
+                let Some(F) = show.fixtures.get(*f) else { return false };
+                var_cct(F) && pal.map_or(true, |p| p.values.get(*f).map_or(true, |v| !v.contains_key("cct"))) && !homed.contains(f.as_str())
+                    && !F.mode.slots.iter().any(|x| x.param == "cct" && x.home.is_some())
+            }).collect();
+            if !no_set.is_empty() {
+                let mut types: Vec<String> = vec![];
+                for f in &no_set { let t = show.fixtures[*f].profile.clone(); if !types.contains(&t) { types.push(t); } }
+                warnings.push(format!("Space {sid}: no home CCT setpoint for {} ({} fixture{}); resting at 5600 K. Set it in the home palette.", types.join(", "), no_set.len(), if no_set.len() > 1 { "s" } else { "" }));
+            }
+        }
         if let Some(S) = show.spaces.get_mut(&sid) {
             S.home = home;
             S.safe = safe;
