@@ -775,6 +775,15 @@ pub fn compile_fx(
                     continue;
                 }
                 if tlist.is_empty() {
+                    if bus_recipe {
+                        // an effects-bus recipe takes its targets when it runs
+                        fx.steps.push(ChaseStep {
+                            entries: vec![],
+                            weight: if weight > 0.0 { weight } else { 1.0 },
+                            fade: so.get("fade").map(|v| pct(Some(v), &format!("{w}: fade"), errors)),
+                        });
+                        continue;
+                    }
                     errors.push(format!("{w}: values need targets on the FX (or use \"set\")"));
                     continue;
                 }

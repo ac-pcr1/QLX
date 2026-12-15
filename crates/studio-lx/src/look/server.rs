@@ -1186,6 +1186,70 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let start = eng.log.len().saturating_sub(n);
             (200, Value::Array(eng.log[start..].iter().map(|e| log_entry(&view, e)).collect()))
         }
+        "GET /api/demos" => {
+            let items: Vec<Value> = super::demos::list_demos(&super::demos::examples_dir()).into_iter().map(|mut d| { d.as_object_mut().unwrap().shift_remove("file"); d }).collect();
+            (200, json!({ "ok": true, "firstStart": false, "kinds": super::demos::show_kinds(), "items": items }))
+        }
+        "POST /api/show/demo" | "POST /api/show/new" | "POST /api/show/wizard" => {
+            use super::demos as d;
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let dir = d::examples_dir();
+            let b = &body;
+            let loc = |note: bool| -> Option<Value> {
+                let g = |k: &str, n: usize| { let v = d::text(&b[k], n); if v.is_empty() { d::text(&b["location"][k], n) } else { v } };
+                let (venue, site) = (g("venue", 80), g("site", 80));
+                let note_t = if note { g("note", 200) } else { String::new() };
+                let mut m = Map::new();
+                if !venue.is_empty() { m.insert("venue".into(), json!(venue)); }
+                if !site.is_empty() { m.insert("site".into(), json!(site)); }
+                if !note_t.is_empty() { m.insert("note".into(), json!(note_t)); }
+                if !m.is_empty() { return Some(Value::Object(m)); }
+                if !note { match &b["location"] { Value::String(s) => { let t: String = s.trim().chars().take(120).collect(); return Some(json!(t)); } l @ Value::Object(_) => return Some(l.clone()), _ => {} } }
+                None
+            };
+            let (new_doc, why, extra): (Value, String, Value) = match key.as_str() {
+                "POST /api/show/demo" => {
+                    let Some((demo, doc)) = d::read_demo(body["id"].as_str().unwrap_or(""), &dir) else { return (200, json!({ "ok": false, "message": "NO SUCH DEMO" })) };
+                    (doc, format!("OPENED DEMO {}", demo["name"].as_str().unwrap_or("").to_uppercase()), json!({ "_demo": demo["id"] }))
+                }
+                "POST /api/show/new" => {
+                    let space = d::text(&b["space"], 40);
+                    if space.is_empty() { return (200, json!({ "ok": false, "message": "NAME THE SPACE FIRST (FOR EXAMPLE STUDIO, CHAPEL, STAGE)" })); }
+                    let name = d::text(&b["name"], 80);
+                    let kind = d::text(&b["showKind"], 40);
+                    (d::empty_show(d::EmptyShow { show_name: if name.is_empty() { "New show" } else { &name }, space_name: &space, first_start: false, show_kind: &kind, location: loc(false), spaces: None }), "NEW SHOW".into(), json!({}))
+                }
+                _ => {
+                    let name = d::text(&b["name"], 80);
+                    if name.is_empty() { return (200, json!({ "ok": false, "message": "NAME THE SHOW" })); }
+                    let kind = d::text(&b["showKind"], 40);
+                    let from_demo = Some(d::text(&b["fromDemo"], 80)).filter(|s| !s.is_empty());
+                    let spaces: Option<Vec<Value>> = b["spaces"].as_array().map(|a| a.iter().map(|s| {
+                        let n = |v: &Value| v.as_f64().filter(|x| *x != 0.0).map(|x| x.clamp(1.0, 63999.0));
+                        let from = n(&s["from"]).unwrap_or(1.0);
+                        json!({ "name": d::text(&s["name"], 60), "from": from, "to": n(&s["to"]).or(n(&s["from"])).unwrap_or(1.0) })
+                    }).filter(|s| !s["name"].as_str().unwrap_or("").is_empty()).collect());
+                    match d::wizard_show(&name, &kind, loc(true), from_demo.as_deref(), if from_demo.is_some() { None } else { spaces.as_ref() }, &dir) {
+                        Err(m) => return (200, json!({ "ok": false, "message": m })),
+                        Ok((doc, demo)) => {
+                            let why = match &demo { Some(dm) => format!("WIZARD \u{b7} DEMO {}", dm["name"].as_str().unwrap_or("").to_uppercase()), None => "WIZARD \u{b7} NEW SHOW".into() };
+                            (doc, why, json!({ "_demo": demo.map(|dm| dm["id"].clone()) }))
+                        }
+                    }
+                }
+            };
+            let live = doc.lock().unwrap().clone();
+            let kept = if d::is_empty_show(&live) { None } else {
+                let w = match key.as_str() { "POST /api/show/demo" => format!("before demo {}", extra["_demo"].as_str().unwrap_or("")), "POST /api/show/new" => "before new show".into(), _ => "before wizard".into() };
+                sh.files.snapshot(&live, &w, false, None)
+            };
+            let mut r = replace_doc(sh, new_doc, &why);
+            if r["ok"] != true { return (200, r); }
+            sh.files.forget_saved_as();
+            r["kept"] = json!(kept);
+            if key == "POST /api/show/wizard" { r["fromDemo"] = extra["_demo"].clone(); }
+            (200, r)
+        }
         "GET /api/log/export" => {
             let view = cli_view(sh);
             let csv = q.get("format").map(|s| s == "csv").unwrap_or(false);
@@ -1843,6 +1907,8 @@ fn replace_doc(sh: &Shared, new_doc: Value, why: &str) -> Value {
         return json!({ "ok": false, "message": format!("REFUSED: {}", e.to_uppercase()) });
     }
     let mut eng = sh.engine.lock().unwrap();
+    eng.undo.clear();
+    eng.redo.clear();
     eng.set_show(loaded.show);
     *sh.show_seq.lock().unwrap() += 1;
     *sh.warnings.lock().unwrap() = loaded.warnings;

@@ -602,3 +602,25 @@ fn state_and_trigger_log_survive_a_restart_and_paths_move() {
     let (_, h) = s2.request("GET", "/api/show/history", None);
     assert!(h["dir"].as_str().unwrap().ends_with("h2"), "{h}");
 }
+
+#[test]
+fn new_show_and_wizard_replace_the_show_and_keep_a_copy() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let (st, _) = s.request("POST", "/api/show/new", Some(json!({ "space": "Stage" })));
+    assert_eq!(st, 403);
+    let key = s.unlock_setup("1234").unwrap();
+    let ctx = || super::server::ReqCtx { setup: Some(key.clone()), ..Default::default() };
+    let (_, r) = s.request_as("POST", "/api/show/wizard", Some(json!({ "name": "W", "spaces": [{ "name": "A", "from": 1, "to": 2 }, { "name": "B", "from": 2, "to": 3 }] })), ctx());
+    assert_eq!(r["message"], "UNIVERSE 2 IS ON BOTH A AND B");
+    let (_, r) = s.request_as("POST", "/api/show/wizard", Some(json!({ "name": "W", "showKind": "tv-studio", "spaces": [{ "name": "Studio 1", "from": 1, "to": 3 }, { "name": "Flash 1", "from": 8, "to": 8 }] })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r["kept"].is_string());
+    let (_, show) = s.request("GET", "/api/show", None);
+    assert_eq!(show["name"], "W");
+    assert!(show["effectsBus"]["recipes"]["studio-1__step-chase"].is_object());
+    let (_, r) = s.request_as("POST", "/api/show/demo", Some(json!({ "id": "no-such-demo" })), ctx());
+    assert_eq!(r["message"], "NO SUCH DEMO");
+}
