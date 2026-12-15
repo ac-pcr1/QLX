@@ -36,3 +36,12 @@ Migrating to the full app later means converting raw cues to looks through the p
 - CLI words (CAPTURE ...): the parser lives in qlx-cli and the WASM build; not touched in this cut.
 - Art-Net input, mapping to fixtures, the raw output layer and the player (above).
 - Never run against a real console or playback system; tested with unit tests and a hand-made packet feed only.
+
+## Future source: live Eos console over OSC (not built)
+ETCLabs EosSyncLib (github.com/ETCLabs/EosSyncLib, unofficial, MIT) reads show data live from a running Eos console
+over OSC. A small Rust Eos client on Q-LX's existing OSC codec (`look/osc.rs`) could read the console's patch, groups
+and cue boundaries. Uses:
+- Map recorded raw levels to fixtures (the gap noted above).
+- Use cue boundaries to place STEP cues instead of a key press.
+- A live import-from-console option for the Eos importer.
+Later phase. Idea from AC, Dec 15.
