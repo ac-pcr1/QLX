@@ -2225,9 +2225,43 @@ fn now_ms() -> f64 {
 
 /// What the output banner reads from the sender.
 fn out_info(sh: &Shared) -> super::summary::OutInfo {
-    match sh.sacn.lock().unwrap().as_ref() {
+    let mut o = match sh.sacn.lock().unwrap().as_ref() {
         Some(o) => super::summary::OutInfo { enabled: true, hold: o.hold, killed: o.killed, last_send: o.last_send.clone(), ..outputs_info(sh) },
         None => outputs_info(sh),
+    };
+    o.control = control_info(sh, &o);
+    o
+}
+
+/// Who holds each of the show's universes (Node `control()`): needs the sACN monitor.
+fn control_info(sh: &Shared, o: &super::summary::OutInfo) -> Option<Value> {
+    use super::sacn::Sent;
+    let mon = sh.mon.as_ref()?;
+    let (us, source_name): (Vec<u16>, String) = {
+        let eng = sh.engine.lock().unwrap();
+        let mut us: Vec<u16> = eng.show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
+        us.sort(); us.dedup();
+        (us, eng.show.output.source_name.clone())
+    };
+    let fresh = o.last_send.as_ref().filter(|l| now_ms() - l.at <= 1500.0 && !o.killed && !o.hold);
+    let mut own = std::collections::BTreeMap::new();
+    let mut sources = vec![];
+    for &u in &us {
+        if let Some(l) = fresh {
+            let m = l.universes.get(&u).map(|v| v.iter().filter_map(|s| if let Sent::Pri(p) = s { Some(*p) } else { None }).max()).unwrap_or(None);
+            if let Some(m) = m { own.insert(u, m); }
+        }
+        for (_, pr, name) in mon.live_foreign(u) { sources.push((u, pr.map(|p| p as i64), name)); }
+    }
+    let pc = sh.pair_cfg.lock().unwrap().clone();
+    let paired = sh.pair.lock().unwrap().is_some();
+    let node = pc["node"].as_str().unwrap_or("A").to_string();
+    if paired {
+        let peer_node = pair_status(sh)["peer"]["node"].as_str().map(String::from).unwrap_or_else(|| if node == "A" { "B".into() } else { "A".into() });
+        let pn: String = format!("{source_name} {peer_node}").chars().take(63).collect();
+        Some(super::summary::control_of(&us, &own, &sources, &format!("QLX {node}"), Some((&pn, &format!("QLX {peer_node}")))))
+    } else {
+        Some(super::summary::control_of(&us, &own, &sources, "QLX", None))
     }
 }
 

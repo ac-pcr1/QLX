@@ -225,6 +225,8 @@ pub struct OutInfo {
     pub other: Option<Value>,
     /// The pair's status (`paired: false` when running alone).
     pub pair: Option<Value>,
+    /// Who holds each universe now (`control_of`); None without the sACN monitor.
+    pub control: Option<Value>,
 }
 
 const SEND_STALE_MS: f64 = 1500.0;
@@ -270,15 +272,57 @@ pub fn output_status(show: &Show, o: &OutInfo, self_url: Option<&str>) -> Value 
         else if pair["peer"]["role"] == "leader" && pair["peer"]["ok"] == true { primary = peer; secondary = me; }
         else { secondary = me; }
     }
+    // RIG: another source holds the rig (an expected leader, when this copy follows, is not a warning).
+    let mut warnings = pair_warnings(&pair);
+    if let Some(c) = o.control.as_ref().filter(|_| state != "off") {
+        let kind = c["kind"].as_str().unwrap_or("");
+        if kind != "self" && kind != "none" && !(kind == "peer" && pair["paired"] == true && pair["role"] == "follower") {
+            warnings.insert(0, format!("RIG: {}", c["text"].as_str().unwrap_or("")));
+        }
+    }
     let universes = if sent.is_empty() { universes_text(show) } else { universes_list(&sent) };
     json!({
         "state": state, "label": label, "reason": reason, "paired": pair["paired"] == true, "node": if pair["paired"] == true { pair["node"].clone() } else { Value::Null }, "role": if pair["paired"] == true { pair["role"].clone() } else { Value::Null },
         "primary": primary, "secondary": secondary, "backup": o.other.as_ref().map(|x| json!({ "name": x["name"], "priority": x["priority"] })), "other": o.other,
         "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": artnet,
         "universes": universes, "sentUniverses": sent,
-        "control": if state == "off" { Value::Null } else { json!({ "text": "QLX", "kind": "self" }) },
-        "kill": o.kill, "warnings": pair_warnings(&pair), "health": super::pair_health::health_json(&pair),
+        "control": o.control.as_ref().map(|c| json!({ "text": c["text"], "kind": c["kind"] })),
+        "kill": o.kill, "warnings": warnings, "health": super::pair_health::health_json(&pair),
     })
+}
+
+/// Who sets each universe's level: us, a peer copy, another console, an HTP tie or nobody (Node `controlOf`).
+/// `sources` are the other sACN sources heard: (universe, priority, name). `peer` is (source name, label) when paired.
+pub fn control_of(universes: &[u16], own: &std::collections::BTreeMap<u16, i64>, sources: &[(u16, Option<i64>, String)], self_name: &str, peer: Option<(&str, &str)>) -> Value {
+    struct P { u: u16, who: String, kind: String }
+    let mut per: Vec<P> = vec![];
+    for &u in universes {
+        let mut c: Vec<(String, &str, i64)> = vec![];
+        if let Some(p) = own.get(&u) { c.push((self_name.into(), "self", *p)); }
+        for (su, pr, name) in sources {
+            let Some(pr) = pr.filter(|_| *su == u) else { continue };
+            match peer { Some((pn, pl)) if name == pn => c.push((pl.into(), "peer", pr)), _ => c.push(((if name.is_empty() { "UNNAMED".to_string() } else { name.to_uppercase() }).chars().take(24).collect(), "other", pr)) }
+        }
+        if c.is_empty() { per.push(P { u, who: "NONE".into(), kind: "none".into() }); continue; }
+        let top = c.iter().map(|x| x.2).max().unwrap();
+        let mut uniq: Vec<&str> = vec![];
+        for x in c.iter().filter(|x| x.2 == top) { if !uniq.contains(&x.0.as_str()) { uniq.push(&x.0); } }
+        let kind = if uniq.len() > 1 { "tie".to_string() } else { c.iter().find(|x| x.2 == top).unwrap().1.to_string() };
+        per.push(P { u, who: uniq.join(" + "), kind });
+    }
+    let mut groups: Vec<(String, String, Vec<u16>)> = vec![];
+    for p in &per {
+        match groups.iter_mut().find(|g| g.0 == p.who && g.1 == p.kind) { Some(g) => g.2.push(p.u), None => groups.push((p.who.clone(), p.kind.clone(), vec![p.u])) }
+    }
+    let g_text = |g: &(String, String, Vec<u16>)| if g.1 == "tie" { format!("HTP {}", g.0) } else { g.0.clone() };
+    let text = if groups.is_empty() { "\u{2014}".to_string() }
+        else if groups.len() == 1 { g_text(&groups[0]) }
+        else { groups.iter().take(3).map(|g| format!("{} U{}", g_text(g), universes_list(&g.2))).collect::<Vec<_>>().join(" \u{b7} ") + if groups.len() > 3 { " \u{b7} \u{2026}" } else { "" } };
+    let mut kinds: Vec<&str> = groups.iter().map(|g| g.1.as_str()).collect();
+    kinds.dedup();
+    let kinds: std::collections::BTreeSet<&str> = kinds.into_iter().collect();
+    json!({ "per": per.iter().map(|p| json!({ "u": p.u, "who": p.who, "kind": p.kind })).collect::<Vec<_>>(), "text": text,
+        "kind": if kinds.len() == 1 { kinds.iter().next().unwrap().to_string() } else { "mixed".to_string() } })
 }
 
 fn pair_warnings(pair: &Value) -> Vec<String> {
@@ -322,4 +366,29 @@ fn universes_list(u: &[u16]) -> String {
 fn universes_text(show: &Show) -> String {
     let u: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
     universes_list(&u)
+}
+
+#[cfg(test)]
+mod control_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn who_holds_the_rig() {
+        let own: BTreeMap<u16, i64> = [(1, 100), (2, 100)].into_iter().collect();
+        let c = control_of(&[1, 2], &own, &[], "QLX", None);
+        assert_eq!((c["kind"].as_str(), c["text"].as_str()), (Some("self"), Some("QLX")));
+        // another console at a higher priority on U2 only
+        let c = control_of(&[1, 2], &own, &[(2, Some(150), "eos".into())], "QLX", None);
+        assert_eq!(c["kind"], "mixed");
+        assert_eq!(c["text"], "QLX U1 \u{b7} EOS U2");
+        // equal priority is an HTP tie
+        let c = control_of(&[1], &own, &[(1, Some(100), "Eos".into())], "QLX", None);
+        assert_eq!((c["kind"].as_str(), c["text"].as_str()), (Some("tie"), Some("HTP QLX + EOS")));
+        // the peer copy is named by its label
+        let c = control_of(&[1], &BTreeMap::new(), &[(1, Some(150), "QLX B".into())], "QLX A", Some(("QLX B", "QLX B")));
+        assert_eq!((c["kind"].as_str(), c["text"].as_str()), (Some("peer"), Some("QLX B")));
+        let c = control_of(&[3], &BTreeMap::new(), &[], "QLX", None);
+        assert_eq!(c["kind"], "none");
+    }
 }
