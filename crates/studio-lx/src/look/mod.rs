@@ -29,6 +29,7 @@ pub mod library_numbers;
 pub mod swatch;
 pub mod hub;
 pub mod access;
+pub mod accounts;
 pub mod settings;
 pub mod files;
 pub mod sacn;
@@ -82,3 +83,5 @@ mod bus_tests;
 mod server_tests;
 #[cfg(test)]
 mod cli_corpus_tests;
+#[cfg(test)]
+mod accounts_tests;

@@ -28,6 +28,7 @@ pub fn run(argv: Vec<String>) -> i32 {
     if let Ok(k) = std::env::var("QLX_PAIR_KEY") { o.pair_cli["key"] = k.into(); }
     let (mut no_https, mut https_port, mut cert, mut key, mut tls_dir): (bool, u16, Option<std::path::PathBuf>, Option<std::path::PathBuf>, Option<std::path::PathBuf>) = (std::env::var("QLX_HTTPS").map_or(false, |v| v == "0"), 8443, None, None, std::env::var("QLX_TLS_DIR").ok().map(Into::into));
     let mut ports: (u16, u16, u16) = (7788, 7789, 8000);
+    let mut recover: Option<String> = None;
     for a in argv {
         match a.strip_prefix("--").and_then(|r| Some(r.split_once('=').unwrap_or((r, "")))) {
             Some(("show", v)) => o.show = Some(v.into()),
@@ -50,6 +51,7 @@ pub fn run(argv: Vec<String>) -> i32 {
             Some(("log", v)) => o.log_file = Some(v.into()),
             Some(("no-log", _)) => o.no_log_file = true,
             Some(("setup-pin", v)) => o.setup_pin = Some(v.into()),
+            Some(("recover-access", v)) => recover = Some(v.into()),
             Some(("setup-timeout", v)) => o.setup_timeout = v.parse().ok(),
             Some(("public", v)) => crate::assets::use_folder(v),
             Some(("rosstalk", v)) => ports.0 = v.parse().unwrap_or_else(|_| die("bad --rosstalk")),
@@ -63,6 +65,12 @@ pub fn run(argv: Vec<String>) -> i32 {
         }
     }
     if o.show.is_none() { usage(2) }
+    if let Some(name) = recover {
+        return match crate::look::server::recover_access(o.show.as_ref().unwrap(), &name) {
+            Ok(pw) => { println!("Account {name}: Admin, authenticator off, password {pw}\nSign in, then change the password (USER > PASSWORD). Restart is not needed."); 0 }
+            Err(e) => die(&e),
+        };
+    }
     if !no_https {
         let dir = tls_dir.unwrap_or_else(|| o.show.as_ref().and_then(|s| s.parent().map(|p| p.to_path_buf())).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| ".".into()).join("tls"));
         o.https = Some(crate::look::tls::HttpsOpts { port: https_port, cert, key, dir });
@@ -89,6 +97,6 @@ pub fn run(argv: Vec<String>) -> i32 {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--no-https] [--https-port=8443] [--cert=FILE --key=FILE] [--tls-dir=DIR] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--recover-access=NAME] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--no-https] [--https-port=8443] [--cert=FILE --key=FILE] [--tls-dir=DIR] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }

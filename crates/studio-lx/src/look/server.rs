@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
+use super::accounts::Role;
 use super::engine::{ExecResult, LookEngine};
 use super::files::{write_json_atomic, ShowFiles};
 use super::hub::{Hub, LevelSub};
@@ -96,6 +97,9 @@ pub(crate) struct ReqCtx {
     pub operator: Option<String>,
     pub device: Option<String>,
     pub mode: Option<String>,
+    /// What this request's session (or, with none, its address) may do, and the account's name.
+    pub role: Option<super::accounts::Role>,
+    pub user: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -562,6 +566,8 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
         operator: header_text(&raw, "x-qlx-operator", 40),
         device: header_text(&raw, "user-agent", 200),
         mode: header_value(&raw, "x-qlx-mode").filter(|m| matches!(*m, "run" | "edit" | "setup")).map(String::from),
+        role: None,
+        user: None,
         forwarded: header_value(&raw, "x-forwarded-for").is_some() || header_value(&raw, "forwarded").is_some() || header_value(&raw, "x-real-ip").is_some(),
         local: match (stream.peer_addr(), stream.local_addr()) {
             (Ok(p), Ok(l)) => p.ip().is_loopback() || p.ip() == l.ip(),
@@ -1055,13 +1061,45 @@ fn decode_component(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
-fn dispatch(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) -> (u16, Value) {
-    let who = json!({ "ip": Some(ctx.addr.trim_start_matches("::ffff:")).filter(|s| !s.is_empty()), "operator": ctx.operator, "device": ctx.device, "mode": ctx.mode, "setup": sh.access.is_setup(ctx.setup.as_deref(), false) });
+/// The least role a request needs, or `None` when it needs no account check here: auth itself, the pair, kiosks
+/// (their own keys), the parser, and the command routes (each command is checked as it runs, in `exec_one`).
+/// Reading is open to every role. Anything else that changes or fires needs Operator, show files need Programmer;
+/// SETUP routes also check the Setup session themselves.
+fn role_needed(method: &str, path: &str) -> Option<Role> {
+    let exempt = ["/api/auth/", "/api/setup/", "/api/peer/", "/api/k/", "/api/parse", "/api/print", "/api/sacn/watch", "/api/cmd", "/api/command", "/api/about/check"];
+    if exempt.iter().any(|e| path.starts_with(e)) { return None; }
+    if method == "GET" || method == "HEAD" {
+        return matches!(path, "/api/deck/press" | "/api/deck/dial").then_some(Role::Operator); // these fire
+    }
+    Some(if path.starts_with("/api/show/") { Role::Programmer } else { Role::Operator })
+}
+
+fn dispatch(sh: &Shared, method: &str, path_full: &str, mut body: Value, ctx: &ReqCtx) -> (u16, Value) {
+    let path_only = path_full.split('?').next().unwrap_or("");
+    let (role, user) = sh.access.who(ctx.setup.as_deref(), &ctx.addr, ctx.forwarded, method != "GET");
+    let mut ctx = ctx.clone();
+    ctx.role = Some(role);
+    ctx.user = user.clone();
+    // The log names the person: their account, not whatever the panel typed.
+    if let Some(u) = &user {
+        ctx.operator = Some(u.clone());
+        if body.is_object() { body["by"] = json!(u); }
+    }
+    let ctx = &ctx;
+    let need = role_needed(method, path_only);
+    if let Some(n) = need.filter(|n| role < *n) {
+        let m = if role == Role::View { "READ ONLY: SIGN IN TO CHANGE THINGS".to_string() } else { format!("NEEDS {}", n.name().to_uppercase()) };
+        return (403, json!({ "ok": false, "message": m, "role": role.name() }));
+    }
+    let who = json!({ "ip": Some(ctx.addr.trim_start_matches("::ffff:")).filter(|s| !s.is_empty()), "operator": ctx.operator, "device": ctx.device, "mode": ctx.mode, "setup": sh.access.is_setup(ctx.setup.as_deref(), false), "role": role.name() });
     super::engine::WHO.with(|w| *w.borrow_mut() = Some(who));
+    let checked = !(path_only.starts_with("/api/peer/") || path_only.starts_with("/api/k/") || path_only.starts_with("/api/auth/"));
+    super::accounts::ROLE.with(|r| r.set(checked.then_some(role)));
     let (status, json) = route(sh, method, path_full, body, ctx);
+    super::accounts::ROLE.with(|r| r.set(None));
     super::engine::WHO.with(|w| *w.borrow_mut() = None);
     // a Setup-gated route that finds Setup locked answers 403, like Node
-    if status == 200 && json.get("setup") == Some(&Value::Bool(false)) {
+    if status == 200 && json.get("setup") == Some(&Value::Bool(false)) && json.get("ok") == Some(&Value::Bool(false)) {
         return (403, json);
     }
     (status, json)
@@ -1226,7 +1264,14 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, r)
         }
         "GET /api/setup/whoami" => (200, sh.access.whoami(ctx.setup.as_deref())),
-        "POST /api/setup/unlock" => (200, sh.access.unlock(&body["pin"], &ctx.addr)),
+        "POST /api/setup/unlock" => {
+            // with accounts, the shared PIN opens SETUP only from a trusted network: anyone else signs in as themselves
+            if sh.access.has_users() && !sh.access.trusted(&ctx.addr, ctx.forwarded) {
+                return (200, json!({ "ok": false, "message": "SIGN IN WITH YOUR ACCOUNT" }));
+            }
+            (200, sh.access.unlock(&body["pin"], &ctx.addr))
+        }
+        k if k.starts_with("GET /api/auth/") || k.starts_with("POST /api/auth/") => auth_route(sh, method, &path, &body, ctx),
         "POST /api/setup/lock" => (200, sh.access.lock(ctx.setup.as_deref())),
         "GET /api/settings" => (200, json!({ "ok": true, "settings": sh.settings.lock().unwrap().clone(), "defs": super::settings::definitions() })),
         "POST /api/settings" => {
@@ -1971,6 +2016,12 @@ fn run_place(
     ExecResult { ok: true, message, ignored: false, ask: None }
 }
 
+/// `studio-lx --show=FILE --recover-access=NAME`, run on the controller: make NAME an Admin with a new temporary
+/// password (printed once), authenticator off. The only way back in that doesn't need the Setup PIN or another Admin.
+pub fn recover_access(show: &Path, name: &str) -> Result<String, String> {
+    super::access::Access::new(sibling(show, "access.json"), None, 30.0).recover(name)
+}
+
 /// `<show without .qlx.json>.<ext>`: the files Node keeps beside the show (`.access.json`, `.settings.json`, ...).
 fn sibling(show: &Path, ext: &str) -> PathBuf {
     PathBuf::from(format!("{}.{ext}", base_of(show)))
@@ -1985,6 +2036,17 @@ fn base_of(show: &Path) -> String {
 /// Run one command wherever it belongs: forwarded to the leader of a pair, a show edit, or the engine. Logged either way.
 #[allow(clippy::too_many_arguments)]
 fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, files: &ShowFiles, input: &str, by: &str, forward: bool) -> ExecResult {
+    // An account's role (HTTP requests only): editing needs Programmer, anything else that acts needs Operator.
+    if let Some(r) = super::accounts::current_role() {
+        let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
+        let need = if op == "place" || op == "recipe" || EDIT_OPS.contains(&op) { Role::Programmer } else { Role::Operator };
+        if r < need && !program::needs_setup(c) {
+            let msg = if r == Role::View { "READ ONLY".to_string() } else { format!("NEEDS {}", need.name().to_uppercase()) };
+            let at = eng.now();
+            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": false, "message": msg }));
+            return ExecResult { ok: false, message: msg, ignored: false, ask: None };
+        }
+    }
     if program::needs_setup(c) && !eng.setup {
         let at = eng.now();
         eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": false, "message": "SETUP PIN" }));
@@ -3101,4 +3163,43 @@ fn tsl_health(sh: &Shared, eng: &LookEngine) -> Value {
     let doc = sh.doc.lock().unwrap();
     let spaces: Vec<&String> = eng.show.spaces.keys().filter(|id| doc.get("spaces").and_then(|s| s.get(id.as_str())).and_then(|s| s.get("tsl")).map_or(false, |t| t.is_object())).collect();
     json!({ "destinations": Value::Object(t.lock().unwrap().status.clone()), "spaces": spaces })
+}
+
+fn auth_whoami(sh: &Shared, ctx: &ReqCtx) -> Value {
+    let a = &sh.access;
+    let role = ctx.role.unwrap_or(Role::View);
+    json!({
+        "setup": a.is_setup(ctx.setup.as_deref(), false), "pinSet": a.pin_set(),
+        "accounts": a.has_users(), "user": ctx.user, "role": role.name(),
+        "trusted": a.trusted(&ctx.addr, ctx.forwarded), "policy": a.policy(),
+    })
+}
+
+/// `/api/auth/*`: sign in and out, your own password and authenticator, and (Admin) accounts and policy.
+fn auth_route(sh: &Shared, method: &str, path: &str, body: &Value, ctx: &ReqCtx) -> (u16, Value) {
+    let a = &sh.access;
+    let role = ctx.role.unwrap_or(Role::View);
+    let s = |k: &str| body[k].as_str().unwrap_or("");
+    let denied = |m: &str| (403, json!({ "ok": false, "message": m }));
+    let me = || ctx.user.as_deref();
+    let r = match (method, path) {
+        ("GET", "/api/auth/whoami") => auth_whoami(sh, ctx),
+        ("POST", "/api/auth/login") => a.login(s("user").trim(), s("password"), body["code"].as_str(), &ctx.addr, a.trusted(&ctx.addr, ctx.forwarded)),
+        ("POST", "/api/auth/logout") => a.lock(ctx.setup.as_deref()),
+        ("POST", "/api/auth/password") => match me() { Some(u) => a.password_change(u, s("old"), s("new"), ctx.setup.as_deref()), None => return denied("SIGN IN FIRST") },
+        ("POST", "/api/auth/totp/begin") => match me() { Some(u) => a.totp_begin(u), None => return denied("SIGN IN FIRST") },
+        ("POST", "/api/auth/totp/confirm") => match me() { Some(u) => a.totp_confirm(u, s("code")), None => return denied("SIGN IN FIRST") },
+        _ => {
+            if role < Role::Admin { return denied("ADMIN ONLY"); }
+            match (method, path) {
+                ("GET", "/api/auth/users") => json!({ "ok": true, "users": a.users_list(), "policy": a.policy() }),
+                ("POST", "/api/auth/user") => a.user_create(s("name").trim(), s("password"), s("role")),
+                ("POST", "/api/auth/user/set") => a.user_set(s("name"), body),
+                ("POST", "/api/auth/user/delete") => a.user_delete(s("name")),
+                ("POST", "/api/auth/policy") => a.policy_set(body),
+                _ => return (404, json!({ "ok": false, "message": "NOT FOUND" })),
+            }
+        }
+    };
+    (200, r)
 }

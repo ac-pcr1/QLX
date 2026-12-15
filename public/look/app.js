@@ -916,7 +916,7 @@
       return;
     }
     Q.call('GET', '/api/about').then(a => { if (a.ok) { Q.about = a; Q.render(); } });
-    if (Q.setupKey && !Q.setupOk) { const w = await Q.call('GET', '/api/setup/whoami'); Q.setupOk = !!w.setup; if (!Q.setupOk) { Q.setupKey = null; session.set('qlx.setup', null); } }
+    await Q.account?.refresh?.(); // what this browser may do: the Setup PIN's key or an account's
     if (Q.unsaved().length) { Q.syncBar(); remount(); }
     else { built = false; Q.syncBar(); Q.render(true); }
     if (Q.show.firstStart && !session.get('qlx.firstStartSeen')) { session.set('qlx.firstStartSeen', true); Q.demos(true); }
@@ -1178,6 +1178,9 @@
     return r;
   }
   Q.unlock = unlock;
+  // The one session key (Setup PIN or account): kept for this tab, sent as x-qlx-setup. The server says what it may do.
+  Q.keepKey = key => { Q.setupKey = key; session.set('qlx.setup', key); built = false; };
+  Q.dropKey = () => { Q.setupKey = null; Q.setupOk = false; session.set('qlx.setup', null); built = false; };
 
   // Show chip: SAVE and HISTORY. Ctrl+S still saves without opening this.
   async function openShow() {
@@ -1627,17 +1630,24 @@
   const unlockPage = {
     id: 'unlock',
     mount(root) {
-      const inp = h('input', { type: 'password', class: 'm', inputmode: 'numeric', autocomplete: 'off', style: { fontSize: '20px', width: '180px' } });
+      const inp = h('input', { type: 'password', class: 'm', autocomplete: 'off', placeholder: 'PIN OR PASSWORD', 'aria-label': 'Setup PIN or password', style: { fontSize: '20px', width: '220px' } });
+      const name = h('input', { class: 'm', autocomplete: 'username', placeholder: 'NAME (BLANK: SETUP PIN)', 'aria-label': 'Account name', style: { fontSize: '20px', width: '260px' } });
+      const code = h('input', { class: 'm', autocomplete: 'one-time-code', inputmode: 'numeric', placeholder: 'AUTHENTICATOR CODE', 'aria-label': 'Authenticator code', style: { fontSize: '20px', width: '240px', display: 'none' } });
       const msg = h('div', { class: 'm dim' });
-      const go = async () => { const r = await unlock(inp.value); if (!r.ok) { msg.textContent = r.message; inp.value = ''; inp.focus(); } };
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      const go = async () => {
+        const r = name.value.trim() ? await Q.account.signIn(name.value.trim(), inp.value, code.value) : await unlock(inp.value);
+        if (r.needCode) { code.style.display = ''; msg.textContent = 'TYPE THE CODE FROM YOUR AUTHENTICATOR APP, OR A RECOVERY CODE'; code.focus(); return; }
+        if (!r.ok) { msg.textContent = r.message; inp.value = ''; code.value = ''; inp.focus(); return; }
+        if (name.value.trim() && !Q.setupOk) { msg.textContent = `SIGNED IN AS ${name.value.trim().toUpperCase()}: THIS PAGE NEEDS ENGINEER OR ADMIN`; }
+      };
+      for (const i of [name, inp, code]) i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
       root.append(h('div', { class: 'pad unlock' },
         h('div', { class: 'hd' }, 'SETUP'),
         h('p', { class: 'dim' }, 'SHOW and SYSTEM settings, SHOW FILE.'),
-        h('div', { class: 'row' }, inp, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg,
+        h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, name, inp, code, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg,
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { title: 'This browser: no PIN', onclick: () => Q.goScope('user') }, 'USER PREFERENCES'))));
       Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
-      setTimeout(() => inp.focus(), 50);
+      setTimeout(() => (Q.auth?.accounts ? name : inp).focus(), 50);
     },
   };
 

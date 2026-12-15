@@ -92,6 +92,7 @@ Show data, station configs, PINs, tokens and installer binaries are not in the r
 - [docs/DMX-OUTPUT.md](docs/DMX-OUTPUT.md): sACN, Art-Net and USB DMX output
 - [docs/design/rdm.md](docs/design/rdm.md): RDM design (not built)
 - [docs/FAILOVER.md](docs/FAILOVER.md): A/B pair, sACN priorities, Eos as backup, test procedure
+- [docs/ACCESS.md](docs/ACCESS.md): accounts, roles, authenticator codes, recovery
 - [docs/DESIGN.md](docs/DESIGN.md): design notes that still live in `qlx-dev`
 - [deploy/RUNBOOK.md](deploy/RUNBOOK.md), [desktop/README.md](desktop/README.md), [tools/installer/windows/README.md](tools/installer/windows/README.md), [tools/installer/mac/README.md](tools/installer/mac/README.md)
 

@@ -205,6 +205,7 @@
     ];
     return [
       serverPanel(),
+      Q.account.admin(),
       h('div', { class: 'panel setpanel' }, h('div', { class: 'hd' }, 'SETUP PIN'),
         kv([['PIN', machine.who?.pinSet ? 'SET' : 'NOT SET'], ['THIS BROWSER', Q.setupOk ? 'UNLOCKED' : 'LOCKED'], ['GUARDS', 'SHOW AND SYSTEM PAGES, TABLET DEFAULTS, SHOW FILE']]),
         h('div', { class: 'row', style: { marginTop: '10px' } }, Q.setupOk ? h('button', { onclick: () => Q.lock() }, 'LOCK') : null)),
@@ -279,7 +280,7 @@
 
   // One drawer for the three pages. Draw only when something shown changed, never under a slider being dragged.
   const pages = {
-    settings: () => [userPanel()],
+    settings: () => [userPanel(), Q.account.mine()],
     machine: machinePanels,
     paths: pathsPanels,
     labs: labsPanels,
@@ -287,18 +288,19 @@
   let rootEl = null, which = null, sig = '';
   function redraw(force = false) {
     if (!rootEl) return;
-    const next = JSON.stringify([which, Q.setupOk, Q.appSettings, Q.appSettingDefs, [...USER_ROWS, ...LAB_ROWS].map(r => [userValue(r.key), Q.userPrefSet(r.key)]), Q.operator(), Q.clock24(), Q.density(), Q.densitySet(), !!machine, !!paths]);
+    const next = JSON.stringify([which, Q.setupOk, Q.auth, Q.appSettings, Q.appSettingDefs, [...USER_ROWS, ...LAB_ROWS].map(r => [userValue(r.key), Q.userPrefSet(r.key)]), Q.operator(), Q.clock24(), Q.density(), Q.densitySet(), !!machine, !!paths]);
     if (!force && next === sig) return;
     if (!force && rootEl.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     sig = next;
     // MACHINE and LABS: panels of mixed height in columns (no gaps under the short ones); one-panel pages stay a grid.
     const cols = which === 'machine' || which === 'labs';
-    rootEl.replaceChildren(h('div', { class: 'pad setpage' }, h('div', { class: `setgrid${cols ? ' setcols' : ''}` }, ...pages[which]())));
+    rootEl.replaceChildren(h('div', { class: 'pad setpage' }, h('div', { class: `setgrid${cols ? ' setcols' : ''}` }, ...pages[which]().filter(Boolean))));
   }
   for (const id of Object.keys(pages)) {
     Q.addPage(id, {
       mount(root) {
         rootEl = root; which = id; sig = '';
+        Q.account.redrawWith(redraw); Q.account.refresh().then(() => redraw(true));
         redraw(true);
         Q.loadAppSettings().then(() => redraw());
         if (id === 'machine') { machine = null; loadMachine().then(() => redraw(true)); }
