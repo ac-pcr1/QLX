@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["crates/studio-lx", "crates/qlx-native"]
+
+[profile.release]
+opt-level = 3

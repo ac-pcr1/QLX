@@ -1,0 +1,22 @@
+target/
+dist/
+node_modules/
+
+# show data, snapshots and local files stay out of this repo
+data/
+shows/
+snapshots/
+stations/
+*.state.json
+*.log.jsonl
+show.history/
+*.qlx.json
+!test/fixtures/*.qlx.json
+locations.json
+.locations/
+config/oauth-clients.json
+*.glb
+viewer-pack/
+.env
+*.pem
+*.key
