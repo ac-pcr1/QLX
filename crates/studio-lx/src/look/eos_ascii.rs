@@ -32,8 +32,9 @@ pub type Vals = IndexMap<String, IndexMap<String, String>>;
 pub type Levels = IndexMap<String, f64>;
 
 pub struct Param { pub cat: f64, pub name: String }
-pub struct PChan { pub param: f64, pub size: f64, pub off: f64, pub lsb: f64, pub home: f64 }
-pub struct Pers { pub manuf: String, pub model: String, pub footprint: f64, pub chans: Vec<PChan>, pub virtual_int: bool }
+pub struct PSlot { pub lo: f64, pub hi: f64, pub min: f64, pub max: f64 }
+pub struct PChan { pub param: f64, pub size: f64, pub off: f64, pub lsb: f64, pub home: f64, pub slots: Vec<PSlot> }
+pub struct Pers { pub id: String, pub multi_part: bool, pub manuf: String, pub model: String, pub footprint: f64, pub chans: Vec<PChan>, pub virtual_int: bool }
 pub struct Fix { pub chan: f64, pub pers: String, pub addr: f64, pub label: String, pub proportion: f64 }
 pub struct Pal { pub label: String, pub values: Vals, pub type_chans: Vec<f64> }
 pub struct Preset { pub label: String, pub levels: Levels, pub values: Vals }
@@ -123,14 +124,16 @@ pub fn parse_show(text: &str) -> EosShow {
         match r.key.as_str() {
             "$ParamType" => { show.params.insert(a0, Param { cat: n(r.args.get(1).map_or("", |s| s)), name: r.args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ") }); }
             "$Personality" => {
-                let mut p = Pers { manuf: String::new(), model: String::new(), footprint: 0.0, chans: vec![], virtual_int: false };
+                let mut p = Pers { id: a0.clone(), multi_part: false, manuf: String::new(), model: String::new(), footprint: 0.0, chans: vec![], virtual_int: false };
                 for l in &r.lines {
                     match l.key.as_str() {
                         "$$Manuf" => p.manuf = l.rest.clone(),
                         "$$Model" => p.model = l.rest.clone(),
                         "$$Footprint" => p.footprint = n(&l.rest),
                         "$$VirtualInt" => p.virtual_int = true,
-                        "$$PersChan" => { let v: Vec<&str> = l.rest.split_whitespace().collect(); p.chans.push(PChan { param: tok(&v, 0), size: tok(&v, 1), off: tok(&v, 2), lsb: tok(&v, 3), home: tok(&v, 4) }); }
+                        "$$PersPart" => p.multi_part = true,
+                        "$$PersChan" => { let v: Vec<&str> = l.rest.split_whitespace().collect(); p.chans.push(PChan { param: tok(&v, 0), size: tok(&v, 1), off: tok(&v, 2), lsb: tok(&v, 3), home: tok(&v, 4), slots: vec![] }); }
+                        "$$PersSlot" => if let Some(c) = p.chans.last_mut() { let v: Vec<&str> = l.rest.split_whitespace().collect(); c.slots.push(PSlot { lo: tok(&v, 0), hi: tok(&v, 1), min: tok(&v, 3), max: tok(&v, 4) }); },
                         _ => {}
                     }
                 }
