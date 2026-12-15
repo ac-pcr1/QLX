@@ -142,7 +142,7 @@ pub fn show_summary(eng: &LookEngine, doc: &Value, show_seq: u64, warnings: &[St
         if raw.get("palette").and_then(|v| v.as_str()) != Some("color") { return None; }
         let P = s.presets.get(pid)?;
         for vals in P.values.values() {
-            let c = swatch(Some(vals)).1;
+            let c = swatch(Some(&vals.iter().map(|(k, v)| (k.clone(), *v)).collect())).1;
             if !c.is_empty() { return Some(c); }
         }
         None
@@ -288,7 +288,6 @@ pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value, out: &OutIn
         let rt = eng.rt_ref(&id);
         if let Some(o) = st.as_object_mut() {
             if let Some(back) = rt.and_then(|r| r.prev.clone()) { o.insert("back".into(), json!(back)); }
-            o.entry("parked").or_insert(json!(0));
             o.entry("talentAssign").or_insert(json!({}));
             o.entry("talentRecent").or_insert(json!({}));
         }

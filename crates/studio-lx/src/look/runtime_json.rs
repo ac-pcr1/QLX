@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::engine::LookEngine;
 use super::fx::{FxAnchor, FxInst, RateSpec};
 use super::bus::BusInst;
-use super::resolve::{BaseRec, GmRec, LayerEntry, OverlayInst, Runtime, SpaceRuntime, SpaceState};
+use super::resolve::{BaseRec, GmRec, LayerEntry, TimeSpec, OverlayInst, Runtime, SpaceRuntime, SpaceState};
 use super::show::EntryVal;
 
 fn f(v: &Value, k: &str) -> f64 { v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) }
@@ -34,17 +34,28 @@ fn state_json(st: &SpaceState) -> Value {
 fn state_of(v: &Value) -> SpaceState {
     v.as_object().map(|o| o.iter().map(|(id, p)| (id.clone(), p.as_object().map(|p| p.iter().filter_map(|(k, n)| n.as_f64().map(|n| (k.clone(), n))).collect()).unwrap_or_default())).collect()).unwrap_or_default()
 }
+fn time_json(t: TimeSpec) -> Value {
+    match t {
+        TimeSpec::Sec(n) => json!(n),
+        TimeSpec::UpDown(u, d) => { let mut o = Map::new(); if let Some(u) = u { o.insert("up".into(), json!(u)); } if let Some(d) = d { o.insert("down".into(), json!(d)); } Value::Object(o) }
+    }
+}
+pub fn time_of(v: &Value) -> Option<TimeSpec> {
+    if let Some(n) = v.as_f64() { return Some(TimeSpec::Sec(n)); }
+    v.as_object().map(|o| TimeSpec::UpDown(o.get("up").and_then(|x| x.as_f64()), o.get("down").and_then(|x| x.as_f64())))
+}
 fn entry_json(e: &LayerEntry) -> Value {
     let v = match &e.v { EntryVal::Num(n) => json!(n), EntryVal::Preset(p) => json!({ "preset": p }) };
     let mut o = json!({ "f": e.f, "p": e.p, "v": v });
-    if e.from.is_some() { o["out"] = json!(true); o["from"] = json!(e.from); }
+    if e.out { o["out"] = json!(true); }
+    if e.from.is_some() { o["from"] = json!(e.from); }
     if let Some(a) = e.at { o["at"] = json!(a); }
-    if let Some(t) = e.t { o["t"] = json!(t); }
+    if let Some(t) = e.t { o["t"] = time_json(t); }
     o
 }
 fn entry_of(v: &Value) -> Option<LayerEntry> {
     let val = match v.get("v")? { x if x.is_number() => EntryVal::Num(x.as_f64()?), x => EntryVal::Preset(x.get("preset")?.as_str()?.to_string()) };
-    Some(LayerEntry { f: s(v, "f"), p: s(v, "p"), v: val, at: fo(v, "at"), from: fo(v, "from"), t: fo(v, "t") })
+    Some(LayerEntry { f: s(v, "f"), p: s(v, "p"), v: val, at: fo(v, "at"), from: fo(v, "from"), t: v.get("t").and_then(time_of), out: v.get("out") == Some(&json!(true)) })
 }
 
 pub fn runtime_json(rt: &Runtime) -> Value {
@@ -67,7 +78,7 @@ pub fn runtime_json(rt: &Runtime) -> Value {
             "busSeq": r.bus_seq, "fxgm": gm_json(&r.fxgm),
             "manual": r.manual.iter().map(entry_json).collect::<Vec<_>>(),
             "programmer": r.programmer.iter().map(entry_json).collect::<Vec<_>>(),
-            "parked": [], "talentAssign": {}, "talentRecent": {},
+            "parked": r.parked.iter().map(entry_json).collect::<Vec<_>>(), "talentAssign": {}, "talentRecent": {},
             "onAir": r.on_air, "gm": gm_json(&r.gm), "blackout": r.blackout, "safe": r.safe,
         }));
     }
@@ -89,6 +100,7 @@ fn space_of(v: &Value) -> SpaceRuntime {
         fxgm: v.get("fxgm").and_then(gm_of),
         manual: list("manual").iter().filter_map(entry_of).collect(),
         programmer: list("programmer").iter().filter_map(entry_of).collect(),
+        parked: list("parked").iter().filter_map(entry_of).collect(),
         on_air: v.get("onAir") == Some(&json!(true)),
         gm: v.get("gm").and_then(gm_of),
         blackout: v.get("blackout") == Some(&json!(true)),
@@ -130,6 +142,7 @@ impl LookEngine {
             };
             rt.manual.retain(|e| ok(e));
             rt.programmer.retain(|e| ok(e));
+            rt.parked.retain(|e| ok(e));
         }
     }
 }

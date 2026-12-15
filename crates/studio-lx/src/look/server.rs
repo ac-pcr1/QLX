@@ -1127,7 +1127,16 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let start = eng.log.len().saturating_sub(n);
             (200, Value::Array(eng.log[start..].iter().map(|e| log_entry(&view, e)).collect()))
         }
-        "POST /api/command" => (200, api_command(engine, doc, show_seq, warnings, &sh.files, &body)),
+        "POST /api/command" => {
+            let view = cli_view(sh);
+            let mode = if body["mode"] == "run" { "run" } else { "edit" };
+            let space = body["space"].as_str().filter(|s| view["spaces"].get(*s).is_some());
+            let cmds: Vec<&Value> = match (body.get("cmds").and_then(|v| v.as_array()), body.get("cmd")) { (Some(a), _) => a.iter().collect(), (_, Some(c)) => vec![c], _ => vec![] };
+            let echo = cmds.iter().map(|c| print_line(&view, c, space, mode)).collect::<Vec<_>>().join(" ; ");
+            let mut r = api_command(engine, doc, show_seq, warnings, &sh.files, &body);
+            if !cmds.is_empty() { r["echo"] = json!(echo); }
+            (200, r)
+        }
         "POST /api/about/check" => {
             (
                 200,
@@ -1313,6 +1322,7 @@ fn run_recipe(
         ok: false,
         message,
         ignored: false,
+        ask: None,
     };
     if let Some(r) = cmd.get("recipe") {
         if !r.is_null() {
@@ -1344,6 +1354,7 @@ fn run_recipe(
         ok: true,
         message,
         ignored: false,
+        ask: None,
     }
 }
 
@@ -1355,7 +1366,7 @@ fn run_place(
     warnings: &Arc<Mutex<Vec<String>>>,
     files: &ShowFiles,
 ) -> ExecResult {
-    let refuse = |message: String| ExecResult { ok: false, message, ignored: false };
+    let refuse = |message: String| ExecResult { ok: false, message, ignored: false, ask: None };
     if let Some(problem) = check_place(&eng.show, cmd) {
         return refuse(problem.to_uppercase());
     }
@@ -1377,7 +1388,7 @@ fn run_place(
         message = format!("{message} · {m}");
     }
     *doc.lock().unwrap() = loaded.doc;
-    ExecResult { ok: true, message, ignored: false }
+    ExecResult { ok: true, message, ignored: false, ask: None }
 }
 
 /// `<show without .qlx.json>.<ext>`: the files Node keeps beside the show (`.access.json`, `.settings.json`, ...).
@@ -1413,6 +1424,7 @@ fn api_command(
         ok: true,
         message: String::new(),
         ignored: false,
+        ask: None,
     };
     for c in &cmds {
         if let Some(r) = eng.forward(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api") {
@@ -1431,7 +1443,10 @@ fn api_command(
             break;
         }
     }
-    json!({ "ok": last.ok, "message": last.message, "ignored": last.ignored })
+    let mut r = json!({ "ok": last.ok, "message": last.message });
+    if last.ignored { r["ignored"] = json!(true); }
+    if let Some(a) = last.ask { r["ask"] = a; }
+    r
 }
 
 // keep fx_level available for status-style helpers
@@ -1662,7 +1677,10 @@ impl super::peer::Env for ServerEnv {
         let input = env["input"].as_str().map(String::from).unwrap_or_else(|| env["cmd"]["op"].as_str().unwrap_or("?").to_string());
         let by = env["by"].as_str().unwrap_or("api").to_string();
         let r = e.exec_raw_logged(&env["cmd"], &input, &by);
-        json!({ "ok": r.ok, "message": r.message, "ignored": r.ignored })
+        let mut o = json!({ "ok": r.ok, "message": r.message });
+        if r.ignored { o["ignored"] = json!(true); }
+        if let Some(a) = r.ask { o["ask"] = a; }
+        o
     }
     fn on_role(&self, role: &str, prev: Option<&str>, reason: &str) {
         if let Some(p) = prev { eprintln!("Pair: {p} -> {role} ({reason})"); }

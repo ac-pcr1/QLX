@@ -84,7 +84,7 @@ pub struct Preset {
     pub id: String,
     pub name: String,
     /// fixture id → param → value
-    pub values: IndexMap<String, HashMap<String, f64>>,
+    pub values: IndexMap<String, IndexMap<String, f64>>,
 }
 
 #[derive(Debug, Clone)]
@@ -592,7 +592,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
 
     // Presets
     for (id, p) in section_items(&raw, "presets", &mut errors) {
-        let mut by_fix: IndexMap<String, HashMap<String, f64>> = IndexMap::new();
+        let mut by_fix: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
         if let Some(profiles) = p.get("profiles").and_then(|v| v.as_object()) {
             for (pid, ps) in profiles {
                 let Some(ps) = ps.as_object() else { continue };

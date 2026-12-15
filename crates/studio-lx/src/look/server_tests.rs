@@ -486,3 +486,26 @@ fn parse_print_and_help_routes() {
     let (st, _) = s.request("GET", "/api/help?topic=take", None);
     assert_eq!(st, 200);
 }
+
+#[test]
+fn programmer_set_clear_and_parked_commands() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let cmd = |c: serde_json::Value| s.request("POST", "/api/command", Some(json!({ "cmd": c }))).1;
+    let sp = "interview";
+    let r = cmd(json!({ "op": "set", "space": sp, "layer": "programmer", "targets": ["fix:key-l", "fix:key-r"], "values": { "intensity": 70 } }));
+    assert_eq!((r["ok"].clone(), r["message"].as_str().unwrap()), (json!(true), "PROGRAMMER 2 FIXTURES"), "{r}");
+    assert_eq!(r["echo"], "FIX key-l + FIX key-r AT 70");
+    let (_, st) = s.request("GET", "/api/state", None);
+    assert_eq!(st["spaces"][sp]["programmerFixtures"], 2);
+    let r = cmd(json!({ "op": "set", "space": sp, "layer": "programmer", "targets": ["fix:key-l"], "values": { "intensity": 101 } }));
+    assert_eq!(r["message"], "INTENSITY 101 IS OUTSIDE 0..100");
+    let r = cmd(json!({ "op": "clear", "space": sp, "layer": "programmer", "targets": ["fix:key-r"], "time": 2 }));
+    assert_eq!(r["message"], "PROGRAMMER 1 OUT (FADING)");
+    let (_, st) = s.request("GET", "/api/state", None);
+    assert_eq!(st["spaces"][sp]["programmerFixtures"], 1, "a fading take-out no longer counts");
+    let r = cmd(json!({ "op": "clear", "space": sp, "layer": "programmer" }));
+    assert_eq!(r["message"], "CLEARED PROGRAMMER");
+    let r = cmd(json!({ "op": "parked", "space": sp, "action": "restore" }));
+    assert_eq!((r["ok"].clone(), r["ignored"].clone()), (json!(true), json!(true)));
+}

@@ -46,3 +46,14 @@ pub fn parse_view(eng: &LookEngine, doc: &Value) -> Value {
     json!({ "name": s.name, "spaces": spaces, "fixtures": fixtures, "groups": groups, "presets": presets, "looks": looks, "overlays": overlays, "fx": fx,
         "effectsBus": { "recipes": recipes }, "talent": super::summary::compile_talent(doc) })
 }
+
+/// Just what target expansion reads: fixtures (space, address, footprint) and groups.
+pub fn targets_view(s: &super::show::Show) -> Value {
+    let fixtures = js_order(s.fixtures.iter().map(|(id, F)| {
+        (id.clone(), json!({ "id": id, "space": F.space, "universe": F.universe, "address": F.address,
+            "also": F.also.iter().map(|(u, a)| json!({ "universe": u, "address": a })).collect::<Vec<_>>(),
+            "mode": { "footprint": F.mode.footprint } }))
+    }).collect());
+    let groups = js_order(s.groups.iter().map(|(id, g)| (id.clone(), json!({ "id": id, "name": g.name, "number": g.number, "members": g.members }))).collect());
+    json!({ "fixtures": fixtures, "groups": groups })
+}

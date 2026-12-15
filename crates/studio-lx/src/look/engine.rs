@@ -23,29 +23,34 @@ pub struct ExecResult {
     pub ok: bool,
     pub message: String,
     pub ignored: bool,
+    /// A question the caller can answer by running one of its options' commands (`{ question, options: [{ label, cmd }] }`).
+    pub ask: Option<Value>,
 }
 
-fn fail(message: impl Into<String>) -> ExecResult {
+pub(super) fn fail(message: impl Into<String>) -> ExecResult {
     ExecResult {
         ok: false,
         message: message.into(),
         ignored: false,
+        ask: None,
     }
 }
 
-fn ok_msg(message: impl Into<String>) -> ExecResult {
+pub(super) fn ok_msg(message: impl Into<String>) -> ExecResult {
     ExecResult {
         ok: true,
         message: message.into(),
         ignored: false,
+        ask: None,
     }
 }
 
-fn ok_ignored(message: impl Into<String>) -> ExecResult {
+pub(super) fn ok_ignored(message: impl Into<String>) -> ExecResult {
     ExecResult {
         ok: true,
         message: message.into(),
         ignored: true,
+        ask: None,
     }
 }
 
@@ -193,7 +198,7 @@ impl LookEngine {
         let at = self.now();
         let role = hook.role.load(std::sync::atomic::Ordering::SeqCst);
         let r = super::peer::PairRun::submit(&hook.q, &hook.public, role, at, &env)?;
-        let res = ExecResult { ok: r["ok"] == true, message: r["message"].as_str().unwrap_or("").to_string(), ignored: false };
+        let res = ExecResult { ok: r["ok"] == true, message: r["message"].as_str().unwrap_or("").to_string(), ignored: false, ask: r.get("ask").cloned() };
         self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": res.ok, "message": res.message }));
         Some(res)
     }
@@ -249,6 +254,7 @@ impl LookEngine {
             };
             rt.manual.retain(|e| ok(e));
             rt.programmer.retain(|e| ok(e));
+            rt.parked.retain(|e| ok(e));
         }
         self.runtime.seq += 1;
     }
@@ -290,6 +296,11 @@ impl LookEngine {
         let now = now.unwrap_or_else(|| self.now());
         let mut changed = false;
         for rt in self.runtime.spaces.values_mut() {
+            for layer in [&mut rt.manual, &mut rt.programmer] {
+                let n = layer.len();
+                layer.retain(|e| !super::resolve::layer_out_done(e, now));
+                if layer.len() != n { changed = true; }
+            }
             let keep: Vec<_> = rt
                 .overlays
                 .iter()
@@ -407,7 +418,7 @@ impl LookEngine {
             });
             let programmer_fixtures: usize = {
                 let mut set = std::collections::HashSet::new();
-                for e in &rt.programmer {
+                for e in rt.programmer.iter().filter(|e| !e.out) {
                     set.insert(e.f.as_str());
                 }
                 set.len()
@@ -446,10 +457,11 @@ impl LookEngine {
                 "blackout": rt.blackout,
                 "safe": rt.safe,
                 "onAir": rt.on_air,
-                "manual": rt.manual.len(),
-                "programmer": rt.programmer.len(),
+                "manual": rt.manual.iter().filter(|e| !e.out).count(),
+                "programmer": rt.programmer.iter().filter(|e| !e.out).count(),
                 "programmerFixtures": programmer_fixtures,
                 "onStage": !rt.programmer.is_empty() && !rt.on_air,
+                "parked": rt.parked.iter().map(|e| e.f.as_str()).collect::<std::collections::HashSet<_>>().len(),
             });
             if let Some(fade) = fade {
                 st.as_object_mut().unwrap().insert("fade".into(), fade);
@@ -459,9 +471,12 @@ impl LookEngine {
         out
     }
 
-    fn spaces_of(&self, space: &str) -> Vec<String> {
+    pub(super) fn spaces_of(&self, space: &str) -> Vec<String> {
         if space == "all" {
-            self.runtime.spaces.keys().cloned().collect()
+            // The show's order (Node walks its runtime object, which is built in that order).
+            let mut v: Vec<String> = self.show.spaces.keys().filter(|k| self.runtime.spaces.contains_key(*k)).cloned().collect();
+            v.extend(self.runtime.spaces.keys().filter(|k| !self.show.spaces.contains_key(*k)).cloned());
+            v
         } else {
             vec![space.to_string()]
         }
@@ -477,7 +492,7 @@ impl LookEngine {
     pub fn exec(&mut self, cmd: &Value) -> ExecResult {
         let at = self.now();
         let op = cmd.get("op").and_then(|v| v.as_str()).unwrap_or("");
-        if let Some(problem) = check_playback(&self.show, cmd) {
+        if let Some(problem) = super::layers::check_layers(&self.show, cmd).or_else(|| check_playback(&self.show, cmd)) {
             return fail(problem.to_uppercase());
         }
         let r = match op {
@@ -596,6 +611,9 @@ impl LookEngine {
                 ok_msg(format!("FXGM {level} {}", space.to_uppercase()))
             }
             "buskill" => self._bus_kill(cmd, at),
+            "set" => self.op_set(cmd, at),
+            "clear" => self.op_clear(cmd, at),
+            "parked" => self.op_parked(cmd),
             other => fail(format!("UNKNOWN OP {}", other.to_uppercase())),
         };
         if r.ok && !r.ignored {
@@ -806,7 +824,7 @@ impl LookEngine {
         let same = |i: &OverlayInst| i.overlay == overlay_id && !overlay_done(&O, i, now);
         if let Some(hit) = &O.hit {
             if !live.is_empty() && hit.retrigger == "ignore" {
-                return ExecResult { ok: true, message: format!("{up} ALREADY RUNNING"), ignored: true };
+                return ExecResult { ok: true, message: format!("{up} ALREADY RUNNING"), ignored: true, ask: None };
             }
             let restart = !live.is_empty() && hit.retrigger == "restart";
             let p0 = if restart { max_level(&live) } else { 0.0 };
@@ -817,7 +835,7 @@ impl LookEngine {
             return ok_msg(format!("HIT {up}"));
         }
         if live.iter().any(|i| i.rel.is_none()) {
-            return ExecResult { ok: true, message: format!("{up} ALREADY IN"), ignored: true };
+            return ExecResult { ok: true, message: format!("{up} ALREADY IN"), ignored: true, ask: None };
         }
         let p0 = max_level(&live);
         rt.overlays.retain(|i| !same(i));
@@ -841,7 +859,7 @@ impl LookEngine {
         if found {
             ok_msg(format!("OVERLAY {up} OUT"))
         } else {
-            ExecResult { ok: true, message: format!("{up} NOT IN"), ignored: true }
+            ExecResult { ok: true, message: format!("{up} NOT IN"), ignored: true, ask: None }
         }
     }
 

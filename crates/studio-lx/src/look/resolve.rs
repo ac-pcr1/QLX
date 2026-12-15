@@ -39,7 +39,33 @@ pub struct LayerEntry {
     pub v: EntryVal,
     pub at: Option<f64>,
     pub from: Option<f64>,
-    pub t: Option<f64>,
+    pub t: Option<TimeSpec>,
+    /// A timed take-out: fades from `from` to what is underneath, then goes.
+    pub out: bool,
+}
+
+/// A fade time: seconds, or `{ up, down }` (either may be missing).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TimeSpec {
+    Sec(f64),
+    UpDown(Option<f64>, Option<f64>),
+}
+
+impl TimeSpec {
+    /// Seconds for a move from `from` to `to` (up when `to` is above).
+    pub fn secs(&self, from: f64, to: f64) -> f64 {
+        match *self {
+            TimeSpec::Sec(t) => t,
+            TimeSpec::UpDown(up, down) => (if to > from { up.or(down) } else { down.or(up) }).unwrap_or(0.0),
+        }
+    }
+    /// The longest of the two (when a take-out is done).
+    pub fn longest(&self) -> f64 {
+        match *self {
+            TimeSpec::Sec(t) => t,
+            TimeSpec::UpDown(up, down) => up.unwrap_or(0.0).max(down.unwrap_or(0.0)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -61,6 +87,8 @@ pub struct SpaceRuntime {
     pub fxgm: Option<GmRec>,
     pub manual: Vec<LayerEntry>,
     pub programmer: Vec<LayerEntry>,
+    /// A programmer that came back with the saved state, waiting off stage.
+    pub parked: Vec<LayerEntry>,
     pub on_air: bool,
     pub gm: Option<GmRec>,
     pub blackout: bool,
@@ -362,16 +390,38 @@ pub fn gm_level(rt: &SpaceRuntime, now: f64) -> f64 {
     )
 }
 
+/// A layer entry's value now: its own fade when it has one (Node `layerValue`).
+pub fn layer_value(show: &Show, e: &LayerEntry, now: f64) -> Option<f64> {
+    let v = entry_value_layer(show, e)?;
+    match (e.from, e.t) {
+        (Some(from), Some(t)) => Some(lerp_param(&e.p, from, v, progress(now, e.at.unwrap_or(0.0), t.secs(from, v), 0.0))),
+        _ => Some(v),
+    }
+}
+
+/// A timed take-out that has finished fading (Node `layerOutDone`).
+pub fn layer_out_done(e: &LayerEntry, now: f64) -> bool {
+    e.out && progress(now, e.at.unwrap_or(0.0), e.t.map_or(0.0, |t| t.longest()), 0.0) >= 1.0
+}
+
 fn apply_layer(show: &Show, st: &mut SpaceState, entries: &[LayerEntry], now: f64) {
     for e in entries {
-        let Some(v) = entry_value_layer(show, e) else { continue };
-        let v = if e.from.is_some() && e.t.is_some() {
-            let from = e.from.unwrap();
-            let t = e.t.unwrap();
-            lerp_param(&e.p, from, v, progress(now, e.at.unwrap_or(0.0), t, 0.0))
-        } else {
-            v
-        };
+        if e.out {
+            if layer_out_done(e, now) {
+                continue;
+            }
+            let from = e.from.unwrap_or(0.0);
+            let under = st.get(&e.f).and_then(|o| o.get(&e.p)).copied();
+            let o = st.entry(e.f.clone()).or_default();
+            let to = under.or(if e.p == "intensity" { Some(0.0) } else { None });
+            let v = match to {
+                None => from,
+                Some(to) => lerp_param(&e.p, from, to, progress(now, e.at.unwrap_or(0.0), e.t.map_or(0.0, |t| t.secs(from, to)), 0.0)),
+            };
+            o.insert(e.p.clone(), v);
+            continue;
+        }
+        let Some(v) = layer_value(show, e, now) else { continue };
         let o = st.entry(e.f.clone()).or_default();
         o.insert(e.p.clone(), v);
         if let Some(cm) = cm_of(&e.p) {
