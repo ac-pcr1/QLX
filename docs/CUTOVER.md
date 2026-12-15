@@ -12,7 +12,8 @@ Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rus
 
 | Missing | Effect | Block cutover? |
 | --- | --- | --- |
-| `/api/locations*` (folder, S3, Google Drive) | no OPEN/SAVE to a location, no remote store | Only if the hosted deploy needs `QLX_STORE` (S3). Decide |
+| `/api/locations*` (folder, S3, Google Drive) | no OPEN/SAVE to a location. The hosted `QLX_STORE` mirror is CLOSED Dec 15 (below) | Routes thread owns the rest |
+| ~~`QLX_STORE` S3 store~~ | CLOSED Dec 15: `look/store.rs`. Same variables (`QLX_STORE`, `STUDIOSHARE_STORE_<NAME>_*`, `QLX_STORE_BUCKET/_PREFIX/_REGION/_ENDPOINT/_PATH_STYLE/_LABEL`), same keys (`<prefix>/<data folder name>/<file>`), same credential chain, so a bucket written by Node is read by Rust. The data folder is the show's folder. Docker seeds the sample with `--seed` after the restore. | Check against a real bucket [?] |
 | `/api/import/*` (Eos ASCII, MA XML, zip) | no importers | No, if shows are already built |
 | `/api/native/*` (profile, patch review/apply) | PATCH profile inspect and apply | Check PATCH page by hand |
 | `/api/sacn`, `/api/sacn/watch` | no sACN monitor (RIG warnings, PAIR banner RIG) | Pair test needs sACNView instead |

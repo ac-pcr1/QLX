@@ -41,6 +41,7 @@ pub mod viewer;
 pub mod failsim;
 pub mod tsl;
 pub mod tls;
+pub mod store;
 pub mod summary;
 pub mod inputs;
 pub mod deck;

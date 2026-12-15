@@ -23,4 +23,4 @@ EXPOSE 8080
 USER qlx
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO- "http://localhost:${LX_PORT:-8080}/api/health" >/dev/null || exit 1
-CMD ["sh", "-c", "[ -f $LX_SHOW ] || cp /usr/local/share/qlx/sample-show.qlx.json $LX_SHOW; exec studio-lx --show=$LX_SHOW ${LX_PORT:+--port=$LX_PORT} ${LX_ARGS}"]
+CMD ["sh", "-c", "exec studio-lx --show=$LX_SHOW --seed=/usr/local/share/qlx/sample-show.qlx.json ${LX_PORT:+--port=$LX_PORT} ${LX_ARGS}"]

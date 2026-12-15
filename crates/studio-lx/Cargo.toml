@@ -29,7 +29,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rcgen = { version = "0.14", features = ["x509-parser"] }
 x509-parser = "0.18"
 sha2 = "0.10"
-time = "0.3"
+time = { version = "0.3", features = ["parsing", "formatting"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+hmac = "0.12"
 
 # Windows only: run under the Service Control Manager (--windows-service). Not built on Linux or macOS.
 [target.'cfg(windows)'.dependencies]

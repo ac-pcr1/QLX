@@ -53,6 +53,8 @@ struct Shared {
     viewer_on: bool,
     viewer_pack: Option<String>,
     show_pack: PathBuf,
+    /// The data folder's S3 store (`QLX_STORE`), when there is one.
+    store: Option<Arc<super::store::DirStore>>,
     /// HTTPS beside HTTP: the certificate, its port, or why it is off.
     https: Arc<super::tls::HttpsState>,
     /// TSL UMD tally out (None with `--no-tsl`).
@@ -137,6 +139,8 @@ pub struct LookServerOpts {
     /// `--no-viewer`, `--viewer-pack=DIR`.
     pub no_viewer: bool,
     pub viewer_pack: Option<String>,
+    /// The data folder's S3 store, already restored (`QLX_STORE`); started and flushed with the server.
+    pub store: Option<Arc<super::store::DirStore>>,
     /// HTTPS beside HTTP (None = off).
     pub https: Option<super::tls::HttpsOpts>,
     /// `--no-tsl`: no TSL tally out.
@@ -165,6 +169,7 @@ impl LookServerOpts {
             no_viewer: false,
             viewer_pack: None,
             no_tsl: true,
+            store: None,
             https: None,
         }
     }
@@ -192,6 +197,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         .show
         .clone()
         .ok_or_else(|| "look server needs --show".to_string())?;
+    if let Some(st) = &opts.store { st.start(); }
     let loaded = load_show_file(&show_path)?;
     if !loaded.errors.is_empty() {
         return Err(loaded.errors.join("\n"));
@@ -309,6 +315,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
+        store: opts.store.clone(),
         https: Arc::new(super::tls::HttpsState::default()),
         tsl: (!opts.no_tsl).then(|| Arc::new(Mutex::new(super::tsl::TslOut::new()))),
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
@@ -452,6 +459,8 @@ impl LookServer {
         let _ = TcpStream::connect(self.addr);
         if let Some(a) = self.https_addr { let _ = TcpStream::connect(a); }
         self.hub.close_all();
+        // One last upload, at most 5 s, after the final state is written.
+        if let Some(st) = &self.sh.store { st.flush(5000); }
     }
 }
 
@@ -1621,6 +1630,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": tsl_health(sh, &eng),
                 "clients": sh.hub.len(), "showFile": show_path.display().to_string(), "warnings": warnings.lock().unwrap().len() });
             if let Some(u) = &sh.unicast_text { o["unicast"] = json!(u); }
+            if let Some(st) = &sh.store { o["store"] = st.status(); }
             for (k, v) in sh.inputs.health.lock().unwrap().iter() { o[k] = v.clone(); }
             (200, o)
         }
@@ -1632,7 +1642,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
                 "ports": { "http": port, "https": sh.https.port(), "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
-                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": sh.https.about() }))
+                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": sh.store.as_ref().map(|s| s.status()), "https": sh.https.about() }))
         }
         "GET /api/levels" => {
             let eng = engine.lock().unwrap();
