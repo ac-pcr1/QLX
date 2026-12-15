@@ -9,7 +9,7 @@ fn array_index(k: &str) -> Option<u64> {
 }
 
 /// Whole-number keys first, ascending; the rest in the order given.
-fn js_order(items: Vec<(String, Value)>) -> Value {
+pub(super) fn js_order(items: Vec<(String, Value)>) -> Value {
     let (mut nums, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|(k, _)| array_index(k).is_some());
     nums.sort_by_key(|(k, _)| array_index(k).unwrap());
     Value::Object(nums.into_iter().chain(rest).collect::<Map<_, _>>())

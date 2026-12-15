@@ -44,7 +44,7 @@ pub fn time_of(v: &Value) -> Option<TimeSpec> {
     if let Some(n) = v.as_f64() { return Some(TimeSpec::Sec(n)); }
     v.as_object().map(|o| TimeSpec::UpDown(o.get("up").and_then(|x| x.as_f64()), o.get("down").and_then(|x| x.as_f64())))
 }
-fn entry_json(e: &LayerEntry) -> Value {
+pub fn entry_json(e: &LayerEntry) -> Value {
     let v = match &e.v { EntryVal::Num(n) => json!(n), EntryVal::Preset(p) => json!({ "preset": p }) };
     let mut o = json!({ "f": e.f, "p": e.p, "v": v });
     if e.out { o["out"] = json!(true); }
@@ -53,7 +53,7 @@ fn entry_json(e: &LayerEntry) -> Value {
     if let Some(t) = e.t { o["t"] = time_json(t); }
     o
 }
-fn entry_of(v: &Value) -> Option<LayerEntry> {
+pub fn entry_of(v: &Value) -> Option<LayerEntry> {
     let val = match v.get("v")? { x if x.is_number() => EntryVal::Num(x.as_f64()?), x => EntryVal::Preset(x.get("preset")?.as_str()?.to_string()) };
     Some(LayerEntry { f: s(v, "f"), p: s(v, "p"), v: val, at: fo(v, "at"), from: fo(v, "from"), t: v.get("t").and_then(time_of), out: v.get("out") == Some(&json!(true)) })
 }

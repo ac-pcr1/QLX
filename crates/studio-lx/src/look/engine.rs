@@ -144,6 +144,17 @@ pub struct LookEngine {
     pub pair_hook: Option<PairHook>,
     /// A wire input (RossTalk line, closure, OSC packet) both copies receive: its key and how many commands it has run.
     pub wire: Option<(String, usize)>,
+    /// UNDO / REDO: the show document before each edit (never playback).
+    pub undo: Vec<UndoStep>,
+    pub redo: Vec<UndoStep>,
+}
+
+/// One step of UNDO or REDO: the show document as it was, what the edit was called, and whether it was a Setup edit.
+#[derive(Clone)]
+pub struct UndoStep {
+    pub doc: Value,
+    pub label: String,
+    pub setup: bool,
 }
 
 #[derive(Clone)]
@@ -174,6 +185,8 @@ impl LookEngine {
             log_total: 0,
             pair_hook: None,
             wire: None,
+            undo: vec![],
+            redo: vec![],
         }
     }
 

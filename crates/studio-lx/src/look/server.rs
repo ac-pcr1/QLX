@@ -22,6 +22,7 @@ use super::params::range_of;
 use super::resolve::{entry_value, overlay_level, ResolveOpts};
 use super::bus::recipe_edit;
 use super::edit::{check_place, place_edit};
+use super::program;
 use super::show::{load_show, load_show_file, EntryVal, ShowLoad};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -1132,8 +1133,23 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let mode = if body["mode"] == "run" { "run" } else { "edit" };
             let space = body["space"].as_str().filter(|s| view["spaces"].get(*s).is_some());
             let cmds: Vec<&Value> = match (body.get("cmds").and_then(|v| v.as_array()), body.get("cmd")) { (Some(a), _) => a.iter().collect(), (_, Some(c)) => vec![c], _ => vec![] };
+            if cmds.iter().any(|c| c["op"] == "lookchannels") { return (200, json!({ "ok": false, "message": "BATCH CHANNEL EDITS NEED AN OPEN LIBRARY ITEM" })); }
             let echo = cmds.iter().map(|c| print_line(&view, c, space, mode)).collect::<Vec<_>>().join(" ; ");
-            let mut r = api_command(engine, doc, show_seq, warnings, &sh.files, &body);
+            if let Some(batch) = cmds.iter().find(|c| c["op"] == "lookchannel" && !c["changes"].is_null()) {
+                if cmds.len() != 1 { return (200, json!({ "ok": false, "message": "RE-RECORD MUST BE A SINGLE BATCH", "echo": echo })); }
+                let rev = format!("{}:{}", sh.instance, *sh.show_seq.lock().unwrap());
+                if batch["revision"] != rev.as_str() { return (200, json!({ "ok": false, "conflict": "revision", "message": "SHOW CHANGED · REVIEW DRAFT AGAINST CURRENT VALUES", "echo": echo })); }
+                let sp = batch["space"].as_str().unwrap_or("");
+                let id = batch["id"].as_str().unwrap_or("");
+                let eng = engine.lock().unwrap();
+                if let Some(rt) = eng.rt_ref(sp).filter(|_| eng.show.spaces.contains_key(sp)) {
+                    let active = if batch["kind"] == "look" { rt.base.as_ref().and_then(|b| b.look.as_deref()) == Some(id) } else { rt.overlays.iter().any(|o| o.overlay == id) };
+                    if rt.on_air && active && batch["confirmedOnAir"] != true { return (200, json!({ "ok": false, "conflict": "onAir", "message": "TARGET IS ON AIR · REVIEW AGAIN TO CONFIRM", "echo": echo })); }
+                }
+            }
+            let by: String = body["by"].as_str().filter(|b| !b.is_empty()).unwrap_or("panel").chars().take(40).collect();
+            let input = format!("PANEL \"{}\"", echo.chars().take(100).collect::<String>());
+            let mut r = api_command(engine, doc, show_seq, warnings, &sh.files, &body, &input, &by);
             if !cmds.is_empty() { r["echo"] = json!(echo); }
             (200, r)
         }
@@ -1401,6 +1417,129 @@ fn base_of(show: &Path) -> String {
     s.strip_suffix(".qlx.json").or_else(|| s.strip_suffix(".json")).unwrap_or(&s).to_string()
 }
 
+
+/// The show-file edits: record, update, delete, copy, move, label, fields, convert, lookchannel(s), palvalue, home, and UNDO / REDO.
+const EDIT_OPS: [&str; 14] = ["record", "delete", "copy", "move", "label", "fields", "convert", "lookchannel", "lookchannels", "palvalue", "home", "undo", "redo", "config"];
+
+fn up_(s: &str) -> String { s.to_uppercase() }
+
+fn swap_in(eng: &mut LookEngine, loaded: ShowLoad, doc: &Arc<Mutex<Value>>, show_seq: &Arc<Mutex<u64>>, warnings: &Arc<Mutex<Vec<String>>>, files: &ShowFiles) -> Option<String> {
+    eng.set_show(loaded.show);
+    *show_seq.lock().unwrap() += 1;
+    *warnings.lock().unwrap() = loaded.warnings;
+    files.changed(&loaded.doc);
+    let m = files.save_info()["message"].as_str().map(String::from);
+    *doc.lock().unwrap() = loaded.doc;
+    m
+}
+
+fn run_edit(
+    eng: &mut LookEngine,
+    cmd: &Value,
+    doc: &Arc<Mutex<Value>>,
+    show_seq: &Arc<Mutex<u64>>,
+    warnings: &Arc<Mutex<Vec<String>>>,
+    files: &ShowFiles,
+) -> ExecResult {
+    let refuse = |message: String| ExecResult { ok: false, message, ignored: false, ask: None };
+    let op = cmd["op"].as_str().unwrap_or("");
+    let now = eng.now();
+    if op == "config" { return refuse("SETUP PIN".into()); }
+    if op == "undo" || op == "redo" {
+        let (word, none) = if op == "undo" { ("UNDONE", "NOTHING TO UNDO") } else { ("REDONE", "NOTHING TO REDO") };
+        let step = if op == "undo" { eng.undo.last().cloned() } else { eng.redo.last().cloned() };
+        let Some(step) = step else { return refuse(none.into()) };
+        if step.setup { return refuse("SETUP PIN".into()); }
+        let loaded = load_show(step.doc.clone());
+        if let Some(e) = loaded.errors.first() { return refuse(format!("REFUSED: {}", up_(e))); }
+        let current = doc.lock().unwrap().clone();
+        let remembered = super::engine::UndoStep { doc: current, label: step.label.clone(), setup: step.setup };
+        if op == "undo" { eng.undo.pop(); eng.redo.push(remembered); if eng.redo.len() > 50 { eng.redo.remove(0); } }
+        else { eng.redo.pop(); eng.undo.push(remembered); if eng.undo.len() > 50 { eng.undo.remove(0); } }
+        swap_in(eng, loaded, doc, show_seq, warnings, files);
+        let ids: Vec<String> = eng.runtime.spaces.keys().cloned().collect();
+        for id in ids {
+            let show_fx: Vec<String> = eng.show.fixtures.keys().cloned().collect();
+            eng.rt(&id).programmer.retain(|e| show_fx.contains(&e.f));
+        }
+        return ExecResult { ok: true, message: format!("{word}: {}", up_(if step.label.is_empty() { "EDIT" } else { &step.label })), ignored: false, ask: None };
+    }
+    let current = doc.lock().unwrap().clone();
+    let view = program::program_view(eng, &current);
+    if let Some(problem) = program::check_edit(&view, cmd) { return refuse(up_(&problem)); }
+    let sp = cmd["space"].as_str().unwrap_or("").to_string();
+    // A channel edit of what is on air asks first.
+    if (op == "lookchannel" || op == "lookchannels") && cmd["confirmOnAir"] != true && cmd["confirmedOnAir"] != true {
+        let id = cmd["id"].as_str().unwrap_or("");
+        if let Some(rt) = eng.rt_ref(&sp) {
+            let live = if cmd["kind"] == "look" { rt.base.as_ref().and_then(|b| b.look.as_deref()) == Some(id) }
+                else { rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |O| !super::resolve::overlay_done(O, i, now))) };
+            if rt.on_air && live {
+                let item_name = view[program::section_of(cmd["kind"].as_str().unwrap_or(""))][id]["name"].as_str().unwrap_or("").to_string();
+                let change = if op == "lookchannels" { format!("SET {} CH AT {}%", cmd["fixtures"].as_array().map_or(0, |a| a.len()), qlx_cli::util::js_str(&cmd["level"])) }
+                    else { format!("{} CHANNEL {}", if cmd["level"].is_null() { "REMOVE" } else { "SET" }, up_(&qlx_cli::util::js_str(&cmd["fixture"]))) };
+                let question = format!("{} IS ON AIR · {change}?", up_(&item_name));
+                let mut c2 = cmd.clone();
+                c2["confirmOnAir"] = json!(true);
+                return ExecResult { ok: false, message: question.clone(), ignored: false, ask: Some(json!({ "question": question, "options": [{ "label": "SAVE ON AIR", "cmd": c2 }] })) };
+            }
+        }
+    }
+    if op == "convert" {
+        let kind = cmd["kind"].as_str().unwrap_or("");
+        let id = cmd["id"].as_str().unwrap_or("");
+        let O = &view[program::section_of(kind)][id];
+        if let Some(rt) = eng.rt_ref(O["space"].as_str().unwrap_or("")) {
+            let name = up_(O["name"].as_str().unwrap_or(""));
+            if kind == "look" && rt.base.as_ref().and_then(|b| b.look.as_deref()) == Some(id) { return refuse(format!("{name} IS UP · TAKE ANOTHER LOOK FIRST")); }
+            if kind == "overlay" && rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |O| !super::resolve::overlay_done(O, i, now))) { return refuse(format!("{name} IS IN · TAKE IT OUT FIRST")); }
+        }
+    }
+    let programmer: Vec<Value> = eng.rt_ref(&sp).map(|r| r.programmer.iter().map(super::runtime_json::entry_json).collect()).unwrap_or_default();
+    let result = match op {
+        "record" => {
+            let stage = || {
+                let S = &eng.show.spaces[&sp];
+                let mut rt = eng.rt_ref(&sp).cloned().unwrap_or_default();
+                rt.safe = false;
+                let opts = ResolveOpts { preview: false, masters: false, fx: false, bus: true };
+                let st = super::resolve::resolve_space(&eng.show, S, &rt, now, &opts);
+                let home = super::resolve::home_state(&eng.show, S);
+                let (mut shown, mut homes) = (vec![], vec![]);
+                for f in &S.fixtures {
+                    let mut ps: Vec<&String> = eng.show.fixtures[f].params.iter().collect();
+                    ps.sort_by_key(|p| (super::params::PARAMS.iter().position(|x| x == &p.as_str()).unwrap_or(99), p.to_string()));
+                    for p in ps {
+                        if let Some(v) = st.get(f).and_then(|m| m.get(p)) { shown.push((f.clone(), p.clone(), *v)); }
+                        if let Some(h) = home.get(f).and_then(|m| m.get(p)) { homes.push((f.clone(), p.clone(), *h)); }
+                    }
+                }
+                program::Stage { shown, home: homes }
+            };
+            let c = program::RecordCtx { show: &view, doc: &current, programmer: &programmer, stage: Some(&stage) };
+            program::record(&c, cmd)
+        }
+        "convert" => program::convert(&view, &current, cmd),
+        "home" => program::home_edit(&current, cmd),
+        "palvalue" => program::palette_value(&view, &current, cmd),
+        "lookchannel" | "lookchannels" => program::look_channel(&view, &current, cmd),
+        _ => program::housekeeping(&view, &current, cmd),
+    };
+    let r = match result { Ok(r) => r, Err(s) => return ExecResult { ok: false, message: s.message, ignored: false, ask: s.ask } };
+    let loaded = load_show(r.doc);
+    if let Some(e) = loaded.errors.first() { return refuse(format!("REFUSED: {}", up_(e))); }
+    eng.undo.push(super::engine::UndoStep { doc: current, label: r.message.clone(), setup: false });
+    if eng.undo.len() > 50 { eng.undo.remove(0); }
+    eng.redo.clear();
+    swap_in(eng, loaded, doc, show_seq, warnings, files);
+    if let (Some(p), true) = (r.programmer, !sp.is_empty()) {
+        let fixtures: Vec<String> = eng.show.fixtures.keys().cloned().collect();
+        eng.rt(&sp).programmer = p.iter().filter_map(super::runtime_json::entry_of).filter(|e| fixtures.contains(&e.f)).collect();
+    }
+    eng.runtime.seq += 1;
+    ExecResult { ok: true, message: r.message, ignored: false, ask: None }
+}
+
 fn api_command(
     engine: &Arc<Mutex<LookEngine>>,
     doc: &Arc<Mutex<Value>>,
@@ -1408,6 +1547,8 @@ fn api_command(
     warnings: &Arc<Mutex<Vec<String>>>,
     files: &ShowFiles,
     body: &Value,
+    input: &str,
+    by: &str,
 ) -> Value {
     let cmds: Vec<Value> = if let Some(arr) = body.get("cmds").and_then(|v| v.as_array()) {
         arr.clone()
@@ -1427,17 +1568,23 @@ fn api_command(
         ask: None,
     };
     for c in &cmds {
-        if let Some(r) = eng.forward(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api") {
+        if let Some(r) = eng.forward(c, input, by) {
             last = r;
             if !last.ok { break; }
             continue;
         }
-        last = if c.get("op").and_then(|v| v.as_str()) == Some("place") {
-            run_place(&mut eng, c, doc, show_seq, warnings, files)
-        } else if c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
-            run_recipe(&mut eng, c, doc, show_seq, warnings, files)
+        last = if c.get("op").and_then(|v| v.as_str()) == Some("place") || c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
+            let r = if c["op"] == "place" { run_place(&mut eng, c, doc, show_seq, warnings, files) } else { run_recipe(&mut eng, c, doc, show_seq, warnings, files) };
+            let at = eng.now();
+            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": r.ok, "message": r.message }));
+            r
+        } else if EDIT_OPS.contains(&c.get("op").and_then(|v| v.as_str()).unwrap_or("")) {
+            let r = run_edit(&mut eng, c, doc, show_seq, warnings, files);
+            let at = eng.now();
+            eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": r.ok, "message": r.message }));
+            r
         } else {
-            eng.exec_raw_logged(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api")
+            eng.exec_raw_logged(c, input, by)
         };
         if !last.ok {
             break;

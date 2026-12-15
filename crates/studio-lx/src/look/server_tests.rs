@@ -509,3 +509,33 @@ fn programmer_set_clear_and_parked_commands() {
     let r = cmd(json!({ "op": "parked", "space": sp, "action": "restore" }));
     assert_eq!((r["ok"].clone(), r["ignored"].clone()), (json!(true), json!(true)));
 }
+
+#[test]
+fn show_edits_record_label_undo_and_ask() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let cmd = |c: serde_json::Value| s.request("POST", "/api/command", Some(json!({ "cmd": c }))).1;
+    let sp = "interview";
+    cmd(json!({ "op": "set", "space": sp, "layer": "programmer", "targets": ["fix:key-l"], "values": { "intensity": 60 } }));
+    let rec = json!({ "op": "record", "space": sp, "kind": "look", "id": "rec1", "mode": "record", "targets": [] });
+    let r = cmd(rec.clone());
+    assert_eq!(r["message"], "RECORDED LOOK REC1", "{r}");
+    assert_eq!(r["echo"], "RECORD LOOK rec1");
+    let r = cmd(rec);
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["ask"]["options"][0]["label"], "REPLACE", "an existing name asks REPLACE first: {r}");
+    assert_eq!(r["ask"]["options"][0]["cmd"]["replace"], true);
+    let (_, doc) = s.request("GET", "/api/show", None);
+    assert_eq!(doc["looks"]["rec1"]["space"], sp);
+    assert!(doc["looks"]["rec1"]["set"]["key-l"].is_object());
+    let r = cmd(json!({ "op": "label", "kind": "look", "id": "rec1", "name": "  Shot 1 " }));
+    assert_eq!(r["message"], "LABELLED LOOK REC1");
+    let (_, doc) = s.request("GET", "/api/show", None);
+    assert_eq!(doc["looks"]["rec1"]["name"], "Shot 1");
+    let r = cmd(json!({ "op": "undo" }));
+    assert_eq!(r["message"], "UNDONE: LABELLED LOOK REC1");
+    let (_, doc) = s.request("GET", "/api/show", None);
+    assert_eq!(doc["looks"]["rec1"]["name"], "rec1");
+    let r = cmd(json!({ "op": "delete", "kind": "look", "id": "nope" }));
+    assert_eq!(r["message"], "NO LOOK \"NOPE\"");
+}
