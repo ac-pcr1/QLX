@@ -1,0 +1,167 @@
+//! The engine's live state as JSON, in the shape of Node's `engine.state()`: what a pair follower copies from its
+//! leader, and what a restart restores. Port of `state()` / `loadState()` in `src/look/engine.js`.
+
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+
+use super::engine::LookEngine;
+use super::fx::{FxAnchor, FxInst, RateSpec};
+use super::bus::BusInst;
+use super::resolve::{BaseRec, GmRec, LayerEntry, OverlayInst, Runtime, SpaceRuntime, SpaceState};
+use super::show::EntryVal;
+
+fn f(v: &Value, k: &str) -> f64 { v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) }
+fn fo(v: &Value, k: &str) -> Option<f64> { v.get(k).and_then(|x| x.as_f64()) }
+fn s(v: &Value, k: &str) -> String { v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string() }
+
+fn rate_json(r: &RateSpec) -> Value {
+    if let Some(h) = r.hz { json!({ "hz": h }) } else if let Some(b) = r.bpm { json!({ "bpm": b }) } else if let Some(p) = r.period { json!({ "period": p }) } else { json!({}) }
+}
+fn rate_of(v: &Value) -> Option<RateSpec> {
+    v.as_object().map(|_| RateSpec { hz: fo(v, "hz"), bpm: fo(v, "bpm"), period: fo(v, "period") })
+}
+fn anchor_json(a: &FxAnchor) -> Value { json!({ "at": a.at, "cycles": a.cycles, "hz": a.hz }) }
+fn anchor_of(v: &Value) -> FxAnchor { FxAnchor { at: f(v, "at"), cycles: f(v, "cycles"), hz: f(v, "hz") } }
+fn gm_json(g: &Option<GmRec>) -> Value { g.as_ref().map_or(Value::Null, |g| json!({ "from": g.from, "level": g.level, "at": g.at, "time": g.time })) }
+fn gm_of(v: &Value) -> Option<GmRec> { v.is_object().then(|| GmRec { from: f(v, "from"), level: f(v, "level"), at: f(v, "at"), time: f(v, "time") }) }
+fn state_json(st: &SpaceState) -> Value {
+    let mut m = Map::new();
+    let mut ids: Vec<&String> = st.keys().collect();
+    ids.sort();
+    for id in ids { let mut p = Map::new(); let mut ks: Vec<&String> = st[id].keys().collect(); ks.sort(); for k in ks { p.insert(k.clone(), json!(st[id][k])); } m.insert(id.clone(), Value::Object(p)); }
+    Value::Object(m)
+}
+fn state_of(v: &Value) -> SpaceState {
+    v.as_object().map(|o| o.iter().map(|(id, p)| (id.clone(), p.as_object().map(|p| p.iter().filter_map(|(k, n)| n.as_f64().map(|n| (k.clone(), n))).collect()).unwrap_or_default())).collect()).unwrap_or_default()
+}
+fn entry_json(e: &LayerEntry) -> Value {
+    let v = match &e.v { EntryVal::Num(n) => json!(n), EntryVal::Preset(p) => json!({ "preset": p }) };
+    let mut o = json!({ "f": e.f, "p": e.p, "v": v });
+    if e.from.is_some() { o["out"] = json!(true); o["from"] = json!(e.from); }
+    if let Some(a) = e.at { o["at"] = json!(a); }
+    if let Some(t) = e.t { o["t"] = json!(t); }
+    o
+}
+fn entry_of(v: &Value) -> Option<LayerEntry> {
+    let val = match v.get("v")? { x if x.is_number() => EntryVal::Num(x.as_f64()?), x => EntryVal::Preset(x.get("preset")?.as_str()?.to_string()) };
+    Some(LayerEntry { f: s(v, "f"), p: s(v, "p"), v: val, at: fo(v, "at"), from: fo(v, "from"), t: fo(v, "t") })
+}
+
+pub fn runtime_json(rt: &Runtime) -> Value {
+    let mut spaces = Map::new();
+    let mut ids: Vec<&String> = rt.spaces.keys().collect();
+    ids.sort();
+    for id in ids {
+        let r = &rt.spaces[id];
+        let base = r.base.as_ref().map_or(Value::Null, |b| {
+            let mut o = json!({ "look": b.look, "at": b.at, "from": b.from.as_ref().map_or(json!({}), state_json), "via": b.via });
+            if let Some(fd) = b.fade { o["fade"] = json!(fd); }
+            o
+        });
+        spaces.insert(id.clone(), json!({
+            "base": base,
+            "prev": r.prev.as_ref().map_or(Value::Null, |p| json!({ "look": p })),
+            "overlays": r.overlays.iter().map(|i| json!({ "overlay": i.overlay, "at": i.at, "p0": i.p0, "rel": i.rel })).collect::<Vec<_>>(),
+            "fx": r.fx.iter().map(|i| { let mut o = json!({ "fx": i.fx, "at": i.at, "p0": i.p0, "rel": i.rel, "anchor": anchor_json(&i.anchor) }); if let Some(x) = &i.rate { o["rate"] = rate_json(x); } o }).collect::<Vec<_>>(),
+            "bus": r.bus.iter().map(|i| { let mut o = json!({ "id": i.id, "recipe": i.recipe, "at": i.at, "p0": i.p0, "rel": i.rel, "anchor": anchor_json(&i.anchor), "level": i.level }); if let Some(x) = &i.rate { o["rate"] = rate_json(x); } o }).collect::<Vec<_>>(),
+            "busSeq": r.bus_seq, "fxgm": gm_json(&r.fxgm),
+            "manual": r.manual.iter().map(entry_json).collect::<Vec<_>>(),
+            "programmer": r.programmer.iter().map(entry_json).collect::<Vec<_>>(),
+            "parked": [], "talentAssign": {}, "talentRecent": {},
+            "onAir": r.on_air, "gm": gm_json(&r.gm), "blackout": r.blackout, "safe": r.safe,
+        }));
+    }
+    json!({ "seq": rt.seq, "spaces": spaces })
+}
+
+fn space_of(v: &Value) -> SpaceRuntime {
+    let list = |k: &str| v.get(k).and_then(|x| x.as_array()).cloned().unwrap_or_default();
+    SpaceRuntime {
+        base: v.get("base").filter(|b| b.is_object()).map(|b| BaseRec {
+            look: b.get("look").and_then(|x| x.as_str()).map(String::from), at: f(b, "at"),
+            from: b.get("from").filter(|x| x.is_object()).map(state_of), fade: fo(b, "fade"), via: s(b, "via"),
+        }),
+        prev: v.get("prev").filter(|p| p.is_object()).map(|p| p.get("look").and_then(|x| x.as_str()).map(String::from)),
+        overlays: list("overlays").iter().map(|i| OverlayInst { overlay: s(i, "overlay"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel") }).collect(),
+        fx: list("fx").iter().map(|i| FxInst { fx: s(i, "fx"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), anchor: anchor_of(&i["anchor"]), rate: i.get("rate").and_then(rate_of) }).collect(),
+        bus: list("bus").iter().map(|i| BusInst { id: s(i, "id"), recipe: s(i, "recipe"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), anchor: anchor_of(&i["anchor"]), rate: i.get("rate").and_then(rate_of), level: i.get("level").and_then(|x| x.as_f64()).unwrap_or(1.0) }).collect(),
+        bus_seq: v.get("busSeq").and_then(|x| x.as_u64()).unwrap_or(0),
+        fxgm: v.get("fxgm").and_then(gm_of),
+        manual: list("manual").iter().filter_map(entry_of).collect(),
+        programmer: list("programmer").iter().filter_map(entry_of).collect(),
+        on_air: v.get("onAir") == Some(&json!(true)),
+        gm: v.get("gm").and_then(gm_of),
+        blackout: v.get("blackout") == Some(&json!(true)),
+        safe: v.get("safe") == Some(&json!(true)),
+    }
+}
+
+impl LookEngine {
+    /// Node `state()`.
+    pub fn state_json(&self) -> Value { runtime_json(&self.runtime) }
+
+    /// Node `loadState()`: take over a saved or replicated state. Stale records are refused unless `force` (a follower
+    /// copying its leader: the leader's state wins whatever this copy's own seq says).
+    pub fn load_state(&mut self, st: &Value, force: bool) -> bool {
+        let Some(spaces) = st.get("spaces").filter(|s| s.is_object()) else { return false };
+        let seq = st.get("seq").and_then(|x| x.as_u64()).unwrap_or(0);
+        if !force && seq < self.runtime.seq { return false; }
+        let mut next: HashMap<String, SpaceRuntime> = HashMap::new();
+        for id in self.show.spaces.keys() {
+            next.insert(id.clone(), spaces.get(id).map(space_of).unwrap_or_default());
+        }
+        self.runtime = Runtime { seq, spaces: next };
+        self.drop_missing();
+        true
+    }
+
+    /// What is up stays up only where the show still has it.
+    pub fn drop_missing(&mut self) {
+        let show = &self.show;
+        for (sid, rt) in self.runtime.spaces.iter_mut() {
+            if let Some(b) = rt.base.as_mut() { if b.look.as_ref().map_or(false, |l| !show.looks.contains_key(l)) { b.look = None; } }
+            if rt.prev.as_ref().and_then(|p| p.as_ref()).map_or(false, |l| !show.looks.contains_key(l)) { rt.prev = None; }
+            rt.overlays.retain(|i| show.overlays.contains_key(&i.overlay));
+            rt.fx.retain(|i| show.fx.get(&i.fx).map_or(false, |x| &x.space == sid));
+            rt.bus.retain(|i| show.effects_bus.recipes.get(&i.recipe).map_or(false, |r| &r.fx.space == sid));
+            let ok = |e: &LayerEntry| show.fixtures.get(&e.f).map_or(false, |fx| fx.params.contains(&e.p)) && match &e.v {
+                EntryVal::Num(_) => true,
+                EntryVal::Preset(p) => show.presets.get(p).map_or(false, |pr| pr.values.get(&e.f).map_or(false, |m| m.contains_key(&e.p))),
+            };
+            rt.manual.retain(|e| ok(e));
+            rt.programmer.retain(|e| ok(e));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn engine() -> LookEngine {
+        let p = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/sample-show.qlx.json"));
+        LookEngine::new(super::super::load_show_file(p).unwrap().show)
+    }
+
+    #[test]
+    fn state_round_trips_and_gives_the_same_output() {
+        let mut a = engine();
+        for c in [json!({ "op": "fire", "look": "day" }), json!({ "op": "overlay", "space": "interview", "overlay": "bg-red", "on": true }),
+                  json!({ "op": "fx", "space": "interview", "fx": "bg-wipe", "on": true }), json!({ "op": "gm", "space": "interview", "level": 70 }),
+                  json!({ "op": "blackout", "space": "flash1", "on": true }), json!({ "op": "bus", "space": "interview", "recipe": "cyc-pulse", "on": true })] {
+            assert!(a.exec(&c).ok, "{c}");
+        }
+        let st = a.state_json();
+        let mut b = engine();
+        assert!(b.load_state(&st, true));
+        assert_eq!(b.state_json(), st);
+        let now = a.now();
+        assert_eq!(super::super::output::all_frames(&a.show, &a.resolved(Some(now))), super::super::output::all_frames(&b.show, &b.resolved(Some(now))));
+        assert!(!engine().load_state(&json!({ "seq": 0 }), true));
+        // stale records are refused unless forced
+        let mut c = engine();
+        c.runtime.seq = 99;
+        assert!(!c.load_state(&st, false) && c.load_state(&st, true));
+    }
+}

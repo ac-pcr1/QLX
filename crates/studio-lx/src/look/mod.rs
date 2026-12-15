@@ -33,6 +33,8 @@ pub mod summary;
 pub mod inputs;
 pub mod outputs;
 pub mod pair;
+pub mod peer;
+pub mod runtime_json;
 pub mod httpc;
 
 pub use params::*;

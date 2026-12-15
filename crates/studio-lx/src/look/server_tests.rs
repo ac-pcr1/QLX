@@ -387,3 +387,51 @@ fn control_room_inputs_rosstalk_closure_osc() {
     assert_eq!(h["rosstalk"]["listening"], true);
     s.close();
 }
+
+fn free_port() -> u16 { std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() }
+
+fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
+    for _ in 0..120 { if f() { return; } std::thread::sleep(std::time::Duration::from_millis(100)); }
+    panic!("timed out waiting for {what}");
+}
+
+#[test]
+fn two_copies_pair_forward_hand_over_and_fail_over() {
+    use super::server::ReqCtx;
+    let (pa, pb) = (free_port(), free_port());
+    let key = "pairkey-0123456789abcdef";
+    let mk = |node: &str, port: u16, peer: u16| {
+        let mut o = LookServerOpts::for_tests(sample_copy());
+        o.port = port;
+        o.setup_pin = Some("1234".into());
+        o.pair_cli = json!({ "node": node, "peer": format!("127.0.0.1:{peer}"), "key": key, "failoverMs": 500, "pollMs": 100 });
+        start_look_server(o).expect("start")
+    };
+    let a = mk("A", pa, pb);
+    let b = mk("B", pb, pa);
+    let role = |s: &super::server::LookServer| s.request("GET", "/api/pair", None).1["role"].as_str().unwrap_or("").to_string();
+    wait_for("A leads, B follows", || role(&a) == "leader" && role(&b) == "follower");
+
+    // a command sent to the follower runs on the leader, and the follower copies the result
+    let (_, r) = b.request("POST", "/api/command", Some(json!({ "cmd": { "op": "fire", "look": "day", "fade": 0 } })));
+    assert_eq!(r["ok"], true);
+    assert!(r["message"].as_str().unwrap().starts_with("SENT TO A"), "{r}");
+    let look = |s: &super::server::LookServer| s.request("GET", "/api/state", None).1["spaces"]["interview"]["look"].clone();
+    wait_for("the leader runs it", || look(&a) == json!("day"));
+    wait_for("the follower copies it", || look(&b) == json!("day"));
+    let (_, st) = b.request("GET", "/api/state", None);
+    assert_eq!(st["output"]["paired"], true);
+
+    // hand over on purpose
+    let key_a = a.unlock_setup("1234").unwrap();
+    let ctx = ReqCtx { setup: Some(key_a), pair_key: None, addr: String::new(), local: true };
+    let (_, h) = a.request_as("POST", "/api/pair/handover", Some(json!({})), ctx);
+    assert_eq!(h["ok"], true, "{h}");
+    wait_for("B leads", || role(&b) == "leader" && role(&a) == "follower");
+
+    // the leader goes away: the follower takes over
+    b.close();
+    wait_for("A takes over", || role(&a) == "leader");
+    assert_eq!(look(&a), json!("day"));
+    a.close();
+}

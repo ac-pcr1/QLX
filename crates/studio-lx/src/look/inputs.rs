@@ -132,6 +132,13 @@ fn exec_all(e: &mut LookEngine, cmds: &Value, input: &str, by: &str) -> (bool, S
 pub fn handle_rosstalk(engine: &Engine, doc: &Mutex<Value>, line: &str, by: &str) -> Option<Value> {
     let triggers = doc.lock().unwrap().get("triggers").cloned();
     let mut e = engine.lock().unwrap();
+    e.wire = Some((format!("rosstalk|{line}"), 0));
+    let r = rosstalk_inner(&mut e, triggers, line, by);
+    e.wire = None;
+    r
+}
+
+fn rosstalk_inner(e: &mut LookEngine, triggers: Option<Value>, line: &str, by: &str) -> Option<Value> {
     let tl = line.trim_start();
     if tl.len() >= 4 && tl.is_char_boundary(4) && tl[..4].eq_ignore_ascii_case("cmd ") {
         e.log_fail(&format!("RossTalk \"{}\"", line.chars().take(80).collect::<String>()), by, "CMD NEEDS THE COMMAND PARSER");
@@ -140,7 +147,7 @@ pub fn handle_rosstalk(engine: &Engine, doc: &Mutex<Value>, line: &str, by: &str
     match rosstalk_command(triggers.as_ref(), line) {
         Rt::Blank => None,
         Rt::Fail { error, input } => { e.log_fail(&input, by, &error); Some(json!({ "ok": false, "message": error })) }
-        Rt::Cmd { cmds, input } => { let (ok, m, _) = exec_all(&mut e, &cmds, &input, by); Some(json!({ "ok": ok, "message": m })) }
+        Rt::Cmd { cmds, input } => { let (ok, m, _) = exec_all(e, &cmds, &input, by); Some(json!({ "ok": ok, "message": m })) }
     }
 }
 
@@ -150,14 +157,18 @@ pub fn handle_closure(engine: &Engine, doc: &Mutex<Value>, n: u64, open: bool, b
     let input = format!("Closure {n} {}", if open { "open" } else { "close" });
     let mut e = engine.lock().unwrap();
     let Some(map) = map else { e.log_fail(&input, by, "NOT MAPPED"); return json!({ "ok": false, "message": "NOT MAPPED" }) };
-    if open {
-        return match map.get("onOpen") {
+    e.wire = Some((format!("closure|{n}|{}", if open { "open" } else { "close" }), 0));
+    let out = if open {
+        match map.get("onOpen") {
             Some(c) => { let (ok, m, _) = exec_all(&mut e, c, &input, by); json!({ "ok": ok, "message": m }) }
             None => json!({ "ok": true, "ignored": true }),
-        };
-    }
-    let (ok, m, _) = exec_all(&mut e, &map, &input, by);
-    json!({ "ok": ok, "message": m })
+        }
+    } else {
+        let (ok, m, _) = exec_all(&mut e, &map, &input, by);
+        json!({ "ok": ok, "message": m })
+    };
+    e.wire = None;
+    out
 }
 
 // ---------------------------------------------------------------- OSC
@@ -292,7 +303,7 @@ pub fn handle_osc(engine: &Engine, buf: &[u8], by: &str) -> Vec<Value> {
         match osc_request(&address, &args) {
             Osc::Err(m) => { e.log_fail(&input, by, &m); json!({ "ok": false, "message": m }) }
             Osc::Line => { e.log_fail(&input, by, "CMD NEEDS THE COMMAND PARSER"); json!({ "ok": false, "message": "CMD NEEDS THE COMMAND PARSER" }) }
-            Osc::Cmd(c) => { let r = e.exec_logged(&c, &input, by); json!({ "ok": r.ok, "message": r.message }) }
+            Osc::Cmd(c) => { e.wire = Some((format!("osc|{}", crate::util::b64_encode(buf)), 0)); let r = e.exec_logged(&c, &input, by); e.wire = None; json!({ "ok": r.ok, "message": r.message }) }
         }
     }).collect()
 }

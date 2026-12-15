@@ -50,6 +50,9 @@ struct Shared {
     pair_file: PathBuf,
     pair_from_cli: bool,
     instance: String,
+    pair: Arc<Mutex<Option<Arc<super::peer::PairRun>>>>,
+    pair_ignored: Arc<Mutex<Option<String>>>,
+    doc_tag: Arc<Mutex<(u64, String)>>,
     unicast_text: Option<String>,
 }
 
@@ -170,10 +173,13 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         opens: Arc::new(Mutex::new(Vec::new())),
         pair_cfg: Arc::new(Mutex::new({
             let mut raw = std::fs::read_to_string(sibling(&show_path, "pair.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(json!({}));
-            if let (Some(c), Some(r)) = (opts.pair_cli.as_object(), raw.as_object_mut()) { for (k, v) in c { r.insert(k.clone(), v.clone()); } }
+            if let (Some(c), Some(r)) = (opts.pair_cli.as_object(), raw.as_object_mut()) { for (k, v) in c { r.insert(k.clone(), v.clone()); } if c.get("peer").and_then(|p| p.as_str()).map_or(false, |p| !p.is_empty()) { r.insert("enabled".into(), json!(true)); } }
             super::pair::config(&raw)
         })),
         pair_file: sibling(&show_path, "pair.json"),
+        pair: Arc::new(Mutex::new(None)),
+        pair_ignored: Arc::new(Mutex::new(None)),
+        doc_tag: Arc::new(Mutex::new((0, String::new()))),
         pair_from_cli: opts.pair_cli.get("peer").and_then(|p| p.as_str()).map_or(false, |p| !p.is_empty()),
         instance: { let mut b = [0u8; 16]; getrandom::getrandom(&mut b).ok(); b.iter().map(|x| format!("{x:02x}")).collect() },
         outputs: Arc::new(Mutex::new(super::outputs::OutputsHost::new(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), opts.sacn.as_ref().and_then(|c| c.iface).map(|i| i.to_string()).as_deref(), super::outputs::list_adapters()))),
@@ -188,12 +194,16 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         }).collect::<Vec<_>>().join(",")),
     };
     apply_outputs(&sh);
+    start_pair(&sh, false);
     sh.files.started(&sh.doc.lock().unwrap());
     let listener_accept = listener.try_clone().map_err(|e| e.to_string())?;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
         let sh = sh.clone();
+        let stop = Arc::clone(&stop);
         thread::spawn(move || {
             for stream in listener_accept.incoming() {
+                if stop.load(std::sync::atomic::Ordering::SeqCst) { break; }
                 let Ok(mut stream) = stream else { continue };
                 let sh = sh.clone();
                 thread::spawn(move || {
@@ -202,7 +212,6 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             }
         });
     }
-    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
@@ -254,6 +263,9 @@ impl LookServer {
         // Dropping the listener stops new accepts; accept thread exits on error.
         self.listener.take();
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        stop_pair(&self.sh);
+        // wake the accept thread so it sees the flag and lets go of the port
+        let _ = TcpStream::connect(self.addr);
         self.hub.close_all();
     }
 }
@@ -843,7 +855,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             v["ok"] = json!(true);
             v["protocols"] = super::outputs::protocols_json();
             v["profiles"] = super::outputs::profiles_json();
-            v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh));
+            v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
             (200, v)
         }
         "POST /api/outputs/kill" | "POST /api/outputs/release" => {
@@ -854,6 +866,16 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let how = body.get("how").and_then(|v| v.as_str()).unwrap_or("stop").to_lowercase();
             if !release && how != "stop" && how != "terminate" { return (200, json!({ "ok": false, "message": "KILL IS STOP OR TERMINATE" })); }
             let op = if release { json!({ "release": true }) } else { json!({ "kill": { "how": how, "by": by.trim() } }) };
+            // Following with a leader answering: the leader sets it and this copy copies it back; applied here at once either way.
+            let pair = sh.pair.lock().unwrap().clone();
+            let mut forwarded = false;
+            if let Some(p) = pair.as_ref().filter(|p| !p.leading()) {
+                let st = p.status();
+                if st["peer"]["ok"] == true && st["peer"]["role"] == "leader" {
+                    let k = if release { Value::Null } else { json!({ "how": how, "by": by.trim() }) };
+                    forwarded = p.post_peer("/api/peer/kill", &json!({ "kill": k }), 2000).map_or(false, |r| r["ok"] == true);
+                }
+            }
             let r = sh.outputs.lock().unwrap().edit(&op);
             match r {
                 Err(m) => (200, json!({ "ok": false, "message": m })),
@@ -863,7 +885,8 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                     let msg = if release { "OUTPUT RELEASED".to_string() } else { format!("OUTPUT KILLED \u{b7} {}", if how == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }) };
                     sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "KILL", "by": by.trim(), "cmd": null, "ok": true,
                         "message": format!("{msg} \u{b7} {}", by.trim().to_uppercase()).chars().take(160).collect::<String>() }));
-                    (200, json!({ "ok": true, "message": m, "kill": kill }))
+                    let tail = match &pair { None => "", Some(p) => if forwarded { " \u{b7} BOTH COPIES" } else if p.leading() { " \u{b7} FOLLOWER COPIES IT" } else { " \u{b7} THIS COPY ONLY (NO LEADER)" } };
+                    (200, json!({ "ok": true, "message": format!("{m}{tail}"), "kill": kill }))
                 }
             }
         }
@@ -907,7 +930,9 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 return (200, json!({ "ok": false, "message": "PEER IS THIS COPY" }));
             }
             if let Err(e) = write_json_atomic(&sh.pair_file, &cfg) { return (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })); }
+            let following = sh.pair.lock().unwrap().as_ref().map_or(false, |p| !p.leading());
             *sh.pair_cfg.lock().unwrap() = cfg.clone();
+            start_pair(sh, !following);
             let m = if cfg["enabled"] == true { format!("PAIR ON \u{b7} {} \u{b7} PEER {}", cfg["node"].as_str().unwrap_or(""), cfg["peer"].as_str().unwrap_or("")) } else { "PAIR OFF".to_string() };
             sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "SETUP PAIR", "by": "panel", "cmd": null, "ok": true, "message": m }));
             let mut v = pair_view(sh, &q, false);
@@ -935,19 +960,72 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             r["notes"] = json!(notes);
             (200, r)
         }
-        "POST /api/pair/simulate" | "POST /api/pair/failtest" | "POST /api/pair/handover" => {
+        "POST /api/pair/simulate" | "POST /api/pair/failtest" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
-            (200, json!({ "ok": false, "message": "NOT PAIRED" }))
+            (200, json!({ "ok": false, "message": "NOT BUILT YET IN THIS COPY" }))
+        }
+        "POST /api/pair/handover" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let Some(p) = sh.pair.lock().unwrap().clone() else { return (200, json!({ "ok": false, "message": "NOT PAIRED" })) };
+            let by = format!("panel {}", ctx.addr);
+            let r = pair_handover(&p, by.trim());
+            let mut v = pair_status(sh);
+            for (k, x) in r.as_object().cloned().unwrap_or_default() { v[k] = x; }
+            (200, v)
         }
         "POST /api/peer/hello" => {
             let cfg = sh.pair_cfg.lock().unwrap().clone();
             if cfg["enabled"] != true || cfg["key"] == "" { return (403, json!({ "ok": false, "paired": false, "version": VERSION, "instance": sh.instance })); }
             if !super::pair::key_matches(ctx.pair_key.as_deref(), cfg["key"].as_str().unwrap_or("")) { return (403, json!({ "ok": false, "paired": true, "version": VERSION, "instance": sh.instance })); }
             let name = engine.lock().unwrap().show.name.clone();
-            (200, json!({ "ok": true, "node": cfg["node"], "role": null, "version": VERSION, "show": name, "peer": cfg["peer"], "instance": sh.instance, "host": super::pair::hostname() }))
+            let role = sh.pair.lock().unwrap().as_ref().map(|p| super::peer::role_name(p.role()));
+            (200, json!({ "ok": true, "node": cfg["node"], "role": role, "version": VERSION, "show": name, "peer": cfg["peer"], "instance": sh.instance, "host": super::pair::hostname() }))
         }
         "POST /api/peer/sync" | "POST /api/peer/kill" | "POST /api/peer/apply" | "POST /api/peer/promote" | "POST /api/peer/frames" | "POST /api/peer/handover" => {
-            (503, json!({ "ok": false, "paired": false, "message": "NOT PAIRED" }))
+            let Some(p) = sh.pair.lock().unwrap().clone() else { return (503, json!({ "ok": false, "paired": false, "message": "NOT PAIRED" })) };
+            if !super::pair::key_matches(ctx.pair_key.as_deref(), sh.pair_cfg.lock().unwrap()["key"].as_str().unwrap_or("")) { return (403, json!({ "ok": false, "message": "PAIR KEY" })); }
+            let r = match key.as_str() {
+                "POST /api/peer/sync" => p.handle_sync(&body),
+                "POST /api/peer/apply" => p.handle_apply(&body),
+                "POST /api/peer/promote" => p.handle_promote(&body),
+                "POST /api/peer/handover" => {
+                    if !p.leading() { json!({ "ok": false, "message": "NOT LEADING" }) } else {
+                        let by = format!("peer {}", body.get("by").and_then(|b| b.as_str()).unwrap_or("")).trim().to_string();
+                        let r = p.handover(&by);
+                        if r["ok"] == true { json!({ "ok": true, "leader": r["leader"] }) } else { json!({ "ok": false, "message": r["message"] }) }
+                    }
+                }
+                "POST /api/peer/kill" => {
+                    let k = body.get("kill").filter(|k| !k.is_null());
+                    if !p.leading() { json!({ "ok": false, "message": "NOT LEADING" }) }
+                    else if k.and_then(|k| k["how"].as_str()).map_or(false, |h| h != "stop" && h != "terminate") { json!({ "ok": false, "message": "KILL IS STOP OR TERMINATE" }) }
+                    else {
+                        let peer_node = p.status()["peer"]["node"].as_str().unwrap_or("").to_string();
+                        let by = format!("peer {peer_node} {}", k.and_then(|k| k["by"].as_str()).unwrap_or("")).trim().to_string();
+                        let op = match k { Some(k) => json!({ "kill": { "how": k["how"], "by": by } }), None => json!({ "release": true }) };
+                        let r = sh.outputs.lock().unwrap().edit(&op);
+                        match r {
+                            Ok(m) => { apply_outputs(sh); kill_logged(sh, &by); json!({ "ok": true, "message": m }) }
+                            Err(m) => json!({ "ok": false, "message": m }),
+                        }
+                    }
+                }
+                _ => {
+                    let eng = engine.lock().unwrap();
+                    let at = body.get("at").and_then(|a| a.as_f64()).unwrap_or_else(|| eng.now());
+                    let frames = super::output::all_frames(&eng.show, &eng.resolved(Some(at)));
+                    let mut spaces = serde_json::Map::new();
+                    for (sp, us) in &frames {
+                        let mut m = serde_json::Map::new();
+                        let mut keys: Vec<&u16> = us.keys().collect();
+                        keys.sort();
+                        for u in keys { m.insert(u.to_string(), json!(crate::util::b64_encode(&us[u]))); }
+                        spaces.insert(sp.clone(), Value::Object(m));
+                    }
+                    json!({ "ok": true, "at": at, "frames": spaces })
+                }
+            };
+            (200, r)
         }
         "GET /api/health" => {
             let eng = engine.lock().unwrap();
@@ -1031,7 +1109,7 @@ fn out_info(sh: &Shared) -> super::summary::OutInfo {
 
 fn outputs_info(sh: &Shared) -> super::summary::OutInfo {
     let h = sh.outputs.lock().unwrap();
-    super::summary::OutInfo { mode: h.cfg.mode.clone(), kill: h.cfg.kill.clone(), other: h.cfg.other.as_ref().map(|_| h.cfg.other_json()), ..Default::default() }
+    super::summary::OutInfo { pair: Some(pair_status(sh)), mode: h.cfg.mode.clone(), kill: h.cfg.kill.clone(), other: h.cfg.other.as_ref().map(|_| h.cfg.other_json()), ..Default::default() }
 }
 
 /// Push the OUTPUTS list to the sender (after an edit, a kill, or an adapter coming or going).
@@ -1065,8 +1143,10 @@ fn outputs_view_json(sh: &Shared, show_kind: &str) -> Value {
         .filter(|t| t["enabled"] == true && t["protocol"] == "sacn" && t["live"] == true)
         .map(|t| (t["name"].as_str().unwrap_or("").to_string(), t["priority"].as_i64(), t["universes"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect()))).collect();
     let backup_offset = s.as_ref().map_or(10, |o| o.backup_offset);
-    v["plan"] = super::outputs::priority_plan(&uni, &tg, &h.cfg.mode, backup_offset, None, &h.cfg.other);
-    v["pairOffset"] = Value::Null;
+    let pc = sh.pair_cfg.lock().unwrap().clone();
+    let pair_offset = if pc["enabled"] == true && pc["peer"] != "" { pc["priorityOffset"].as_i64() } else { None };
+    v["plan"] = super::outputs::priority_plan(&uni, &tg, &h.cfg.mode, backup_offset, pair_offset, &h.cfg.other);
+    v["pairOffset"] = json!(pair_offset);
     v["backupOffset"] = json!(backup_offset);
     v
 }
@@ -1289,12 +1369,17 @@ fn api_command(
         ignored: false,
     };
     for c in &cmds {
+        if let Some(r) = eng.forward(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api") {
+            last = r;
+            if !last.ok { break; }
+            continue;
+        }
         last = if c.get("op").and_then(|v| v.as_str()) == Some("place") {
             run_place(&mut eng, c, doc, show_seq, warnings, files)
         } else if c.get("op").and_then(|v| v.as_str()) == Some("recipe") {
             run_recipe(&mut eng, c, doc, show_seq, warnings, files)
         } else {
-            eng.exec_logged(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api")
+            eng.exec_raw_logged(c, c.get("op").and_then(|v| v.as_str()).unwrap_or("?"), "api")
         };
         if !last.ok {
             break;
@@ -1416,32 +1501,198 @@ fn self_address(nics: &[super::outputs::Adapter], peer: &str) -> Option<String> 
 
 fn pair_view(sh: &Shared, q: &HashMap<String, String>, revealed: bool) -> Value {
     let cfg = sh.pair_cfg.lock().unwrap().clone();
-    let (show_name, out_state, plan) = {
-        let name = sh.engine.lock().unwrap().show.name.clone();
-        let ov = outputs_view_json(sh, &show_kind(sh));
-        let st = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh));
-        (name, st, ov["plan"].clone())
-    };
+    let show_name = sh.engine.lock().unwrap().show.name.clone();
+    let ov = outputs_view_json(sh, &show_kind(sh));
     let port = sh.port;
-    let enabled = cfg["enabled"] == true;
-    let ignored = if enabled && cfg["peer"] != "" {
-        Some(if super::pair::points_at_self(cfg["peer"].as_str().unwrap_or(""), port) { "PAIR FILE POINTS AT THIS COPY \u{b7} IGNORED" } else { "PAIR NOT RUNNING IN THIS BUILD YET \u{b7} RUNNING ALONE" })
-    } else { None };
-    let self_url = self_address(&sh.outputs.lock().unwrap().nics, cfg["peer"].as_str().unwrap_or("")).map(|ip| format!("http://{ip}:{port}"));
     let mut config = cfg.clone();
     config["keySet"] = json!(cfg["key"] != "");
     if !(q.contains_key("reveal") && revealed) { config.as_object_mut().unwrap().remove("key"); }
-    let mut v = json!({ "ok": true, "paired": false, "node": cfg["node"], "role": null, "enabled": enabled });
-    if let Some(i) = ignored { v["ignored"] = json!(i); }
+    let mut v = json!({ "ok": true });
+    for (k, x) in pair_status(sh).as_object().cloned().unwrap_or_default() { v[k] = x; }
     v["self"] = json!({ "host": super::pair::hostname(), "instance": sh.instance, "port": port, "show": show_name, "version": VERSION });
     v["fromCli"] = json!(sh.pair_from_cli);
     v["defaults"] = super::pair::defaults();
     v["limits"] = super::pair::limits();
     v["version"] = json!(VERSION);
     v["show"] = json!(show_name);
-    v["selfUrl"] = json!(self_url);
-    v["output"] = out_state;
-    v["plan"] = plan;
+    v["selfUrl"] = json!(self_url(sh));
+    v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
+    v["plan"] = ov["plan"].clone();
     v["config"] = config;
     v
+}
+
+/// `http://<this machine's address on the link>:<port>`.
+fn self_url(sh: &Shared) -> Option<String> {
+    let peer = sh.pair_cfg.lock().unwrap()["peer"].as_str().unwrap_or("").to_string();
+    self_address(&sh.outputs.lock().unwrap().nics, &peer).map(|ip| format!("http://{ip}:{}", sh.port))
+}
+
+// ---------------------------------------------------------------- pair runtime
+
+/// The pair's status as the panel reads it: the running pair's, or "not paired" (with why it is not running).
+pub(crate) fn pair_status(sh: &Shared) -> Value {
+    if let Some(p) = sh.pair.lock().unwrap().as_ref() { return p.status(); }
+    let cfg = sh.pair_cfg.lock().unwrap().clone();
+    let mut v = json!({ "paired": false, "node": cfg["node"], "role": null, "enabled": cfg["enabled"] });
+    if let Some(i) = sh.pair_ignored.lock().unwrap().as_ref() { v["ignored"] = json!(i); }
+    v
+}
+
+const PAIR_SELF: &str = "PAIR FILE POINTS AT THIS COPY \u{b7} IGNORED";
+
+/// The show's identity, so the leader sends its show only when it changed (a new random tag per change).
+fn doc_tag_get(sh: &Shared) -> String {
+    let seq = *sh.show_seq.lock().unwrap();
+    let mut t = sh.doc_tag.lock().unwrap();
+    if t.0 != seq || t.1.is_empty() {
+        let mut b = [0u8; 12];
+        getrandom::getrandom(&mut b).ok();
+        *t = (seq, b.iter().map(|x| format!("{x:02x}")).collect());
+    }
+    t.1.clone()
+}
+
+struct ServerEnv { sh: Shared }
+
+impl super::peer::Env for ServerEnv {
+    fn now(&self) -> f64 { now_ms() }
+    fn log(&self, typ: &str, data: Value) {
+        let detail = data.get("reason").or_else(|| data.get("input")).or_else(|| data.get("message")).and_then(|v| v.as_str());
+        let message: String = format!("{}{}", typ.to_uppercase(), detail.map_or(String::new(), |d| format!(": {}", d.to_uppercase()))).chars().take(160).collect();
+        let mut e = self.sh.engine.lock().unwrap();
+        let at = e.now();
+        e.log_push(json!({ "at": at, "input": "PAIR", "by": "pair", "cmd": null, "ok": typ != "error" && typ != "dropped", "message": message }));
+    }
+    fn looks_tag(&self) -> String { doc_tag_get(&self.sh) }
+    fn export_state(&self, with_looks: bool) -> Value {
+        let tag = doc_tag_get(&self.sh);
+        let runtime = self.sh.engine.lock().unwrap().state_json();
+        let mut o = json!({ "runtime": runtime, "tag": tag, "kill": self.sh.outputs.lock().unwrap().cfg.kill });
+        if with_looks { o["looks"] = self.sh.doc.lock().unwrap().clone(); }
+        o
+    }
+    fn import_state(&self, snap: &Value) {
+        let sh = &self.sh;
+        if snap.get("kill").is_some() && sh.outputs.lock().unwrap().adopt_kill(&snap["kill"]) {
+            apply_outputs(sh);
+            kill_logged(sh, "PAIR LEADER");
+        }
+        if let (Some(looks), Some(tag)) = (snap.get("looks").filter(|l| l.is_object()), snap["tag"].as_str()) {
+            if tag != doc_tag_get(sh) {
+                let before = sh.doc.lock().unwrap().clone();
+                sh.files.snapshot(&before, "pair copy", false, None);
+                let r = replace_doc(sh, looks.clone(), "PAIR COPY");
+                if r["ok"] == true {
+                    let seq = *sh.show_seq.lock().unwrap();
+                    *sh.doc_tag.lock().unwrap() = (seq, tag.to_string());
+                    if let Some(p) = sh.pair.lock().unwrap().as_ref() { *p.copy_error.lock().unwrap() = None; }
+                } else if let Some(p) = sh.pair.lock().unwrap().as_ref() {
+                    let m = r["message"].as_str().unwrap_or("").to_string();
+                    let changed = p.copy_error.lock().unwrap().as_deref() != Some(m.as_str());
+                    if changed { *p.copy_error.lock().unwrap() = Some(m.clone()); self.log("error", json!({ "message": format!("SHOW COPY {m}") })); }
+                }
+            }
+        }
+        if let Some(rt) = snap.get("runtime") { sh.engine.lock().unwrap().load_state(rt, true); }
+    }
+    fn exec(&self, env: &Value) -> Value {
+        let mut e = self.sh.engine.lock().unwrap();
+        let input = env["input"].as_str().map(String::from).unwrap_or_else(|| env["cmd"]["op"].as_str().unwrap_or("?").to_string());
+        let by = env["by"].as_str().unwrap_or("api").to_string();
+        let r = e.exec_raw_logged(&env["cmd"], &input, &by);
+        json!({ "ok": r.ok, "message": r.message, "ignored": r.ignored })
+    }
+    fn on_role(&self, role: &str, prev: Option<&str>, reason: &str) {
+        if let Some(p) = prev { eprintln!("Pair: {p} -> {role} ({reason})"); }
+        apply_role(&self.sh, Some(role));
+    }
+    fn on_self(&self) {
+        let sh = self.sh.clone();
+        thread::spawn(move || ignore_pair(&sh, "it answered with this copy's id"));
+    }
+}
+
+struct HttpLink { peer: String, key: String, failover_ms: f64 }
+
+impl super::peer::Link for HttpLink {
+    fn post(&self, path: &str, body: &Value, ms: u64) -> Result<Value, String> { HttpLink::post(self, path, body, ms) }
+    fn sync(&self, body: &Value) -> Result<Value, String> { self.post("/api/peer/sync", body, (self.failover_ms / 2.0).max(300.0) as u64) }
+    fn apply(&self, body: &Value) -> Result<Value, String> { self.post("/api/peer/apply", body, 1500) }
+    fn promote(&self, body: &Value) -> Result<Value, String> { self.post("/api/peer/promote", body, 5000) }
+}
+impl HttpLink {
+    fn post(&self, path: &str, body: &Value, ms: u64) -> Result<Value, String> {
+        let (status, v) = super::httpc::post_json(&self.peer, path, &[("x-qlx-pair", &self.key)], body, std::time::Duration::from_millis(ms))?;
+        if !(200..300).contains(&status) && status != 409 { return Err(format!("peer answered {status}")); }
+        Ok(v)
+    }
+}
+
+/// What a role means for the sender: a follower sends at the pair offset below the show, a syncing copy holds.
+fn apply_role(sh: &Shared, role: Option<&str>) {
+    let (role, node) = match sh.pair.lock().unwrap().as_ref() {
+        Some(p) => (role.map(String::from).unwrap_or_else(|| super::peer::role_name(p.role()).to_string()), Some(sh.pair_cfg.lock().unwrap()["node"].as_str().unwrap_or("A").to_string())),
+        None => ("none".to_string(), None),
+    };
+    let offset = sh.pair_cfg.lock().unwrap()["priorityOffset"].as_i64().unwrap_or(10);
+    if let Some(o) = sh.sacn.lock().unwrap().as_mut() {
+        o.priority_offset = if role == "follower" { offset } else { 0 };
+        o.hold = role == "syncing";
+        o.source_suffix = node;
+    }
+    sh.hub.broadcast_all(&json!({ "type": "pair", "pair": pair_status(sh) }));
+}
+
+fn stop_pair(sh: &Shared) {
+    if let Some(p) = sh.pair.lock().unwrap().take() { p.close(); }
+    sh.engine.lock().unwrap().pair_hook = None;
+    apply_role(sh, None);
+}
+
+fn ignore_pair(sh: &Shared, why: &str) {
+    *sh.pair_ignored.lock().unwrap() = Some(PAIR_SELF.to_string());
+    stop_pair(sh);
+    let peer = sh.pair_cfg.lock().unwrap()["peer"].as_str().unwrap_or("").to_string();
+    eprintln!("Pair: {peer} is this copy ({why}). Pair ignored; running alone. SETUP > PAIR to fix.");
+    sh.engine.lock().unwrap().log_fail("PAIR", "pair", PAIR_SELF);
+}
+
+/// Start the pair from the saved config. `start_as_leader`: pairing a copy that is already running keeps its output.
+fn start_pair(sh: &Shared, start_as_leader: bool) {
+    stop_pair(sh);
+    *sh.pair_ignored.lock().unwrap() = None;
+    let cfg = sh.pair_cfg.lock().unwrap().clone();
+    if cfg["enabled"] != true || cfg["peer"] == "" || cfg["key"] == "" { return; }
+    if super::pair::points_at_self(cfg["peer"].as_str().unwrap_or(""), sh.port) { ignore_pair(sh, "own address and port"); return; }
+    let link = Arc::new(HttpLink { peer: cfg["peer"].as_str().unwrap_or("").to_string(), key: cfg["key"].as_str().unwrap_or("").to_string(), failover_ms: cfg["failoverMs"].as_f64().unwrap_or(1500.0) });
+    let env = Arc::new(ServerEnv { sh: sh.clone() });
+    // the hook first, so no command slips past between the role and the hook
+    let p = super::peer::PairRun::start(cfg, sh.instance.clone(), start_as_leader, env, link);
+    sh.engine.lock().unwrap().pair_hook = Some(super::engine::PairHook { q: p.queues(), public: Arc::clone(&p.public), role: p.role_handle() });
+    *sh.pair.lock().unwrap() = Some(p);
+    apply_role(sh, None);
+}
+
+fn pair_handover(p: &Arc<super::peer::PairRun>, by: &str) -> Value {
+    if p.leading() {
+        let r = p.handover(by);
+        return if r["ok"] == true { json!({ "ok": true, "message": format!("{} LEADS", r["leader"].as_str().unwrap_or("")) }) }
+            else { json!({ "ok": false, "message": super::pair::link_error(r["message"].as_str().unwrap_or("")).unwrap_or_else(|| "HANDOVER REFUSED".into()) }) };
+    }
+    let st = p.status();
+    if st["peer"]["ok"] != true || st["peer"]["role"] != "leader" { return json!({ "ok": false, "message": "NO LEADER ANSWERING" }); }
+    match p.post_peer("/api/peer/handover", &json!({ "by": by }), 6000) {
+        Ok(r) if r["ok"] == true => json!({ "ok": true, "message": format!("{} LEADS", r["leader"].as_str().unwrap_or(st["node"].as_str().unwrap_or(""))) }),
+        Ok(r) => json!({ "ok": false, "message": super::pair::link_error(r["message"].as_str().unwrap_or("")).unwrap_or_else(|| "HANDOVER REFUSED".into()) }),
+        Err(e) => json!({ "ok": false, "message": super::pair::link_error(&e).unwrap_or_default() }),
+    }
+}
+
+fn kill_logged(sh: &Shared, by: &str) {
+    let k = sh.outputs.lock().unwrap().cfg.kill.clone();
+    let message = match &k { Some(k) => format!("OUTPUT KILLED \u{b7} {}", if k["how"] == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }), None => "OUTPUT RELEASED".to_string() };
+    eprintln!("Outputs: {} ({by})", message.to_lowercase());
+    sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "KILL", "by": by, "cmd": null, "ok": true,
+        "message": format!("{message} \u{b7} {}", by.to_uppercase()).chars().take(160).collect::<String>() }));
 }

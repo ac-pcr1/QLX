@@ -223,6 +223,8 @@ pub struct OutInfo {
     pub kill: Option<Value>,
     /// The other console that backs QLX up `{name, priority}`.
     pub other: Option<Value>,
+    /// The pair's status (`paired: false` when running alone).
+    pub pair: Option<Value>,
 }
 
 const SEND_STALE_MS: f64 = 1500.0;
@@ -239,7 +241,7 @@ fn range(list: &[i64]) -> String {
 }
 
 /// The banner (Node `outputStatus`, unpaired). Every field comes from what this copy does now.
-pub fn output_status(show: &Show, o: &OutInfo) -> Value {
+pub fn output_status(show: &Show, o: &OutInfo, self_url: Option<&str>) -> Value {
     use super::sacn::Sent;
     let now = now_ms();
     let fresh = o.last_send.as_ref().map_or(false, |l| now - l.at <= SEND_STALE_MS);
@@ -247,19 +249,31 @@ pub fn output_status(show: &Show, o: &OutInfo) -> Value {
     let sent: Vec<u16> = ls.map_or(vec![], |l| l.universes.keys().copied().collect());
     let pris: Vec<i64> = ls.map_or(vec![], |l| l.universes.values().flatten().filter_map(|s| if let Sent::Pri(p) = s { Some(*p) } else { None }).collect());
     let artnet = ls.map_or(false, |l| l.universes.values().flatten().any(|s| *s == Sent::Art));
+    let pair = o.pair.clone().unwrap_or(json!({ "paired": false }));
     let kill_how = o.kill.as_ref().and_then(|k| k["how"].as_str());
     let (state, reason) = if o.kill.is_some() { ("off", format!("KILLED \u{b7} {}", if kill_how == Some("terminate") { "TERMINATED" } else { "STOPPED" })) }
         else if !o.enabled { ("off", "SACN OUT DISABLED".to_string()) }
         else if o.mode == "off" { ("off", "MODE OFF".to_string()) }
         else if o.hold { ("off", "SYNCING \u{b7} HELD".to_string()) }
         else if ls.is_none() || sent.is_empty() { ("off", "NOTHING SENT".to_string()) }
-        else if ls.map_or(0, |l| l.offset) > 0 { ("standby", "MODE BACKUP".to_string()) }
+        else if ls.map_or(0, |l| l.offset) > 0 { ("standby", if pair["paired"] == true && pair["role"] == "follower" { format!("\u{2212}{} BELOW SHOW", ls.map_or(0, |l| l.offset)) } else { "MODE BACKUP".to_string() }) }
         else { ("live", String::new()) };
     let label = match state { "live" => "LIVE", "standby" => "STANDBY", _ => "OUTPUT OFF" };
+    // Primary / secondary. Paired: the leader is primary.
+    let (mut primary, mut secondary) = (Value::Null, Value::Null);
+    if pair["paired"] == true {
+        let peer_node = pair["peer"]["node"].as_str().map(String::from).unwrap_or_else(|| if pair["node"] == "A" { "B".into() } else { "A".into() });
+        let peer_url = pair["peerUrl"].as_str().unwrap_or("").trim_start_matches("http://").trim_start_matches("https://").trim_end_matches('/').to_string();
+        let me = json!({ "node": pair["node"], "self": true, "url": self_url, "ok": true });
+        let peer = json!({ "node": peer_node, "self": false, "url": if peer_url.is_empty() { Value::Null } else { json!(peer_url) }, "ok": pair["peer"]["ok"] == true });
+        if pair["role"] == "leader" { primary = me; secondary = peer; }
+        else if pair["peer"]["role"] == "leader" && pair["peer"]["ok"] == true { primary = peer; secondary = me; }
+        else { secondary = me; }
+    }
     let universes = if sent.is_empty() { universes_text(show) } else { universes_list(&sent) };
     json!({
-        "state": state, "label": label, "reason": reason, "paired": false, "node": "A", "role": null,
-        "primary": null, "secondary": null, "backup": o.other.as_ref().map(|x| json!({ "name": x["name"], "priority": x["priority"] })), "other": o.other,
+        "state": state, "label": label, "reason": reason, "paired": pair["paired"] == true, "node": if pair["paired"] == true { pair["node"].clone() } else { Value::Null }, "role": if pair["paired"] == true { pair["role"].clone() } else { Value::Null },
+        "primary": primary, "secondary": secondary, "backup": o.other.as_ref().map(|x| json!({ "name": x["name"], "priority": x["priority"] })), "other": o.other,
         "priority": if pris.is_empty() { Value::Null } else { json!(range(&pris)) }, "artnet": artnet,
         "universes": universes, "sentUniverses": sent,
         "control": if state == "off" { Value::Null } else { json!({ "text": "QLX", "kind": "self" }) },
@@ -282,8 +296,8 @@ pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value, out: &OutIn
     }
     json!({
         "seq": eng.runtime.seq, "showSeq": show_seq, "spaces": spaces, "saved": saved,
-        "pair": { "paired": false, "node": "A", "role": null, "enabled": false },
-        "output": output_status(&eng.show, out),
+        "pair": out.pair.clone().unwrap_or(json!({ "paired": false, "node": "A", "role": null, "enabled": false })),
+        "output": output_status(&eng.show, out, None),
     })
 }
 

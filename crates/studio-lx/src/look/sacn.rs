@@ -223,6 +223,8 @@ pub struct SacnOut {
     pub backup_offset: i64,
     /// Pair follower: priority offset below the show's.
     pub priority_offset: i64,
+    /// Pair node letter: the source name is `<show source name> <node>` (63 characters at most).
+    pub source_suffix: Option<String>,
 }
 
 fn random_cid() -> [u8; 16] {
@@ -236,7 +238,7 @@ impl SacnOut {
     pub fn new(cfg: SacnConfig) -> std::io::Result<SacnOut> {
         let mut o = SacnOut {
             cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), art_seq: HashMap::new(), outs: vec![], stats: Stats::default(),
-            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, cfg,
+            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, cfg,
         };
         let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None };
         let out = o.open(t);
@@ -303,6 +305,10 @@ impl SacnOut {
     /// (pair follower or mode BACKUP: the larger of the two, never both).
     pub fn offset(&self) -> i64 {
         self.priority_offset.max(if self.backup { self.backup_offset } else { 0 })
+    }
+
+    fn source_name(&self, show: &Show) -> String {
+        match &self.source_suffix { Some(n) => format!("{} {n}", show.output.source_name).chars().take(63).collect(), None => show.output.source_name.clone() }
     }
 
     fn send_priority(&self, o: &Out, show_pri: i64) -> i64 {
@@ -373,7 +379,7 @@ impl SacnOut {
         self.stats.frames += 1;
         let off = self.offset();
         let mut sent: BTreeMap<u16, Vec<Sent>> = BTreeMap::new();
-        let source = show.output.source_name.clone();
+        let source = self.source_name(show);
         let n = self.outs.len();
         for S in show.spaces.values() {
             let sync = S.sync.unwrap_or(0);
@@ -434,7 +440,7 @@ impl SacnOut {
         if self.outs[idx].t.protocol != "sacn" || (!force && (self.hold || self.killed)) { return; }
         let all: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
         let mc = self.unsent(&all);
-        let source = show.output.source_name.clone();
+        let source = self.source_name(show);
         for S in show.spaces.values() {
             for (u, meta) in &S.universes {
                 if self.outs[idx].t.universes.as_ref().map_or(false, |s| !s.contains(u)) { continue; }

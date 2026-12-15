@@ -135,6 +135,17 @@ pub struct LookEngine {
     pub log: Vec<Value>,
     /// Entries ever logged (the log itself is capped, so a reader follows this count).
     pub log_total: u64,
+    /// A paired copy: commands go through here first (leader runs them, follower forwards).
+    pub pair_hook: Option<PairHook>,
+    /// A wire input (RossTalk line, closure, OSC packet) both copies receive: its key and how many commands it has run.
+    pub wire: Option<(String, usize)>,
+}
+
+#[derive(Clone)]
+pub struct PairHook {
+    pub q: std::sync::Arc<std::sync::Mutex<super::peer::Queues>>,
+    pub public: std::sync::Arc<super::peer::Pub>,
+    pub role: std::sync::Arc<std::sync::atomic::AtomicU8>,
 }
 
 impl LookEngine {
@@ -156,6 +167,8 @@ impl LookEngine {
             runtime,
             log: vec![],
             log_total: 0,
+            pair_hook: None,
+            wire: None,
         }
     }
 
@@ -168,8 +181,31 @@ impl LookEngine {
         }
     }
 
-    /// Run a command and log it like Node's `exec` (`input` is what came in, `by` who sent it).
+    /// When paired and not leading, the command goes to the leader (or is held for it) instead of running here.
+    pub fn forward(&mut self, cmd: &Value, input: &str, by: &str) -> Option<ExecResult> {
+        let hook = self.pair_hook.clone()?;
+        let mut env = json!({ "cmd": cmd, "input": input, "by": by, "setup": false });
+        if let Some((key, n)) = self.wire.as_mut() {
+            env["broadcast"] = json!(true);
+            env["key"] = json!(format!("{key}#{n}"));
+            *n += 1;
+        }
+        let at = self.now();
+        let role = hook.role.load(std::sync::atomic::Ordering::SeqCst);
+        let r = super::peer::PairRun::submit(&hook.q, &hook.public, role, at, &env)?;
+        let res = ExecResult { ok: r["ok"] == true, message: r["message"].as_str().unwrap_or("").to_string(), ignored: false };
+        self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": res.ok, "message": res.message }));
+        Some(res)
+    }
+
+    /// Run a command and log it like Node's `exec` (`input` is what came in, `by` who sent it). Paired: forwarded.
     pub fn exec_logged(&mut self, cmd: &Value, input: &str, by: &str) -> ExecResult {
+        if let Some(r) = self.forward(cmd, input, by) { return r; }
+        self.exec_raw_logged(cmd, input, by)
+    }
+
+    /// The same, here, with no forwarding (the leader running what the follower sent).
+    pub fn exec_raw_logged(&mut self, cmd: &Value, input: &str, by: &str) -> ExecResult {
         let at = self.now();
         let r = self.exec(cmd);
         self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": r.ok, "message": r.message }));
