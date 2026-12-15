@@ -58,6 +58,9 @@ struct Shared {
     store: Option<Arc<super::store::DirStore>>,
     /// HTTPS beside HTTP: the certificate, its port, or why it is off.
     https: Arc<super::tls::HttpsState>,
+    /// Remote locations for show files (folders, S3), and the status of AUTOSAVE ALSO TO.
+    locations: Arc<super::locations::Locations>,
+    auto_loc: Arc<Mutex<Value>>,
     /// TSL UMD tally out (None with `--no-tsl`).
     tsl: Option<Arc<Mutex<super::tsl::TslOut>>>,
     inputs: Arc<super::inputs::Inputs>,
@@ -318,6 +321,9 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
         store: opts.store.clone(),
+        locations: Arc::new(super::locations::Locations::new(std::env::vars().collect(), Some(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_path_buf()),
+            { let q = opts.quiet; Box::new(move |m: &str| if !q { eprintln!("{m}") }) })),
+        auto_loc: Arc::new(Mutex::new(Value::Null)),
         https: Arc::new(super::tls::HttpsState::default()),
         tsl: (!opts.no_tsl).then(|| Arc::new(Mutex::new(super::tsl::TslOut::new()))),
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
@@ -408,6 +414,11 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
         thread::spawn(move || backup_loop(&sh, &stop));
+    }
+    {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || autosave_loop(&sh, &stop));
     }
 
     if !opts.quiet {
@@ -752,6 +763,59 @@ fn run_backup(sh: &Shared, why: &str, force: bool) -> Value {
 }
 
 /// Scheduled backups: the first one a minute after start, then every `intervalMin` (a change of interval applies at the next one).
+/// The store's state for the panel (null while the data folder is local only).
+/// JS `String(v || '')`.
+fn jss(v: &Value) -> String { if crate::util::truthy(v) { qlx_cli::util::js_str(v) } else { String::new() } }
+fn loc_err(e: &super::locations::LErr) -> Value {
+    json!({ "ok": false, "code": e.code, "message": e.message.to_uppercase().chars().take(160).collect::<String>() })
+}
+fn autosave_info(sh: &Shared) -> Value {
+    let f = &sh.files;
+    let mut o = json!({ "on": true, "file": f.show_path.display().to_string(), "at": f.save_info()["at"], "remote": remote_info(sh) });
+    let a = sh.auto_loc.lock().unwrap().clone();
+    if !a.is_null() { o["location"] = a; }
+    o
+}
+fn remote_info(sh: &Shared) -> Value {
+    let Some(st) = sh.store.as_ref().map(|s| s.status()) else { return Value::Null };
+    if st["mode"] == "local-only" { return Value::Null; }
+    json!({ "label": if truthy_str(&st["title"]) { st["title"].clone() } else { st["store"].clone() }, "mode": st["mode"], "lastSync": st["lastSync"], "pending": st["pending"], "error": st["error"] })
+}
+fn truthy_str(v: &Value) -> bool { v.as_str().map_or(false, |s| !s.is_empty()) }
+
+/// AUTOSAVE ALSO TO (SETTINGS > SYSTEM > STORAGE): a location that gets every change too, a few seconds after the last
+/// one, as "<show> (autosave).qlx.json". Status: `{ id, label, at, ok, message, file }`.
+fn autosave_now(sh: &Shared) {
+    let Some(id) = sh.locations.autosave() else { *sh.auto_loc.lock().unwrap() = Value::Null; return };
+    let label = sh.locations.get(&id).map(|x| x.label.clone()).unwrap_or_else(|| id.to_uppercase());
+    let name = format!("{} (autosave)", sh.files.saved_as().or_else(|| sh.doc.lock().unwrap().get("name").and_then(|v| v.as_str()).map(String::from)).unwrap_or_else(|| "show".into()));
+    let d = sh.doc.lock().unwrap().clone();
+    let prev = sh.auto_loc.lock().unwrap().clone();
+    let now = crate::util::iso(now_ms());
+    let status = match sh.locations.save(&id, &name, &d, true) {
+        Ok(r) => json!({ "id": id, "label": r["label"], "at": now, "ok": true, "message": null, "file": r["file"] }),
+        Err(e) => {
+            let message: String = e.message.to_uppercase().chars().take(120).collect();
+            if prev["message"].as_str() != Some(message.as_str()) { eprintln!("Autosave to {label}: {}", e.message); }
+            json!({ "id": id, "label": label, "at": prev["at"], "ok": false, "message": message, "file": prev["file"] })
+        }
+    };
+    *sh.auto_loc.lock().unwrap() = status;
+}
+fn autosave_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let (mut seen, mut changed_at, mut done) = (0u64, 0.0f64, 0u64);
+    let mut was = false;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_millis(250));
+        let on = sh.locations.autosave().is_some();
+        if !on { if was { *sh.auto_loc.lock().unwrap() = Value::Null; was = false; } continue; }
+        was = true;
+        let cur = *sh.show_seq.lock().unwrap();
+        if cur != seen { seen = cur; changed_at = now_ms(); }
+        if seen != done && now_ms() - changed_at >= 3000.0 { done = seen; autosave_now(sh); }
+    }
+}
+
 fn backup_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let mut next = now_ms() + 60_000.0;
     let mut last_err_log = 0.0f64;
@@ -1309,13 +1373,15 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
         "GET /api/state" => {
             let eng = engine.lock().unwrap();
-            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &sh.files.save_info(), &out_info(sh)))
+            let mut saved = sh.files.save_info();
+            { let a = sh.auto_loc.lock().unwrap(); if !a.is_null() { saved["autoTo"] = a.clone(); } }
+            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &saved, &out_info(sh)))
         }
         // ---- the show on disk ----
         "GET /api/show/saved" => {
             let f = &sh.files;
             let mut o = json!({ "ok": true, "file": f.show_path.display().to_string(), "library": f.lib().display().to_string(),
-                "autosave": { "on": true, "file": f.show_path.display().to_string(), "at": f.save_info()["at"], "remote": null } });
+                "autosave": autosave_info(sh) });
             for (k, v) in f.save_info().as_object().unwrap() { o[k] = v.clone(); }
             (200, o)
         }
@@ -1327,12 +1393,12 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         }
         "GET /api/show/library" => {
             let f = &sh.files;
-            let mut o = json!({ "ok": true, "dir": f.lib().display().to_string(), "sep": std::path::MAIN_SEPARATOR.to_string(), "remote": null,
-                "autosave": { "on": true, "file": f.show_path.display().to_string(), "at": f.save_info()["at"], "remote": null },
+            let mut o = json!({ "ok": true, "dir": f.lib().display().to_string(), "sep": std::path::MAIN_SEPARATOR.to_string(), "remote": remote_info(sh),
+                "autosave": autosave_info(sh),
                 "items": f.list_library(), "savedAs": f.saved_as(), "local": ctx.local });
             if ctx.local {
                 o["home"] = json!(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok());
-                o["localFolder"] = Value::Null;
+                o["localFolder"] = json!(sh.locations.local_folder());
             }
             (200, o)
         }
@@ -1366,6 +1432,90 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 Ok(()) => (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()) })),
                 Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
             }
+        }
+        // ---- remote locations (locations.rs). SAVE needs no PIN (as SAVE AS); OPEN and sign-in need Setup.
+        "GET /api/locations" => (200, json!({ "ok": true, "items": sh.locations.list(), "problems": sh.locations.problems() })),
+        "GET /api/locations/files" => {
+            let loc = q.get("loc").cloned().unwrap_or_default();
+            match sh.locations.files(&loc) {
+                Ok(items) => (200, json!({ "ok": true, "loc": q.get("loc"), "items": items })),
+                Err(e) => (200, loc_err(&e)),
+            }
+        }
+        "POST /api/locations/save" => {
+            let d = doc.lock().unwrap().clone();
+            let name = if body["name"].is_null() { String::new() } else { qlx_cli::util::js_str(&body["name"]) };
+            match sh.locations.save(&jss(&body["loc"]), &name, &d, body["replace"] == json!(true)) {
+                Ok(r) => { let mut o = json!({ "ok": true, "message": format!("SAVED TO {}", r["label"].as_str().unwrap_or("")) }); for (k, v) in r.as_object().unwrap() { o[k] = v.clone(); } (200, o) }
+                Err(e) => (200, loc_err(&e)),
+            }
+        }
+        "POST /api/locations/open" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let file = jss(&body["file"]);
+            match sh.locations.open(&jss(&body["loc"]), &file) {
+                Ok(d) => {
+                    let kept = sh.files.snapshot(&doc.lock().unwrap().clone(), &format!("before open {file}"), false, None);
+                    let what = file.strip_suffix(".qlx.json").unwrap_or(&file).to_uppercase();
+                    let mut r = replace_doc(sh, d, &format!("OPENED {what}"));
+                    if r["ok"] == true { r["kept"] = json!(kept); }
+                    (200, r)
+                }
+                Err(e) => (200, loc_err(&e)),
+            }
+        }
+        "POST /api/locations/connect" | "POST /api/locations/finish" | "POST /api/locations/disconnect" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let loc = jss(&body["loc"]);
+            let r = match path.as_str() {
+                "/api/locations/connect" => sh.locations.connect(&loc),
+                "/api/locations/finish" => sh.locations.finish(&loc, &body["code"]),
+                _ => sh.locations.disconnect(&loc),
+            };
+            match r { Ok(a) => (200, json!({ "ok": true, "auth": a })), Err(e) => (200, loc_err(&e)) }
+        }
+        // Config (locations.json): Setup PIN. Secrets are never sent back; a blank secret on EDIT keeps the saved one.
+        "GET /api/locations/config" => {
+            if !is_setup(false) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            match sh.locations.config_view_shown() {
+                Ok(v) => { let mut o = json!({ "ok": true }); for (k, x) in v.as_object().unwrap() { o[k] = x.clone(); } (200, o) }
+                Err(e) => (200, json!({ "ok": false, "message": e.message })),
+            }
+        }
+        "POST /api/locations/config" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let op = body["op"].as_str().unwrap_or("").to_string();
+            match sh.locations.edit_config(&body) {
+                Ok(mut r) => {
+                    let up = |v: &Value| v.as_str().unwrap_or("").to_uppercase();
+                    let what = match op.as_str() {
+                        "add" => "ADDED".to_string(), "edit" => "SAVED".to_string(), "remove" => "REMOVED".to_string(),
+                        "detect" => (if crate::util::truthy(&body["detect"]) { "SYNC FOLDERS SHOWN" } else { "SYNC FOLDERS HIDDEN" }).to_string(),
+                        "syncFolder" => format!("SYNC SUBFOLDER {}", up(&r["syncFolder"])),
+                        "localFolder" => if r["localFolder"].is_null() { "LOCAL FOLDER \u{b7} DOCUMENTS".to_string() } else { format!("LOCAL FOLDER {}", r["localFolder"].as_str().unwrap_or("")) },
+                        "autosave" => match r["autosave"].as_str() {
+                            Some(a) => format!("AUTOSAVE ALSO TO {}", sh.locations.get(a).map(|x| x.label.to_uppercase()).unwrap_or_else(|| a.to_uppercase())),
+                            None => "AUTOSAVE \u{b7} SHOW FILE ONLY".to_string(),
+                        },
+                        _ => String::new(),
+                    };
+                    if op == "autosave" { *sh.auto_loc.lock().unwrap() = Value::Null; if r["autosave"].is_string() { autosave_now(sh); } }
+                    r["message"] = match r["id"].as_str() { Some(i) => json!(format!("{what} {}", i.to_uppercase())), None => json!(what) };
+                    r["problems"] = json!(sh.locations.problems());
+                    (200, r)
+                }
+                Err(e) => (200, loc_err(&e)),
+            }
+        }
+        "POST /api/locations/test" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let id = if body["id"].is_null() { None } else { Some(qlx_cli::util::js_str(&body["id"]).to_lowercase()) };
+            match sh.locations.test(&body["loc"], id.as_deref()) { Ok(r) => (200, r), Err(e) => (200, loc_err(&e)) }
+        }
+        "POST /api/locations/reload" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            sh.locations.load();
+            (200, json!({ "ok": true, "problems": sh.locations.problems() }))
         }
         "GET /api/show/export" => {
             let d = doc.lock().unwrap();
@@ -1431,7 +1581,14 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         }
         "POST /api/show/open/read" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
-            let (name, text, lib) = if let Some(file) = body["file"].as_str().filter(|_| body["loc"].is_null()) {
+            let (name, text, lib) = if !body["loc"].is_null() {
+                let loc = jss(&body["loc"]);
+                let file = jss(&body["file"]);
+                match sh.locations.read(&loc, &file) {
+                    Ok(b) => (file, b, None),
+                    Err(e) => return (200, loc_err(&e)),
+                }
+            } else if let Some(file) = body["file"].as_str() {
                 match sh.files.lib_file(file) {
                     Some(p) if p.is_file() => (file.to_string(), std::fs::read(&p).unwrap_or_default(), Some(super::files::lib_slug(file))),
                     _ => return (200, json!({ "ok": false, "message": "NO SUCH SHOW IN THE SHOWS FOLDER" })),
@@ -2756,6 +2913,12 @@ fn path_rows(sh: &Shared) -> Vec<Value> {
         fixed("paths", "PATHS", "SHOW", "file", p.paths_file.clone(), "HOLDS THESE MOVES: MUST BE FOUND BESIDE THE SHOW FILE", None),
         fixed("outputs", "OUTPUTS", "MACHINE", "file", out_file, "SET AT START (--outputs, --data)", None),
     ]);
+    if let Some(f) = sh.locations.config_file() {
+        rows.push(fixed("locations", "LOCATIONS", "MACHINE", "file", f, "SET AT START (QLX_LOCATIONS_FILE, --data)", None));
+    }
+    if let Some(d) = sh.locations.token_dir.clone() {
+        rows.push(fixed("tokens", "LOCATION SIGN-INS", "MACHINE", "folder", d, "BESIDE LOCATIONS; TOKENS, NOT SHOWN", None));
+    }
     if let Some(d) = sh.https.dir() {
         rows.push(fixed("tls", "HTTPS CERTIFICATES", "MACHINE", "folder", d, "SET AT START (--tls-dir, --cert)", None));
     }

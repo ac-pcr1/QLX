@@ -228,6 +228,8 @@ pub struct CredentialChain { env: Env, region: String, profile: Option<String>, 
 impl CredentialChain {
     pub fn new(env: Env, region: &str, profile: Option<String>) -> Self { Self { env, region: region.into(), profile, cached: Mutex::new(None) } }
     pub fn source(&self) -> Option<String> { self.cached.lock().unwrap().as_ref().map(|c| c.1.clone()) }
+    /// Fixed credentials (a location's own access key): the chain is not searched.
+    pub fn with_fixed(self, c: Credentials) -> Self { *self.cached.lock().unwrap() = Some((c, "fixed".into())); self }
     pub fn get(&self) -> Result<Credentials, StoreError> {
         if let Some((c, _)) = &*self.cached.lock().unwrap() { if c.expires_ms - now_ms() > 5.0 * 60_000.0 { return Ok(c.clone()); } }
         let e = &self.env;
