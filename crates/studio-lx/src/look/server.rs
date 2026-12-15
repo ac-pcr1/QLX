@@ -2991,6 +2991,8 @@ fn run_fail_test(sh: &Shared, p: Arc<super::peer::PairRun>, hold: u64, by: &str)
     let levels = if differ { format!("LEVELS DIFFER (TAKEOVER {}, HANDBACK {})", lt.map_or("\u{2014}".to_string(), |d| d.1.to_string()), lh.map_or("\u{2014}".to_string(), |d| d.1.to_string())) }
         else if lt.is_some() && lh.is_some() { "LEVELS MATCH".into() } else { "LEVELS NOT CHECKED".into() };
     finish(!differ, format!("{} \u{b7} TAKEOVER {takeover_ms} MS \u{b7} HANDBACK {handback_ms} MS \u{b7} {levels} \u{b7} {from} LEADS", if differ { "FAIL" } else { "PASS" }));
+}
+
 fn tsl_health(sh: &Shared, eng: &LookEngine) -> Value {
     let Some(t) = &sh.tsl else { return json!({ "disabled": true }) };
     let doc = sh.doc.lock().unwrap();
