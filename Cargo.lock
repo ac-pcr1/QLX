@@ -670,6 +670,7 @@ dependencies = [
  "qlx-cli",
  "qlx-native",
  "rcgen",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

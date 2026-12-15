@@ -52,6 +52,7 @@ pub mod tsl;
 pub mod tls;
 pub mod store;
 pub mod locations;
+pub mod loc_oauth;
 pub mod summary;
 pub mod inputs;
 pub mod deck;

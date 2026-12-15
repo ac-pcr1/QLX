@@ -33,6 +33,7 @@ sha2 = "0.10"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 hmac = "0.12"
+ring = "0.17"
 miniz_oxide = "0.8"
 
 # Windows only: run under the Service Control Manager (--windows-service). Not built on Linux or macOS.

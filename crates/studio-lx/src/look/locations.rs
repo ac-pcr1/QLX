@@ -8,6 +8,7 @@
 //!
 //! Config (never in the repo): `<data folder>/locations.json`, or `QLX_LOCATIONS_FILE`, plus `QLX_LOCATIONS` (JSON).
 //! A value `env:NAME` is read from that environment variable.
+use super::loc_oauth::Oauth;
 use super::store::{CredentialChain, Credentials, S3Store};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -18,7 +19,9 @@ use std::time::{Duration, Instant};
 const KINDS: [&str; 5] = ["folder", "s3", "gdrive", "onedrive", "dropbox"];
 const SUFFIX: &str = ".qlx.json";
 pub const SYNC_FOLDER_DEFAULT: &str = "QLX";
-const NOT_BUILT: &str = "NOT BUILT INTO THIS SERVER: USE A SYNC FOLDER";
+
+/// JS `Number(v)`, when it is a number.
+pub fn num_of(v: &Value) -> Option<f64> { let n = crate::util::to_num(v); if n.is_nan() { None } else { Some(n) } }
 
 pub type Env = HashMap<String, String>;
 
@@ -258,72 +261,10 @@ pub fn probe(spec: &str, timeout: Duration) -> bool {
 
 pub struct FileInfo { pub name: String, pub size: u64, pub modified: String }
 
-struct Oauth {
-    kind: String, l: Map<String, Value>, token_file: Option<PathBuf>, env: Env, builtin_gdrive: bool,
-}
-
 enum Backend {
     Folder { dir: PathBuf, root: Option<PathBuf> },
     S3 { client: S3Store, p: String },
-    Oauth(Oauth),
-}
-
-impl Oauth {
-    fn s(&self, k: &str) -> Option<String> { self.l.get(k).filter(|v| truthy(v)).map(js_s) }
-    fn sa(&self) -> bool { self.kind == "gdrive" && self.s("keyFile").is_some() }
-    /// A service account key: the account's e-mail, or the reason it can't be read.
-    fn sa_key(&self) -> Result<String, String> {
-        let f = self.s("keyFile").unwrap_or_default();
-        let t = std::fs::read_to_string(&f).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "KEY FILE NOT FOUND".to_string() } else { "KEY FILE CAN'T BE READ".to_string() })?;
-        let j: Value = serde_json::from_str(&t).map_err(|_| "KEY FILE CAN'T BE READ".to_string())?;
-        if j["type"] != "service_account" || !truthy(&j["client_email"]) || !truthy(&j["private_key"]) { return Err("NOT A SERVICE ACCOUNT KEY".into()); }
-        Ok(js_s(&j["client_email"]))
-    }
-    fn missing(&self) -> Option<String> {
-        match self.kind.as_str() {
-            "gdrive" => {
-                if self.sa() {
-                    if let Err(e) = self.sa_key() { return Some(e); }
-                    return if self.s("folderId").is_some() { None } else { Some("NO FOLDER ID".into()) };
-                }
-                if self.s("clientId").is_none() && !self.builtin_gdrive { return Some("NO CLIENT ID".into()); }
-                if self.s("clientId").is_some() && self.s("clientSecret").is_none() { return Some("NO CLIENT SECRET".into()); }
-                None
-            }
-            "onedrive" => if self.s("clientId").is_some() { None } else { Some("NO CLIENT ID".into()) },
-            _ => if self.s("appKey").is_some() { None } else { Some("NO APP KEY".into()) },
-        }
-    }
-    fn tokens(&self) -> Value {
-        let mut t = self.token_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|x| serde_json::from_str::<Value>(&x).ok()).unwrap_or(json!({}));
-        let id = js_s(&self.l["id"]).to_uppercase().replace('-', "_");
-        if let Some(r) = self.env.get(&format!("QLX_LOCATION_{id}_REFRESH_TOKEN")).filter(|v| !v.is_empty()) {
-            if !truthy(&t["refresh"]) { t = json!({ "refresh": r }); }
-        }
-        t
-    }
-    fn connected(&self) -> bool { if self.sa() { self.missing().is_none() } else { truthy(&self.tokens()["refresh"]) } }
-    fn ready(&self) -> Option<String> { self.missing().or_else(|| Some(NOT_BUILT.into())) }
-    fn where_(&self) -> String {
-        match self.kind.as_str() {
-            "gdrive" => if self.sa() { format!("Google Drive: folder {} (service account)", self.s("folderId").unwrap_or_else(|| "?".into())) } else { format!("Google Drive: My Drive/{}", self.s("folder").unwrap_or_else(|| "QLX".into())) },
-            "onedrive" => match self.s("folder") { None => "OneDrive: Apps folder".into(), Some(f) => format!("OneDrive: {f}") },
-            _ => {
-                let d = self.s("folder").unwrap_or_default().split(|c| c == '\\' || c == '/').filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/");
-                format!("Dropbox: Apps folder{}", if d.is_empty() { String::new() } else { format!("/{d}") })
-            }
-        }
-    }
-    fn auth_info(&self) -> Value {
-        if self.sa() { return json!({ "connected": self.connected(), "account": self.sa_key().ok(), "serviceAccount": true }); }
-        let mut o = json!({ "connected": self.connected(), "account": self.tokens().get("account").filter(|v| truthy(v)).cloned().unwrap_or(Value::Null) });
-        if self.kind == "gdrive" && self.builtin_gdrive && self.s("clientId").is_none() { o["builtinClient"] = json!(true); }
-        o
-    }
-    fn disconnect(&self) {
-        if self.sa() { return; }
-        if let Some(f) = &self.token_file { let _ = std::fs::remove_file(f); }
-    }
+    Oauth(Arc<Oauth>),
 }
 
 impl Backend {
@@ -364,14 +305,14 @@ impl Backend {
                 let objs = client.list(p).map_err(|e| errc(e.message.clone(), &e.code))?;
                 Ok(objs.into_iter().map(|o| FileInfo { name: o.key[p.len().min(o.key.len())..].to_string(), size: o.size, modified: crate::util::iso(o.modified_ms) }).filter(|f| is_show_file(&f.name)).collect())
             }
-            Backend::Oauth(_) => Err(errc(NOT_BUILT, "NOT_SUPPORTED")),
+            Backend::Oauth(o) => o.list(),
         }
     }
     fn read(&self, name: &str) -> Result<Vec<u8>, LErr> {
         match self {
             Backend::Folder { dir, .. } => std::fs::read(dir.join(name)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { errc(format!("ENOENT: no such file or directory, open '{}'", dir.join(name).display()), "ENOENT") } else { errc(e.to_string(), "EIO") }),
             Backend::S3 { client, p } => client.get(&format!("{p}{name}")).map_err(|e| errc(e.message.clone(), &e.code)),
-            Backend::Oauth(_) => Err(errc(NOT_BUILT, "NOT_SUPPORTED")),
+            Backend::Oauth(o) => o.read(name),
         }
     }
     fn write(&self, name: &str, body: &[u8]) -> Result<(), LErr> {
@@ -383,7 +324,7 @@ impl Backend {
                 std::fs::rename(&tmp, dir.join(name)).map_err(|e| errc(e.to_string(), "EIO"))
             }
             Backend::S3 { client, p } => client.put(&format!("{p}{name}"), body).map_err(|e| errc(e.message.clone(), &e.code)),
-            Backend::Oauth(_) => Err(errc(NOT_BUILT, "NOT_SUPPORTED")),
+            Backend::Oauth(o) => o.write(name, body),
         }
     }
 }
@@ -420,25 +361,40 @@ struct St {
 
 pub struct Locations {
     env: Env, dir: Option<PathBuf>, pub token_dir: Option<PathBuf>, st: Mutex<St>,
-    probes: Mutex<HashMap<String, (bool, Instant)>>, probe_ttl: Duration, warn: Box<dyn Fn(&str) + Send + Sync>,
-    builtin_gdrive: bool, platform: String,
+    probes: Mutex<HashMap<String, (bool, Instant)>>, probe_ttl: Duration, warn: Box<dyn Fn(&str) + Send + Sync>, log: Arc<dyn Fn(&str) + Send + Sync>,
+    builtin: Option<(String, String)>, platform: String,
 }
 
 impl Locations {
     pub fn new(env: Env, dir: Option<PathBuf>, warn: Box<dyn Fn(&str) + Send + Sync>) -> Self {
-        let builtin_gdrive = (env.get("QLX_GDRIVE_CLIENT_ID").map_or(false, |v| !v.trim().is_empty()) && env.get("QLX_GDRIVE_CLIENT_SECRET").map_or(false, |v| !v.trim().is_empty()))
-            || env.get("QLX_OAUTH_CLIENTS").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                .map_or(false, |j| ["clientId", "clientSecret"].iter().all(|k| j["gdrive"][*k].as_str().map_or(false, |s| !s.trim().is_empty())));
+        // The app's own Google sign-in client (a build's, never the repo's): QLX_GDRIVE_CLIENT_ID + _SECRET, else the file
+        // QLX_OAUTH_CLIENTS names, else config/oauth-clients.json beside the program.
+        let pick = |v: &Value| -> Option<(String, String)> {
+            let (i, s) = (v["clientId"].as_str()?.trim(), v["clientSecret"].as_str()?.trim());
+            if i.is_empty() || s.is_empty() { None } else { Some((i.to_string(), s.to_string())) }
+        };
+        let mut builtin = match (env.get("QLX_GDRIVE_CLIENT_ID"), env.get("QLX_GDRIVE_CLIENT_SECRET")) {
+            (Some(i), Some(s)) if !i.trim().is_empty() && !s.trim().is_empty() => Some((i.trim().to_string(), s.trim().to_string())),
+            _ => None,
+        };
+        if builtin.is_none() {
+            let file = env.get("QLX_OAUTH_CLIENTS").map(PathBuf::from).or_else(|| std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("config").join("oauth-clients.json"))));
+            if let Some(j) = file.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+                builtin = pick(&j["gdrive"]);
+                if builtin.is_none() && !j["gdrive"].is_null() { warn("locations: oauth-clients.json: gdrive needs clientId and clientSecret"); }
+            }
+        }
         let l = Self {
-            token_dir: dir.as_ref().map(|d| d.join(".locations")), dir, env, builtin_gdrive,
+            token_dir: dir.as_ref().map(|d| d.join(".locations")), dir, env, builtin,
             st: Mutex::new(St { items: vec![], problems: vec![], sync_folder: SYNC_FOLDER_DEFAULT.into(), local_folder: None, autosave: None }),
-            probes: Mutex::new(HashMap::new()), probe_ttl: Duration::from_secs(60), warn,
+            probes: Mutex::new(HashMap::new()), probe_ttl: Duration::from_secs(60), warn, log: Arc::new(|m: &str| eprintln!("{m}")),
             platform: std::env::consts::OS.to_string(),
         };
         l.load();
         l
     }
     pub fn load(&self) {
+        self.stop();
         let c = locations_config(&self.env, self.dir.as_deref());
         for p in &c.problems { (self.warn)(&format!("locations: {p}")); }
         let configured: Vec<Arc<Item>> = c.locations.iter().filter_map(|l| self.make(l)).collect();
@@ -471,7 +427,7 @@ impl Locations {
                 let p = if prefix.is_empty() { String::new() } else { format!("{prefix}/") };
                 Ok(Backend::S3 { client: S3Store::new(&bucket, &client_region, &endpoint, path_style, chain), p })
             }
-            _ => Ok(Backend::Oauth(Oauth { kind: kind.clone(), l: l.clone(), token_file: self.token_dir.as_ref().map(|d| d.join(format!("{id}.json"))), env: self.env.clone(), builtin_gdrive: self.builtin_gdrive })),
+            _ => Ok(Backend::Oauth(Oauth::new(&kind, l, self.token_dir.as_ref(), &self.env, self.builtin.clone(), self.log.clone()))),
         };
         match built {
             Ok(backend) => Some(Arc::new(Item {
@@ -500,7 +456,7 @@ impl Locations {
         if !self.reachable(x) { return json!({ "id": x.id, "hidden": true }); }
         let why = x.backend.ready();
         let (auth, signin) = match &x.backend {
-            Backend::Oauth(o) => (Some(o.auth_info()), if o.missing().is_some() { json!("config") } else if o.sa() { Value::Null } else { json!("oauth") }),
+            Backend::Oauth(o) => (Some(o.auth_info()), if o.missing().is_some() { json!("config") } else if o.no_signin() { Value::Null } else { json!("oauth") }),
             _ => (None, Value::Null),
         };
         let mut o = json!({ "id": x.id, "kind": x.kind, "label": x.label, "sync": x.sync, "where": x.backend.where_(), "available": why.is_none(), "reason": why, "signin": signin });
@@ -560,18 +516,18 @@ impl Locations {
     }
     pub fn connect(&self, id: &str) -> Result<Value, LErr> {
         let x = self.oauth(id)?;
-        if let Backend::Oauth(o) = &x.backend { if o.sa() { return Err(err("SERVICE ACCOUNT: NO SIGN-IN NEEDED")); } }
-        Err(errc(NOT_BUILT, "NOT_SUPPORTED"))
+        match &x.backend { Backend::Oauth(o) => o.connect(), _ => Err(err("NO SIGN-IN FOR THIS LOCATION")) }
     }
-    pub fn finish(&self, id: &str, _code: &Value) -> Result<Value, LErr> {
-        let _ = self.oauth(id)?;
-        Err(err("NOTHING TO FINISH"))
+    pub fn finish(&self, id: &str, code: &Value) -> Result<Value, LErr> {
+        let x = self.oauth(id)?;
+        match &x.backend { Backend::Oauth(o) => o.finish(code), _ => Err(err("NO SIGN-IN FOR THIS LOCATION")) }
     }
     pub fn disconnect(&self, id: &str) -> Result<Value, LErr> {
         let x = self.oauth(id)?;
-        if let Backend::Oauth(o) = &x.backend { o.disconnect(); return Ok(o.auth_info()); }
-        Ok(Value::Null)
+        match &x.backend { Backend::Oauth(o) => { o.disconnect(); Ok(o.auth_info()) } _ => Ok(Value::Null) }
     }
+    /// Stop background sign-in polls.
+    pub fn stop(&self) { for x in self.st.lock().unwrap().items.iter() { if let Backend::Oauth(o) = &x.backend { o.stop(); } } }
 
     // ---- config editing (SETUP > LOCATIONS, Setup PIN). The file keeps "env:" values as written. ----
     fn read_config(&self) -> Result<(Option<PathBuf>, Map<String, Value>), LErr> {
@@ -630,7 +586,7 @@ impl Locations {
         let file_ids: HashSet<String> = locs.iter().map(|l| js_s(&l["id"]).to_lowercase()).collect();
         let env_on = |k: &str| self.env.get(k).map_or(false, |v| !v.is_empty());
         let detect = match j.get("detect") { Some(v) if !v.is_null() => v.clone(), _ => json!(self.env.get("QLX_LOCATIONS_DETECT").filter(|v| !v.is_empty()).map_or(true, |v| v != "0")) };
-        let builtin: Map<String, Value> = if self.builtin_gdrive { [("gdrive".to_string(), json!(true))].into_iter().collect() } else { Map::new() };
+        let builtin: Map<String, Value> = if self.builtin.is_some() { [("gdrive".to_string(), json!(true))].into_iter().collect() } else { Map::new() };
         let detected: Vec<Value> = detect_sync_folders(&self.env, &self.platform, &sync_folder).into_iter().map(|l| json!({ "id": l["id"], "sync": l["sync"], "label": l["label"], "path": l["path"] })).collect();
         Ok(json!({
             "file": file.map(|f| f.display().to_string()), "detect": detect, "kinds": fields(), "builtin": builtin,
@@ -666,7 +622,7 @@ impl Locations {
         for f in kind_fields(&kind) {
             let key = f["key"].as_str().unwrap_or("");
             let label = f["label"].as_str().unwrap_or("");
-            let builtin_ok = f["builtin"] == true && (kind == "gdrive" && self.builtin_gdrive) && !has(&l, "clientId");
+            let builtin_ok = f["builtin"] == true && (kind == "gdrive" && self.builtin.is_some()) && !has(&l, "clientId");
             let unless_ok = f["unless"].as_str().map_or(false, |u| has(&l, u));
             if f["required"] == true && !has(&l, key) && !unless_ok && !builtin_ok { return Err(err(format!("{label} REQUIRED"))); }
             if let Some(rw) = f["requiredWith"].as_str() { if has(&l, rw) && !has(&l, key) { return Err(err(format!("{label} REQUIRED"))); } }
@@ -772,10 +728,12 @@ impl Locations {
             let ok = why == "NOT CONNECTED";
             return Ok(json!({ "ok": ok, "message": if ok { "CONFIG OK \u{b7} CONNECT AFTER SAVE".to_string() } else { why }, "where": x.backend.where_() }));
         }
-        match x.backend.list() {
+        let r = match x.backend.list() {
             Ok(files) => Ok(json!({ "ok": true, "message": format!("OK \u{b7} {} SHOW{}", files.len(), if files.len() == 1 { "" } else { "S" }), "where": x.backend.where_() })),
             Err(e) => Ok(json!({ "ok": false, "message": e.message.to_uppercase().chars().take(160).collect::<String>() })),
-        }
+        };
+        if let Backend::Oauth(o) = &x.backend { o.stop(); }
+        r
     }
 }
 
