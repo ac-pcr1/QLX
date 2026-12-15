@@ -1695,3 +1695,17 @@ button.danger{color:#ffb4ae;border-color:#5a2a27}
 /* Page numbers (TAB n) beside the tab names (AC, Dec 15). */
 #nav button .tabno,.modes button .tabno,.scopes button .tabno{margin-right:5px;font-size:.78em;opacity:.55;font-variant-numeric:tabular-nums}
 #nav button.sel .tabno,.modes button.sel .tabno,.scopes button.sel .tabno{opacity:.8}
+
+/* ---------- slide toggles ----------
+   Every on/off checkbox is a slide switch (real input underneath; toggle.js adds role=switch). A checkbox that picks
+   items from a list carries class "pick" and stays a box. ON = blue track, knob right, "ON" text; OFF = dark track,
+   knob left, "OFF" text: state never rests on colour alone. */
+input[type=checkbox]:not(.pick){-webkit-appearance:none;appearance:none;position:relative;flex:none;vertical-align:middle;margin:0 6px 0 0;width:44px;height:22px;min-height:0;padding:0;border:1px solid var(--ln2,#4a5866);border-radius:11px;background:var(--p1);cursor:pointer;font:700 9px/20px var(--mono);letter-spacing:.06em;color:var(--dim);text-align:right;box-sizing:border-box;transition:background .12s,border-color .12s}
+input[type=checkbox]:not(.pick)::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dim);transition:transform .12s,background .12s}
+input[type=checkbox]:not(.pick)::after{content:"OFF";position:absolute;top:0;right:6px;line-height:20px}
+input[type=checkbox]:not(.pick):checked{background:var(--sel);border-color:#9cc9ff;color:#fff;text-align:left}
+input[type=checkbox]:not(.pick):checked::before{transform:translateX(22px);background:#fff}
+input[type=checkbox]:not(.pick):checked::after{content:"ON";left:6px;right:auto}
+input[type=checkbox]:not(.pick):focus-visible{outline:2px solid #fff;outline-offset:2px}
+input[type=checkbox]:not(.pick):disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){input[type=checkbox]:not(.pick),input[type=checkbox]:not(.pick)::before{transition:none}}
