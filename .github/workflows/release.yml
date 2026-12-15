@@ -1,0 +1,123 @@
+# Release builds, attached to the release for each tag (vX.Y.Z), or kept as workflow artifacts on a manual run
+# (Actions > Release > Run workflow).
+#   Windows: QLX-<ver>-windows-x64-setup.exe (desktop app installer) and studio-lx-windows-x64.zip (the engine / service binary)
+#   Linux, Mac: studio-lx-<platform>.tar.gz
+# Not built here: the Mac desktop app bundle (the Tauri shell is only exercised on Windows so far).
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      attach_tag:
+        description: 'Existing release tag to upload assets to (optional)'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64 }
+          - { os: macos-15, name: mac-arm64 }
+          - { os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p studio-lx --bin studio-lx
+      - name: Starts and serves the panel
+        run: |
+          exe=target/release/studio-lx; [ "$RUNNER_OS" = Windows ] && exe=target/release/studio-lx.exe
+          cp test/fixtures/sample-show.qlx.json "$RUNNER_TEMP/show.qlx.json"
+          "$exe" --show="$RUNNER_TEMP/show.qlx.json" --port=18091 --no-sacn --rosstalk=0 --closures=0 --osc=0 > "$RUNNER_TEMP/qlx.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://localhost:18091/api/look > /dev/null && break; sleep 0.5; done
+          curl -sf http://localhost:18091/ > /dev/null
+          curl -sf http://localhost:18091/api/about
+          kill %1 || true
+          cat "$RUNNER_TEMP/qlx.log"
+      - name: Package
+        run: |
+          mkdir -p dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd target/release && 7z a ../../dist/studio-lx-${{ matrix.name }}.zip studio-lx.exe > /dev/null)
+          else
+            tar -C target/release -czf dist/studio-lx-${{ matrix.name }}.tar.gz studio-lx
+          fi
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.name }}
+          path: dist/*
+  windows-app:
+    # The desktop app and its Setup.exe. Needs the engine build from this same job's tree, so it builds it again here.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            desktop/src-tauri -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Shell tests
+        run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build Setup.exe
+        run: ./tools/installer/windows/build.ps1
+      - name: PATH logic and silent install smoke test
+        run: |
+          $setup = (Get-ChildItem dist/QLX-*-windows-x64-setup.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'qlx-install'
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath','/LOG=setup.log' -Wait
+          foreach ($f in 'QLX.exe','qlx-engine.exe','sample-show.qlx.json') { if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" } }
+          $user = [Environment]::GetEnvironmentVariable('Path','User')
+          if (($user -split ';') -notcontains $dir) { throw "PATH has no $dir" }
+          # Update over the same folder: still one entry
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath' -Wait
+          $n = (([Environment]::GetEnvironmentVariable('Path','User')) -split ';' | Where-Object { $_ -eq $dir }).Count
+          if ($n -ne 1) { throw "PATH has $n entries for $dir after an update" }
+          $un = Join-Path $dir (Get-ChildItem $dir -Filter 'unins*.exe' | Select-Object -First 1).Name
+          Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          if ((([Environment]::GetEnvironmentVariable('Path','User')) -split ';') -contains $dir) { throw 'PATH entry left after uninstall' }
+          Write-Host 'install, update and uninstall keep the PATH right'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: dist/*-setup.exe
+  release:
+    # Tag pushes, or a manual run with attach_tag.
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.attach_tag != '')
+    needs: [engine, windows-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.attach_tag != '' && inputs.attach_tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), studio-lx-* (engine / service binary)."
+          shopt -s nullglob
+          files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe)
+          gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber

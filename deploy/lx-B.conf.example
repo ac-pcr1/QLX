@@ -1,0 +1,24 @@
+# Q-LX service settings for copy B of a redundant pair.
+# Linux:   /etc/qlx/lx.conf            (read by systemd as an EnvironmentFile)
+# Windows: C:\ProgramData\QLX\lx.conf  (read by the service at every start)
+# One KEY=value per line, no spaces around "=". Lines starting with # are notes.
+
+# The show file this copy runs. Its state, pair settings and event log live beside it. Both copies run the same show.
+# Linux:   /var/lib/qlx/show.qlx.json     Windows: C:\ProgramData\QLX\data\show.qlx.json
+LX_SHOW=/var/lib/qlx/show.qlx.json
+
+# This copy's letter, and the other copy's address (its panel URL). A on one machine, B on the other.
+LX_NODE=B
+LX_PEER=http://10.0.0.11:8080
+
+# Shared secret for the copy-to-copy link: 16 to 128 characters, A-Z a-z 0-9 _ -. Must be the same on both copies.
+# Generate one with: openssl rand -hex 16
+QLX_PAIR_KEY=
+
+# Anything else to pass on the command line, space separated. Usual ones:
+#   --iface=10.0.0.12      the network card that carries sACN (strongly recommended with two NICs)
+#   --unicast=10.0.0.50    send sACN to one node instead of multicast
+#   --port=8080            panel/API port
+# sACN output that can't open (for example the lighting NIC isn't up yet) stops the start with exit 1, and the
+# service manager starts it again 2 s later.
+LX_EXTRA=--iface=10.0.0.12
