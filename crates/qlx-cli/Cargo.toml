@@ -1,0 +1,11 @@
+[package]
+name = "qlx-cli"
+version = "0.1.0"
+edition = "2021"
+description = "The Q-LX command line: one line of text to commands. Runs in the server and, built for wasm32, in the browser."
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
