@@ -35,6 +35,7 @@ pub mod files;
 pub mod sacn;
 pub mod usbdmx;
 pub mod rdm;
+pub mod rdm_usb;
 #[cfg(test)]
 mod output_usb_tests;
 pub mod sacn_monitor;
