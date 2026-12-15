@@ -93,6 +93,9 @@ pub struct SpaceRuntime {
     pub gm: Option<GmRec>,
     pub blackout: bool,
     pub safe: bool,
+    /// Talent: position id to the person on it, and the people recently on each position (newest first).
+    pub talent_assign: indexmap::IndexMap<String, String>,
+    pub talent_recent: indexmap::IndexMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -442,6 +445,7 @@ pub fn resolve_space(
     if opts.fx && !rt.fx.is_empty() {
         apply_fx(show, &mut st, &rt.fx, now);
     }
+    super::talent::apply_talent(show, S, &mut st, &rt.talent_assign);
     if opts.bus && !rt.bus.is_empty() {
         apply_bus(show, &mut st, &rt.bus, now, fxgm_level(rt, now));
     }

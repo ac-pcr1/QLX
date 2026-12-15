@@ -624,3 +624,24 @@ fn new_show_and_wizard_replace_the_show_and_keep_a_copy() {
     let (_, r) = s.request_as("POST", "/api/show/demo", Some(json!({ "id": "no-such-demo" })), ctx());
     assert_eq!(r["message"], "NO SUCH DEMO");
 }
+
+#[test]
+fn talent_assigns_to_a_position_and_trims_the_look() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let run = |c: serde_json::Value| s.request("POST", "/api/command", Some(json!({ "cmd": c }))).1;
+    assert_eq!(run(json!({ "op": "fire", "look": "day", "fade": 0 }))["ok"], true);
+    let level = |f: &str| s.request("GET", "/api/levels?space=interview", None).1["spaces"]["interview"]["fixtures"][f]["intensity"].as_f64();
+    let before = s.request("GET", "/api/levels?space=interview", None).1;
+    let r = run(json!({ "op": "talent", "space": "interview", "position": "desk_a", "person": "jane" }));
+    assert_eq!(r["ok"], true, "{r}");
+    let (_, st) = s.request("GET", "/api/state", None);
+    assert_eq!(st["spaces"]["interview"]["talentAssign"]["desk_a"], "jane");
+    assert_eq!(st["spaces"]["interview"]["talentRecent"]["desk_a"][0], "jane");
+    let after = s.request("GET", "/api/levels?space=interview", None).1;
+    assert_ne!(before, after, "Jane's trims change the picture");
+    let _ = level;
+    assert_eq!(run(json!({ "op": "talent", "space": "interview", "position": "desk_a", "person": "zed" }))["message"], "NO TALENT ZED");
+    assert_eq!(run(json!({ "op": "talent", "space": "interview", "position": "desk_a", "person": "none" }))["message"], "TALENT DESK A NONE");
+    assert_eq!(s.request("GET", "/api/levels?space=interview", None).1, before);
+}

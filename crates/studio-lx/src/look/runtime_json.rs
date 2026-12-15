@@ -78,7 +78,7 @@ pub fn runtime_json(rt: &Runtime) -> Value {
             "busSeq": r.bus_seq, "fxgm": gm_json(&r.fxgm),
             "manual": r.manual.iter().map(entry_json).collect::<Vec<_>>(),
             "programmer": r.programmer.iter().map(entry_json).collect::<Vec<_>>(),
-            "parked": r.parked.iter().map(entry_json).collect::<Vec<_>>(), "talentAssign": {}, "talentRecent": {},
+            "parked": r.parked.iter().map(entry_json).collect::<Vec<_>>(), "talentAssign": r.talent_assign.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<Map<String, Value>>(), "talentRecent": r.talent_recent.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<Map<String, Value>>(),
             "onAir": r.on_air, "gm": gm_json(&r.gm), "blackout": r.blackout, "safe": r.safe,
         }));
     }
@@ -105,6 +105,8 @@ fn space_of(v: &Value) -> SpaceRuntime {
         gm: v.get("gm").and_then(gm_of),
         blackout: v.get("blackout") == Some(&json!(true)),
         safe: v.get("safe") == Some(&json!(true)),
+        talent_assign: v.get("talentAssign").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect()).unwrap_or_default(),
+        talent_recent: v.get("talentRecent").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_array().map(|a| (k.clone(), a.iter().filter_map(|y| y.as_str().map(String::from)).collect()))).collect()).unwrap_or_default(),
     }
 }
 

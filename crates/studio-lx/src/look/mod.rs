@@ -43,6 +43,7 @@ pub mod peer;
 pub mod runtime_json;
 pub mod httpc;
 pub mod persist;
+pub mod talent;
 pub mod kiosk;
 pub mod readapi;
 pub mod demos;

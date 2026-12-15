@@ -198,6 +198,31 @@ impl LookEngine {
         }
     }
 
+    /// Assign or clear a talent person on a named position. person null or NONE clears.
+    fn _talent(&mut self, cmd: &Value) -> ExecResult {
+        let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let Some(S) = self.show.spaces.get(&space) else { return fail(format!("NO SPACE {}", up(&space))) };
+        let pref = cmd.get("position").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(pos) = super::talent::find_position(S, pref) else { return fail(format!("NO POSITION {}", up(pref))) };
+        let (pos_id, pos_name) = (pos.id.clone(), pos.name.clone());
+        let person = cmd.get("person").and_then(|v| v.as_str()).filter(|p| !p.is_empty() && up(p) != "NONE");
+        let who = match person {
+            None => None,
+            Some(p) => match super::talent::find_talent(&self.show, p) { Some((id, t)) => Some((id.to_string(), t.name.clone())), None => return fail(format!("NO TALENT {}", up(p))) },
+        };
+        let rt = self.rt(&space);
+        let Some((id, name)) = who else {
+            rt.talent_assign.shift_remove(&pos_id);
+            return ok_msg(format!("TALENT {} NONE", up(&pos_name)));
+        };
+        rt.talent_assign.insert(pos_id.clone(), id.clone());
+        let mut recent: Vec<String> = rt.talent_recent.get(&pos_id).cloned().unwrap_or_default().into_iter().filter(|x| *x != id).collect();
+        recent.insert(0, id.clone());
+        recent.truncate(8);
+        rt.talent_recent.insert(pos_id, recent);
+        ok_msg(format!("TALENT {} {}", up(&pos_name), up(&name)))
+    }
+
     pub fn log_push(&mut self, mut entry: Value) {
         if entry.get("who").is_none() {
             WHO.with(|w| if let Some(x) = w.borrow().as_ref() { entry["who"] = x.clone(); });
@@ -487,6 +512,8 @@ impl LookEngine {
                 "programmerFixtures": programmer_fixtures,
                 "onStage": !rt.programmer.is_empty() && !rt.on_air,
                 "parked": rt.parked.iter().map(|e| e.f.as_str()).collect::<std::collections::HashSet<_>>().len(),
+                "talentAssign": rt.talent_assign.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<serde_json::Map<String, Value>>(),
+                "talentRecent": rt.talent_recent.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<serde_json::Map<String, Value>>(),
             });
             if let Some(fade) = fade {
                 st.as_object_mut().unwrap().insert("fade".into(), fade);
@@ -639,6 +666,7 @@ impl LookEngine {
             "set" => self.op_set(cmd, at),
             "clear" => self.op_clear(cmd, at),
             "parked" => self.op_parked(cmd),
+            "talent" => self._talent(cmd),
             other => fail(format!("UNKNOWN OP {}", other.to_uppercase())),
         };
         if r.ok && !r.ignored {
@@ -1385,6 +1413,10 @@ fn check_playback(show: &Show, cmd: &Value) -> Option<String> {
             .or_else(|| secs("time", "time must be seconds")),
         "back" => space(true).or_else(|| secs("fade", "fade must be seconds, 0 or more")),
         "onair" => space(true).or_else(|| cmd.get("on").and_then(|v| v.as_bool()).is_none().then(|| "onair needs on: true or false".to_string())),
+        "talent" => space(false).or_else(|| {
+            if cmd.get("position").and_then(|v| v.as_str()).map_or(true, |p| p.trim().is_empty()) { return Some("talent needs a position".into()); }
+            match cmd.get("person") { None | Some(Value::Null) | Some(Value::String(_)) => None, _ => Some("talent person must be a name or NONE".into()) }
+        }),
         _ => None,
     }
 }

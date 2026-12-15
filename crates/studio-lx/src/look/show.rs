@@ -43,6 +43,7 @@ pub struct Space {
     pub home: Vec<Entry>,
     pub safe: Vec<Entry>,
     pub home_palette: Option<String>,
+    pub talent_positions: Vec<super::talent::TalentPos>,
 }
 
 #[derive(Debug, Clone)]
@@ -142,6 +143,7 @@ pub struct Show {
     pub overlays: IndexMap<String, Overlay>,
     pub fx: IndexMap<String, FxDef>,
     pub effects_bus: EffectsBus,
+    pub talent: IndexMap<String, super::talent::Talent>,
 }
 
 pub struct ShowLoad {
@@ -294,6 +296,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         overlays: IndexMap::new(),
         fx: IndexMap::new(),
         effects_bus: EffectsBus::default(),
+        talent: IndexMap::new(),
     };
 
     let mut uni_owner: HashMap<u16, String> = HashMap::new();
@@ -380,12 +383,14 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 home: vec![],
                 safe: vec![],
                 home_palette: None,
+                talent_positions: super::talent::compile_positions(&Value::Object(s.clone()), &mut errors, id),
             },
         );
     }
     if show.spaces.is_empty() {
         errors.push("No spaces".into());
     }
+    show.talent = super::talent::compile_talent(&raw, &mut errors);
 
     let mut modes: HashMap<String, Mode> = HashMap::new();
     for (id, p) in section_items(&raw, "profiles", &mut errors) {

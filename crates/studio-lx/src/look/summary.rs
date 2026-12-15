@@ -288,8 +288,6 @@ pub fn runtime_state(eng: &LookEngine, show_seq: u64, saved: &Value, out: &OutIn
         let rt = eng.rt_ref(&id);
         if let Some(o) = st.as_object_mut() {
             if let Some(back) = rt.and_then(|r| r.prev.clone()) { o.insert("back".into(), json!(back)); }
-            o.entry("talentAssign").or_insert(json!({}));
-            o.entry("talentRecent").or_insert(json!({}));
         }
         spaces.insert(id, st);
     }
