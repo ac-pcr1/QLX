@@ -109,6 +109,46 @@ impl Access {
         true
     }
 
+    /// The kiosk ids that have a key.
+    pub fn kiosk_ids(&self) -> Vec<String> {
+        self.data.lock().unwrap().as_ref().and_then(|d| d["kiosks"].as_object().map(|m| m.keys().cloned().collect())).unwrap_or_default()
+    }
+
+    /// Is `key` the kiosk's key (compared by its SHA-256, in equal time)?
+    pub fn kiosk_key_ok(&self, id: &str, key: &str) -> bool {
+        if key.is_empty() { return false; }
+        let d = self.data.lock().unwrap();
+        let Some(h) = d.as_ref().and_then(|d| d["kiosks"][id]["hash"].as_str()) else { return false };
+        same(&super::kiosk::sha256_hex(key.as_bytes()), h)
+    }
+
+    fn write_data(&self, d: &mut Option<Value>, v: Value) -> bool {
+        let Ok(t) = serde_json::to_string_pretty(&v) else { return false };
+        let tmp = self.file.with_extension("tmp");
+        if std::fs::write(&tmp, t + "\n").and_then(|_| std::fs::rename(&tmp, &self.file)).is_err() { return false; }
+        *d = Some(v);
+        true
+    }
+
+    /// A new key for a kiosk (the old link stops working). `None` when the file can't be written.
+    pub fn kiosk_new_key(&self, id: &str) -> Option<String> {
+        let mut b = [0u8; 18];
+        getrandom::getrandom(&mut b).ok()?;
+        let key = crate::util::b64_encode(&b).replace('+', "-").replace('/', "_").trim_end_matches('=').to_string();
+        let mut d = self.data.lock().unwrap();
+        let mut v = d.clone().unwrap_or_else(|| json!({}));
+        v["kiosks"][id] = json!({ "hash": super::kiosk::sha256_hex(key.as_bytes()) });
+        self.write_data(&mut d, v).then_some(key)
+    }
+
+    /// Lock a kiosk out. False when it had no key.
+    pub fn kiosk_revoke(&self, id: &str) -> bool {
+        let mut d = self.data.lock().unwrap();
+        let Some(mut v) = d.clone().filter(|v| v["kiosks"][id].is_object()) else { return false };
+        v["kiosks"].as_object_mut().unwrap().shift_remove(id);
+        self.write_data(&mut d, v)
+    }
+
     pub fn whoami(&self, token: Option<&str>) -> Value {
         json!({ "setup": self.is_setup(token, false), "pinSet": self.pin_set() })
     }

@@ -133,6 +133,11 @@ fn bus_run(R: &BusRecipe, inst: &BusInst, now: f64) -> Option<Value> {
     }
 }
 
+thread_local! {
+    /// Who sent the request being served on this thread (DIAGNOSTICS > TRIGGER LOG > DETAIL); kept on each entry as `who`.
+    pub static WHO: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
+}
+
 pub struct LookEngine {
     pub show: Show,
     now_fn: Box<dyn Fn() -> f64 + Send>,
@@ -193,7 +198,10 @@ impl LookEngine {
         }
     }
 
-    pub fn log_push(&mut self, entry: Value) {
+    pub fn log_push(&mut self, mut entry: Value) {
+        if entry.get("who").is_none() {
+            WHO.with(|w| if let Some(x) = w.borrow().as_ref() { entry["who"] = x.clone(); });
+        }
         if let Some(s) = &self.log_sink { s(&entry); }
         self.log.push(entry);
         self.log_total += 1;

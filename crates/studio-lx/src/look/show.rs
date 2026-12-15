@@ -1035,6 +1035,52 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         }
     }
 
+    // Kiosks: a locked-down playback page for one space, firing only what it lists.
+    match doc.get("kiosks") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(ks)) => {
+            for (id, k) in ks {
+                if id.starts_with('_') { continue; }
+                if !(id.as_bytes().first().map_or(false, |b| b.is_ascii_alphanumeric()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')) {
+                    errors.push(format!("Kiosk \"{id}\": id must be letters, digits, _ or -"));
+                    continue;
+                }
+                let Some(k) = k.as_object() else { errors.push(format!("Kiosk {id}: must be an object")); continue };
+                let space = match k.get("space") { Some(Value::String(s)) => s.clone(), Some(Value::Null) | None => "undefined".into(), Some(o) => o.to_string() };
+                if !show.spaces.contains_key(&space) { errors.push(format!("Kiosk {id}: no space \"{space}\"")); continue; }
+                let mut n = 0;
+                for it in k.get("items").and_then(|i| i.as_array()).into_iter().flatten() {
+                    let Some(kind) = ["look", "overlay", "fx"].into_iter().find(|x| it.get(x).map_or(false, |v| !v.is_null())) else { errors.push(format!("Kiosk {id}: an item needs look, overlay or fx")); continue };
+                    let r = match &it[kind] { Value::String(s) => s.clone(), o => o.to_string() };
+                    let sp = match kind { "look" => show.looks.get(&r).map(|o| o.space.clone()), "overlay" => show.overlays.get(&r).map(|o| o.space.clone()), _ => show.fx.get(&r).map(|o| o.space.clone()) };
+                    match sp {
+                        None => errors.push(format!("Kiosk {id}: no {kind} \"{r}\"")),
+                        Some(sp) if sp != space => errors.push(format!("Kiosk {id}: {kind} {r} is in {sp}, not {space}")),
+                        _ => n += 1,
+                    }
+                }
+                if n == 0 { warnings.push(format!("Kiosk {id}: nothing to fire yet")); }
+                if let Some(st) = k.get("style").and_then(|s| s.as_object()) {
+                    for f in ["title", "subtitle"] {
+                        if let Some(v) = st.get(f).filter(|v| !v.is_null()) { if !v.as_str().map_or(false, |s| s.chars().count() <= 120) { errors.push(format!("Kiosk {id}: {f} must be text (120 characters at most)")); } }
+                    }
+                    if let Some(l) = st.get("logo").filter(|l| !l.is_null() && *l != "") {
+                        let ok = l.as_str().map_or(false, |l| l.len() <= 350_000 && ["png", "jpeg", "svg+xml", "webp"].iter().any(|t| l.strip_prefix(&format!("data:image/{t};base64,")).map_or(false, |r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'='))));
+                        if !ok { errors.push(format!("Kiosk {id}: logo must be a PNG, JPEG, SVG or WebP image, about 250 KB at most")); }
+                    }
+                    for f in ["accent", "bg"] {
+                        if let Some(v) = st.get(f).filter(|v| !v.is_null() && **v != "") {
+                            if !v.as_str().map_or(false, |c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())) { errors.push(format!("Kiosk {id}: {f} must be a colour like #2fd17c")); }
+                        }
+                    }
+                    if let Some(t) = st.get("tile").filter(|v| !v.is_null()) { if !matches!(t.as_str(), Some("S" | "M" | "L")) { errors.push(format!("Kiosk {id}: tile must be S, M or L")); } }
+                    if let Some(c) = st.get("columns").filter(|v| !v.is_null()) { if !c.as_i64().map_or(false, |c| (0..=8).contains(&c)) || c.as_f64().map_or(false, |f| f.fract() != 0.0) { errors.push(format!("Kiosk {id}: columns must be 0 (fit) to 8")); } }
+                }
+            }
+        }
+        Some(_) => errors.push("\"kiosks\" must be an object".to_string()),
+    }
+
     ShowLoad {
         show,
         doc,

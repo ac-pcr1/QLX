@@ -313,7 +313,7 @@ fn check_palvalue(show: &Value, cmd: &Value) -> Option<String> {
 // compactSet and the palette helpers
 
 /// `a.localeCompare(b)` for the ids that show files use: case-insensitive first, lower case before upper on a tie.
-fn locale_cmp(a: &str, b: &str) -> Ordering {
+pub(super) fn locale_cmp(a: &str, b: &str) -> Ordering {
     a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| b.cmp(a))
 }
 

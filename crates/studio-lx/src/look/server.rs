@@ -79,6 +79,12 @@ pub(crate) struct ReqCtx {
     pub local: bool,
     /// A proxy forwarded the request (x-forwarded-for, forwarded, x-real-ip).
     pub forwarded: bool,
+    /// A kiosk's own key: `x-qlx-kiosk`.
+    pub kiosk_key: Option<String>,
+    /// `x-qlx-operator`, `user-agent`, `x-qlx-mode`: who the log says sent a command.
+    pub operator: Option<String>,
+    pub device: Option<String>,
+    pub mode: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -406,7 +412,8 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             return if method == "HEAD" { Ok(()) } else { stream.write_all(body.as_bytes()).map_err(|e| e.to_string()) };
         }
         if p == "/manifest.webmanifest" {
-            let m = manifest(&sh.doc.lock().unwrap(), &q);
+            let key_ok = q.get("kiosk").map_or(false, |id| sh.access.kiosk_key_ok(id, q.get("key").map(|s| s.as_str()).unwrap_or("")) && super::kiosk::kiosk_of(&sh.doc.lock().unwrap(), &sh.engine.lock().unwrap(), id).is_some());
+            let m = manifest(&sh.doc.lock().unwrap(), &q, key_ok);
             return write_raw(stream, 200, "application/manifest+json; charset=utf-8", m.to_string().as_bytes(), method == "HEAD");
         }
         if let Some((status, ctype, bytes)) = crate::assets::serve(&path, &format!("{VERSION}")) {
@@ -419,6 +426,10 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
         host: header_value(&raw, "host").map(String::from),
         proto: header_value(&raw, "x-forwarded-proto").map(String::from),
         addr: stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default(),
+        kiosk_key: header_value(&raw, "x-qlx-kiosk").map(String::from),
+        operator: header_text(&raw, "x-qlx-operator", 40),
+        device: header_text(&raw, "user-agent", 200),
+        mode: header_value(&raw, "x-qlx-mode").filter(|m| matches!(*m, "run" | "edit" | "setup")).map(String::from),
         forwarded: header_value(&raw, "x-forwarded-for").is_some() || header_value(&raw, "forwarded").is_some() || header_value(&raw, "x-real-ip").is_some(),
         local: match (stream.peer_addr(), stream.local_addr()) {
             (Ok(p), Ok(l)) => p.ip().is_loopback() || p.ip() == l.ip(),
@@ -451,11 +462,10 @@ fn write_raw(stream: &mut TcpStream, status: u16, ctype: &str, body: &[u8], head
 
 /// The web app manifest. A kiosk's own (`?kiosk=id&key=...`) opens that kiosk; the key goes in the start address
 /// only when it is right, because an iPad home-screen app doesn't share Safari's storage.
-fn manifest(doc: &Value, q: &HashMap<String, String>) -> Value {
+fn manifest(doc: &Value, q: &HashMap<String, String>, key_ok: bool) -> Value {
     let id = q.get("kiosk").filter(|s| !s.is_empty());
     let kiosk = id.and_then(|id| doc.get("kiosks").and_then(|k| k.get(id.as_str())));
     let valid_id = id.filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
-    let key_ok = false; // kiosk keys arrive with the access store (not ported yet), so a key is never echoed
     let start = match valid_id {
         Some(id) => format!("/kiosk/{id}{}", if key_ok { format!("?key={}", q.get("key").cloned().unwrap_or_default()) } else { String::new() }),
         None => "/".into(),
@@ -750,8 +760,33 @@ fn urlencoding_decode(s: &str) -> String {
     out
 }
 
+fn header_text(raw: &str, name: &str, max: usize) -> Option<String> {
+    let v = header_value(raw, name).filter(|s| !s.is_empty())?;
+    let s = decode_component(v);
+    let s: String = s.chars().filter(|c| !matches!(*c as u32, 0..=31 | 127)).collect();
+    Some(s.trim().chars().take(max).collect::<String>()).filter(|s| !s.is_empty())
+}
+
+/// JavaScript's `decodeURIComponent`, or the text as it came when it is not valid.
+fn decode_component(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            match s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) { Some(x) => { out.push(x); i += 3; continue; } None => return s.to_string() }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
 fn dispatch(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) -> (u16, Value) {
+    let who = json!({ "ip": Some(ctx.addr.trim_start_matches("::ffff:")).filter(|s| !s.is_empty()), "operator": ctx.operator, "device": ctx.device, "mode": ctx.mode, "setup": sh.access.is_setup(ctx.setup.as_deref(), false) });
+    super::engine::WHO.with(|w| *w.borrow_mut() = Some(who));
     let (status, json) = route(sh, method, path_full, body, ctx);
+    super::engine::WHO.with(|w| *w.borrow_mut() = None);
     // a Setup-gated route that finds Setup locked answers 403, like Node
     if status == 200 && json.get("setup") == Some(&Value::Bool(false)) {
         return (403, json);
@@ -765,6 +800,10 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
     let show_path = show_path.as_path();
     let is_setup = |touch: bool| sh.access.is_setup(ctx.setup.as_deref(), touch);
     let (path, q) = query_map(path_full);
+    if let Some(rest) = path.strip_prefix("/api/k/") {
+        let (id, fire) = match rest.strip_suffix("/fire") { Some(i) => (i, true), None => (rest, false) };
+        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { return kiosk_call(sh, method, id, fire, &q, &body, ctx); }
+    }
     let key = format!("{method} {path}");
     match key.as_str() {
         "GET /api/look" => (200, api_look(sh)),
@@ -1249,6 +1288,35 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             r["kept"] = json!(kept);
             if key == "POST /api/show/wizard" { r["fromDemo"] = extra["_demo"].clone(); }
             (200, r)
+        }
+        "GET /api/preview" => {
+            let sp = q.get("space").map(|s| s.as_str()).unwrap_or("");
+            let look = q.get("look").map(|s| s.as_str()).filter(|s| !s.is_empty());
+            (200, super::readapi::api_preview(&engine.lock().unwrap(), sp, look))
+        }
+        "GET /api/layers" => (200, super::readapi::api_layers(&engine.lock().unwrap(), q.get("space").map(|s| s.as_str()).unwrap_or(""))),
+        "GET /api/preset" => {
+            let d = doc.lock().unwrap().clone();
+            (200, super::readapi::api_preset(&engine.lock().unwrap(), &d, q.get("id").map(|s| s.as_str()).unwrap_or("")))
+        }
+        "GET /api/kiosk/keys" => {
+            if !is_setup(false) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            (200, json!({ "ok": true, "keys": sh.access.kiosk_ids().into_iter().map(|id| (id, json!(true))).collect::<Map<String, Value>>() }))
+        }
+        "POST /api/kiosk/key" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let id = body["id"].as_str().unwrap_or("");
+            if super::kiosk::kiosk_of(&doc.lock().unwrap(), &engine.lock().unwrap(), id).is_none() { return (200, json!({ "ok": false, "message": format!("NO KIOSK {}", id.to_uppercase()) })); }
+            match sh.access.kiosk_new_key(id) {
+                Some(key) => (200, json!({ "ok": true, "key": key, "path": format!("/kiosk/{id}?key={key}"), "message": format!("NEW KEY FOR KIOSK {}: THE OLD LINK STOPS WORKING", id.to_uppercase()) })),
+                None => (200, json!({ "ok": false, "message": "KEY NOT SAVED" })),
+            }
+        }
+        "POST /api/kiosk/revoke" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let id = body["id"].as_str().unwrap_or("");
+            if !sh.access.kiosk_revoke(id) { return (200, json!({ "ok": false, "message": "NO KEY TO REVOKE" })); }
+            (200, json!({ "ok": true, "message": format!("KIOSK {} LOCKED OUT", id.to_uppercase()) }))
         }
         "GET /api/log/export" => {
             let view = cli_view(sh);
@@ -1936,12 +2004,14 @@ pub(crate) fn print_line(view: &Value, cmd: &Value, space: Option<&str>, mode: &
 
 pub(crate) fn log_entry(view: &Value, e: &Value) -> Value {
     let cmd = e.get("cmd").filter(|c| c.is_object());
-    json!({
+    let mut o = json!({
         "at": e["at"], "input": e["input"], "by": e["by"], "ok": e["ok"],
         "message": e.get("message").cloned().unwrap_or(json!("")),
         "line": cmd.map_or(String::new(), |c| print_line(view, c, None, "")),
         "space": cmd.and_then(|c| c.get("space")).filter(|s| s.is_string()).cloned().unwrap_or(Value::Null),
-    })
+    });
+    if let Some(w) = e.get("who").filter(|w| w.is_object()) { o["who"] = w.clone(); }
+    o
 }
 
 /// Every log entry (the file's, when there is one), shaped as `GET /api/log` does.
@@ -2048,6 +2118,33 @@ fn set_path(sh: &Shared, b: &Value) -> Value {
     let label = movable(&id).unwrap().2;
     let msg = format!("{label} \u{b7} {}", newp.display());
     json!({ "ok": true, "message": msg, "rows": path_rows(sh) })
+}
+
+/// A kiosk's own two calls: its state (GET) and a fire (POST .../fire), each with the kiosk's key.
+fn kiosk_call(sh: &Shared, method: &str, id: &str, fire: bool, q: &HashMap<String, String>, body: &Value, ctx: &ReqCtx) -> (u16, Value) {
+    let key = body["key"].as_str().map(String::from).or_else(|| q.get("key").cloned()).or_else(|| ctx.kiosk_key.clone()).unwrap_or_default();
+    let d = sh.doc.lock().unwrap().clone();
+    let mut eng = sh.engine.lock().unwrap();
+    let def = super::kiosk::kiosk_of(&d, &eng, id);
+    let K = def.as_ref().filter(|_| sh.access.kiosk_key_ok(id, &key));
+    // SETUP > KIOSKS previews a kiosk with the Setup session: what it shows, never a fire.
+    let pv = q.get("preview").filter(|s| !s.is_empty());
+    if K.is_none() {
+        if let (Some(pv), Some(def), false) = (pv, def.as_ref(), fire) {
+            if sh.access.is_setup(Some(pv), false) { let mut o = super::kiosk::state(&eng, &d, def); o["preview"] = json!(true); return (200, o); }
+        }
+        if pv.is_some() { return (403, json!({ "ok": false, "message": "PREVIEW: UNLOCK SETUP AGAIN (THE SETUP SESSION ENDED)" })); }
+        return (403, json!({ "ok": false, "message": "THIS KIOSK IS NOT SET UP: ASK FOR A NEW LINK" }));
+    }
+    let K = K.unwrap();
+    if !fire { return (200, super::kiosk::state(&eng, &d, K)); }
+    if method != "POST" { return (405, json!({ "ok": false, "message": "POST" })); }
+    let cmd = match super::kiosk::fire_cmd(&eng, &d, K, body) { Ok(c) => c, Err(r) => return (200, r) };
+    let r = exec_one(&mut eng, &cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, &format!("KIOSK {}", K["name"].as_str().unwrap_or("")), &format!("kiosk {id}"), true);
+    let mut o = json!({ "ok": r.ok, "message": r.message });
+    if r.ignored { o["ignored"] = json!(true); }
+    o["state"] = super::kiosk::state(&eng, &d, K);
+    (200, o)
 }
 
 fn show_kind(sh: &Shared) -> String {
