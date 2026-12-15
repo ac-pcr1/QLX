@@ -896,7 +896,7 @@
     // While a colour value is dragged or typed, the row's swatch follows it; the value is saved on release or Enter.
     const SW_PARAMS = new Set(['cct', 'tint', 'hue', 'sat', 'x', 'y', 'red', 'green', 'blue']);
     const preview = (r, p) => SW_PARAMS.has(p) ? v => { const sw = box.querySelector(`.pdsw[data-f="${CSS.escape(r.f)}"]`); if (sw) sw.style.background = Q.valueSwatch({ ...r.values, [p]: v }) || 'transparent'; } : null;
-    const tickAll = h('input', { type: 'checkbox', title: 'Tick all', checked: d.rows.length && detTicked.size === d.rows.length,
+    const tickAll = h('input', { type: 'checkbox', class: 'pick', title: 'Tick all', checked: d.rows.length && detTicked.size === d.rows.length,
       onchange: e => { detTicked = e.target.checked ? new Set(d.rows.map(r => r.f)) : new Set(); palDetail(true); } });
     const nT = detTicked.size;
     const bulk = h('tr', { class: 'bulk' }, h('td', {}, tickAll), h('td', { colspan: 2, class: 'dim m' }, nT ? `TICKED (${nT})` : ''),
@@ -906,7 +906,7 @@
         if (await Q.confirm(`Remove ${nT} fixture${nT > 1 ? 's' : ''} from ${palLabel(id)}?`, 'REMOVE', true)) { send([...detTicked], '*', null); detTicked = new Set(); }
       } }, 'REMOVE')));
     const rows = d.rows.map(r => h('tr', { class: detTicked.has(r.f) ? 'sel' : '' },
-      h('td', {}, h('input', { type: 'checkbox', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
+      h('td', {}, h('input', { type: 'checkbox', class: 'pick', checked: detTicked.has(r.f), onchange: e => { e.target.checked ? detTicked.add(r.f) : detTicked.delete(r.f); palDetail(true); } })),
       h('td', { class: 'pf' }, Q.chNo(r.f)), h('td', { class: 'pl' }, U(r.label || ''), Object.keys(r.values).length ? null : h('span', { class: 'pdtype-tag', title: 'Only the values set for its fixture type' }, 'TYPE')),
       colourCol ? h('td', {}, Q.show.gamuts?.[r.profile]?.kind ? h('button', { class: 'pdsw', 'data-f': r.f, title: `Colour picker: ${U(r.label || r.f)}`, onclick: () => pick([r.f]),
         style: { background: Q.valueSwatch(r.values) || 'transparent' } }, Q.valueSwatch(r.values) ? '' : '…') : null) : null,

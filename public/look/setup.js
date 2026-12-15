@@ -1440,11 +1440,11 @@
           isNew ? h('option', { value: opts.space, selected: true }, `NEW SPACE: ${String(impNames.space || opts.space).toUpperCase()}`) : null,
           h('option', { value: '__new' }, 'NEW SPACE…'));
         const lists = opts.lists ? h('div', { class: 'implists' }, opts.lists.map(l => h('label', { class: 'chk' },
-          h('input', { type: 'checkbox', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}`))) : null;
+          h('input', { type: 'checkbox', class: 'pick', value: l.id, checked: (opts.picked || []).includes(l.id) }), ` LIST ${l.id} ${String(l.label || '').toUpperCase()} · ${l.labelled} LABELLED CUE${l.labelled === 1 ? '' : 'S'}`))) : null;
         const picked = () => (lists ? [...lists.querySelectorAll('input:checked')].map(x => x.value) : undefined);
         // Eos CSV export: suggested looks (macros that recall palettes, labelled presets), ticked ones become looks.
         const looks = opts.looks ? h('div', { class: 'implists' }, opts.looks.map(L => h('label', { class: 'chk' },
-          h('input', { type: 'checkbox', value: L.id, checked: (opts.picked || []).includes(L.id) }),
+          h('input', { type: 'checkbox', class: 'pick', value: L.id, checked: (opts.picked || []).includes(L.id) }),
           ` ${String(L.name || L.id).toUpperCase()} · ${String(L.from || '').toUpperCase()} · ${(L.palettes || []).join(' ')}${L.group != null ? ` · GROUP ${L.group}` : ''}`))) : null;
         const mGroups = opts.looks && (opts.macroGroupList || []).length ? h('input', { type: 'checkbox', checked: !!opts.macroGroups }) : null;
         const again = sp => ({ space: sp, spaceName: impNames.space || undefined, lists: picked(),
@@ -1498,7 +1498,7 @@
         h('tr', {}, h('th', {}, ''), h('th', {}, 'SECTION'), h('th', {}, 'NEW'), h('th', {}, 'CHANGED'), h('th', {}, 'REMOVED'), h('th', {}, 'SAME')),
         secs.map(s => { const c = R.sections?.[s]?.counts || { added: 0, changed: 0, removed: 0, same: 0 }, L = R.sections?.[s] || {};
           return h('tr', { class: !whole(impMode) && !impSections.has(s) ? 'off' : '' },
-            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => {
+            h('td', {}, whole(impMode) ? '' : h('input', { type: 'checkbox', class: 'pick', checked: impSections.has(s), disabled: !imp.sections.includes(s), onchange: e => {
               e.target.checked ? impSections.add(s) : impSections.delete(s);
               Q.feedback(`IMPORT SECTION · ${SECT_LABEL[s]} ${e.target.checked ? 'INCLUDED' : 'EXCLUDED'}`); reReview();
             } })),
@@ -2008,7 +2008,7 @@
         const group = (title, kind, sect) => {
           const objs = Object.entries(doc[sect] || {}).filter(([, o]) => o.space === sp);
           return objs.length ? h('div', {}, h('div', { class: 'k' }, title), h('div', { class: 'kgrid' }, objs.map(([id, o]) =>
-            h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: d.items.some(it => it.kind === kind && it.id === id), onchange: e => {
+            h('label', { class: 'chk' }, h('input', { type: 'checkbox', class: 'pick', checked: d.items.some(it => it.kind === kind && it.id === id), onchange: e => {
               if (e.target.checked) d.items.push({ kind, id }); else d.items = d.items.filter(it => !(it.kind === kind && it.id === id));
               Q.feedback(`KIOSK DRAFT · TILE ${o.name || id} ${e.target.checked ? 'ADDED' : 'REMOVED'}`);
               drawOrder();
