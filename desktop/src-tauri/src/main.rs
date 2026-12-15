@@ -25,6 +25,10 @@ struct EngineState(Mutex<Option<Child>>);
 struct ServerInfo {
   server: Option<String>,
   error: Option<String>,
+  // The last network server that answered, kept even after THIS PC is chosen: the CONNECT page prefills it.
+  last: Option<String>,
+  // This PC has an engine to start (so THIS PC will work).
+  local: bool,
   version: &'static str,
 }
 struct ServerState(Mutex<ServerInfo>);
@@ -303,9 +307,17 @@ fn read_saved_server(dir: &Path) -> Option<String> {
   normalize_server(v.get("server")?.as_str()?).ok().flatten()
 }
 
+fn read_last_server(dir: &Path) -> Option<String> {
+  let raw = std::fs::read_to_string(dir.join(SERVER_FILE)).ok()?;
+  let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+  normalize_server(v.get("last")?.as_str()?).ok().flatten()
+}
+
+// Keeps the choice, and the last network server that was chosen (a later THIS PC leaves `last` as it was).
 fn save_server(dir: &Path, server: Option<&str>) -> Result<(), String> {
   std::fs::create_dir_all(dir).map_err(|e| format!("CAN'T SAVE THE SERVER: {e}"))?;
-  let body = serde_json::json!({ "server": server.unwrap_or("local") });
+  let last = server.map(String::from).or_else(|| read_last_server(dir));
+  let body = serde_json::json!({ "server": server.unwrap_or("local"), "last": last });
   std::fs::write(dir.join(SERVER_FILE), format!("{body:#}\n")).map_err(|e| format!("CAN'T SAVE THE SERVER: {e}"))
 }
 
@@ -415,6 +427,8 @@ fn main() {
       if let Ok(mut s) = handle.state::<ServerState>().0.lock() {
         s.server = remote.clone();
         s.error = problem.clone();
+        s.last = config_dir.as_deref().and_then(read_last_server).or_else(|| remote.clone());
+        s.local = resolve_engine(&handle).is_ok();
       }
 
       // Attach only when an already-running engine matches this shell's version.
@@ -567,6 +581,7 @@ mod tests {
     assert_eq!(read_saved_server(&dir), Some("http://10.0.0.140:8080/".into()));
     save_server(&dir, None).unwrap();
     assert_eq!(read_saved_server(&dir), None, "local");
+    assert_eq!(read_last_server(&dir), Some("http://10.0.0.140:8080/".into()), "THIS PC keeps the last server");
     let _ = std::fs::remove_dir_all(&dir);
   }
 }
