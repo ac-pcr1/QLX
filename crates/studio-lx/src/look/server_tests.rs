@@ -791,3 +791,66 @@ fn https_reuses_its_certificates_and_remakes_the_leaf_when_names_change() {
     pubn.ips.push("8.8.8.8".into());
     assert_eq!(super::tls::box_tls(&dir, &pubn, &|_| {}).unwrap().outside, vec!["8.8.8.8".to_string()]);
 }
+
+#[test]
+fn kiosk_keys_state_fire_and_lockouts() {
+    let show = sample_copy();
+    let mut doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&show).unwrap()).unwrap();
+    doc["kiosks"] = json!({
+        "desk": { "name": "Desk", "space": "interview", "release": false, "items": [{ "look": "day" }, { "look": "night" }, { "overlay": "goal" }] },
+        "_hidden": { "space": "interview", "items": [] }
+    });
+    fs::write(&show, serde_json::to_string(&doc).unwrap()).unwrap();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    // no key set yet: closed
+    assert_eq!(s.request("GET", "/api/k/desk", None).0, 403);
+    // a key needs Setup, and a kiosk that exists
+    let (_, r) = s.request("POST", "/api/kiosk/key", Some(json!({ "id": "desk" })));
+    assert_eq!(r["setup"], false);
+    let ctx = || super::server::ReqCtx { setup: Some(s.unlock_setup("1234").unwrap()), ..Default::default() };
+    assert_eq!(s.request_as("POST", "/api/kiosk/key", Some(json!({ "id": "nope" })), ctx()).1["message"], "NO KIOSK NOPE");
+    let (_, r) = s.request_as("POST", "/api/kiosk/key", Some(json!({ "id": "desk" })), ctx());
+    let key = r["key"].as_str().unwrap().to_string();
+    assert_eq!(r["path"], format!("/kiosk/desk?key={key}"));
+    // the key opens it; a wrong one does not
+    assert_eq!(s.request("GET", "/api/k/desk?key=wrong", None).0, 403);
+    let (st, k) = s.request("GET", &format!("/api/k/desk?key={key}"), None);
+    assert_eq!(st, 200);
+    assert_eq!((k["name"].as_str(), k["space"]["id"].as_str(), k["onAir"].clone()), (Some("Desk"), Some("interview"), json!(false)));
+    let kinds: Vec<String> = k["items"].as_array().unwrap().iter().map(|i| format!("{}:{}", i["kind"].as_str().unwrap(), i["id"].as_str().unwrap())).collect();
+    assert_eq!(kinds, vec!["look:day", "look:night", "overlay:goal"]);
+    // a tap fires; the state it returns shows what is up
+    let (_, r) = s.request("POST", &format!("/api/k/desk/fire?key={key}"), Some(json!({ "kind": "look", "id": "day" })));
+    assert_eq!(r["ok"], true);
+    assert!(r["state"]["items"][0]["on"] == true && r["state"]["items"][1]["on"] == false);
+    // an overlay toggles on, then off
+    for want in [true, false] {
+        let (_, r) = s.request("POST", &format!("/api/k/desk/fire?key={key}"), Some(json!({ "kind": "overlay", "id": "goal" })));
+        assert_eq!(r["ok"], true);
+        assert_eq!(r["state"]["items"][2]["on"], want);
+    }
+    // only what its list names, and release only when the kiosk has it
+    let (_, r) = s.request("POST", &format!("/api/k/desk/fire?key={key}"), Some(json!({ "kind": "look", "id": "flash-on" })));
+    assert_eq!((r["ok"].clone(), r["message"].clone()), (json!(false), json!("NOT ON THIS KIOSK")));
+    let (_, r) = s.request("POST", &format!("/api/k/desk/fire?key={key}"), Some(json!({ "release": true })));
+    assert_eq!(r["message"], "NOT ON THIS KIOSK");
+    assert_eq!(s.request("GET", &format!("/api/k/desk/fire?key={key}"), None).0, 405);
+    // never on air
+    s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "onair", "space": "interview", "on": true } })));
+    let (_, r) = s.request("POST", &format!("/api/k/desk/fire?key={key}"), Some(json!({ "kind": "look", "id": "night" })));
+    assert_eq!(r["message"], "ON AIR");
+    assert_eq!(s.request("GET", &format!("/api/k/desk?key={key}"), None).1["onAir"], true);
+    // a new key kills the old link; revoke locks the kiosk out
+    let (_, r2) = s.request_as("POST", "/api/kiosk/key", Some(json!({ "id": "desk" })), ctx());
+    assert_ne!(r2["key"].as_str().unwrap(), key);
+    assert_eq!(s.request("GET", &format!("/api/k/desk?key={key}"), None).0, 403);
+    let k2 = r2["key"].as_str().unwrap();
+    assert_eq!(s.request("GET", &format!("/api/k/desk?key={k2}"), None).0, 200);
+    assert_eq!(s.request_as("POST", "/api/kiosk/revoke", Some(json!({ "id": "desk" })), ctx()).1["message"], "KIOSK DESK LOCKED OUT");
+    assert_eq!(s.request("GET", &format!("/api/k/desk?key={k2}"), None).0, 403);
+    // a name that starts with an underscore is never a kiosk
+    assert_eq!(s.request("GET", "/api/k/_hidden", None).0, 403);
+    s.close();
+}
