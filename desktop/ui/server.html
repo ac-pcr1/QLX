@@ -30,10 +30,11 @@
     <div class="box">
       <h1>QLX · SERVER</h1>
       <label for="server">SERVER ADDRESS</label>
-      <input id="server" placeholder="10.0.0.140:8080" spellcheck="false" autocomplete="off" />
+      <input id="server" placeholder="10.0.0.140:8080 or qlx-a:8080" spellcheck="false" autocomplete="off" />
       <div class="row">
         <button id="connect" class="on">CONNECT</button>
         <button id="local">THIS PC</button>
+        <span id="localnote" class="dim" style="margin:0;align-self:center"></span>
       </div>
       <div id="msg" class="msg"></div>
       <div class="dim">THIS PC: STARTS THE LOOK SERVER HERE. KEPT FOR NEXT START.<br />QLX.exe --choose-server OPENS THIS PAGE. <span id="ver"></span></div>
@@ -43,7 +44,8 @@
     const T = window.__TAURI_INTERNALS__;
     const $ = id => document.getElementById(id);
     const say = (text, bad = false) => { $('msg').textContent = text || ''; $('msg').className = 'msg' + (bad ? ' err' : ''); };
-    const busy = on => { for (const b of document.querySelectorAll('button')) b.disabled = on; };
+    let hasLocal = true;
+    const busy = on => { for (const b of document.querySelectorAll('button')) b.disabled = on || (b.id === 'local' && !hasLocal); };
     async function go(server) {
       if (!T) return say('OPEN THIS PAGE FROM THE QLX APP', true);
       busy(true); say(server === 'local' ? 'STARTING THIS PC…' : `CONNECTING ${server}…`);
@@ -57,7 +59,10 @@
       if (!T) return;
       try {
         const info = await T.invoke('server_info');
-        if (info.server) $('server').value = info.server.replace(/\/$/, '');
+        const shown = info.server || info.last;
+        if (shown) $('server').value = shown.replace(/\/$/, '');
+        if (!info.local) { hasLocal = false; $('local').disabled = true; $('localnote').textContent = 'NO ENGINE ON THIS PC'; }
+        else if (!info.server) { $('local').className = 'on'; $('connect').className = ''; $('localnote').textContent = 'IN USE'; }
         if (info.error) say(info.error, true);
         $('ver').textContent = `v${info.version}`;
       } catch (e) { say(String(e), true); }
