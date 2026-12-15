@@ -95,13 +95,12 @@ Show data, station configs, PINs, tokens and installer binaries are not in the r
 
 Checked against the code on 2026-12-15. Version 0.6.0.
 
-**Working (tested in CI or against `qlx-dev` on the same show):** parser and command bar (`/api/cmd`, `/api/parse|print|help`), look engine, layers, show edits with undo, kiosks, talent, sACN and Art-Net output, RossTalk / closures / OSC, A/B pair sync and handover, Stream Deck and Companion export, show open / save / history, Windows installer and CI.
+**Working (tested in CI or against `qlx-dev` on the same show):** HTTPS (local CA on 8443, `/qlx-ca.crt`, `/sw.js`), TSL tally out, parser and command bar (`/api/cmd`, `/api/parse|print|help`), look engine, layers, show edits with undo, kiosks, talent, sACN and Art-Net output, RossTalk / closures / OSC, A/B pair sync and handover, Stream Deck and Companion export, show open / save / history, Windows installer and CI.
 
 **Not built yet:**
 
 - `TEST FAILOVER` and `SIMULATE FAILOVER` (the routes answer `NOT BUILT YET IN THIS COPY`).
-- HTTPS (`https` is reported null).
-- TSL, update check, and the Setup-PIN config edits that depend on them (check SETTINGS pages before relying on one).
+- Update check, and the Setup-PIN config edits that depend on it (check SETTINGS pages before relying on one).
 - Importers (Eos, MA) and the old Director UI. They stay in `qlx-dev`.
 - Not every `qlx-dev` route is ported. The panel shows an error for the ones that are missing; compare against `qlx-dev` before cutover.
 

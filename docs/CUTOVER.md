@@ -17,9 +17,9 @@ Rust look server has 72 routes. Node `src/look/server.js` has 97. Missing in Rus
 | `/api/native/*` (profile, patch review/apply) | PATCH profile inspect and apply | Check PATCH page by hand |
 | `/api/sacn`, `/api/sacn/watch` | no sACN monitor (RIG warnings, PAIR banner RIG) | Pair test needs sACNView instead |
 | `/api/viewer*` (map, room) | viewer pack/room editing | No |
-| HTTPS, `/qlx-ca.crt`, `/qlx-src/` | no TLS; tablets that installed the CA and PWA over HTTPS | Yes for tablets: use http or keep Node box for them |
-| `/sw.js` | no service worker | With HTTPS item |
-| TSL out (`"tsl": disabled`) | no tally out | Yes if the studio uses TSL |
+| ~~HTTPS, `/qlx-ca.crt`~~ | CLOSED Dec 15: local CA + engine cert (same `tls` folder format as Node, so a copied folder keeps the tablets' trust), rustls on 8443, `/qlx-ca.crt`, about/PATHS rows. `/qlx-src/` is not needed: the panel loads `/lib/`. | Check on a tablet [?] |
+| ~~`/sw.js`~~ | CLOSED Dec 15: served from the root with `Service-Worker-Allowed: /` | Check on a tablet [?] |
+| ~~TSL out~~ | CLOSED Dec 15: TSL 3.1 and 5.0, UDP and TCP, `spaces.<id>.tsl` checked at load, health `tsl.destinations`, `--no-tsl` | Check a multiviewer [?] |
 | `Dockerfile` ships no `qlx-profile`/`qlx-patch` | n/a (now in-process crate) | No |
 
 Present in Rust: pair/handover/failtest/simulate, peer routes, outputs (per-NIC mode), kiosks, state/log, command bar,
