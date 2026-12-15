@@ -56,6 +56,8 @@ struct Shared {
     show_pack: PathBuf,
     /// The data folder's S3 store (`QLX_STORE`), when there is one.
     store: Option<Arc<super::store::DirStore>>,
+    no_show_arg: bool,
+    library_cli: bool,
     /// HTTPS beside HTTP: the certificate, its port, or why it is off.
     https: Arc<super::tls::HttpsState>,
     /// Remote locations for show files (folders, S3), and the status of AUTOSAVE ALSO TO.
@@ -149,6 +151,10 @@ pub struct LookServerOpts {
     pub https: Option<super::tls::HttpsOpts>,
     /// `--no-tsl`: no TSL tally out.
     pub no_tsl: bool,
+    /// Started with no `--show`/`--data`: the show file was made here, and an empty first-start show offers demos.
+    pub no_show_arg: bool,
+    /// `--library=DIR`: the shows folder, fixed at start.
+    pub library: Option<PathBuf>,
 }
 
 impl LookServerOpts {
@@ -173,6 +179,8 @@ impl LookServerOpts {
             no_viewer: false,
             viewer_pack: None,
             no_tsl: true,
+            no_show_arg: false,
+            library: None,
             store: None,
             https: None,
         }
@@ -321,6 +329,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
         store: opts.store.clone(),
+        no_show_arg: opts.no_show_arg,
+        library_cli: opts.library.is_some(),
         locations: Arc::new(super::locations::Locations::new(std::env::vars().collect(), Some(show_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_path_buf()),
             { let q = opts.quiet; Box::new(move |m: &str| if !q { eprintln!("{m}") }) })),
         auto_loc: Arc::new(Mutex::new(Value::Null)),
@@ -337,6 +347,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let at = |id: &str| moved.get(id).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(|s| super::persist::resolve(&dir, s));
         if let Some(p) = at("history") { sh.files.set_hist(p); }
         if let Some(p) = at("shows") { sh.files.set_lib(p); }
+        if let Some(p) = &opts.library { sh.files.set_lib(p.clone()); }
     }
     apply_outputs(&sh);
     start_pair(&sh, false);
@@ -766,6 +777,14 @@ fn run_backup(sh: &Shared, why: &str, force: bool) -> Value {
 /// The store's state for the panel (null while the data folder is local only).
 /// JS `String(v || '')`.
 fn jss(v: &Value) -> String { if crate::util::truthy(v) { qlx_cli::util::js_str(v) } else { String::new() } }
+/// Started with no show named, on the empty show made at first start: the demos and OPEN need no Setup PIN.
+fn first_start(sh: &Shared) -> bool {
+    sh.no_show_arg && {
+        let d = sh.doc.lock().unwrap();
+        let n = |k: &str| d.get(k).and_then(|v| v.as_object()).map_or(0, |o| o.len());
+        d.get("_firstStart").map_or(false, crate::util::truthy) && n("fixtures") == 0 && n("looks") == 0
+    }
+}
 fn loc_err(e: &super::locations::LErr) -> Value {
     json!({ "ok": false, "code": e.code, "message": e.message.to_uppercase().chars().take(160).collect::<String>() })
 }
@@ -1580,7 +1599,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, r)
         }
         "POST /api/show/open/read" => {
-            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            if !first_start(sh) && !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             let (name, text, lib) = if !body["loc"].is_null() {
                 let loc = jss(&body["loc"]);
                 let file = jss(&body["file"]);
@@ -1622,7 +1641,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "warnings": loaded.warnings.iter().take(20).collect::<Vec<_>>(), "warningCount": loaded.warnings.len(), "file": show_path.display().to_string() }))
         }
         "POST /api/show/open" => {
-            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            if !first_start(sh) && !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             let id = body["id"].as_str().unwrap_or("");
             let taken = {
                 let mut o = sh.opens.lock().unwrap();
@@ -1950,12 +1969,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, Value::Array(eng.log[start..].iter().map(|e| log_entry(&view, e)).collect()))
         }
         "GET /api/demos" => {
+            let first = first_start(sh);
             let items: Vec<Value> = super::demos::list_demos(&super::demos::examples_dir()).into_iter().map(|mut d| { d.as_object_mut().unwrap().shift_remove("file"); d }).collect();
-            (200, json!({ "ok": true, "firstStart": false, "kinds": super::demos::show_kinds(), "items": items }))
+            (200, json!({ "ok": true, "firstStart": first, "kinds": super::demos::show_kinds(), "items": items }))
         }
         "POST /api/show/demo" | "POST /api/show/new" | "POST /api/show/wizard" => {
             use super::demos as d;
-            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            if !first_start(sh) && !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             let dir = d::examples_dir();
             let b = &body;
             let loc = |note: bool| -> Option<Value> {
@@ -2256,12 +2276,15 @@ fn outputs_view_json(sh: &Shared, show_kind: &str) -> Value {
 }
 
 fn api_look(sh: &Shared) -> Value {
+    let first = first_start(sh);
     let eng = sh.engine.lock().unwrap();
     let seq = *sh.show_seq.lock().unwrap();
     let d = sh.doc.lock().unwrap();
     let w = sh.warnings.lock().unwrap();
+    let mut show = super::summary::show_summary(&eng, &d, seq, &w);
+    show["firstStart"] = json!(first);
     json!({
-        "show": super::summary::show_summary(&eng, &d, seq, &w),
+        "show": show,
         "state": super::summary::runtime_state(&eng, seq, &sh.files.save_info(), &out_info(sh)),
         "version": VERSION,
     })
@@ -2897,7 +2920,7 @@ fn path_rows(sh: &Shared) -> Vec<Value> {
     let out_file = sh.outputs.lock().unwrap().file.clone();
     let mut rows = vec![
         fixed("show", "SHOW FILE \u{b7} AUTOSAVE", "SHOW", "file", sh.show_path.clone(), "SET AT START (--show, --data). OPEN AND SAVE AS CHANGE THE SHOW, NOT THIS FILE", Some("EVERY CHANGE WRITTEN HERE")),
-        row_mov("shows", "SHOWS FOLDER", "MACHINE", sh.files.lib(), "SAVE AS, OPEN", false, ""),
+        row_mov("shows", "SHOWS FOLDER", "MACHINE", sh.files.lib(), "SAVE AS, OPEN", sh.library_cli, "--library"),
         row_mov("history", "SHOW HISTORY", "SHOW", sh.files.hist(), "COPIES ALREADY MADE STAY IN THE OLD FOLDER", false, ""),
         row_mov("state", "STATE", "SHOW", p.state_file.lock().unwrap().clone(), "LIVE LEVELS, PROGRAMMER, OVERLAYS, FX. MOVED LIVE; OLD FILE KEPT", p.start_state, "--state"),
         fixed("statehist", "STATE HISTORY", "SHOW", "folder", PathBuf::from(format!("{base}.state-history")), "FOLLOWS THE SHOW FILE", Some("RESET STATE COPIES")),

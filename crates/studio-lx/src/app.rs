@@ -30,9 +30,12 @@ pub fn run(argv: Vec<String>) -> i32 {
     let mut seed: Option<std::path::PathBuf> = None;
     let mut ports: (u16, u16, u16) = (7788, 7789, 8000);
     let mut recover: Option<String> = None;
+    let mut data: Option<std::path::PathBuf> = None;
     for a in argv {
         match a.strip_prefix("--").and_then(|r| Some(r.split_once('=').unwrap_or((r, "")))) {
             Some(("show", v)) => o.show = Some(v.into()),
+            Some(("data", v)) => data = Some(v.into()),
+            Some(("library", v)) => o.library = Some(v.into()),
             Some(("port", v)) => o.port = v.parse().unwrap_or_else(|_| die("bad --port")),
             Some(("host", v)) => o.host = v.into(),
             Some(("no-sacn", _)) => no_sacn = true,
@@ -66,7 +69,18 @@ pub fn run(argv: Vec<String>) -> i32 {
             _ => usage(2),
         }
     }
-    if o.show.is_none() { usage(2) }
+    // No --show: the show lives in --data (or ./shows), made empty the first time; the panel then offers the demos.
+    if o.show.is_none() {
+        let dir = data.clone().unwrap_or_else(|| "shows".into());
+        let file = dir.join("show.qlx.json");
+        if !file.exists() {
+            let doc = crate::look::demos::empty_show(crate::look::demos::EmptyShow { show_name: "", space_name: "", first_start: true, show_kind: "", location: None, spaces: None });
+            if let Err(e) = crate::look::files::write_json_atomic(&file, &doc) { die(&format!("{}: {e}", file.display())); }
+            eprintln!("No show given: started an empty show at {}", file.display());
+        }
+        o.show = Some(file);
+        o.no_show_arg = true;
+    }
     if let Some(name) = recover {
         return match crate::look::server::recover_access(o.show.as_ref().unwrap(), &name) {
             Ok(pw) => { println!("Account {name}: Admin, authenticator off, password {pw}\nSign in, then change the password (USER > PASSWORD). Restart is not needed."); 0 }
@@ -117,6 +131,6 @@ pub fn run(argv: Vec<String>) -> i32 {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--recover-access=NAME] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--seed=FILE] [--no-https] [--https-port=8443] [--cert=FILE --key=FILE] [--tls-dir=DIR] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx [--show=FILE] [--data=DIR] [--library=DIR] [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--recover-access=NAME] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--seed=FILE] [--no-https] [--https-port=8443] [--cert=FILE --key=FILE] [--tls-dir=DIR] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }
