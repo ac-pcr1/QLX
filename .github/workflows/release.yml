@@ -3,6 +3,10 @@
 #   Windows: QLX-<ver>-windows-x64-setup.exe (desktop app installer) and studio-lx-windows-x64.zip (the engine / service binary)
 #   Linux, Mac: studio-lx-<platform>.tar.gz
 #   Mac: QLX-<ver>-mac-<arch>.dmg and .app.zip (arm64 and Intel; ad-hoc signed, not notarized)
+#   Docker: ghcr.io/<owner>/qlx:<ver> (and :latest for a final release) plus QLX-<ver>-docker-amd64.tar.gz for `docker load`
+#   SHA256SUMS.txt covers every file above.
+# Windows code signing is optional: set the secrets WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD (docs/RELEASE.md).
+# Without them the build still runs and the Setup.exe is simply unsigned.
 name: Release
 on:
   push:
@@ -13,6 +17,10 @@ on:
         description: 'Existing release tag to upload assets to (optional)'
         required: false
         default: ''
+      test_signing:
+        description: 'Sign with a throwaway self-signed certificate, to test the signing step without a real one'
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -30,6 +38,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Tag matches the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/studio-lx/Cargo.toml | head -1)
+          [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "tag $GITHUB_REF_NAME but crates/studio-lx is $ver"; exit 1; }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked
@@ -80,6 +93,30 @@ jobs:
         run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: Inno Setup
         run: choco install innosetup -y --no-progress
+      - name: Code signing certificate (optional)
+        # Skipped cleanly when the secret is not set. A manual run with test_signing makes a throwaway self-signed one.
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          TEST_SIGNING: ${{ inputs.test_signing }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          if ($env:PFX_B64) {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+            "QLX_SIGN_PFX=$pfx" | Add-Content $env:GITHUB_ENV
+            "QLX_SIGN_PASSWORD=$env:PFX_PASSWORD" | Add-Content $env:GITHUB_ENV
+            Write-Host 'Signing with the certificate from the secret.'
+          } elseif ($env:TEST_SIGNING -eq 'true') {
+            $pw = [guid]::NewGuid().ToString()
+            $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=QLX test signing' -CertStoreLocation Cert:\CurrentUser\My
+            Export-PfxCertificate -Cert $c -FilePath $pfx -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
+            "QLX_SIGN_PFX=$pfx" | Add-Content $env:GITHUB_ENV
+            "QLX_SIGN_PASSWORD=$pw" | Add-Content $env:GITHUB_ENV
+            "QLX_SIGN_TEST=1" | Add-Content $env:GITHUB_ENV
+            Write-Host 'Signing with a throwaway self-signed certificate (test only).'
+          } else {
+            Write-Host 'No WINDOWS_CERT_PFX_BASE64 secret: the Setup.exe will not be signed.'
+          }
       - name: Build Setup.exe
         run: ./tools/installer/windows/build.ps1
       - name: PATH logic and silent install smoke test
@@ -153,10 +190,68 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.app.zip
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image names
+        id: n
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/studio-lx/Cargo.toml | head -1)
+          img=ghcr.io/${GITHUB_REPOSITORY,,}
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"; echo "img=$img" >> "$GITHUB_OUTPUT"
+      - name: Build the image
+        run: docker build -t "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}" .
+      - name: Smoke test the image
+        run: |
+          docker run -d --name qlx-smoke -p 18092:8080 "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}"
+          for i in $(seq 1 40); do curl -sf http://localhost:18092/api/health > /dev/null && break; sleep 0.5; done
+          curl -sf http://localhost:18092/api/about
+          curl -sf http://localhost:18092/ > /dev/null
+          docker logs qlx-smoke; docker rm -f qlx-smoke
+      - name: Save the image as a file (for sites without a registry)
+        run: |
+          mkdir -p dist
+          docker save "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}" | gzip > "dist/QLX-${{ steps.n.outputs.ver }}-docker-amd64.tar.gz"
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: dist/*
+      - name: Push to ghcr.io (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}"
+          # :latest only for a final release (v1.2.3), never for v1.2.3-rc.1
+          if [[ "${GITHUB_REF_NAME}" != *-* ]]; then
+            docker tag "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}" "${{ steps.n.outputs.img }}:latest"
+            docker push "${{ steps.n.outputs.img }}:latest"
+          fi
+  checksums:
+    needs: [engine, windows-app, mac-app, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS.txt
+        run: |
+          cd dist
+          rm -f SHA256SUMS.txt
+          sha256sum * | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: dist/SHA256SUMS.txt
   release:
     # Tag pushes, or a manual run with attach_tag.
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.attach_tag != '')
-    needs: [engine, windows-app, mac-app]
+    needs: [checksums]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -168,7 +263,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.attach_tag != '' && inputs.attach_tag || github.ref_name }}
         run: |
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), studio-lx-* (engine / service binary)."
+          pre=""; [[ "$TAG" == *-* ]] && pre="--prerelease"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" $pre --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), QLX-*-mac-*.dmg, studio-lx-* (engine / service binary), QLX-*-docker-amd64.tar.gz (docker load). Check files against SHA256SUMS.txt. Update steps: docs/RELEASE.md."
           shopt -s nullglob
-          files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe dist/*.dmg)
+          files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe dist/*.dmg dist/SHA256SUMS.txt)
           gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
