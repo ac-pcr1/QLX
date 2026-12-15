@@ -988,10 +988,11 @@ table.t tr.refused td{color:#ff8a80}
 .utab{background:hsl(var(--sh) 16% 15%);border-left:3px solid hsl(var(--sh) 22% 38%);color:hsl(var(--sh) 16% 74%)}
 .tabs button.utab.sel{background:hsl(var(--sh) 24% 22%);border-color:var(--sel);color:#fff}
 #page:has(.patchpage){overflow:hidden}
-.pad.patchpage{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+.patchwork>.patchscroll,.patchwork>#pform{max-height:100%}
+.pad.patchpage{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px}
 .patchhead{flex:none;display:flex;flex-direction:column;gap:8px;min-width:0}
 .patchhead .catchbar{margin-top:0}
-.patchwork{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:12px;align-items:stretch}
+.patchwork{flex:1 0 clamp(200px,34vh,420px);min-height:200px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:12px;align-items:stretch}
 .patchscroll,#pform{min-height:0;overflow:auto}
 .pmap{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:6px;align-items:stretch}
 .prows{display:grid;grid-template-rows:repeat(16,1fr);font:600 9px var(--mono);color:var(--dim)}
@@ -1044,7 +1045,7 @@ table.t tr.refused td{color:#ff8a80}
 #patchtab th:nth-child(4),#patchtab td:nth-child(4){width:4.5ch}
 
 /* Native Patch review (Design Book impact table + address excerpt). Reserved heights keep neighbouring controls steady. */
-.patch-native{margin-top:12px;min-height:280px}
+.patch-native{flex:none;margin-top:4px;min-height:280px}
 .patch-native-form{align-items:start}
 .patch-native-status{min-height:1.4em;margin:0}
 .patch-native-status.bad{color:var(--program)}

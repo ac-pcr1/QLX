@@ -340,6 +340,44 @@
         h('button', { onclick: () => { eosT = null; redraw(true); } }, 'CLOSE')));
   }
 
+  // CAPTURES (LABS): what the sACN page's REC saved. Recording happens on the sACN page; docs/design/capture.md.
+  const caps = { list: null, at: 0 };
+  const play = { st: null, msg: '', fade: '1' };
+  async function playPost(body) {
+    const r = await fetch('/api/player', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => ({ ok: false, message: 'NO ANSWER' }));
+    play.st = r; play.msg = r.message || ''; redraw(true);
+  }
+  function capsLoad() {
+    if (Date.now() - caps.at < 1500) return;
+    caps.at = Date.now();
+    fetch('/api/player').then(r => r.json()).then(r => { const k = JSON.stringify([r.loaded?.id, r.loaded?.at, r.loaded?.out]); if (k !== play.k) { play.k = k; play.st = r; redraw(true); } }).catch(() => {});
+    fetch('/api/capture').then(r => r.json()).then(r => { const k = JSON.stringify(r.captures); if (k !== caps.k) { caps.k = k; caps.list = r; redraw(true); } }).catch(() => {});
+  }
+  async function capsDel(id) {
+    await fetch('/api/capture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'delete', id }) });
+    caps.at = 0; caps.k = null; capsLoad();
+  }
+  function playerPanel() {
+    const L = play.st?.loaded;
+    const pos = !L ? 'NOTHING LOADED' : L.mode === 'timeline' ? (L.out ? `TIMELINE ${((L.timeline?.ms || 0) / 1000).toFixed(1)} / ${((L.timeline?.durationMs || 0) / 1000).toFixed(1)} S` : 'TIMELINE READY') : `CUE ${L.at || '-'} / ${L.cues}`;
+    return h('div', { class: 'panel setpanel' },
+      h('div', { class: 'hd' }, 'PLAYER', h('span', { class: 'r dim m' }, L?.out ? 'OUTPUT LIVE' : 'SILENT')),
+      setrow(L ? L.name : 'LOAD A CAPTURE', pos, h('span', {}, h('button', { onclick: () => playPost({ op: 'back' }), disabled: !L }, 'BACK'), ' ',
+        h('button', { onclick: () => playPost({ op: 'go', fade: Number(play.fade) }), disabled: !L }, 'GO'), ' ', h('button', { onclick: () => playPost({ op: 'release' }), disabled: !L }, 'RELEASE')), h('span', { class: 'tag dim' }, 'LAB')),
+      setrow('FADE S', 'GO fade. BACK is 1 S.', h('input', { value: play.fade, size: 4, inputmode: 'decimal', oninput: e => { play.fade = e.target.value; } })),
+      play.msg ? h('div', { class: 'dim m' }, play.msg) : null,
+      h('div', { class: 'dim m' }, 'While live, it replaces the look engine on the universes it holds. Only universes in the show are sent. This machine only: the peer does not follow.'));
+  }
+  function capsPanel() {
+    capsLoad();
+    const l = caps.list?.captures || [];
+    return h('div', { class: 'panel setpanel' },
+      h('div', { class: 'hd' }, 'CAPTURES', h('span', { class: 'r dim m' }, `${l.length}`)),
+      setrow('RECORD', 'sACN stream to cues: SNAPSHOT, STEP, TIMELINE.', h('a', { class: 'btn', href: '/sacn/' }, 'OPEN SACN'), h('span', { class: 'tag dim' }, 'LAB')),
+      ...l.map(c => setrow(c.name, `${c.mode.toUpperCase()} U${(c.universes || []).join(',')} ${c.mode === 'timeline' ? c.events + ' EV' : c.cues + ' CUE'}`,
+        h('span', {}, h('button', { onclick: () => playPost({ op: 'load', id: c.id }) }, 'LOAD'), ' ', h('a', { class: 'btn', href: `/api/capture?id=${c.id}`, download: `${c.name}.json` }, 'JSON'), ' ', h('button', { onclick: () => capsDel(c.id) }, 'DEL')))));
+  }
+
   // ---- TOOLS > LABS ----
   function labsPanels() {
     return [
@@ -349,6 +387,8 @@
         ...userRows(LAB_ROWS)),
       defaultsPanel(LAB_ROWS, 'LABS DEFAULTS'),
       eosTalentPanel(),
+      playerPanel(),
+      capsPanel(),
       h('div', { class: 'panel setpanel' },
         h('div', { class: 'hd' }, 'SIMULATORS'),
         setrow('REDUNDANCY', 'A/B handover drill. Simulation only: no peer, no DMX. Real failover: SYSTEM > FAILOVER.',

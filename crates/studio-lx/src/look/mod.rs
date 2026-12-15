@@ -39,6 +39,8 @@ pub mod rdm_usb;
 #[cfg(test)]
 mod output_usb_tests;
 pub mod sacn_monitor;
+pub mod capture;
+pub mod player;
 pub mod viewer;
 pub mod failsim;
 pub mod native;

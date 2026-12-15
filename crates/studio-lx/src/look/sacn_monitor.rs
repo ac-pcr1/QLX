@@ -245,8 +245,24 @@ impl SacnMonitor {
         v.iter().map(|t| (t.cid.clone(), t.priority, g.sources.get(&t.cid).map(|s| s.name.clone()).unwrap_or_default())).collect()
     }
 
-    fn merge(g: &Inner, u: u16, now: f64) -> (Vec<String>, [u8; 512], [u8; 512], [u8; 512]) {
-        let mut live: Vec<&Stream> = g.streams.values().filter(|t| t.universe == u && Self::is_live(t, now)).collect();
+    /// Merged levels of one universe from other sources only (this box's own output is left out), when one is live.
+    pub fn merged(&self, u: u16) -> Option<[u8; 512]> {
+        let g = self.inner.lock().unwrap();
+        let now = now_ms();
+        let (cids, levels, _, _) = Self::merge_ex(&g, u, now, true);
+        if cids.is_empty() { None } else { Some(levels) }
+    }
+    /// Universes with a live source now, ascending.
+    pub fn live_universes(&self) -> Vec<u16> {
+        let g = self.inner.lock().unwrap();
+        let now = now_ms();
+        let mut v: Vec<u16> = g.streams.values().filter(|t| Self::is_live(t, now) && t.universe != DISCOVERY_UNIVERSE && g.own_cid.as_deref() != Some(t.cid.as_str())).map(|t| t.universe).collect();
+        v.sort(); v.dedup(); v
+    }
+
+    fn merge(g: &Inner, u: u16, now: f64) -> (Vec<String>, [u8; 512], [u8; 512], [u8; 512]) { Self::merge_ex(g, u, now, false) }
+    fn merge_ex(g: &Inner, u: u16, now: f64, foreign_only: bool) -> (Vec<String>, [u8; 512], [u8; 512], [u8; 512]) {
+        let mut live: Vec<&Stream> = g.streams.values().filter(|t| t.universe == u && Self::is_live(t, now) && !(foreign_only && g.own_cid.as_deref() == Some(t.cid.as_str()))).collect();
         live.sort_by(|a, b| a.first_key().cmp(&b.first_key()));
         let (mut levels, mut prio, mut winner) = ([0u8; 512], [0u8; 512], [255u8; 512]);
         for (i, t) in live.iter().enumerate() {
