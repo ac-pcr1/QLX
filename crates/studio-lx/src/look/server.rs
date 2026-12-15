@@ -61,6 +61,10 @@ struct Shared {
     outputs: Arc<Mutex<super::outputs::OutputsHost>>,
     pair_cfg: Arc<Mutex<Value>>,
     pair_file: PathBuf,
+    backup_cfg: Arc<Mutex<Value>>,
+    backup_file: PathBuf,
+    /// Last backup attempt: `{ at, ok, file, message }`.
+    backup_last: Arc<Mutex<Value>>,
     pair_from_cli: bool,
     instance: String,
     pair: Arc<Mutex<Option<Arc<super::peer::PairRun>>>>,
@@ -282,6 +286,9 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             super::pair::config(&raw)
         })),
         pair_file: sibling(&show_path, "pair.json"),
+        backup_cfg: Arc::new(Mutex::new(super::backup::config(&std::fs::read_to_string(sibling(&show_path, "backup.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(json!({}))))),
+        backup_file: sibling(&show_path, "backup.json"),
+        backup_last: Arc::new(Mutex::new(Value::Null)),
         pair: Arc::new(Mutex::new(None)),
         pair_ignored: Arc::new(Mutex::new(None)),
         doc_tag: Arc::new(Mutex::new((0, String::new()))),
@@ -387,6 +394,11 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
         thread::spawn(move || pair_alert_loop(&sh, &stop));
+    }
+    {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || backup_loop(&sh, &stop));
     }
 
     if !opts.quiet {
@@ -697,6 +709,51 @@ fn pair_alert_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
             if let Err(e) = super::pair_health::send_line(&sock, &host, port, if al.on { &on } else { &off }) { eprintln!("Pair alert: {e}"); }
             sent_state = Some(al.on);
             last_send = now;
+        }
+    }
+}
+
+fn backup_dir(sh: &Shared) -> PathBuf {
+    let d = sh.backup_cfg.lock().unwrap()["dir"].as_str().unwrap_or("").to_string();
+    if d.is_empty() { super::backup::default_dir(&base_of(&sh.show_path)) } else { PathBuf::from(d) }
+}
+
+fn backup_view(sh: &Shared) -> Value {
+    let cfg = sh.backup_cfg.lock().unwrap().clone();
+    json!({ "ok": true, "config": cfg, "defaults": super::backup::defaults(), "limits": super::backup::limits(), "dir": abs(&backup_dir(sh)),
+        "defaultDir": abs(&super::backup::default_dir(&base_of(&sh.show_path))), "items": super::backup::list(&backup_dir(sh)), "last": sh.backup_last.lock().unwrap().clone() })
+}
+
+/// One backup of the live show now. `force` = write even when unchanged (BACK UP NOW).
+fn run_backup(sh: &Shared, why: &str, force: bool) -> Value {
+    let cfg = sh.backup_cfg.lock().unwrap().clone();
+    let doc = sh.doc.lock().unwrap().clone();
+    let copy = cfg["copyTo"].as_str().filter(|s| !s.is_empty()).map(PathBuf::from);
+    let now = now_ms();
+    let r = super::backup::write(&doc, &backup_dir(sh), copy.as_deref(), why, force, cfg["keep"].as_u64().unwrap_or(48) as usize, cfg["keepDays"].as_i64().unwrap_or(14), now);
+    let out = match r {
+        Ok(Some(f)) => json!({ "ok": true, "at": now, "file": f, "message": format!("BACKED UP \u{b7} {}", f.to_uppercase()) }),
+        Ok(None) => json!({ "ok": true, "at": now, "file": null, "message": "UNCHANGED SINCE THE LAST BACKUP" }),
+        Err(e) => { eprintln!("Backup: {e}"); json!({ "ok": false, "at": now, "file": null, "message": format!("BACKUP FAILED: {}", e.to_uppercase()) }) }
+    };
+    *sh.backup_last.lock().unwrap() = out.clone();
+    out
+}
+
+/// Scheduled backups: the first one a minute after start, then every `intervalMin` (a change of interval applies at the next one).
+fn backup_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let mut next = now_ms() + 60_000.0;
+    let mut last_err_log = 0.0f64;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_secs(5));
+        let cfg = sh.backup_cfg.lock().unwrap().clone();
+        let now = now_ms();
+        if cfg["enabled"] != true || now < next { continue; }
+        next = now + cfg["intervalMin"].as_f64().unwrap_or(60.0) * 60_000.0;
+        let r = run_backup(sh, "scheduled", false);
+        if r["ok"] != true && now - last_err_log > 600_000.0 {
+            last_err_log = now;
+            sh.engine.lock().unwrap().log_fail("BACKUP", "backup", r["message"].as_str().unwrap_or("BACKUP FAILED"));
         }
     }
 }
@@ -1195,6 +1252,38 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             Some(f) => (200, json!({ "download": { "name": f, "body": std::fs::read_to_string(sh.files.hist().join(&f)).unwrap_or_default() } })),
             None => (200, json!({ "ok": false, "message": "NO SUCH COPY" })),
         },
+        "GET /api/backup" => (200, backup_view(sh)),
+        "POST /api/backup" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let cur = sh.backup_cfg.lock().unwrap().clone();
+            let cfg = match super::backup::edit(&cur, body.get("set").unwrap_or(&Value::Null)) { Err(p) => return (200, json!({ "ok": false, "message": p[0], "problems": p })), Ok(c) => c };
+            if let Err(e) = write_json_atomic(&sh.backup_file, &cfg) { return (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })); }
+            *sh.backup_cfg.lock().unwrap() = cfg;
+            let mut v = backup_view(sh);
+            v["message"] = json!("BACKUP SETTINGS SAVED");
+            (200, v)
+        }
+        "POST /api/backup/now" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
+            let r = run_backup(sh, "manual", true);
+            let mut v = backup_view(sh);
+            v["ok"] = r["ok"].clone();
+            v["message"] = r["message"].clone();
+            (200, v)
+        }
+        "GET /api/backup/file" => match q.get("file").and_then(|f| super::backup::read(&backup_dir(sh), f).map(|_| f.clone())) {
+            Some(f) => (200, json!({ "download": { "name": f, "body": std::fs::read_to_string(backup_dir(sh).join(&f)).unwrap_or_default() } })),
+            None => (200, json!({ "ok": false, "message": "NO SUCH BACKUP" })),
+        },
+        "POST /api/backup/restore" => {
+            if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
+            let f = body["file"].as_str().unwrap_or("");
+            let Some(copy) = super::backup::read(&backup_dir(sh), f) else { return (200, json!({ "ok": false, "message": "NO SUCH BACKUP, OR IT CAN'T BE READ" })) };
+            let kept = sh.files.snapshot(&doc.lock().unwrap().clone(), "before backup restore", false, None);
+            let mut r = replace_doc(sh, copy, "RESTORED FROM BACKUP");
+            if r["ok"] == true { sh.files.forget_saved_as(); r["kept"] = json!(kept); }
+            (200, r)
+        }
         "POST /api/show/restore" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP LOCKED" })); }
             let Some(f) = sh.files.hist_file(body["file"].as_str().unwrap_or("")) else { return (200, json!({ "ok": false, "message": "NO SUCH COPY" })) };

@@ -50,6 +50,7 @@ pub mod outputs;
 pub mod pair;
 pub mod peer;
 pub mod pair_health;
+pub mod backup;
 pub mod runtime_json;
 pub mod httpc;
 pub mod persist;

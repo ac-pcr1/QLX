@@ -853,4 +853,39 @@ fn kiosk_keys_state_fire_and_lockouts() {
     // a name that starts with an underscore is never a kiosk
     assert_eq!(s.request("GET", "/api/k/_hidden", None).0, 403);
     s.close();
+
+#[test]
+fn scheduled_backup_settings_now_list_and_restore() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("2468".into());
+    let s = start_look_server(o).expect("start");
+    let key = s.unlock_setup("2468").unwrap();
+    let ctx = super::server::ReqCtx { setup: Some(key), pair_key: None, host: None, proto: None, addr: String::new(), local: true, ..Default::default() };
+    let v = s.request("GET", "/api/backup", None).1;
+    assert_eq!((v["config"]["keep"].clone(), v["config"]["enabled"].clone()), (json!(48), json!(true)));
+    assert_eq!(v["items"].as_array().unwrap().len(), 0);
+    // setup is needed to change or run anything
+    assert_eq!(s.request("POST", "/api/backup/now", None).1["ok"], false);
+    let (_, r) = s.request_as("POST", "/api/backup", Some(json!({ "set": { "keep": 0 } })), ctx.clone());
+    assert_eq!(r["ok"], false);
+    let (_, r) = s.request_as("POST", "/api/backup", Some(json!({ "set": { "keep": 5, "keepDays": 30 } })), ctx.clone());
+    assert_eq!((r["ok"].clone(), r["config"]["keep"].clone()), (json!(true), json!(5)));
+    assert!(show.with_file_name("show.backup.json").exists() || fs::read_dir(show.parent().unwrap()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with("backup.json")));
+    let (_, r) = s.request_as("POST", "/api/backup/now", None, ctx.clone());
+    assert_eq!(r["ok"], true, "{r}");
+    let items = r["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["why"], "manual");
+    let file = items[0]["file"].clone();
+    // change the show, then restore the backup
+    let (_, c) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "place", "positions": { "key-l": { "x": 10, "y": 20 } } } })));
+    assert_eq!(c["ok"], true, "{c}");
+    assert!(s.request("GET", "/api/look", None).1["show"]["fixtures"]["key-l"].get("map").is_some());
+    let (_, r) = s.request_as("POST", "/api/backup/restore", Some(json!({ "file": file })), ctx.clone());
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(s.request("GET", "/api/look", None).1["show"]["fixtures"]["key-l"].get("map").is_none());
+    assert_eq!(s.request_as("POST", "/api/backup/restore", Some(json!({ "file": "../show.qlx.json" })), ctx.clone()).1["ok"], false);
+    // restoring left a copy of what was live in the show history
+    assert!(s.request("GET", "/api/show/history", None).1["items"].as_array().unwrap().iter().any(|i| i["why"] == "before backup restore"));
 }

@@ -47,7 +47,7 @@ pub fn lib_slug(n: &str) -> String {
 }
 
 /// `2026-12-15T09-29-47-081Z` → epoch ms.
-fn stamp_ms(f: &str) -> f64 {
+pub(super) fn stamp_ms(f: &str) -> f64 {
     let s = f.split("__").next().unwrap_or("");
     let p: Vec<&str> = s.split(|c| c == 'T' || c == '-' || c == 'Z').filter(|x| !x.is_empty()).collect();
     if p.len() < 7 {
@@ -69,7 +69,7 @@ fn why_of(f: &str) -> String {
     b.split("__").nth(1).unwrap_or("").to_string()
 }
 
-fn doc_hash(doc: &Value) -> String {
+pub(super) fn doc_hash(doc: &Value) -> String {
     Sha1::from(doc.to_string().as_bytes()).digest().to_string()
 }
 

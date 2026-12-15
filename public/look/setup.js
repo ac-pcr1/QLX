@@ -1858,7 +1858,7 @@
       }), panel, chooser, openChooser));
       return savedLine(true);
     }
-    root.replaceChildren(h('div', { class: 'pad showpage' }, showFile, firstRun, history));
+    root.replaceChildren(h('div', { class: 'pad showpage' }, showFile, firstRun, history, Q.backupsPanel?.()));
     savedLine(true);
   });
   // Show bar state, from the live state. AUTOSAVE: every change is in the show file (and the network store) as made.
