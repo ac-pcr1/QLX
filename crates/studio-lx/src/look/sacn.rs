@@ -233,6 +233,8 @@ pub struct SacnOut {
     pub tap: Option<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>>,
     /// How serial ports are opened (the real one, or a fake in tests).
     pub usb_opener: usbdmx::Opener,
+    /// USB targets lent to an RDM session: they stay silent (and are not reopened) until given back.
+    rdm_hold: HashSet<String>,
 }
 
 fn random_cid() -> [u8; 16] {
@@ -246,7 +248,7 @@ impl SacnOut {
     pub fn new(cfg: SacnConfig) -> std::io::Result<SacnOut> {
         let mut o = SacnOut {
             cid: random_cid(), seq: HashMap::new(), sync_seq: HashMap::new(), art_seq: HashMap::new(), outs: vec![], stats: Stats::default(),
-            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, tap: None, usb_opener: usbdmx::real_opener(), cfg,
+            last_send: None, last: HashMap::new(), hold: false, killed: false, backup: false, backup_offset: 10, priority_offset: 0, source_suffix: None, tap: None, usb_opener: usbdmx::real_opener(), rdm_hold: HashSet::new(), cfg,
         };
         let t = SendTarget { id: String::new(), ip: None, protocol: "sacn".into(), universes: None, priority: None, dest: None, serial: None };
         let out = o.open(t);
@@ -262,6 +264,7 @@ impl SacnOut {
     fn open(&self, t: SendTarget) -> Out {
         let mut st = TargetStats::default();
         if let Some(kind) = usbdmx::Kind::from_protocol(&t.protocol) {
+            if self.rdm_hold.contains(&t.id) { st.last_error = Some("RDM SESSION".into()); return Out { t, sock: None, st, usb: None }; }
             let usb = match t.serial.as_deref() {
                 None => { st.last_error = Some("NO PORT".into()); None }
                 Some(p) => match UsbOut::start(p, kind, &self.usb_opener) {
@@ -319,6 +322,33 @@ impl SacnOut {
             (o.t.id.clone(), st)
         }).collect()
     }
+    /// Lend a USB PRO target's port to an RDM session: the line is blanked, the worker stops and the open port is returned.
+    pub fn rdm_take(&mut self, id: &str) -> Result<(usbdmx::Kind, String, Box<dyn usbdmx::SerialLink>), String> {
+        let o = self.outs.iter_mut().find(|o| o.t.id == id).ok_or_else(|| "NO SUCH TARGET".to_string())?;
+        let Some(kind) = usbdmx::Kind::from_protocol(&o.t.protocol) else { return Err("NOT A USB TARGET".into()) };
+        if kind != usbdmx::Kind::Pro { return Err("RDM NEEDS USB PRO".into()); }
+        let port = o.t.serial.clone().unwrap_or_default();
+        let Some(usb) = o.usb.take() else { return Err(o.st.last_error.clone().unwrap_or_else(|| "PORT NOT OPEN".into())) };
+        let link = usb.take().ok_or_else(|| "PORT LOST".to_string())?;
+        o.st.ready = false;
+        o.st.last_error = Some("RDM SESSION".into());
+        self.rdm_hold.insert(id.to_string());
+        Ok((kind, port, link))
+    }
+
+    /// The session is over: the output worker takes the port back and sends the current frame at once.
+    pub fn rdm_give(&mut self, id: &str, kind: usbdmx::Kind, port: &str, link: Box<dyn usbdmx::SerialLink>) {
+        self.rdm_hold.remove(id);
+        let Some(o) = self.outs.iter_mut().find(|o| o.t.id == id && o.t.serial.as_deref() == Some(port)) else { return };
+        match UsbOut::from_link(port, kind, link) {
+            Ok(u) => {
+                if let Some(f) = self.last.values().find_map(|fr| o.t.universes.as_ref().and_then(|s| s.iter().find_map(|u| fr.get(u)))) { u.push(f); }
+                o.usb = Some(u); o.st.ready = true; o.st.last_error = None;
+            }
+            Err(e) => { o.st.last_error = Some(e); }
+        }
+    }
+    pub fn rdm_held(&self, id: &str) -> bool { self.rdm_hold.contains(id) }
     pub fn target_ids(&self) -> Vec<String> { self.outs.iter().map(|o| o.t.id.clone()).collect() }
 
     fn port(&self) -> u16 {

@@ -47,6 +47,8 @@ pub trait SerialLink: Send {
     fn write_all(&mut self, buf: &[u8]) -> io::Result<()>;
     /// Hold the TX line low (`true`) or release it (`false`). OPEN only.
     fn set_break(&mut self, on: bool) -> io::Result<()>;
+    /// Bytes waiting from the device, `Ok(0)` when the read timed out (RDM replies). Output-only links answer 0.
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> { Ok(0) }
 }
 
 /// Opens a port by name for a kind of adapter. Swapped for a fake in tests.
@@ -104,7 +106,7 @@ pub struct UsbOut {
     pub port: String,
     pub kind: Kind,
     shared: Arc<Shared>,
-    handle: Option<JoinHandle<()>>,
+    handle: Option<JoinHandle<Box<dyn SerialLink>>>,
 }
 
 fn note(shared: &Shared, r: io::Result<()>) -> bool {
@@ -115,13 +117,13 @@ fn note(shared: &Shared, r: io::Result<()>) -> bool {
     }
 }
 
-fn pro_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) {
+fn pro_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) -> Box<dyn SerialLink> {
     let mut last_sent = Instant::now() - KEEPALIVE;
     loop {
         let frame = {
             let mut m = shared.mail.lock().unwrap();
             loop {
-                if m.stop { return; }
+                if m.stop { return link; }
                 if m.blackout { m.blackout = false; m.frame = Some([0; 512]); m.dirty = false; break; }
                 if m.dirty && m.frame.is_some() { m.dirty = false; break; }
                 let due = KEEPALIVE.saturating_sub(last_sent.elapsed());
@@ -136,11 +138,11 @@ fn pro_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) {
     }
 }
 
-fn open_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) {
+fn open_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) -> Box<dyn SerialLink> {
     loop {
         let frame = {
             let mut m = shared.mail.lock().unwrap();
-            if m.stop { return; }
+            if m.stop { return link; }
             if m.blackout { m.blackout = false; m.frame = Some([0; 512]); }
             m.dirty = false;
             m.frame
@@ -156,7 +158,7 @@ fn open_worker(mut link: Box<dyn SerialLink>, shared: Arc<Shared>) {
             if note(&shared, r) { shared.stats.lock().unwrap().frames += 1; }
         }
         let m = shared.mail.lock().unwrap();
-        if m.stop { return; }
+        if m.stop { return link; }
         let _ = shared.cv.wait_timeout(m, OPEN_PERIOD).unwrap();
     }
 }
@@ -165,6 +167,11 @@ impl UsbOut {
     /// Open the port and start the worker. The error is the port's own, for the OUTPUTS row.
     pub fn start(port: &str, kind: Kind, opener: &Opener) -> Result<UsbOut, String> {
         let link = opener(port, kind)?;
+        UsbOut::from_link(port, kind, link)
+    }
+
+    /// Start the worker on a port that is already open (also how a port comes back from an RDM session).
+    pub fn from_link(port: &str, kind: Kind, link: Box<dyn SerialLink>) -> Result<UsbOut, String> {
         let shared = Arc::new(Shared { mail: Mutex::new(Mail { frame: None, dirty: false, blackout: false, stop: false }), cv: Condvar::new(), stats: Mutex::new(UsbStats::default()) });
         let s2 = shared.clone();
         let handle = std::thread::Builder::new().name(format!("usbdmx {port}")).spawn(move || match kind { Kind::Pro => pro_worker(link, s2), Kind::Open => open_worker(link, s2) })
@@ -198,7 +205,12 @@ impl UsbOut {
         self.shutdown(blank);
     }
 
-    fn shutdown(&mut self, blank: bool) {
+    /// Blank the line, stop the worker and hand the open port to the caller (an RDM session).
+    pub fn take(mut self) -> Option<Box<dyn SerialLink>> {
+        self.shutdown(true)
+    }
+
+    fn shutdown(&mut self, blank: bool) -> Option<Box<dyn SerialLink>> {
         if blank {
             // Let the worker write the zeros, then stop. Bounded: a PRO frame is about 90 ms on the wire.
             self.blackout();
@@ -210,12 +222,12 @@ impl UsbOut {
         }
         self.shared.mail.lock().unwrap().stop = true;
         self.shared.cv.notify_all();
-        if let Some(h) = self.handle.take() { let _ = h.join(); }
+        self.handle.take().and_then(|h| h.join().ok())
     }
 }
 
 impl Drop for UsbOut {
-    fn drop(&mut self) { if self.handle.is_some() { self.shutdown(true); } }
+    fn drop(&mut self) { if self.handle.is_some() { let _ = self.shutdown(true); } }
 }
 
 // ---------------------------------------------------------------- the real port
@@ -231,6 +243,10 @@ impl SerialLink for RealLink {
     fn set_break(&mut self, on: bool) -> io::Result<()> {
         let r = if on { self.0.set_break() } else { self.0.clear_break() };
         r.map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))
+    }
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use std::io::Read;
+        match self.0.read(buf) { Ok(n) => Ok(n), Err(e) if e.kind() == io::ErrorKind::TimedOut => Ok(0), Err(e) => Err(e) }
     }
 }
 
