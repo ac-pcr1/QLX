@@ -1,42 +1,115 @@
 # Q-LX
 
-Lighting control for broadcast studios (KGO-TV and other facilities): look engine, HTTP API and operator panel, in Rust, shipped as one binary.
+Lighting controller for broadcast studios (KGO-TV and other facilities). One Rust binary (`studio-lx`) runs the look engine, the HTTP API and the operator panel, and sends DMX over the network. Built for automation playback: the board is driven by triggers, not by an operator at a desk. Editing is rare.
 
-This is the Rust-only successor to [`ac-pcr1/qlx-dev`](https://github.com/ac-pcr1/qlx-dev) (Node plus a Rust parity copy). History stays there; this repo starts fresh. **Until cutover, the deploy and anything on air runs from `qlx-dev` main.** Nothing here is live yet.
+Rust-only successor to [`ac-pcr1/qlx-dev`](https://github.com/ac-pcr1/qlx-dev) (Node plus a Rust parity copy). History stays there; this repo starts fresh. **Until cutover, the deploy and anything on air runs from `qlx-dev` main.** See [Status](#status).
 
-## Status
+## What it does
 
-Step 1 of [the split plan](https://github.com/ac-pcr1/qlx-dev/blob/main/docs/design/2026-12-15-rust-only-split.md): skeleton only.
+- **Triggers in:** RossTalk (UDP 7788), contact closures / GPIO (UDP 7789), OSC (UDP 8000), HTTP. Stream Deck through Bitfocus Companion ([docs/STREAM-DECK.md](docs/STREAM-DECK.md)). Kiosk pages for fixed touch screens.
+- **Output:** sACN (E1.31) and Art-Net, one sender per network card, each ON / BACKUP / OFF (SETTINGS > SYSTEM > OUTPUTS). Unicast targets with `--unicast`.
+- **Looks:** layers (looks, overlays and hits, FX, programmer, manual, SAFE, grand master, blackout), timed takes, palettes, groups, talent positions, a small FX engine (wave, chase, random).
+- **Command line:** Eos-style, on every page. `TAB 43` jumps to a page, autocomplete on Tab and arrows. See [docs/CLI.md](docs/CLI.md).
+- **A/B pair:** two copies run the same show; the follower mirrors the leader and takes over 1.5 s after it stops answering. See [docs/FAILOVER.md](docs/FAILOVER.md).
+- **Panel:** RUN (playback, stage), EDIT, SETTINGS. Served by the binary, works in any browser, over a KVM, and in the desktop app.
+- **Desktop app:** Tauri shell (WebView2 on Windows, WKWebView on Mac) around the engine, or around a network server ([desktop/README.md](desktop/README.md)).
+- **Service:** Windows service and systemd unit for the A/B pair ([deploy/RUNBOOK.md](deploy/RUNBOOK.md)).
+- **Docker:** one 18 MB image.
 
-- The look HTTP server has about 10 of the ~97 routes of the Node server and no WebSocket yet, so the panel loads but is mostly inert.
-- The old Director (`src/server.js`, `public/index.html`, `public/v2`) is not carried over.
+## Build, run, test
+
+Rust 1.75 or later.
+
+```
+cargo build --release -p studio-lx
+cargo test --workspace
+```
+
+Run with a show file (required; the sample is `test/fixtures/sample-show.qlx.json`):
+
+```
+cargo run -p studio-lx -- --show=test/fixtures/sample-show.qlx.json
+# panel: http://localhost:8080/
+```
+
+`public/` is embedded in the binary at build time (`crates/studio-lx/build.rs`). To edit the panel without rebuilding, add `--public=public`.
+
+### Flags
+
+| Flag | Meaning |
+|---|---|
+| `--show=FILE` | Show file. Required. State and log are written beside it |
+| `--port=8080`, `--host=0.0.0.0` | HTTP listener |
+| `--public=DIR` | Serve the panel from a folder instead of the embedded copy |
+| `--setup-pin=PIN`, `--setup-timeout=MIN` | PIN for SETTINGS changes, and how long an unlock lasts |
+| `--rosstalk=7788`, `--closures=7789`, `--osc=8000` | Input UDP ports. `0` turns one off |
+| `--node=A\|B`, `--peer=HOST[:PORT]`, `--pair-key=KEY` | Failover pair. Key can also come from `QLX_PAIR_KEY` |
+| `--state=FILE`, `--log=FILE`, `--no-log` | Where live state and the trigger log go |
+| `--no-sacn` | Don't send DMX (bench and tests) |
+| `--unicast=IP[@universes],...`, `--iface=IP` | sACN unicast targets; bind multicast to one NIC |
+
+A stop (SIGTERM, Ctrl+C, Windows service Stop) sends sACN stream-terminated so the other copy takes over at once. If sACN can't open, the process exits 1.
+
+Docker:
+
+```
+docker build -t qlx .
+docker run --rm -p 8080:8080 -v qlx-data:/data qlx
+```
+
+Only HTTP is published. RossTalk, closures, OSC and sACN need `--network host`. Extra flags go in `LX_ARGS`.
+
+## Install
+
+| What | How |
+|---|---|
+| Windows app | Inno Setup installer, built by CI (`tools/installer/windows/`). Per-user, PATH option, upgrades in place |
+| Mac app | `tools/installer/mac/build.sh` makes `QLX.app` and a .dmg. Not notarized |
+| A/B service | `deploy/` (Linux systemd, Windows service). Runbook: [deploy/RUNBOOK.md](deploy/RUNBOOK.md) |
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `crates/studio-lx` | Look engine (params, colour, profile, show compile, FX, bus, resolve) and the HTTP server. Binary `studio-lx` |
-| `crates/qlx-native` | Fixture profile inspection and Patch review/apply (`qlx-profile`, `qlx-patch`, C ABI) |
-| `public/` | The browser panel, static. `look/`, `sacn/`, `viewer/`, `v2/core.css` |
-| `public/lib/` | Pure JS modules the panel shares with the engine (parser, show compiler, colour, gels). Served at `/lib/` (was `/qlx-src/` in qlx-dev) |
-| `test/fixtures/` | Fictional show used by tests |
+| `crates/studio-lx` | Look engine, HTTP and WebSocket server, inputs, outputs, pair. Binary `studio-lx` |
+| `crates/qlx-cli` | Command-line parser, printer and help. Also built to WASM (`tools/build-wasm.sh`) |
+| `crates/qlx-native` | Fixture profile inspection and patch review/apply ([README](crates/qlx-native/README.md)) |
+| `public/` | The browser panel: `look/` (panel), `lib/` (shared JS and the WASM parser), `sacn/` (monitor), `viewer/` (3D viewer) |
+| `desktop/` | Tauri app, own cargo workspace |
+| `deploy/` | A/B service files and runbook |
+| `tools/` | Installers, WASM build, parser data generator, parity helpers |
+| `examples/`, `test/fixtures/` | Demo data, fictional test show |
+| `docs/` | This documentation |
 
-`public/` is embedded in the binary at build time (`crates/studio-lx/build.rs`), so the binary is the one file to ship.
+Show data, station configs, PINs, tokens and installer binaries are not in the repo (`.gitignore`).
 
-## Run
+## Docs
 
-```
-cargo run -p studio-lx -- --show=test/fixtures/sample-show.qlx.json --port=8080
-# panel on http://localhost:8080/
-# edit the panel without rebuilding:  --public=public
-```
+- [docs/CLI.md](docs/CLI.md): command line, short forms, keys, page numbers
+- [docs/STREAM-DECK.md](docs/STREAM-DECK.md): Stream Deck through Companion
+- [docs/FAILOVER.md](docs/FAILOVER.md): A/B pair, sACN priorities, Eos as backup, test procedure
+- [docs/DESIGN.md](docs/DESIGN.md): design notes that still live in `qlx-dev`
+- [deploy/RUNBOOK.md](deploy/RUNBOOK.md), [desktop/README.md](desktop/README.md), [tools/installer/windows/README.md](tools/installer/windows/README.md), [tools/installer/mac/README.md](tools/installer/mac/README.md)
 
-## Test
+## Status
 
-```
-cargo test --workspace
-```
+Checked against the code on 2026-12-15. Version 0.6.0.
 
-## Not in this repo
+**Working (tested in CI or against `qlx-dev` on the same show):** parser and command bar (`/api/cmd`, `/api/parse|print|help`), look engine, layers, show edits with undo, kiosks, talent, sACN and Art-Net output, RossTalk / closures / OSC, A/B pair sync and handover, Stream Deck and Companion export, show open / save / history, Windows installer and CI.
 
-Show data, station configs, snapshots, PINs, sign-in tokens and installer binaries. See `.gitignore`.
+**Not built yet:**
+
+- `TEST FAILOVER` and `SIMULATE FAILOVER` (the routes answer `NOT BUILT YET IN THIS COPY`).
+- HTTPS (`https` is reported null).
+- TSL, update check, and the Setup-PIN config edits that depend on them (check SETTINGS pages before relying on one).
+- Importers (Eos, MA) and the old Director UI. They stay in `qlx-dev`.
+- Not every `qlx-dev` route is ported. The panel shows an error for the ones that are missing; compare against `qlx-dev` before cutover.
+
+**Partly done:**
+
+- The WASM parser is built (`public/lib/cli/qlx_cli.wasm`, loader `public/lib/cli/wasm.js`) but the panel still imports the JS parser (`/lib/cli/parse.js`). Switching needs the show compiler in the WASM module too.
+- The Mac app builds in CI and has not been run on a Mac. No notarization, no universal binary, no login item.
+
+**Not tested on real hardware:** `QLX.exe` window, the Windows service under the real service manager, the systemd unit, failover between two machines, Companion on a real deck, an Eos backup.
+
+Known flaky test: the two-copy pair test (`two_copies_pair_forward_hand_over_and_fail_over`) fails sometimes when tests run in parallel.
