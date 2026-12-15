@@ -2,7 +2,7 @@
 # (Actions > Release > Run workflow).
 #   Windows: QLX-<ver>-windows-x64-setup.exe (desktop app installer) and studio-lx-windows-x64.zip (the engine / service binary)
 #   Linux, Mac: studio-lx-<platform>.tar.gz
-# Not built here: the Mac desktop app bundle (the Tauri shell is only exercised on Windows so far).
+#   Mac: QLX-<ver>-mac-<arch>.dmg and .app.zip (arm64 and Intel; ad-hoc signed, not notarized)
 name: Release
 on:
   push:
@@ -102,10 +102,61 @@ jobs:
         with:
           name: windows-app
           path: dist/*-setup.exe
+  mac-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, name: mac-arm64 }
+          - { os: macos-15-intel, name: mac-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            desktop/src-tauri -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build QLX.app and the .dmg
+        run: ./tools/installer/mac/build.sh
+      - name: Check the .dmg contents and the signed bundle
+        run: |
+          dmg=$(ls dist/QLX-*-mac-*.dmg | head -1)
+          mnt=$(mktemp -d)
+          hdiutil attach "$dmg" -mountpoint "$mnt" -nobrowse -quiet
+          ls -la "$mnt"
+          for f in QLX.app/Contents/MacOS/QLX QLX.app/Contents/MacOS/qlx-engine QLX.app/Contents/MacOS/sample-show.qlx.json "Install qlx command.command"; do test -e "$mnt/$f" || { echo "missing $f"; exit 1; }; done
+          codesign --verify --deep --strict "$mnt/QLX.app"
+          hdiutil detach "$mnt" -quiet
+      - name: Launch the app (advisory)
+        # Starts QLX.app's own binary: it should seed the show, start qlx-engine and serve the panel on 8080.
+        continue-on-error: true
+        run: |
+          export QLX_PORT=18080
+          APP=desktop/src-tauri/target/release/bundle/macos/QLX.app
+          "$APP/Contents/MacOS/QLX" > "$RUNNER_TEMP/qlx-app.log" 2>&1 &
+          ok=no
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/api/about && { ok=yes; break; }; sleep 1; done
+          echo; cat "$RUNNER_TEMP/qlx-app.log"
+          ls -la "$HOME/Library/Application Support/io.wds.qlx.desktop" || true
+          pkill -f "QLX.app/Contents/MacOS" || true
+          [ "$ok" = yes ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QLX-mac-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.app.zip
   release:
     # Tag pushes, or a manual run with attach_tag.
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.attach_tag != '')
-    needs: [engine, windows-app]
+    needs: [engine, windows-app, mac-app]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -119,5 +170,5 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), studio-lx-* (engine / service binary)."
           shopt -s nullglob
-          files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe)
+          files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe dist/*.dmg)
           gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber

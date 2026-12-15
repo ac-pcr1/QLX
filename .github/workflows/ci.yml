@@ -85,3 +85,53 @@ jobs:
         with:
           name: QLX-windows-setup
           path: dist/*-setup.exe
+  mac-app:
+    # The Mac app (arm64 on every push; the release workflow also builds Intel).
+    runs-on: macos-15
+    strategy:
+      matrix:
+        include:
+          - { name: mac-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            desktop/src-tauri -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build QLX.app and the .dmg
+        run: ./tools/installer/mac/build.sh
+      - name: Check the .dmg contents and the signed bundle
+        run: |
+          dmg=$(ls dist/QLX-*-mac-*.dmg | head -1)
+          mnt=$(mktemp -d)
+          hdiutil attach "$dmg" -mountpoint "$mnt" -nobrowse -quiet
+          ls -la "$mnt"
+          for f in QLX.app/Contents/MacOS/QLX QLX.app/Contents/MacOS/qlx-engine QLX.app/Contents/MacOS/sample-show.qlx.json "Install qlx command.command"; do test -e "$mnt/$f" || { echo "missing $f"; exit 1; }; done
+          codesign --verify --deep --strict "$mnt/QLX.app"
+          hdiutil detach "$mnt" -quiet
+      - name: Launch the app (advisory)
+        # Starts QLX.app's own binary: it should seed the show, start qlx-engine and serve the panel on 8080.
+        continue-on-error: true
+        run: |
+          export QLX_PORT=18080
+          APP=desktop/src-tauri/target/release/bundle/macos/QLX.app
+          "$APP/Contents/MacOS/QLX" > "$RUNNER_TEMP/qlx-app.log" 2>&1 &
+          ok=no
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18080/api/about && { ok=yes; break; }; sleep 1; done
+          echo; cat "$RUNNER_TEMP/qlx-app.log"
+          ls -la "$HOME/Library/Application Support/io.wds.qlx.desktop" || true
+          pkill -f "QLX.app/Contents/MacOS" || true
+          [ "$ok" = yes ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QLX-mac-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.app.zip
