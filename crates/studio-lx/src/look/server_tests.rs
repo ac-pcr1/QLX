@@ -677,3 +677,36 @@ fn setup_edits_need_the_pin_and_bad_patches_and_triggers_are_refused() {
     let (_, r) = s.request_as("POST", "/api/command", Some(json!({ "cmd": { "op": "reset" } })), ctx());
     assert!(r["ask"]["question"].as_str().unwrap().starts_with("RESET STATE"), "{r}");
 }
+
+#[test]
+fn tsl_out_follows_the_live_look_and_is_checked_at_load() {
+    let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    sock.set_read_timeout(Some(std::time::Duration::from_millis(250))).unwrap();
+    let port = sock.local_addr().unwrap().port();
+    let show = sample_copy();
+    let mut doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&show).unwrap()).unwrap();
+    doc["spaces"]["interview"]["tsl"] = json!({ "host": "127.0.0.1", "port": port, "index": 3 });
+    fs::write(&show, doc.to_string()).unwrap();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.no_tsl = false;
+    let s = start_look_server(o).expect("start");
+    let (_, body) = s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "fire", "look": "day", "fade": 0 } })));
+    assert_eq!(body["ok"], true);
+    let mut buf = [0u8; 64];
+    let mut texts = vec![];
+    for _ in 0..30 {
+        match sock.recv(&mut buf) { Ok(n) => { assert_eq!(n, 18); assert_eq!(buf[0], 0x83); texts.push(String::from_utf8_lossy(&buf[2..n]).trim().to_string()); } Err(_) => break }
+        if texts.iter().any(|t| t.contains("DAY")) { break; }
+    }
+    assert!(texts.iter().any(|t| t.starts_with("INTERVIEW") && t.contains("DAY") || t.contains("DAY")), "{texts:?}");
+    let (_, h) = s.request("GET", "/api/health", None);
+    assert_eq!(h["tsl"]["spaces"], json!(["interview"]));
+    assert!(h["tsl"]["destinations"].as_object().unwrap().values().any(|d| d["ok"] == true), "{h}");
+    s.close();
+
+    doc["spaces"]["flash1"]["tsl"] = json!({ "host": "", "port": 1, "index": 1 });
+    let bad = sample_copy();
+    fs::write(&bad, doc.to_string()).unwrap();
+    let e = start_look_server(LookServerOpts::for_tests(&bad)).err().expect("refused");
+    assert!(e.contains("Space flash1: tsl needs a host"), "{e}");
+}

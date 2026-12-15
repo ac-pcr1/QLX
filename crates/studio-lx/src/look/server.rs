@@ -52,6 +52,8 @@ struct Shared {
     viewer_on: bool,
     viewer_pack: Option<String>,
     show_pack: PathBuf,
+    /// TSL UMD tally out (None with `--no-tsl`).
+    tsl: Option<Arc<Mutex<super::tsl::TslOut>>>,
     inputs: Arc<super::inputs::Inputs>,
     outputs: Arc<Mutex<super::outputs::OutputsHost>>,
     pair_cfg: Arc<Mutex<Value>>,
@@ -125,6 +127,8 @@ pub struct LookServerOpts {
     /// `--no-viewer`, `--viewer-pack=DIR`.
     pub no_viewer: bool,
     pub viewer_pack: Option<String>,
+    /// `--no-tsl`: no TSL tally out.
+    pub no_tsl: bool,
 }
 
 impl LookServerOpts {
@@ -148,6 +152,7 @@ impl LookServerOpts {
             monitor_port: None,
             no_viewer: false,
             viewer_pack: None,
+            no_tsl: true,
         }
     }
 }
@@ -287,6 +292,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         viewer_on: !opts.no_viewer && crate::assets::exists("viewer/index.html"),
         viewer_pack: opts.viewer_pack.clone().or_else(|| std::env::var("QLX_VIEWER_PACK").ok()),
         show_pack: PathBuf::from(format!("{}.viewer", base_of(&show_path))),
+        tsl: (!opts.no_tsl).then(|| Arc::new(Mutex::new(super::tsl::TslOut::new()))),
         unicast_text: opts.sacn.as_ref().and_then(|c| c.unicast.as_ref()).map(|t| t.iter().map(|u| match &u.universes {
             Some(s) => { let mut v: Vec<_> = s.iter().collect(); v.sort(); format!("{}@{}", u.ip, v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("+")) }
             None => u.ip.to_string(),
@@ -333,6 +339,11 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let sh = sh.clone();
         let stop = Arc::clone(&stop);
         thread::spawn(move || pump(&sh, &stop));
+    }
+    if sh.tsl.is_some() {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || tsl_loop(&sh, &stop));
     }
     if sh.sacn.lock().unwrap().is_some() {
         let sh = sh.clone();
@@ -578,6 +589,39 @@ fn serve_socket(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> {
     });
     sh.hub.remove(id);
     Ok(())
+}
+
+/// TSL tally out (Node: every 100 ms while this copy leads or runs alone): each space's `tsl` block gets its UMD text
+/// and tallies; unchanged packets repeat every 2 s.
+fn tsl_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let mut last_force = std::time::Instant::now() - std::time::Duration::from_secs(10);
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_millis(100));
+        if sh.pair.lock().unwrap().as_ref().map_or(false, |p| !p.leading()) { continue; }
+        let targets = tsl_targets(sh);
+        let force = last_force.elapsed().as_millis() > 2000;
+        if force { last_force = std::time::Instant::now(); }
+        if let Some(t) = &sh.tsl { t.lock().unwrap().send(&targets, force); }
+    }
+}
+
+fn tsl_targets(sh: &Shared) -> Vec<super::tsl::Target> {
+    use super::tsl::{umd_for, SpaceView, Target};
+    let doc = sh.doc.lock().unwrap().clone();
+    let e = sh.engine.lock().unwrap();
+    let st = e.status(None);
+    let mut out = vec![];
+    for (id, S) in &e.show.spaces {
+        let Some(cfg) = doc.get("spaces").and_then(|s| s.get(id)).and_then(|s| s.get("tsl")).filter(|t| t.is_object()) else { continue };
+        let Some(s) = st.get(id) else { continue };
+        let look = s["look"].as_str().filter(|l| !l.is_empty());
+        let label = look.and_then(|l| e.show.looks.get(l)).map(|l| l.name.as_str());
+        let chase = s["fx"].as_array().and_then(|a| a.first()).and_then(|f| f["fx"].as_str()).and_then(|f| e.show.fx.get(f)).map(|x| x.name.as_str());
+        let view = SpaceView { name: &S.name, look, look_label: label, on_air: s["onAir"].as_bool().unwrap_or(false), panic: s["safe"].as_bool().unwrap_or(false), chase };
+        let umd = umd_for(&view, cfg.get("label").and_then(|l| l.as_str()));
+        if let Some(t) = Target::from_config(id, cfg, umd) { out.push(t); }
+    }
+    out
 }
 
 /// The output loop: every frame at the show's rate, then stream terminated when the server stops.
@@ -1349,7 +1393,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 }
                 None => json!({ "disabled": true }),
             };
-            let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": { "disabled": true },
+            let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": tsl_health(sh, &eng),
                 "clients": sh.hub.len(), "showFile": show_path.display().to_string(), "warnings": warnings.lock().unwrap().len() });
             if let Some(u) = &sh.unicast_text { o["unicast"] = json!(u); }
             for (k, v) in sh.inputs.health.lock().unwrap().iter() { o[k] = v.clone(); }
@@ -1363,7 +1407,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
                 "ports": { "http": port, "https": null, "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
-                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": false, "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
+                "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": null, "https": null }))
         }
         "GET /api/levels" => {
             let eng = engine.lock().unwrap();
@@ -2947,4 +2991,9 @@ fn run_fail_test(sh: &Shared, p: Arc<super::peer::PairRun>, hold: u64, by: &str)
     let levels = if differ { format!("LEVELS DIFFER (TAKEOVER {}, HANDBACK {})", lt.map_or("\u{2014}".to_string(), |d| d.1.to_string()), lh.map_or("\u{2014}".to_string(), |d| d.1.to_string())) }
         else if lt.is_some() && lh.is_some() { "LEVELS MATCH".into() } else { "LEVELS NOT CHECKED".into() };
     finish(!differ, format!("{} \u{b7} TAKEOVER {takeover_ms} MS \u{b7} HANDBACK {handback_ms} MS \u{b7} {levels} \u{b7} {from} LEADS", if differ { "FAIL" } else { "PASS" }));
+fn tsl_health(sh: &Shared, eng: &LookEngine) -> Value {
+    let Some(t) = &sh.tsl else { return json!({ "disabled": true }) };
+    let doc = sh.doc.lock().unwrap();
+    let spaces: Vec<&String> = eng.show.spaces.keys().filter(|id| doc.get("spaces").and_then(|s| s.get(id.as_str())).and_then(|s| s.get("tsl")).map_or(false, |t| t.is_object())).collect();
+    json!({ "destinations": Value::Object(t.lock().unwrap().status.clone()), "spaces": spaces })
 }

@@ -35,6 +35,7 @@ pub mod sacn;
 pub mod sacn_monitor;
 pub mod viewer;
 pub mod failsim;
+pub mod tsl;
 pub mod summary;
 pub mod inputs;
 pub mod deck;

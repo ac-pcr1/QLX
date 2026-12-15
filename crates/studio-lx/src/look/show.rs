@@ -344,6 +344,9 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         if unis.is_empty() {
             errors.push(format!("Space {id}: no universes"));
         }
+        if let Some(p) = super::tsl::tsl_problem(s.get("tsl")) {
+            errors.push(format!("Space {id}: tsl {p}"));
+        }
         let fade = parse_timing(s.get("fade"));
         let back_fade = s
             .get("backFade")

@@ -37,6 +37,7 @@ pub fn run(argv: Vec<String>) -> i32 {
             Some(("viewer-pack", v)) => o.viewer_pack = Some(v.into()),
             Some(("no-sacn-monitor", _)) => o.sacn_monitor = Some(false),
             Some(("sacn-monitor", _)) => o.sacn_monitor = Some(true),
+            Some(("no-tsl", _)) => o.no_tsl = true,
             Some(("unicast", v)) => unicast = Some(v.to_string()),
             Some(("iface", v)) => iface = Some(v.parse().unwrap_or_else(|_| die("bad --iface"))),
             Some(("state", v)) => o.state_file = Some(v.into()),
@@ -78,6 +79,6 @@ pub fn run(argv: Vec<String>) -> i32 {
 
 fn die(m: &str) -> ! { eprintln!("studio-lx: {m}"); std::process::exit(1) }
 fn usage(code: i32) -> ! {
-    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--unicast=IP[@universes],...] [--iface=IP]");
+    eprintln!("usage: studio-lx --show=FILE [--port=8080] [--host=0.0.0.0] [--public=DIR] [--setup-pin=PIN] [--setup-timeout=MIN] [--rosstalk=7788] [--closures=7789] [--osc=8000] [--node=A|B --peer=HOST[:PORT] --pair-key=KEY] [--state=FILE] [--log=FILE|--no-log] [--no-sacn] [--no-tsl] [--unicast=IP[@universes],...] [--iface=IP]");
     std::process::exit(code)
 }
