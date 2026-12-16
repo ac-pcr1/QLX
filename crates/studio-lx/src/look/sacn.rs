@@ -435,16 +435,16 @@ impl SacnOut {
         let mut sent: BTreeMap<u16, Vec<Sent>> = BTreeMap::new();
         let source = self.source_name(show);
         let n = self.outs.len();
-        for S in show.spaces.values() {
-            let sync = S.sync.unwrap_or(0);
+        for sp_ in show.spaces.values() {
+            let sync = sp_.sync.unwrap_or(0);
             let empty = HashMap::new();
-            let fr = frames.get(&S.id).unwrap_or(&empty);
+            let fr = frames.get(&sp_.id).unwrap_or(&empty);
             let mut us: Vec<u16> = fr.keys().copied().collect();
             us.sort();
             for u in &us {
                 let seq = self.seq.get(u).map_or(0, |s| s.wrapping_add(1));
                 self.seq.insert(*u, seq);
-                let show_pri = S.universes.get(u).map_or(100, |m| m.priority);
+                let show_pri = sp_.universes.get(u).map_or(100, |m| m.priority);
                 // priority groups, highest first
                 let mut groups: Vec<(i64, Vec<usize>)> = vec![];
                 for i in 0..n {
@@ -502,8 +502,8 @@ impl SacnOut {
         let all: Vec<u16> = show.spaces.values().flat_map(|s| s.universes.keys().copied()).collect();
         let mc = self.unsent(&all);
         let source = self.source_name(show);
-        for S in show.spaces.values() {
-            for (u, meta) in &S.universes {
+        for sp_ in show.spaces.values() {
+            for (u, meta) in &sp_.universes {
                 if self.outs[idx].t.universes.as_ref().map_or(false, |s| !s.contains(u)) { continue; }
                 let seq = self.seq.get(u).map_or(0, |s| s.wrapping_add(1));
                 let p = self.outs[idx].t.priority.unwrap_or(meta.priority);
@@ -566,7 +566,7 @@ mod tests {
     fn multi_target_sender_art_net_priority_and_backup() {
         use super::super::engine::LookEngine;
         let show = super::super::load_show_file(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/sample-show.qlx.json"))).unwrap().show;
-        let mut eng = LookEngine::new(show);
+        let eng = LookEngine::new(show);
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
         let art = UdpSocket::bind("127.0.0.1:0").unwrap();
         for s in [&rx, &art] { s.set_read_timeout(Some(std::time::Duration::from_millis(500))).unwrap(); }

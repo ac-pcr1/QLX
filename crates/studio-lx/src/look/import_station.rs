@@ -26,7 +26,6 @@ pub fn js_entries(v: &Value) -> Vec<(String, Value)> {
     nums.into_iter().chain(rest).collect()
 }
 fn jstr(v: &Value) -> String { qlx_cli::util::js_str(v) }
-fn is_num(v: &Value) -> bool { v.is_number() }
 /// `a ?? b` for JSON values.
 fn nn<'a>(a: &'a Value, b: &'a Value) -> &'a Value { if a.is_null() { b } else { a } }
 fn r_to(v: f64, k: f64) -> f64 { js_round(v * k) / k }
@@ -59,7 +58,7 @@ fn fade_timing(f: &Value) -> Option<Value> {
 }
 
 #[derive(Clone)]
-struct Sl { param: String, min: f64, max: f64, bits: u8, fine: Option<u16>, ch: u16 }
+struct Sl { param: String, min: f64, max: f64, bits: u8, fine: Option<u16> }
 
 fn from_percent(s: &Sl, pct: f64) -> f64 { s.min + (pct.max(0.0).min(100.0) / 100.0) * (s.max - s.min) }
 
@@ -105,15 +104,6 @@ fn stem(s: &str) -> String {
 }
 
 fn mode_of(profile: &Value) -> Option<Mode> { norm_mode(&profile["modes"]["std"], "mode").0 }
-
-struct Ctx<'a> {
-    show: Value,
-    report: Vec<String>,
-    by_addr: HashMap<String, (String, Option<Sl>, bool)>,
-    sid: String,
-    s: &'a Value,
-    wl: Value,
-}
 
 pub fn show_from_station(config: &Value, want: Option<&[String]>, name: Option<&str>) -> Result<(Value, Vec<String>), String> {
     let mut report: Vec<String> = vec![];
@@ -167,7 +157,7 @@ pub fn show_from_station(config: &Value, want: Option<&[String]>, name: Option<&
             if ok {
                 show["fixtures"][&id] = json!({ "label": label.filter(|l| !l.is_empty()).unwrap_or_else(|| id.clone()), "profile": profile, "mode": "std", "space": sid, "universe": u, "address": a });
                 for sl in &mode.slots {
-                    let info = Sl { param: sl.param.clone(), min: sl.min, max: sl.max, bits: sl.bits, fine: sl.fine, ch: sl.ch };
+                    let info = Sl { param: sl.param.clone(), min: sl.min, max: sl.max, bits: sl.bits, fine: sl.fine };
                     by_addr.insert(format!("{u}/{}", a + sl.ch as i64 - 1), (id.clone(), Some(info.clone()), true));
                     if sl.bits == 16 { if let Some(f) = sl.fine { by_addr.insert(format!("{u}/{}", a + f as i64 - 1), (id.clone(), Some(info), false)); } }
                 }
@@ -204,12 +194,12 @@ pub fn show_from_station(config: &Value, want: Option<&[String]>, name: Option<&
         let mut gref: HashMap<String, String> = HashMap::new();
         let gid_of = |gref: &HashMap<String, String>, g: &str| gref.get(g).cloned().unwrap_or_else(|| format!("{sid}.{g}"));
         // groups keep their Eos number; station groups that share one come back together as one
-        enum K { Num(f64), Name(String) }
+        enum K { Num(f64), Name }
         let mut by_eos: Vec<(K, Vec<String>)> = vec![];
         for (gid, g) in js_entries(&s["groups"]) {
             let n = g["eos"].as_f64().filter(|n| g["eos"].is_number() && *n > 0.0);
             match n {
-                None => by_eos.push((K::Name(gid.clone()), vec![gid])),
+                None => by_eos.push((K::Name, vec![gid])),
                 Some(n) => match by_eos.iter_mut().find(|(k, _)| matches!(k, K::Num(x) if *x == n)) { Some(e) => e.1.push(gid), None => by_eos.push((K::Num(n), vec![gid])) },
             }
         }
@@ -267,7 +257,7 @@ pub fn show_from_station(config: &Value, want: Option<&[String]>, name: Option<&
             let kinds = [("cp", "color"), ("ip", "intensity"), ("pr", "all")];
             let mut n = 0;
             let values_for = |show: &Value, pid: &str, o: &Value| -> Value {
-                let slots: Vec<Sl> = match norm_mode(&show["profiles"][pid]["modes"]["std"], "mode").0 { Some(m) => m.slots.iter().map(|x| Sl { param: x.param.clone(), min: x.min, max: x.max, bits: x.bits, fine: x.fine, ch: x.ch }).collect(), None => vec![] };
+                let slots: Vec<Sl> = match norm_mode(&show["profiles"][pid]["modes"]["std"], "mode").0 { Some(m) => m.slots.iter().map(|x| Sl { param: x.param.clone(), min: x.min, max: x.max, bits: x.bits, fine: x.fine }).collect(), None => vec![] };
                 let mut out = Map::new();
                 for (name, pct) in js_entries(o) {
                     if !pct.is_number() { continue; }

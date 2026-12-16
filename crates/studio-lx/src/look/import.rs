@@ -66,8 +66,6 @@ pub fn js_normalize(v: Value) -> Value {
     }
 }
 
-fn is_obj(v: &Value) -> bool { v.is_object() }
-
 fn line_starts(text: &str, pred: impl Fn(&str) -> bool) -> bool { text.split('\n').any(|l| pred(l.trim_start())) }
 fn word_end(s: &str, n: usize) -> bool { s.as_bytes().get(n).map_or(true, |c| !(c.is_ascii_alphanumeric() || *c == b'_')) }
 
@@ -238,11 +236,6 @@ pub fn parse_float(s: &str) -> f64 {
         if k > es { i = k; }
     }
     t[..i].parse::<f64>().unwrap_or(f64::NAN)
-}
-
-fn ensure_obj<'a>(v: &'a mut Value, k: &str) -> &'a mut Map<String, Value> {
-    if !v[k].is_object() { v[k] = json!({}); }
-    v[k].as_object_mut().unwrap()
 }
 
 fn read_csv(buf: &[u8], options: &Value, current: &Value) -> Result<Imported, String> {

@@ -160,7 +160,7 @@ pub fn sign_s3(method: &str, host: &str, path: &str, query: &[(String, String)],
 fn now_ms() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0) }
 
 fn agent(timeout: Duration) -> ureq::Agent {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = super::tls::ring_provider().install_default();
     ureq::Agent::new_with_config(ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(timeout)).build())
 }
 fn body_bytes(r: ureq::http::Response<ureq::Body>) -> Vec<u8> { r.into_body().with_config().limit(u64::MAX).read_to_vec().unwrap_or_default() }

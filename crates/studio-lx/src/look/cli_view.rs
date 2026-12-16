@@ -19,17 +19,17 @@ fn raw<'a>(doc: &'a Value, sect: &str, id: &str) -> &'a Value { &doc[sect][id] }
 
 pub fn parse_view(eng: &LookEngine, doc: &Value) -> Value {
     let s = &eng.show;
-    let spaces = js_order(s.spaces.values().map(|S| {
-        let mut o = json!({ "id": S.id, "name": S.name, "fixtures": S.fixtures });
-        if let Some(tp) = super::summary::talent_positions(doc["spaces"][&S.id].get("talentPositions")) { o["talentPositions"] = tp; }
-        (S.id.clone(), o)
+    let spaces = js_order(s.spaces.values().map(|sp_| {
+        let mut o = json!({ "id": sp_.id, "name": sp_.name, "fixtures": sp_.fixtures });
+        if let Some(tp) = super::summary::talent_positions(doc["spaces"][&sp_.id].get("talentPositions")) { o["talentPositions"] = tp; }
+        (sp_.id.clone(), o)
     }).collect());
-    let fixtures = js_order(s.fixtures.iter().map(|(id, F)| {
-        let mut params: Vec<&String> = F.params.iter().collect();
+    let fixtures = js_order(s.fixtures.iter().map(|(id, fixture)| {
+        let mut params: Vec<&String> = fixture.params.iter().collect();
         params.sort();
-        (id.clone(), json!({ "id": id, "label": F.label, "space": F.space, "universe": F.universe, "address": F.address,
-            "also": F.also.iter().map(|(u, a)| json!({ "universe": u, "address": a })).collect::<Vec<_>>(),
-            "mode": { "footprint": F.mode.footprint }, "profile": F.profile, "params": params }))
+        (id.clone(), json!({ "id": id, "label": fixture.label, "space": fixture.space, "universe": fixture.universe, "address": fixture.address,
+            "also": fixture.also.iter().map(|(u, a)| json!({ "universe": u, "address": a })).collect::<Vec<_>>(),
+            "mode": { "footprint": fixture.mode.footprint }, "profile": fixture.profile, "params": params }))
     }).collect());
     let groups = js_order(s.groups.iter().map(|(id, g)| (id.clone(), json!({ "id": id, "name": g.name, "number": g.number, "members": g.members }))).collect());
     let presets = js_order(s.presets.iter().map(|(id, p)| {
@@ -49,10 +49,10 @@ pub fn parse_view(eng: &LookEngine, doc: &Value) -> Value {
 
 /// Just what target expansion reads: fixtures (space, address, footprint) and groups.
 pub fn targets_view(s: &super::show::Show) -> Value {
-    let fixtures = js_order(s.fixtures.iter().map(|(id, F)| {
-        (id.clone(), json!({ "id": id, "space": F.space, "universe": F.universe, "address": F.address,
-            "also": F.also.iter().map(|(u, a)| json!({ "universe": u, "address": a })).collect::<Vec<_>>(),
-            "mode": { "footprint": F.mode.footprint } }))
+    let fixtures = js_order(s.fixtures.iter().map(|(id, fixture)| {
+        (id.clone(), json!({ "id": id, "space": fixture.space, "universe": fixture.universe, "address": fixture.address,
+            "also": fixture.also.iter().map(|(u, a)| json!({ "universe": u, "address": a })).collect::<Vec<_>>(),
+            "mode": { "footprint": fixture.mode.footprint } }))
     }).collect());
     let groups = js_order(s.groups.iter().map(|(id, g)| (id.clone(), json!({ "id": id, "name": g.name, "number": g.number, "members": g.members }))).collect());
     json!({ "fixtures": fixtures, "groups": groups })

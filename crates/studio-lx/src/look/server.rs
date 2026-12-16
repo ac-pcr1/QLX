@@ -30,7 +30,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Everything a connection or the pump thread needs.
 #[derive(Clone)]
-struct Shared {
+pub(crate) struct Shared {
     engine: Arc<Mutex<LookEngine>>,
     doc: Arc<Mutex<Value>>,
     show_seq: Arc<Mutex<u64>>,
@@ -201,9 +201,6 @@ pub struct LookServer {
     https_addr: Option<SocketAddr>,
     pub hub: Arc<Hub>,
     stop: Arc<std::sync::atomic::AtomicBool>,
-    show_seq: Arc<Mutex<u64>>,
-    warnings: Arc<Mutex<Vec<String>>>,
-    started: f64,
 }
 
 /// Start a look server. With `port: 0` binds an ephemeral port.
@@ -453,9 +450,6 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         https_addr,
         hub,
         stop,
-        show_seq,
-        warnings,
-        started,
     })
 }
 
@@ -882,13 +876,13 @@ fn tsl_targets(sh: &Shared) -> Vec<super::tsl::Target> {
     let e = sh.engine.lock().unwrap();
     let st = e.status(None);
     let mut out = vec![];
-    for (id, S) in &e.show.spaces {
+    for (id, sp_) in &e.show.spaces {
         let Some(cfg) = doc.get("spaces").and_then(|s| s.get(id)).and_then(|s| s.get("tsl")).filter(|t| t.is_object()) else { continue };
         let Some(s) = st.get(id) else { continue };
         let look = s["look"].as_str().filter(|l| !l.is_empty());
         let label = look.and_then(|l| e.show.looks.get(l)).map(|l| l.name.as_str());
         let chase = s["fx"].as_array().and_then(|a| a.first()).and_then(|f| f["fx"].as_str()).and_then(|f| e.show.fx.get(f)).map(|x| x.name.as_str());
-        let view = SpaceView { name: &S.name, look, look_label: label, on_air: s["onAir"].as_bool().unwrap_or(false), panic: s["safe"].as_bool().unwrap_or(false), chase };
+        let view = SpaceView { name: &sp_.name, look, look_label: label, on_air: s["onAir"].as_bool().unwrap_or(false), panic: s["safe"].as_bool().unwrap_or(false), chase };
         let umd = umd_for(&view, cfg.get("label").and_then(|l| l.as_str()));
         if let Some(t) = Target::from_config(id, cfg, umd) { out.push(t); }
     }
@@ -1239,14 +1233,14 @@ fn levels_message(engine: &Arc<Mutex<LookEngine>>, sub: &LevelSub, show_seq: u64
         let mut out = Map::new();
         for id in spaces {
             // An Edit readout, not the live DMX: untouched fields come from the base and overlays.
-            let S = &eng.show.spaces[id];
+            let sp_ = &eng.show.spaces[id];
             let mut rt = eng.runtime.spaces.get(id).cloned().unwrap_or_default();
             rt.manual.clear();
             rt.safe = false;
             rt.gm = None;
             rt.blackout = false;
             let opts = ResolveOpts { preview: true, fx: false, ..ResolveOpts::default() };
-            let values = super::resolve::resolve_space(&eng.show, S, &rt, now, &opts);
+            let values = super::resolve::resolve_space(&eng.show, sp_, &rt, now, &opts);
             out.insert(id.clone(), fix_values_json(&values));
         }
         return json!({ "type": "programmerLevels", "seq": show_seq, "spaces": out });
@@ -2491,10 +2485,10 @@ fn api_library(engine: &Arc<Mutex<LookEngine>>, kind: &str, id: &str, seq: u64) 
             }
             let mut row = json!({ "name": e.p, "value": value });
             if let EntryVal::Preset(pid) = &e.v {
-                if let Some(P) = eng.show.presets.get(pid) {
+                if let Some(pre_) = eng.show.presets.get(pid) {
                     row.as_object_mut()
                         .unwrap()
-                        .insert("palette".into(), json!(P.name));
+                        .insert("palette".into(), json!(pre_.name));
                 }
             }
             entry.insert(e.p.clone(), row);
@@ -2518,50 +2512,50 @@ fn api_library(engine: &Arc<Mutex<LookEngine>>, kind: &str, id: &str, seq: u64) 
     };
     match kind {
         "look" => {
-            let Some(L) = eng.show.looks.get(id) else {
+            let Some(lk_) = eng.show.looks.get(id) else {
                 return json!({ "ok": false, "message": "NO SUCH LIBRARY ITEM" });
             };
-            json!({ "ok": true, "seq": seq, "channels": channels(&L.entries) })
+            json!({ "ok": true, "seq": seq, "channels": channels(&lk_.entries) })
         }
         "overlay" => {
-            let Some(O) = eng.show.overlays.get(id) else {
+            let Some(ov_) = eng.show.overlays.get(id) else {
                 return json!({ "ok": false, "message": "NO SUCH LIBRARY ITEM" });
             };
-            json!({ "ok": true, "seq": seq, "channels": channels(&O.entries) })
+            json!({ "ok": true, "seq": seq, "channels": channels(&ov_.entries) })
         }
         "fx" => {
-            let Some(X) = eng.show.fx.get(id) else {
+            let Some(fx_def) = eng.show.fx.get(id) else {
                 return json!({ "ok": false, "message": "NO SUCH LIBRARY ITEM" });
             };
-            if X.type_ == "chase" {
-                let steps: Vec<Value> = X
+            if fx_def.type_ == "chase" {
+                let steps: Vec<Value> = fx_def
                     .steps
                     .iter()
                     .map(|s| json!(channels(&s.entries)))
                     .collect();
                 return json!({ "ok": true, "seq": seq, "steps": steps });
             }
-            let p = X.param.as_deref().unwrap_or("intensity");
+            let p = fx_def.param.as_deref().unwrap_or("intensity");
             let (min, max) = range_of(p);
             let mut out = json!({
                 "ok": true,
                 "seq": seq,
-                "targets": X.fixtures,
+                "targets": fx_def.fixtures,
                 "param": p,
                 "min": min,
                 "max": max,
             });
-            if X.mode.as_deref() == Some("rel") {
+            if fx_def.mode.as_deref() == Some("rel") {
                 out.as_object_mut()
                     .unwrap()
-                    .insert("size".into(), json!(X.size));
+                    .insert("size".into(), json!(fx_def.size));
             } else {
                 out.as_object_mut()
                     .unwrap()
-                    .insert("low".into(), json!(X.low));
+                    .insert("low".into(), json!(fx_def.low));
                 out.as_object_mut()
                     .unwrap()
-                    .insert("high".into(), json!(X.high));
+                    .insert("high".into(), json!(fx_def.high));
             }
             out
         }
@@ -2867,7 +2861,7 @@ fn run_edit(
         let id = cmd["id"].as_str().unwrap_or("");
         if let Some(rt) = eng.rt_ref(&sp) {
             let live = if cmd["kind"] == "look" { rt.base.as_ref().and_then(|b| b.look.as_deref()) == Some(id) }
-                else { rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |O| !super::resolve::overlay_done(O, i, now))) };
+                else { rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |ov_| !super::resolve::overlay_done(ov_, i, now))) };
             if rt.on_air && live {
                 let item_name = view[program::section_of(cmd["kind"].as_str().unwrap_or(""))][id]["name"].as_str().unwrap_or("").to_string();
                 let change = if op == "lookchannels" { format!("SET {} CH AT {}%", cmd["fixtures"].as_array().map_or(0, |a| a.len()), qlx_cli::util::js_str(&cmd["level"])) }
@@ -2882,25 +2876,25 @@ fn run_edit(
     if op == "convert" {
         let kind = cmd["kind"].as_str().unwrap_or("");
         let id = cmd["id"].as_str().unwrap_or("");
-        let O = &view[program::section_of(kind)][id];
-        if let Some(rt) = eng.rt_ref(O["space"].as_str().unwrap_or("")) {
-            let name = up_(O["name"].as_str().unwrap_or(""));
+        let ov_ = &view[program::section_of(kind)][id];
+        if let Some(rt) = eng.rt_ref(ov_["space"].as_str().unwrap_or("")) {
+            let name = up_(ov_["name"].as_str().unwrap_or(""));
             if kind == "look" && rt.base.as_ref().and_then(|b| b.look.as_deref()) == Some(id) { return refuse(format!("{name} IS UP · TAKE ANOTHER LOOK FIRST")); }
-            if kind == "overlay" && rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |O| !super::resolve::overlay_done(O, i, now))) { return refuse(format!("{name} IS IN · TAKE IT OUT FIRST")); }
+            if kind == "overlay" && rt.overlays.iter().any(|i| i.overlay == id && eng.show.overlays.get(id).map_or(false, |ov_| !super::resolve::overlay_done(ov_, i, now))) { return refuse(format!("{name} IS IN · TAKE IT OUT FIRST")); }
         }
     }
     let programmer: Vec<Value> = eng.rt_ref(&sp).map(|r| r.programmer.iter().map(super::runtime_json::entry_json).collect()).unwrap_or_default();
     let result = match op {
         "record" => {
             let stage = || {
-                let S = &eng.show.spaces[&sp];
+                let sp_ = &eng.show.spaces[&sp];
                 let mut rt = eng.rt_ref(&sp).cloned().unwrap_or_default();
                 rt.safe = false;
                 let opts = ResolveOpts { preview: false, masters: false, fx: false, bus: true };
-                let st = super::resolve::resolve_space(&eng.show, S, &rt, now, &opts);
-                let home = super::resolve::home_state(&eng.show, S);
+                let st = super::resolve::resolve_space(&eng.show, sp_, &rt, now, &opts);
+                let home = super::resolve::home_state(&eng.show, sp_);
                 let (mut shown, mut homes) = (vec![], vec![]);
-                for f in &S.fixtures {
+                for f in &sp_.fixtures {
                     let mut ps: Vec<&String> = eng.show.fixtures[f].params.iter().collect();
                     ps.sort_by_key(|p| (super::params::PARAMS.iter().position(|x| x == &p.as_str()).unwrap_or(99), p.to_string()));
                     for p in ps {
@@ -2981,18 +2975,18 @@ fn api_command(
 // keep fx_level available for status-style helpers
 #[allow(dead_code)]
 fn _fx_lvl(eng: &LookEngine, id: &str, now: f64) -> Option<f64> {
-    let X = eng.show.fx.get(id)?;
-    let rt = eng.rt_ref(&X.space)?;
+    let fx_def = eng.show.fx.get(id)?;
+    let rt = eng.rt_ref(&fx_def.space)?;
     let i = rt.fx.iter().find(|i| i.fx == id)?;
-    Some(fx_level(X, i, now))
+    Some(fx_level(fx_def, i, now))
 }
 
 #[allow(dead_code)]
 fn _ov_lvl(eng: &LookEngine, id: &str, now: f64) -> Option<f64> {
-    let O = eng.show.overlays.get(id)?;
-    let rt = eng.rt_ref(&O.space)?;
+    let ov_ = eng.show.overlays.get(id)?;
+    let rt = eng.rt_ref(&ov_.space)?;
     let i = rt.overlays.iter().find(|i| i.overlay == id)?;
-    Some(overlay_level(O, i, now))
+    Some(overlay_level(ov_, i, now))
 }
 
 #[allow(dead_code)]
@@ -3181,24 +3175,24 @@ fn kiosk_call(sh: &Shared, method: &str, id: &str, fire: bool, q: &HashMap<Strin
     let d = sh.doc.lock().unwrap().clone();
     let mut eng = sh.engine.lock().unwrap();
     let def = super::kiosk::kiosk_of(&d, &eng, id);
-    let K = def.as_ref().filter(|_| sh.access.kiosk_key_ok(id, &key));
+    let kiosk_def = def.as_ref().filter(|_| sh.access.kiosk_key_ok(id, &key));
     // SETUP > KIOSKS previews a kiosk with the Setup session: what it shows, never a fire.
     let pv = q.get("preview").filter(|s| !s.is_empty());
-    if K.is_none() {
+    if kiosk_def.is_none() {
         if let (Some(pv), Some(def), false) = (pv, def.as_ref(), fire) {
             if sh.access.is_setup(Some(pv), false) { let mut o = super::kiosk::state(&eng, &d, def); o["preview"] = json!(true); return (200, o); }
         }
         if pv.is_some() { return (403, json!({ "ok": false, "message": "PREVIEW: UNLOCK SETUP AGAIN (THE SETUP SESSION ENDED)" })); }
         return (403, json!({ "ok": false, "message": "THIS KIOSK IS NOT SET UP: ASK FOR A NEW LINK" }));
     }
-    let K = K.unwrap();
-    if !fire { return (200, super::kiosk::state(&eng, &d, K)); }
+    let kiosk_def = kiosk_def.unwrap();
+    if !fire { return (200, super::kiosk::state(&eng, &d, kiosk_def)); }
     if method != "POST" { return (405, json!({ "ok": false, "message": "POST" })); }
-    let cmd = match super::kiosk::fire_cmd(&eng, &d, K, body) { Ok(c) => c, Err(r) => return (200, r) };
-    let r = exec_one(&mut eng, &cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, &format!("KIOSK {}", K["name"].as_str().unwrap_or("")), &format!("kiosk {id}"), true);
+    let cmd = match super::kiosk::fire_cmd(&eng, &d, kiosk_def, body) { Ok(c) => c, Err(r) => return (200, r) };
+    let r = exec_one(&mut eng, &cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, &format!("KIOSK {}", kiosk_def["name"].as_str().unwrap_or("")), &format!("kiosk {id}"), true);
     let mut o = json!({ "ok": r.ok, "message": r.message });
     if r.ignored { o["ignored"] = json!(true); }
-    o["state"] = super::kiosk::state(&eng, &d, K);
+    o["state"] = super::kiosk::state(&eng, &d, kiosk_def);
     (200, o)
 }
 
@@ -3537,7 +3531,7 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
         }
         _ => {}
     }
-    let mut eng = sh.engine.lock().unwrap();
+    let eng = sh.engine.lock().unwrap();
     let st = Value::Object(eng.status(None).into_iter().collect());
     let Some(cmd) = super::deck::key_command(&doc, &st, &key) else { return (200, json!({ "ok": false, "message": "NOTHING TO DO" })) };
     drop(eng);
@@ -3681,7 +3675,7 @@ fn install_failtest_hook(sh: &Shared) {
     sh.engine.lock().unwrap().on_pairtest = Some(Arc::new(move |eng: &mut LookEngine, cmd: &Value, input: &str, by: &str| {
         let sh = &sh2;
         let at = eng.now();
-        let mut done = |eng: &mut LookEngine, ok: bool, message: String| {
+        let done = |eng: &mut LookEngine, ok: bool, message: String| {
             eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": ok, "message": message }));
             ExecResult { ok, message, ignored: false, ask: None }
         };
@@ -3692,7 +3686,7 @@ fn install_failtest_hook(sh: &Shared) {
         let node = sh.pair_cfg.lock().unwrap()["node"].as_str().unwrap_or("A").to_string();
         let from = p.leader_letter().unwrap_or_default();
         let to = if from == node { p.status()["peer"]["node"].as_str().unwrap_or("").to_string() } else { node };
-        let what = format!("{to} LEADS FOR {} S WITH REAL OUTPUT, THEN HANDS BACK TO {from}", qlx_cli::util::js_num(hold as f64 / 1000.0));
+        let what = format!("{to} LEADS FOR {} sp_ WITH REAL OUTPUT, THEN HANDS BACK TO {from}", qlx_cli::util::js_num(hold as f64 / 1000.0));
         if cmd["confirm"] != true {
             let q = format!("TEST FAILOVER \u{b7} {what}");
             return ExecResult { ok: false, message: q.clone(), ignored: false, ask: Some(json!({ "question": q, "options": [{ "label": "TEST", "cmd": { "op": "pairtest", "holdMs": hold, "confirm": true } }] })) };
@@ -3764,7 +3758,7 @@ fn run_fail_test(sh: &Shared, p: Arc<super::peer::PairRun>, hold: u64, by: &str)
     *sh.fail_test.lock().unwrap() = Some(json!({ "running": true, "step": "TAKEOVER", "startedAt": now_ms(), "holdMs": hold, "by": by, "from": from, "to": to,
         "takeoverMs": null, "handbackMs": null, "levelsTakeover": null, "levelsHandback": null, "ok": null, "message": format!("{to} TAKING OVER") }));
     fail_test_show(sh, json!({}));
-    log(true, format!("TEST FAILOVER \u{b7} START \u{b7} {from} \u{2192} {to} \u{b7} HOLD {} S", qlx_cli::util::js_num(hold as f64 / 1000.0)));
+    log(true, format!("TEST FAILOVER \u{b7} START \u{b7} {from} \u{2192} {to} \u{b7} HOLD {} sp_", qlx_cli::util::js_num(hold as f64 / 1000.0)));
     let mut at = sh.engine.lock().unwrap().now();
     let before = leader_frames(sh, &p, at);
     let t0 = std::time::Instant::now();

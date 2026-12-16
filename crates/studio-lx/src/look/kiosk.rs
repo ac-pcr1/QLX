@@ -79,8 +79,8 @@ pub fn kiosk_of(doc: &Value, eng: &LookEngine, id: &str) -> Option<Value> {
 }
 
 /// What a kiosk page shows: its items with names and what is up, and whether the space is on air.
-pub fn state(eng: &LookEngine, doc: &Value, K: &Value) -> Value {
-    let space = K["space"].as_str().unwrap_or("");
+pub fn state(eng: &LookEngine, doc: &Value, kiosk_def: &Value) -> Value {
+    let space = kiosk_def["space"].as_str().unwrap_or("");
     let st = eng.status(None).remove(space).unwrap_or(json!({}));
     let now = crate::util::now_ms();
     let sect = |kind: &str| match kind { "look" => "looks", "overlay" => "overlays", _ => "fx" };
@@ -93,7 +93,7 @@ pub fn state(eng: &LookEngine, doc: &Value, K: &Value) -> Value {
         if crate::util::truthy(&r["dir"]) { o.insert("dir".into(), r["dir"].clone()); }
         Value::Object(o)
     };
-    let items: Vec<Value> = K["items"].as_array().unwrap().iter().map(|it| {
+    let items: Vec<Value> = kiosk_def["items"].as_array().unwrap().iter().map(|it| {
         let (kind, id) = (it["kind"].as_str().unwrap(), it["id"].as_str().unwrap());
         let on = match kind {
             "look" => st["look"] == id,
@@ -105,30 +105,30 @@ pub fn state(eng: &LookEngine, doc: &Value, K: &Value) -> Value {
             "overlay" => st["overlays"].as_array().and_then(|a| a.iter().find(|o| o["overlay"] == id)).and_then(|o| o.get("run")).filter(|r| !r.is_null()).map(|r| pick(r)),
             _ => st["fx"].as_array().and_then(|a| a.iter().find(|o| o["fx"] == id)).and_then(|o| o.get("run")).filter(|r| !r.is_null()).map(|r| pick(r)),
         };
-        let label = K["style"]["labels"][format!("{kind}:{id}")].as_str().filter(|s| !s.is_empty());
+        let label = kiosk_def["style"]["labels"][format!("{kind}:{id}")].as_str().filter(|s| !s.is_empty());
         let name = label.map(String::from).or_else(|| doc[sect(kind)][id]["name"].as_str().filter(|s| !s.is_empty()).map(String::from)).unwrap_or_else(|| id.to_string());
         let mut o = json!({ "kind": kind, "id": id, "name": name, "on": on });
         if let Some(r) = run { o["run"] = r; }
         o
     }).collect();
-    let mut o = json!({ "ok": true, "id": K["id"], "name": K["name"], "space": { "id": space, "name": eng.show.spaces.get(space).map(|s| s.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(space) },
-        "onAir": st["onAir"] == true, "release": K["release"], "style": K["style"] });
-    if K["release"] == true && st["fade"]["via"] == "release" { o["releaseRun"] = pick(&st["fade"]); }
+    let mut o = json!({ "ok": true, "id": kiosk_def["id"], "name": kiosk_def["name"], "space": { "id": space, "name": eng.show.spaces.get(space).map(|s| s.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(space) },
+        "onAir": st["onAir"] == true, "release": kiosk_def["release"], "style": kiosk_def["style"] });
+    if kiosk_def["release"] == true && st["fade"]["via"] == "release" { o["releaseRun"] = pick(&st["fade"]); }
     o["items"] = Value::Array(items);
     o
 }
 
 /// The command a kiosk tap runs, or the refusal.
-pub fn fire_cmd(eng: &LookEngine, doc: &Value, K: &Value, b: &Value) -> Result<Value, Value> {
-    let space = K["space"].as_str().unwrap_or("");
+pub fn fire_cmd(eng: &LookEngine, doc: &Value, kiosk_def: &Value, b: &Value) -> Result<Value, Value> {
+    let space = kiosk_def["space"].as_str().unwrap_or("");
     let st = eng.status(None).remove(space).unwrap_or(json!({}));
     if st["onAir"] == true { return Err(json!({ "ok": false, "message": "ON AIR" })); }
     if crate::util::truthy(&b["release"]) {
-        if K["release"] != true { return Err(json!({ "ok": false, "message": "NOT ON THIS KIOSK" })); }
+        if kiosk_def["release"] != true { return Err(json!({ "ok": false, "message": "NOT ON THIS KIOSK" })); }
         return Ok(json!({ "op": "release", "space": space }));
     }
-    let Some(it) = K["items"].as_array().unwrap().iter().find(|x| x["kind"] == b["kind"] && x["id"] == b["id"]) else { return Err(json!({ "ok": false, "message": "NOT ON THIS KIOSK" })) };
-    let live = state(eng, doc, K)["items"].as_array().unwrap().iter().find(|x| x["kind"] == it["kind"] && x["id"] == it["id"]).map_or(false, |x| x["on"] == true);
+    let Some(it) = kiosk_def["items"].as_array().unwrap().iter().find(|x| x["kind"] == b["kind"] && x["id"] == b["id"]) else { return Err(json!({ "ok": false, "message": "NOT ON THIS KIOSK" })) };
+    let live = state(eng, doc, kiosk_def)["items"].as_array().unwrap().iter().find(|x| x["kind"] == it["kind"] && x["id"] == it["id"]).map_or(false, |x| x["on"] == true);
     Ok(match it["kind"].as_str().unwrap() {
         "look" => json!({ "op": "fire", "space": space, "look": it["id"] }),
         "overlay" => json!({ "op": "overlay", "space": space, "overlay": it["id"], "on": !live }),

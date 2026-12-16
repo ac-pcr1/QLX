@@ -453,8 +453,8 @@ pub fn apply_fx_map(
         }
         let Some(p) = &x.param else { continue };
         for f in &x.fixtures {
-            let Some(F) = show.fixtures.get(f) else { continue };
-            if !F.params.contains(p) {
+            let Some(fix_) = show.fixtures.get(f) else { continue };
+            if !fix_.params.contains(p) {
                 continue;
             }
             let under = state.get(f).and_then(|st| st.get(p)).copied().unwrap_or(0.0);
@@ -477,7 +477,7 @@ pub fn apply_fx_map(
             write(state, f, p, map_shape(x, p, s, under));
             if p == "hue" {
                 if let (Some(lo), Some(hi)) = (x.sat_low, x.sat_high) {
-                    if F.params.contains("sat") {
+                    if fix_.params.contains("sat") {
                         write(state, f, "sat", lerp_param("sat", lo, hi, s));
                     }
                 }
@@ -522,13 +522,13 @@ pub fn compile_fx(
     bus_recipe: bool,
 ) -> Option<FxDef> {
     let where_ = format!("FX {id}");
-    let X = raw.as_object()?;
-    let space = X.get("space").and_then(|v| v.as_str()).unwrap_or("");
+    let fx_def = raw.as_object()?;
+    let space = fx_def.get("space").and_then(|v| v.as_str()).unwrap_or("");
     if !show.spaces.contains_key(space) {
         errors.push(format!("{where_}: no space \"{space}\""));
         return None;
     }
-    let type_ = X
+    let type_ = fx_def
         .get("type")
         .and_then(|v| v.as_str())
         .unwrap_or("wave")
@@ -539,7 +539,7 @@ pub fn compile_fx(
     }
     let mut fx = FxDef {
         id: id.into(),
-        name: X
+        name: fx_def
             .get("name")
             .and_then(|v| v.as_str())
             .unwrap_or(id)
@@ -550,18 +550,18 @@ pub fn compile_fx(
         inn: 0.0,
         out: 0.0,
         duration: None,
-        stop_on_take: X.get("stopOnTake").and_then(|v| v.as_bool()).unwrap_or(false),
-        exclusive: X
+        stop_on_take: fx_def.get("stopOnTake").and_then(|v| v.as_bool()).unwrap_or(false),
+        exclusive: fx_def
             .get("exclusive")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
-        spread: X.get("spread").and_then(|v| v.as_f64()).unwrap_or(0.0),
-        order: X
+        spread: fx_def.get("spread").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        order: fx_def
             .get("order")
             .and_then(|v| v.as_str())
             .unwrap_or("forward")
             .into(),
-        seed: X.get("seed").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+        seed: fx_def.get("seed").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
         fixtures: vec![],
         pos: HashMap::new(),
         index: HashMap::new(),
@@ -584,7 +584,7 @@ pub fn compile_fx(
         number: None,
     };
     for k in ["in", "out"] {
-        if let Some(v) = X.get(k) {
+        if let Some(v) = fx_def.get(k) {
             if let Some(n) = num(v).filter(|&n| n >= 0.0) {
                 if k == "in" {
                     fx.inn = n;
@@ -596,14 +596,14 @@ pub fn compile_fx(
             }
         }
     }
-    if let Some(v) = X.get("priority") {
+    if let Some(v) = fx_def.get("priority") {
         if let Some(n) = v.as_i64() {
             fx.priority = n;
         } else {
             errors.push(format!("{where_}: priority must be a whole number"));
         }
     }
-    if let Some(v) = X.get("duration") {
+    if let Some(v) = fx_def.get("duration") {
         if let Some(n) = num(v).filter(|&n| n > 0.0) {
             fx.duration = Some(n);
         } else {
@@ -612,12 +612,12 @@ pub fn compile_fx(
             ));
         }
     }
-    if let Some(v) = X.get("stopOnTake") {
+    if let Some(v) = fx_def.get("stopOnTake") {
         if !v.is_boolean() {
             errors.push(format!("{where_}: stopOnTake must be true or false"));
         }
     }
-    if let Some(v) = X.get("exclusive") {
+    if let Some(v) = fx_def.get("exclusive") {
         if !v.is_string() {
             errors.push(format!("{where_}: exclusive must be a name"));
         }
@@ -629,11 +629,11 @@ pub fn compile_fx(
         errors.push(format!("{where_}: order must be forward, reverse, out or in"));
     }
     // seed: Node Number.isInteger — accept i64 from JSON
-    if X.get("seed").is_some() && X.get("seed").and_then(|v| v.as_i64()).is_none() {
+    if fx_def.get("seed").is_some() && fx_def.get("seed").and_then(|v| v.as_i64()).is_none() {
         errors.push(format!("{where_}: seed must be a whole number"));
     }
 
-    let tlist: Vec<String> = match X.get("targets") {
+    let tlist: Vec<String> = match fx_def.get("targets") {
         None => vec![],
         Some(Value::Array(a)) => a
             .iter()
@@ -650,7 +650,7 @@ pub fn compile_fx(
         };
         let wrong: Vec<_> = fs
             .iter()
-            .filter(|f| show.fixtures.get(*f).map(|F| F.space.as_str()) != Some(space))
+            .filter(|f| show.fixtures.get(*f).map(|fix_| fix_.space.as_str()) != Some(space))
             .cloned()
             .collect();
         if !wrong.is_empty() {
@@ -660,7 +660,7 @@ pub fn compile_fx(
             ));
         }
         for f in fs {
-            if show.fixtures.get(&f).map(|F| F.space.as_str()) == Some(space)
+            if show.fixtures.get(&f).map(|fix_| fix_.space.as_str()) == Some(space)
                 && !fx.fixtures.contains(&f)
             {
                 fx.fixtures.push(f);
@@ -670,13 +670,13 @@ pub fn compile_fx(
 
     let given: Vec<&str> = ["rate", "bpm", "period"]
         .into_iter()
-        .filter(|k| X.get(*k).is_some())
+        .filter(|k| fx_def.get(*k).is_some())
         .collect();
     if given.len() > 1 {
         errors.push(format!("{where_}: give one of rate, bpm or period"));
     }
     if let Some(rk) = given.first() {
-        let n = X.get(*rk).and_then(num);
+        let n = fx_def.get(*rk).and_then(num);
         if n.filter(|&x| x > 0.0).is_none() {
             errors.push(format!("{where_}: {rk} must be above 0"));
         } else if let Some(n) = n {
@@ -701,7 +701,7 @@ pub fn compile_fx(
     }
 
     if type_ == "chase" {
-        let Some(steps) = X.get("steps").and_then(|v| v.as_array()) else {
+        let Some(steps) = fx_def.get("steps").and_then(|v| v.as_array()) else {
             errors.push(format!("{where_}: a chase needs steps"));
             return None;
         };
@@ -709,9 +709,9 @@ pub fn compile_fx(
             errors.push(format!("{where_}: a chase needs steps"));
             return None;
         }
-        fx.fade = Some(pct(X.get("fade").or(Some(&Value::from(0))), &format!("{where_}: fade"), errors));
+        fx.fade = Some(pct(fx_def.get("fade").or(Some(&Value::from(0))), &format!("{where_}: fade"), errors));
         fx.direction = Some(
-            X.get("direction")
+            fx_def.get("direction")
                 .and_then(|v| v.as_str())
                 .unwrap_or("forward")
                 .into(),
@@ -859,7 +859,7 @@ pub fn compile_fx(
         if tlist.is_empty() && !bus_recipe {
             errors.push(format!("{where_}: needs targets"));
         }
-        let p = X
+        let p = fx_def
             .get("param")
             .and_then(|v| v.as_str())
             .unwrap_or("intensity")
@@ -876,13 +876,13 @@ pub fn compile_fx(
             && !fx
                 .fixtures
                 .iter()
-                .any(|f| show.fixtures.get(f).is_some_and(|F| F.params.contains(&p)))
+                .any(|f| show.fixtures.get(f).is_some_and(|fix_| fix_.params.contains(&p)))
         {
             warnings.push(format!("{where_}: no target has a {p} parameter"));
         }
         if type_ == "wave" {
             fx.shape = Some(
-                X.get("shape")
+                fx_def.get("shape")
                     .and_then(|v| v.as_str())
                     .unwrap_or("sine")
                     .into(),
@@ -895,19 +895,19 @@ pub fn compile_fx(
             }
         } else {
             fx.smooth = Some(pct(
-                X.get("smooth").or(Some(&Value::from(0))),
+                fx_def.get("smooth").or(Some(&Value::from(0))),
                 &format!("{where_}: smooth"),
                 errors,
             ));
         }
         let (lo, hi) = range_of(&p);
-        if X.get("size").is_some() {
-            if X.get("low").is_some() || X.get("high").is_some() {
+        if fx_def.get("size").is_some() {
+            if fx_def.get("low").is_some() || fx_def.get("high").is_some() {
                 errors.push(format!(
                     "{where_}: give size (around the value under it) or low and high, not both"
                 ));
             }
-            match X.get("size").and_then(num) {
+            match fx_def.get("size").and_then(num) {
                 Some(n) if n >= 0.0 => {
                     fx.mode = Some("rel".into());
                     fx.size = Some(n);
@@ -916,8 +916,8 @@ pub fn compile_fx(
             }
         } else {
             fx.mode = Some("abs".into());
-            fx.low = Some(X.get("low").and_then(num).unwrap_or(lo));
-            fx.high = Some(X.get("high").and_then(num).unwrap_or(hi));
+            fx.low = Some(fx_def.get("low").and_then(num).unwrap_or(lo));
+            fx.high = Some(fx_def.get("high").and_then(num).unwrap_or(hi));
             for (k, val) in [("low", fx.low), ("high", fx.high)] {
                 if val.is_none() {
                     errors.push(format!("{where_}: {k} must be a number"));
@@ -926,8 +926,8 @@ pub fn compile_fx(
                 }
             }
             if p == "hue" {
-                let s_lo = X.get("satLow").and_then(num);
-                let s_hi = X.get("satHigh").and_then(num);
+                let s_lo = fx_def.get("satLow").and_then(num);
+                let s_hi = fx_def.get("satHigh").and_then(num);
                 if s_lo.is_some() || s_hi.is_some() {
                     if s_lo.is_none() || s_hi.is_none() {
                         errors.push(format!("{where_}: satLow and satHigh must both be set"));
