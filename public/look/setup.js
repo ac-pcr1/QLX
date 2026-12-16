@@ -1609,7 +1609,7 @@
       }
       if (W.id === 'start') {
         return h('div', { class: 'wizbody' },
-          h('p', { class: 'dim m' }, 'Start from a demo template (rebuilt presets, patch and looks) or an empty skeleton you allocate yourself.'),
+          h('p', { class: 'dim m' }, 'DEMO TEMPLATE (PATCH, PRESETS, LOOKS) OR EMPTY.'),
           h('div', { class: 'seg' },
             h('button', { class: wiz.start === 'demo' ? 'sel' : '', disabled: !kindDemos.length, onclick: () => { wiz.start = 'demo'; wiz.demoId = kindDemos[0]?.id || wiz.demoId; redrawShow(); } }, 'DEMO TEMPLATE'),
             h('button', { class: wiz.start === 'empty' ? 'sel' : '', onclick: () => { wiz.start = 'empty'; redrawShow(); } }, 'EMPTY SKELETON')),
@@ -1618,11 +1618,11 @@
             onclick: () => { wiz.demoId = x.id; redrawShow(); },
           }, h('b', {}, U(x.name)), h('span', { class: 'dim m' }, `${x.spaces} SP · ${x.fixtures} FIX · ${x.presets} PRE · ${x.looks} LK`),
             h('span', { class: 'dim m' }, x.description || ''))) : h('div', { class: 'dim m' }, 'NO DEMO FOR THIS SHOW TYPE: USE EMPTY SKELETON.'))
-            : h('p', { class: 'dim m' }, 'Empty: name, location and universe allocation only. Patch and presets come next after CREATE.'));
+            : h('p', { class: 'dim m' }, 'EMPTY: NAME, LOCATION, UNIVERSES ONLY.'));
       }
       if (W.id === 'identity') {
         return h('div', { class: 'wizbody' },
-          h('p', { class: 'dim m' }, 'Show name and where it lives (venue / site). Spaces are named on the next step.'),
+          h('p', { class: 'dim m' }, 'Show name, venue, site.'),
           h('div', { class: 'form' },
             field('SHOW NAME', wizInp(wiz.name, { id: 'wizname', placeholder: 'KGO · STUDIO 1' })),
             field('VENUE', wizInp(wiz.venue, { id: 'wizvenue', placeholder: 'BUILDING / PLANT' })),
@@ -1633,7 +1633,7 @@
         if (wiz.start === 'demo') {
           const rows = pickedDemo?.spaceList || [];
           return h('div', { class: 'wizbody' },
-            h('p', { class: 'dim m' }, 'Demo template keeps its space → universe ownership (one universe, one space). Allocation below is what you will get.'),
+            h('p', { class: 'dim m' }, 'DEMO KEEPS ITS SPACE-UNIVERSE MAP.'),
             h('table', { class: 't' },
               h('tr', {}, h('th', {}, 'SPACE / LOCATION'), h('th', {}, 'UNIVERSES')),
               rows.length ? rows.map(s => h('tr', {}, h('td', { class: 'rowname' }, U(s.name)), h('td', { class: 'm' }, (s.universes || []).join(', ') || '—')))
@@ -1641,7 +1641,7 @@
                   pickedDemo ? 'NO SPACES IN THIS DEMO FILE' : (wizDemos?.length ? 'PICK A DEMO TEMPLATE ON THE START STEP' : 'COULD NOT LOAD DEMOS')))]));
         }
         return h('div', { class: 'wizbody' },
-          h('p', { class: 'dim m' }, 'Allocate DMX universes to physical locations. Each universe belongs to one space.'),
+          h('p', { class: 'dim m' }, 'One universe per space.'),
           h('div', { class: 'seg' },
             h('button', { class: wiz.uniMode === 'single' ? 'sel' : '', title: 'One location, one universe (USB / Enttec-style)', onclick: () => { syncWizFields(); applyUniMode('single'); redrawShow(); } }, 'SINGLE UNIVERSE'),
             h('button', { class: wiz.uniMode === 'multi' ? 'sel' : '', title: 'Studios and remotes each get a universe or range', onclick: () => { syncWizFields(); applyUniMode('multi'); redrawShow(); } }, 'MULTI-LOCATION')),
@@ -1679,10 +1679,10 @@
               h('span', { class: 'chip' }, `${pickedDemo.looks} LOOKS`),
               h('span', { class: 'chip' }, `${pickedDemo.fixtures} FIXTURES`)),
             list.length ? h('div', { class: 'wizpreset-list m' }, list.map(p => h('span', { class: 'tag' }, U(p.name))).concat(pickedDemo.presets > list.length ? [h('span', { class: 'dim' }, `+${pickedDemo.presets - list.length}`)] : []))
-              : h('div', { class: 'dim m' }, 'PRESET LIST UNAVAILABLE — DEMO STILL INCLUDES THEM.'));
+              : h('div', { class: 'dim m' }, 'PRESET LIST UNAVAILABLE.'));
         }
         return h('div', { class: 'wizbody' },
-          h('p', { class: 'dim m' }, 'Empty skeleton has no presets yet. After CREATE: PATCH fixtures, then record CP/IP/PR on PALETTES (or re-run the wizard with a demo template to pull rebuilt starters).'),
+          h('p', { class: 'dim m' }, 'EMPTY: NO PRESETS. PATCH, THEN RECORD ON PALETTES.'),
           h('button', { onclick: () => { syncWizFields(); wiz.start = 'demo'; wiz.demoId = kindDemos[0]?.id || null; wizardStep = 1; redrawShow(); } }, 'SWITCH TO DEMO TEMPLATE…'));
       }
       // create
@@ -1690,7 +1690,7 @@
         ? (pickedDemo?.spaceList || []).map(s => `${U(s.name)} ${ (s.universes || []).join(',') }`).join(' · ')
         : wiz.spaces.map(s => `${U(s.name)} ${uniLabel(s.from, s.to)}`).join(' · ');
       return h('div', { class: 'wizbody' },
-        h('p', { class: 'dim m' }, 'Create replaces the current show (saved to HISTORY when it has content).'),
+        h('p', { class: 'dim m' }, 'CREATE REPLACES THE SHOW (OLD ONE TO HISTORY).'),
         !(Q.show?.firstStart || Q.setupOk) ? h('p', { class: 'wizwarn m' }, 'SETUP IS LOCKED. UNLOCK FROM THE TOP BAR, THEN CREATE SHOW.') : null,
         wizErr ? h('div', { class: 'wizerr m', role: 'alert' }, wizErr) : null,
         h('div', { class: 'kv wizsum' },
@@ -1773,7 +1773,7 @@
               return h('tr', {}, h('td', { class: 'rowname' }, SECT_LABEL[k]), h('td', { class: 'add' }, String(c.added || 0)),
                 h('td', { class: 'chg' }, String(c.changed || 0)), h('td', { class: 'del' }, String(c.removed || 0)));
             })) : h('p', { class: 'dim m' }, 'READING…'))
-        : h('p', { class: 'dim m' }, 'NO FILE YET. CHOOSE A FILE TO SEE WHAT IT CONTAINS AND HOW IT DIFFERS FROM THIS SHOW.');
+        : h('p', { class: 'dim m' }, 'NO FILE. CHOOSE ONE TO COMPARE.');
       const d = h('dialog', { class: 'show-io', 'aria-label': 'Import from another console' },
         h('div', { class: 'hd' }, 'IMPORT'),
         h('div', { class: 'iopane' },
@@ -1844,7 +1844,7 @@
         counts));
     const firstRun = Q.show?.firstStart ? h('div', { class: 'panel show-firstrun showhelp-info' },
       h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'NEW STATION'), h('span', { class: 'tag' }, 'INFO')),
-      h('p', { class: 'dim m' }, 'THIS SHOW FILE IS EMPTY. PICK A DEMO STARTER OR RUN THE WIZARD TO CREATE AN EMPTY SHOW. NOTHING RUNS UNTIL YOU CHOOSE.'),
+      h('p', { class: 'dim m' }, 'EMPTY SHOW. DEMO OR WIZARD.'),
       h('div', { class: 'row actbar' },
         h('button', { class: 'act', type: 'button', title: 'Browse built-in demo shows (replaces this empty show)', onclick: () => Q.demos(true) }, 'BROWSE DEMO SHOWS…'),
         h('button', { type: 'button', onclick: openWizardPage }, 'SHOW WIZARD…'))) : null;
