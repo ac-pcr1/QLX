@@ -1,0 +1,34 @@
+# Changelog
+
+## 0.7.0 (2026-12-16)
+
+First tagged release of the Rust-only repo. 0.6.0 was only the engine version number; it was never tagged or published here.
+
+### Operator
+- Kiosk EXTENDED mode: allowed groups/channels, intensity, palette, colour on MANUAL; WHITE slider with a per-kiosk Kelvin or warm/cool switch; COLOUR is hue only.
+- TAB as a held modifier: hold TAB, type a page number, release to jump. TAB alone still types TAB.
+- Phone CONTROL: TAKE and a picked look read NEXT at press time (fixes PICK A LOOK FIRST after a look was picked).
+- Stream Deck: presses refused for role are logged; docs explain the View-role cause of keys that light but do not fire.
+- Slide toggles for on/off checkboxes. PATCH page scrolls and keeps NATIVE PATCH REVIEW reachable.
+- Command line runs as WebAssembly in the panel (JS parser removed).
+
+### Outputs and network
+- USB DMX (Enttec Pro, Open DMX) as OUTPUTS targets. RDM over USB Pro: protocol, discovery, `/api/rdm/*` sessions.
+- TSL UMD tally out (3.1 and 5.0). sACN monitor. HTTPS with local CA (rustls). RIG warnings show who holds each universe.
+- Pair: sACN wire as second heartbeat, `pair_health` alerts (Companion variables, UDP out), TEST/SIMULATE FAILOVER.
+
+### Show data
+- Accounts with roles, TOTP, recovery, read-only View role.
+- Locations (folder, S3, Google Drive, OneDrive, Dropbox), S3 store restore/mirror, scheduled backups with restore.
+- Importers in Rust: Eos ASCII/CSV, grandMA2/3 XML, CSV patch, GDTF, MVR, Open Fixture Library, station file. Native patch/profile routes. Viewer and room builder routes.
+- LABS: DMX capture and record; talent people and trims from an Eos export (empty lists and person lists hidden by default).
+
+### Reliability, build, packaging
+- Fix panel stuck on CONNECTING (engine lock taken twice in `/api/look` and `/api/state`).
+- Startup banner and `/api/health` show the build commit; a lock watchdog makes a hang visible.
+- `qlx-soak` soak harness. All Rust warnings cleaned up; CI fails on warnings.
+- Windows installer upgrades over a running QLX. Docker build fixed and built in CI. Mac CI jobs time-boxed.
+- Release workflow: Windows Setup.exe, Mac arm64/x64 dmg, engine binaries, Docker image, SHA256SUMS.
+
+### Not verified on real hardware
+Running QLX.exe and the WebView2 window, the Windows service under SCM, the systemd unit, failover between two builds, USB DMX/RDM on a real widget.
