@@ -38,6 +38,10 @@ To move a deck to another server later, change only the `qlx` connection's Base 
   address.
 - `qlx` red with a timeout or connection refused: the Base URL is wrong or the server's port is blocked from that PC.
   Use the `http://…:8080` address, not the HTTPS port.
+- Keys light, nothing fires, and the log shows `DECK PRESS … READ ONLY: SIGN IN TO CHANGE THINGS` from the Companion PC's
+  address: accounts exist and that PC is outside the trusted networks (ACCESS.md), so it is View. Reading the tally is
+  allowed to View, firing is not, which is exactly "lights but doesn't fire". Add the PC's address (or its subnet) to the
+  trusted list in SETUP > ACCOUNTS, or clear the list. Companion can't sign in.
 - Keys light but presses are refused in the QLX log: on-air lockout, work light, or a follower with no leader
   (`NO LEADER · NOT RUN`).
 
