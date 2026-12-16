@@ -42,7 +42,7 @@ Number or name in use: asks `REPLACE?` once. Answer on the bar, or end the line 
 
 ## 5. Open, then bare UPDATE / RECORD
 `LOOK name` (or `OVERLAY`, `FX`, a palette with nothing selected) opens it. Bar shows it. WORKS.
-- `UPDATE` writes the programmer into the open item. A look using palettes asks nothing: `UPDATE ONLY` keeps palette values out, `UPDATE PALETTE` changes the palette.
+- `UPDATE` writes the programmer into the open item. Over palette values it asks PALETTE or THIS LOOK ONLY (per docs/CLI.md; only `UPDATE ONLY` checked here). `UPDATE ONLY` keeps the palettes unchanged, `UPDATE PALETTE` changes them.
 - `RECORD` bare on an open item asks `REPLACE`.
 - `UPDATE CP 5` updates a palette from the programmer, any page.
 - `EDIT` page button = TAB 2. PLANNED: a CUE as the open target, `RECORD LOOK` label on the EDIT record button.
