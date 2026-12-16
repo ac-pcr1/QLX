@@ -6,6 +6,8 @@ RUN apk add --no-cache musl-dev
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+# Every workspace member listed in Cargo.toml must be present or cargo fails to load the manifest.
+COPY tools/soak ./tools/soak
 COPY public ./public
 RUN cargo build --release --locked -p studio-lx --bin studio-lx && strip target/release/studio-lx
 

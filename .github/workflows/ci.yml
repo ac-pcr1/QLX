@@ -17,6 +17,17 @@ jobs:
       # Advisory until the copied look code is cleaned up.
       - run: cargo clippy --workspace --locked
         continue-on-error: true
+  docker:
+    # The hosted deploy builds the Dockerfile from a bare checkout; a workspace member it doesn't copy breaks it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t qlx-ci .
+      - name: Run the image and check health
+        run: |
+          docker run -d --name qlx-ci -p 18080:8080 qlx-ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:18080/api/health && exit 0; sleep 1; done
+          docker logs qlx-ci; exit 1
   wasm:
     # The command line the browser runs is crates/qlx-cli built to WebAssembly and committed. Build it with the pinned
     # toolchain (another rustc can give other bytes: bump the pin and rebuild together), fail if the file is stale,
