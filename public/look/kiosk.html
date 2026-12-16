@@ -85,6 +85,7 @@
   .ctl input[type=range]::-moz-range-track{height:22px;border-radius:11px;background:var(--trk,var(--p2));border:1px solid var(--ln)}
   .ctl input[type=range]::-moz-range-thumb{width:44px;height:60px;border-radius:10px;background:var(--tx);border:3px solid var(--bg)}
   #cInt{--trk:linear-gradient(90deg,#1b2128,#e8eef4)}
+  #cWht{--trk:linear-gradient(90deg,#ff9a3c,#fff,#9cc8ff)}
   #cCol{--trk:linear-gradient(90deg,#f33,#ff3,#3f3,#3ff,#33f,#f3f,#f33)}
   .ctl.dis{opacity:.4;pointer-events:none}
   .act{height:72px;padding:0 28px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);color:var(--tx);font:700 17px var(--mono);letter-spacing:.08em;cursor:pointer}
@@ -198,7 +199,7 @@
   // Selection stays on this screen. Every change is a `set` or `clear` on the MANUAL layer through the controller, for
   // the picked channels only; the server refuses anything off this kiosk's allow-list. Sliders send at most every 150 ms.
   const sel = { g: new Set(), f: new Set() };
-  let extSig = '', pend = null, sending = false, touched = { i: 0, c: 0 };
+  let extSig = '', pend = null, sending = false, touched = { i: 0, c: 0, w: 0 };
   const pickBody = () => ({ groups: [...sel.g], fixtures: [...sel.f] });
   const selFixtures = () => { const m = state.ext.members || {}; const o = new Set(sel.f); for (const g of sel.g) for (const f of m[g] || []) o.add(f); return [...o]; };
   async function send(body) {
@@ -236,29 +237,31 @@
       for (const it of list) {
         const t = el('button', 'tile pick'); t.dataset.k = `${mark}:${it.id}`;
         t.append(el('span', '', (it.number != null ? `${it.number} ` : '') + it.name.toUpperCase()), el('b', ''));
-        t.onclick = () => { set.has(it.id) ? set.delete(it.id) : set.add(it.id); touched = { i: 0, c: 0 }; updateExt(); };
+        t.onclick = () => { set.has(it.id) ? set.delete(it.id) : set.add(it.id); touched = { i: 0, c: 0, w: 0 }; updateExt(); };
         g.append(t);
       }
       w.append(g); return w;
     };
-    const ctl = (idn, lab, trk) => {
+    const ctl = (idn, lab, lo = 0, hi = 100, st = 1) => {
       const c = el('div', 'ctl'); c.id = idn;
-      const r = el('div', 'row'), rg = el('input'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.step = 1; rg.value = 0;
+      const r = el('div', 'row'), rg = el('input'); rg.type = 'range'; rg.min = lo; rg.max = hi; rg.step = st; rg.value = lo; rg.dataset.lo = lo;
       const dn = el('button', 'step', '\u2212'), up = el('button', 'step', '+');
-      const step = d => { rg.value = Math.max(0, Math.min(100, Number(rg.value) + d)); rg.oninput(); };
-      dn.onclick = () => step(-5); up.onclick = () => step(5);
+      const step = d => { rg.value = Math.max(lo, Math.min(hi, Number(rg.value) + d * Math.max(st, (hi - lo) / 20))); rg.oninput(); };
+      dn.onclick = () => step(-1); up.onclick = () => step(1);
       r.append(el('span', 'lab', lab), dn, rg, up, el('span', 'val', '--'), el('span', 'dir', ''));
       c.append(r); return c;
     };
     const parts = [sec('GROUPS', e.groups, sel.g, 'g'), sec('CHANNELS', e.fixtures, sel.f, 'f')].filter(Boolean);
-    const ci = ctl('cInt', 'INTENSITY'), cc = ctl('cCol', 'COLOUR');
+    const K = e.whiteMode !== 'warmcool';
+    const ci = ctl('cInt', 'INTENSITY'), cc = ctl('cCol', 'COLOUR'), cw = K ? ctl('cWht', 'WHITE K', 2700, 6500, 100) : ctl('cWht', 'WARM-COOL');
     ci.querySelector('input').oninput = ev => { touched.i = 1; updateExt(); later('i', () => send({ ext: 'set', ...pickBody(), intensity: Number($('#cInt input').value) })); };
     cc.querySelector('input').oninput = ev => { touched.c = 1; updateExt(); later('c', () => send({ ext: 'set', ...pickBody(), colour: Number($('#cCol input').value) })); };
+    cw.querySelector('input').oninput = ev => { touched.w = 1; updateExt(); later('w', () => send({ ext: 'set', ...pickBody(), white: Number($('#cWht input').value) })); };
     const bar = el('div', 'row'); bar.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px';
     for (const p of e.palettes) { const b = el('button', 'act', p.name.toUpperCase()); b.onclick = () => send({ ext: 'set', ...pickBody(), palette: p.id }); bar.append(b); }
-    const rel = el('button', 'act rel', 'RELEASE'); rel.id = 'extRel'; rel.onclick = () => { send({ ext: 'clear', ...pickBody() }); touched = { i: 0, c: 0 }; };
+    const rel = el('button', 'act rel', 'RELEASE'); rel.id = 'extRel'; rel.onclick = () => { send({ ext: 'clear', ...pickBody() }); touched = { i: 0, c: 0, w: 0 }; };
     bar.append(rel);
-    X.replaceChildren(...parts, el('h2', '', 'CONTROL'), ci, cc, ...(e.palettes.length ? [el('h2', '', 'PALETTES')] : []), bar);
+    X.replaceChildren(...parts, el('h2', '', 'CONTROL'), ci, cc, cw, ...(e.palettes.length ? [el('h2', '', 'PALETTES')] : []), bar);
     updateExt();
   }
   function updateExt() {
@@ -273,7 +276,7 @@
     }
     const lv = fx.map(f => e.levels[f]).filter(v => v != null);
     const now = lv.length ? Math.round(lv.reduce((a, b) => a + b, 0) / lv.length) : null;
-    $('#cInt').classList.toggle('dis', !any); $('#cCol').classList.toggle('dis', !any);
+    for (const c of ['#cInt', '#cCol', '#cWht']) $(c).classList.toggle('dis', !any);
     const ri = $('#cInt input'), vi = $('#cInt .val'), di = $('#cInt .dir');
     if (!touched.i) ri.value = now == null ? 0 : now;
     vi.textContent = any ? String(Math.round(Number(ri.value))) : '--';
@@ -282,6 +285,8 @@
     di.textContent = touched.i && delta > 0 ? '\u25B2 UP' : touched.i && delta < 0 ? '\u25BC DOWN' : '';
     const rc = $('#cCol input'), vc = $('#cCol .val');
     vc.textContent = any && touched.c ? String(Math.round(Number(rc.value))) : '--';
+    const rw = $('#cWht input');
+    $('#cWht .val').textContent = any && touched.w ? String(Math.round(Number(rw.value))) : '--';
     $('#extRel').textContent = any ? 'RELEASE SELECTED' : 'RELEASE ALL';
     $('#extRel').disabled = !any && !held.size;
   }

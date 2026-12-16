@@ -99,7 +99,9 @@ fn ext_of(k: &Value, eng: &LookEngine, space: &str) -> Option<Value> {
     let targets: Vec<String> = groups.iter().map(|g| format!("group:{g}")).collect();
     let (fx, _) = qlx_cli::targets::expand_targets(&view, Some(space), &targets);
     for f in fx { if !allowed.contains(&f) { allowed.push(f); } }
-    Some(json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "allowed": allowed }))
+    // How the WHITE (CT) control is specified: Kelvin (2700 to 6500 K) or warm/cool (0 warm to 100 cool). Default Kelvin.
+    let white = if k.get("whiteMode").and_then(|v| v.as_str()) == Some("warmcool") { "warmcool" } else { "kelvin" };
+    Some(json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "allowed": allowed, "whiteMode": white }))
 }
 
 /// What a kiosk page shows: its items with names and what is up, and whether the space is on air.
@@ -156,7 +158,7 @@ fn ext_state(eng: &LookEngine, space: &str, ext: &Value) -> Value {
     let held: Vec<&String> = eng.rt_ref(space).map(|r| allowed.iter().filter(|f| r.manual.iter().any(|e| &e.f == *f && !e.out)).collect()).unwrap_or_default();
     let now = eng.space(space);
     let levels: Map<String, Value> = allowed.iter().filter_map(|f| now.get(f).and_then(|m| m.get("intensity")).map(|v| (f.clone(), json!((v * 10.0).round() / 10.0)))).collect();
-    json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "held": held, "levels": levels, "members": group_members(eng, space, &ids("groups")) })
+    json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "whiteMode": ext["whiteMode"], "held": held, "levels": levels, "members": group_members(eng, space, &ids("groups")) })
 }
 
 /// Each allowed group's fixtures, so the panel can show the level of a selection and mark what is held.
@@ -165,8 +167,11 @@ fn group_members(eng: &LookEngine, space: &str, groups: &[String]) -> Value {
     Value::Object(groups.iter().map(|g| (g.clone(), json!(qlx_cli::targets::expand_targets(&view, Some(space), &[format!("group:{g}")]).0))).collect())
 }
 
+pub const WHITE_WARM_K: f64 = 2700.0;
+pub const WHITE_COOL_K: f64 = 6500.0;
+
 /// The commands an EXTENDED tap runs (all on the MANUAL layer, through the engine's normal `set` and `clear`), or the refusal.
-/// Body: `{ ext: "set", groups: [..], fixtures: [..], intensity?: 0..100, colour?: 0..100, palette?: id }` or `{ ext: "clear", groups, fixtures }`.
+/// Body: `{ ext: "set", groups: [..], fixtures: [..], intensity?: 0..100, colour?: 0..100 (hue), white?: K or 0..100 per whiteMode, palette?: id }` or `{ ext: "clear", groups, fixtures }`.
 pub fn ext_cmds(eng: &LookEngine, kiosk_def: &Value, b: &Value) -> Result<Vec<Value>, Value> {
     let refuse = |m: &str| Err(json!({ "ok": false, "message": m }));
     let space = kiosk_def["space"].as_str().unwrap_or("");
@@ -198,13 +203,20 @@ pub fn ext_cmds(eng: &LookEngine, kiosk_def: &Value, b: &Value) -> Result<Vec<Va
             }
             if let Some(c) = b.get("colour").filter(|c| !c.is_null()) {
                 let Some(c) = c.as_f64().filter(|c| c.is_finite() && (0.0..=100.0).contains(c)) else { return refuse("COLOUR 0 TO 100") };
-                // hue-capable (RGB, emitters): hue = 0..100 round the wheel, full saturation. Bicolour (CCT only): 2700 K to 6500 K.
-                let has = |f: &String, p: &str| eng.show.fixtures[f].params.contains(p);
-                let hue: Vec<String> = sel.iter().filter(|f| has(f, "hue")).cloned().collect();
-                let cct: Vec<String> = sel.iter().filter(|f| !has(f, "hue") && has(f, "cct")).cloned().collect();
-                if !hue.is_empty() { cmds.push(set(&hue, json!({ "hue": (c * 3.6).min(359.9), "sat": 100 }), json!([]))); }
-                if !cct.is_empty() { cmds.push(set(&cct, json!({ "cct": super::params::lerp_param("cct", 2700.0, 6500.0, c / 100.0).round() }), json!([]))); }
-                if hue.is_empty() && cct.is_empty() { return refuse("NO COLOUR IN SELECTION"); }
+                // Hue wheel: hue = 0..100 round the wheel at full saturation, on fixtures that have hue (RGB, emitters).
+                let hue: Vec<String> = sel.iter().filter(|f| eng.show.fixtures[*f].params.contains("hue")).cloned().collect();
+                if hue.is_empty() { return refuse("NO COLOUR IN SELECTION"); }
+                cmds.push(set(&hue, json!({ "hue": (c * 3.6).min(359.9), "sat": 100 }), json!([])));
+            }
+            if let Some(w) = b.get("white").filter(|w| !w.is_null()) {
+                // WHITE (CT) per the kiosk's whiteMode: Kelvin 2700..6500 as is; warm/cool 0..100 mapped to 2700..6500 K in mireds.
+                let warmcool = ext["whiteMode"] == "warmcool";
+                let (lo, hi) = if warmcool { (0.0, 100.0) } else { (WHITE_WARM_K, WHITE_COOL_K) };
+                let Some(w) = w.as_f64().filter(|w| w.is_finite() && (lo..=hi).contains(w)) else { return refuse(if warmcool { "WHITE 0 TO 100" } else { "WHITE 2700 TO 6500 K" }) };
+                let k = if warmcool { super::params::lerp_param("cct", WHITE_WARM_K, WHITE_COOL_K, w / 100.0).round() } else { w };
+                let cct: Vec<String> = sel.iter().filter(|f| eng.show.fixtures[*f].params.contains("cct")).cloned().collect();
+                if cct.is_empty() { return refuse("NO WHITE IN SELECTION"); }
+                cmds.push(set(&cct, json!({ "cct": k }), json!([])));
             }
             if let Some(i) = b.get("intensity").filter(|i| !i.is_null()) {
                 let Some(i) = i.as_f64().filter(|i| i.is_finite() && (0.0..=100.0).contains(i)) else { return refuse("INTENSITY 0 TO 100") };

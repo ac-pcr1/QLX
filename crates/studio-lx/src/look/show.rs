@@ -1150,6 +1150,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 }
                 let ext = k.get("extended") == Some(&Value::Bool(true));
                 if k.get("extended").map_or(false, |v| !v.is_null() && !v.is_boolean()) { errors.push(format!("Kiosk {id}: extended must be true or false")); }
+                if let Some(m) = k.get("whiteMode").filter(|v| !v.is_null()) { if !matches!(m.as_str(), Some("kelvin" | "warmcool")) { errors.push(format!("Kiosk {id}: whiteMode must be kelvin or warmcool")); } }
                 let mut e = 0;
                 for (field, what) in [("groups", "group"), ("fixtures", "channel"), ("palettes", "palette")] {
                     let Some(v) = k.get(field).filter(|v| !v.is_null()) else { continue };

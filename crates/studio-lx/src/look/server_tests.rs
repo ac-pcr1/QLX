@@ -862,6 +862,7 @@ fn kiosk_extended_mode_allow_list_manual_layer_and_lockouts() {
     doc["kiosks"] = json!({
         "plain": { "name": "Plain", "space": "interview", "items": [{ "look": "day" }], "groups": ["keys"] },
         "ext": { "name": "Ext", "space": "interview", "extended": true, "items": [], "groups": ["keys"], "fixtures": ["fill"], "palettes": ["key-day"] },
+        "wc": { "name": "WC", "space": "interview", "extended": true, "whiteMode": "warmcool", "items": [], "groups": ["keys"] },
     });
     fs::write(&show, serde_json::to_string(&doc).unwrap()).unwrap();
     let mut o = LookServerOpts::for_tests(&show);
@@ -869,7 +870,7 @@ fn kiosk_extended_mode_allow_list_manual_layer_and_lockouts() {
     let s = start_look_server(o).expect("start");
     let ctx = || super::server::ReqCtx { setup: Some(s.unlock_setup("1234").unwrap()), ..Default::default() };
     let key_of = |id: &str| s.request_as("POST", "/api/kiosk/key", Some(json!({ "id": id })), ctx()).1["key"].as_str().unwrap().to_string();
-    let (kp, ke) = (key_of("plain"), key_of("ext"));
+    let (kp, ke, kw) = (key_of("plain"), key_of("ext"), key_of("wc"));
     let post = |id: &str, key: &str, b: serde_json::Value| s.request("POST", &format!("/api/k/{id}/fire?key={key}"), Some(b)).1;
     // off by default: no ext block, and the ext calls are refused even with a list in the definition
     assert!(s.request("GET", &format!("/api/k/plain?key={kp}"), None).1.get("ext").is_none());
@@ -887,7 +888,15 @@ fn kiosk_extended_mode_allow_list_manual_layer_and_lockouts() {
     assert_eq!(r["state"]["ext"]["held"], json!(["key-l", "key-r"]));
     assert_eq!(r["state"]["ext"]["levels"]["key-l"], 40.0);
     // colour 0..100 on a bicolour panel is 2700 K..6500 K
-    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "colour": 100 }))["ok"], true);
+    // WHITE is Kelvin by default (2700..6500), warm/cool (0..100) when the kiosk says so; colour is hue only (bicolour has none)
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 4000 }))["ok"], true);
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 2000 }))["message"], "WHITE 2700 TO 6500 K");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 50 }))["message"], "WHITE 2700 TO 6500 K");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "colour": 50 }))["message"], "NO COLOUR IN SELECTION");
+    assert_eq!(s.request("GET", &format!("/api/k/wc?key={kw}"), None).1["ext"]["whiteMode"], "warmcool");
+    assert_eq!(s.request("GET", &format!("/api/k/ext?key={ke}"), None).1["ext"]["whiteMode"], "kelvin");
+    assert_eq!(post("wc", &kw, json!({ "ext": "set", "groups": ["keys"], "white": 100 }))["ok"], true);
+    assert_eq!(post("wc", &kw, json!({ "ext": "set", "groups": ["keys"], "white": 4000 }))["message"], "WHITE 0 TO 100");
     // a palette on the list applies; one that is not on the list does not
     assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "palette": "key-day" }))["ok"], true);
     assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "palette": "home-white" }))["message"], "NOT ON THIS KIOSK");

@@ -1999,7 +1999,7 @@
       const d = { items: (k.items || []).map(it => { const kind = ['look', 'overlay', 'fx'].find(x => it[x] != null); return { kind, id: String(it[kind]) }; }), style: structuredClone(k.style || {}) };
       d.style.labels ||= {};
       // EXTENDED: select channels and groups and drive them (intensity, palette, colour). Off unless ticked; the lists are the allow-list.
-      d.ext = { on: k.extended === true, groups: [...(k.groups || [])], fixtures: [...(k.fixtures || [])], palettes: [...(k.palettes || [])] };
+      d.ext = { on: k.extended === true, groups: [...(k.groups || [])], fixtures: [...(k.fixtures || [])], palettes: [...(k.palettes || [])], white: k.whiteMode === 'warmcool' ? 'warmcool' : 'kelvin' };
       const nameOf = it => doc[SECT[it.kind]]?.[it.id]?.name || it.id;
       const box = h('div', { class: 'kitems' }), order = h('div', { class: 'korder' });
       const drawOrder = () => order.replaceChildren(...(d.items.length ? d.items.map((it, n) => h('div', { class: 'krow' },
@@ -2046,6 +2046,11 @@
         ].filter(Boolean));
         extBox.hidden = !d.ext.on;
       };
+      const whiteSeg = h('div', { class: 'seg' }, [['kelvin', 'KELVIN'], ['warmcool', 'WARM-COOL']].map(([v, t]) => h('button', { class: d.ext.white === v ? 'sel' : '', onclick: e => {
+        if (d.ext.white === v) return;
+        d.ext.white = v; for (const b of e.currentTarget.parentElement.children) b.classList.toggle('sel', b === e.currentTarget);
+        Q.feedback(`KIOSK DRAFT · WHITE CONTROL ${t}`);
+      } }, t)));
       f.ext = h('input', { type: 'checkbox', checked: d.ext.on, onchange: e => { d.ext.on = e.target.checked; extBox.hidden = !d.ext.on; Q.feedback(`KIOSK DRAFT · EXTENDED ${d.ext.on ? 'ON' : 'OFF'}`); } });
       f.space.addEventListener('change', () => fillExt());
       f.space.addEventListener('change', () => { Q.feedback(`KIOSK DRAFT · SPACE ${doc.spaces?.[f.space.value]?.name || f.space.value}`); fill(); });
@@ -2083,7 +2088,7 @@
         for (const key of ['title', 'subtitle']) if (!String(style[key] || '').trim()) delete style[key];
         if (!Object.keys(style.labels).length) delete style.labels;
         if (!style.logo) delete style.logo;
-        const r = await save('kiosks', kid, { ...k, name: f.name.value.trim() || kid, space: f.space.value, items, release: f.release.checked, style, extended: d.ext.on, groups: d.ext.groups, fixtures: d.ext.fixtures, palettes: d.ext.palettes }, `KIOSK ${kid.toUpperCase()}`);
+        const r = await save('kiosks', kid, { ...k, name: f.name.value.trim() || kid, space: f.space.value, items, release: f.release.checked, style, extended: d.ext.on, whiteMode: d.ext.white, groups: d.ext.groups, fixtures: d.ext.fixtures, palettes: d.ext.palettes }, `KIOSK ${kid.toUpperCase()}`);
         if (r.ok) { Q.doc = null; redrawKiosks(); }
         return r;
       };
@@ -2119,7 +2124,7 @@
         h('div', { class: 'form' }, field('NAME', f.name), field('SPACE', f.space), field('ALL OFF KEY', h('label', { class: 'chk' }, f.release, ' RELEASE THE SPACE TO HOME'))),
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'WHAT IT MAY FIRE'), box,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'EXTENDED'),
-        h('div', { class: 'form' }, field('EXTENDED', h('label', { class: 'chk' }, f.ext, ' PICK CH / GROUPS, SET INTENSITY, PALETTE, COLOUR (MANUAL)'))), extBox,
+        h('div', { class: 'form' }, field('EXTENDED', h('label', { class: 'chk' }, f.ext, ' PICK CH / GROUPS, SET INTENSITY, PALETTE, COLOUR (MANUAL)')), field('WHITE', whiteSeg)), extBox,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'TILES: ORDER AND LABELS'), order,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'LAYOUT AND BRANDING'),
         h('div', { class: 'form' },
