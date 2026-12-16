@@ -149,9 +149,11 @@ mod tests {
 
     #[test]
     fn config_clean_and_edit() {
-        let c = config(&json!({ "intervalMin": 1, "keep": "10", "keepDays": 0, "dir": "rel/path", "copyTo": "/mnt/nas/qlx", "enabled": false }));
+        // An absolute path on this OS ("/mnt/..." is relative on Windows and is rightly dropped there).
+        let nas = if cfg!(windows) { "C:\\nas\\qlx" } else { "/mnt/nas/qlx" };
+        let c = config(&json!({ "intervalMin": 1, "keep": "10", "keepDays": 0, "dir": "rel/path", "copyTo": nas, "enabled": false }));
         assert_eq!((c["intervalMin"].as_i64(), c["keep"].as_i64(), c["keepDays"].as_i64()), (Some(60), Some(10), Some(0)));
-        assert_eq!((c["dir"].as_str(), c["copyTo"].as_str(), c["enabled"].as_bool()), (Some(""), Some("/mnt/nas/qlx"), Some(false)));
+        assert_eq!((c["dir"].as_str(), c["copyTo"].as_str(), c["enabled"].as_bool()), (Some(""), Some(nas), Some(false)));
         assert!(edit(&defaults(), &json!({ "keep": 0 })).is_err());
         assert!(edit(&defaults(), &json!({ "dir": "relative" })).is_err());
         assert_eq!(edit(&defaults(), &json!({ "keep": 5 })).unwrap()["keep"], 5);
