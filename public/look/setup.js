@@ -1998,6 +1998,8 @@
       const SECT = { look: 'looks', overlay: 'overlays', fx: 'fx' };
       const d = { items: (k.items || []).map(it => { const kind = ['look', 'overlay', 'fx'].find(x => it[x] != null); return { kind, id: String(it[kind]) }; }), style: structuredClone(k.style || {}) };
       d.style.labels ||= {};
+      // EXTENDED: select channels and groups and drive them (intensity, palette, colour). Off unless ticked; the lists are the allow-list.
+      d.ext = { on: k.extended === true, groups: [...(k.groups || [])], fixtures: [...(k.fixtures || [])], palettes: [...(k.palettes || [])] };
       const nameOf = it => doc[SECT[it.kind]]?.[it.id]?.name || it.id;
       const box = h('div', { class: 'kitems' }), order = h('div', { class: 'korder' });
       const drawOrder = () => order.replaceChildren(...(d.items.length ? d.items.map((it, n) => h('div', { class: 'krow' },
@@ -2028,9 +2030,27 @@
         if (!box.children.length) box.append(h('div', { class: 'dim m' }, 'NOTHING IN THIS SPACE'));
         drawOrder();
       };
+      const extBox = h('div', { class: 'kitems' });
+      const fillExt = () => {
+        const sp = f.space.value, inSp = Object.entries(doc.fixtures || {}).filter(([, o]) => o.space === sp).map(([id]) => id);
+        d.ext.fixtures = d.ext.fixtures.filter(id => inSp.includes(id));
+        const pick = (title, key, entries) => entries.length ? h('div', {}, h('div', { class: 'k' }, title), h('div', { class: 'kgrid' }, entries.map(([id, name]) =>
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', class: 'pick', checked: d.ext[key].includes(id), onchange: e => {
+            d.ext[key] = e.target.checked ? [...d.ext[key], id] : d.ext[key].filter(x => x !== id);
+            Q.feedback(`KIOSK DRAFT · EXTENDED ${key === 'fixtures' ? 'CH' : key.slice(0, -1).toUpperCase()} ${name} ${e.target.checked ? 'ADDED' : 'REMOVED'}`);
+          } }), ` ${U(name)}`)))) : null;
+        extBox.replaceChildren(...[
+          pick('GROUPS', 'groups', Object.entries(doc.groups || {}).map(([id, g]) => [id, g.name || id])),
+          pick('CHANNELS', 'fixtures', inSp.map(id => [id, doc.fixtures[id].label || id])),
+          pick('PALETTES', 'palettes', Object.entries(doc.presets || {}).map(([id, p]) => [id, p.name || id])),
+        ].filter(Boolean));
+        extBox.hidden = !d.ext.on;
+      };
+      f.ext = h('input', { type: 'checkbox', checked: d.ext.on, onchange: e => { d.ext.on = e.target.checked; extBox.hidden = !d.ext.on; Q.feedback(`KIOSK DRAFT · EXTENDED ${d.ext.on ? 'ON' : 'OFF'}`); } });
+      f.space.addEventListener('change', () => fillExt());
       f.space.addEventListener('change', () => { Q.feedback(`KIOSK DRAFT · SPACE ${doc.spaces?.[f.space.value]?.name || f.space.value}`); fill(); });
       f.release.addEventListener('change', () => Q.feedback(`KIOSK DRAFT · ALL OFF KEY ${f.release.checked ? 'ON' : 'OFF'}`));
-      fill();
+      fill(); fillExt();
       // Layout and branding.
       const S = d.style;
       const txt = (key, ph) => h('input', { class: 'm', value: S[key] || '', placeholder: ph, maxlength: 120, oninput: e => { S[key] = e.target.value; } });
@@ -2063,7 +2083,7 @@
         for (const key of ['title', 'subtitle']) if (!String(style[key] || '').trim()) delete style[key];
         if (!Object.keys(style.labels).length) delete style.labels;
         if (!style.logo) delete style.logo;
-        const r = await save('kiosks', kid, { ...k, name: f.name.value.trim() || kid, space: f.space.value, items, release: f.release.checked, style }, `KIOSK ${kid.toUpperCase()}`);
+        const r = await save('kiosks', kid, { ...k, name: f.name.value.trim() || kid, space: f.space.value, items, release: f.release.checked, style, extended: d.ext.on, groups: d.ext.groups, fixtures: d.ext.fixtures, palettes: d.ext.palettes }, `KIOSK ${kid.toUpperCase()}`);
         if (r.ok) { Q.doc = null; redrawKiosks(); }
         return r;
       };
@@ -2098,6 +2118,8 @@
           } }])),
         h('div', { class: 'form' }, field('NAME', f.name), field('SPACE', f.space), field('ALL OFF KEY', h('label', { class: 'chk' }, f.release, ' RELEASE THE SPACE TO HOME'))),
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'WHAT IT MAY FIRE'), box,
+        h('div', { class: 'hd', style: { marginTop: '12px' } }, 'EXTENDED'),
+        h('div', { class: 'form' }, field('EXTENDED', h('label', { class: 'chk' }, f.ext, ' PICK CH / GROUPS, SET INTENSITY, PALETTE, COLOUR (MANUAL)'))), extBox,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'TILES: ORDER AND LABELS'), order,
         h('div', { class: 'hd', style: { marginTop: '12px' } }, 'LAYOUT AND BRANDING'),
         h('div', { class: 'form' },
@@ -2108,7 +2130,7 @@
           field('TILE SIZE', tileSeg), field('COLUMNS', cols), field('HEADINGS', h('label', { class: 'chk' }, heads, ' LOOKS / ON-OFF HEADINGS'))),
         kBar,
         linkBox);
-      const snapshot = () => JSON.stringify({ name: f.name.value, space: f.space.value, release: f.release.checked, items: d.items, style: d.style });
+      const snapshot = () => JSON.stringify({ name: f.name.value, space: f.space.value, release: f.release.checked, items: d.items, style: d.style, ext: d.ext });
       const base = snapshot();
       const guard = Q.watchForm({ id: 'kiosk', label: `KIOSK ${U(k.name || kid)}`, scope: editor, bar: kBar, save: go, dirty: () => snapshot() !== base });
     }

@@ -75,7 +75,31 @@ pub fn kiosk_of(doc: &Value, eng: &LookEngine, id: &str) -> Option<Value> {
         if sp.map_or(false, |s| s == space) { items.push(json!({ "kind": kind, "id": r })); }
     }
     let name = k.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(id);
-    Some(json!({ "id": id, "name": name, "space": space, "items": items, "release": crate::util::truthy(&k["release"]), "style": style_of(k) }))
+    let mut o = json!({ "id": id, "name": name, "space": space, "items": items, "release": crate::util::truthy(&k["release"]), "style": style_of(k) });
+    if let Some(ext) = ext_of(k, eng, space) { o["ext"] = ext; }
+    Some(o)
+}
+
+fn ids_of(v: Option<&Value>) -> Vec<String> {
+    v.and_then(|v| v.as_array()).into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
+}
+
+/// EXTENDED mode (off unless the kiosk says `"extended": true`): the allow-list of groups, channels and palettes the
+/// kiosk may select and drive. Anything that is gone from the show, or in another space, drops out.
+/// `{ groups, fixtures, palettes, allowed }`: `allowed` is every fixture those groups and channels reach.
+fn ext_of(k: &Value, eng: &LookEngine, space: &str) -> Option<Value> {
+    if k.get("extended") != Some(&json!(true)) { return None; }
+    let sp = eng.show.spaces.get(space)?;
+    let in_space = |f: &String| sp.fixtures.contains(f);
+    let groups: Vec<String> = ids_of(k.get("groups")).into_iter().filter(|g| eng.show.groups.contains_key(g)).collect();
+    let fixtures: Vec<String> = ids_of(k.get("fixtures")).into_iter().filter(|f| eng.show.fixtures.contains_key(f) && in_space(f)).collect();
+    let palettes: Vec<String> = ids_of(k.get("palettes")).into_iter().filter(|p| eng.show.presets.contains_key(p)).collect();
+    let mut allowed: Vec<String> = fixtures.clone();
+    let view = super::cli_view::targets_view(&eng.show);
+    let targets: Vec<String> = groups.iter().map(|g| format!("group:{g}")).collect();
+    let (fx, _) = qlx_cli::targets::expand_targets(&view, Some(space), &targets);
+    for f in fx { if !allowed.contains(&f) { allowed.push(f); } }
+    Some(json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "allowed": allowed }))
 }
 
 /// What a kiosk page shows: its items with names and what is up, and whether the space is on air.
@@ -115,7 +139,82 @@ pub fn state(eng: &LookEngine, doc: &Value, kiosk_def: &Value) -> Value {
         "onAir": st["onAir"] == true, "release": kiosk_def["release"], "style": kiosk_def["style"] });
     if kiosk_def["release"] == true && st["fade"]["via"] == "release" { o["releaseRun"] = pick(&st["fade"]); }
     o["items"] = Value::Array(items);
+    if let Some(ext) = kiosk_def.get("ext") { o["ext"] = ext_state(eng, space, ext); }
     o
+}
+
+/// What the extended panel shows: names to pick, which allowed channels the kiosk (or an operator) holds on MANUAL,
+/// and each allowed channel's intensity as it is now.
+fn ext_state(eng: &LookEngine, space: &str, ext: &Value) -> Value {
+    let show = &eng.show;
+    let ids = |k: &str| ids_of(ext.get(k));
+    let groups: Vec<Value> = ids("groups").iter().map(|g| { let gr = &show.groups[g]; json!({ "id": g, "name": if gr.name.is_empty() { g.clone() } else { gr.name.clone() }, "number": gr.number }) }).collect();
+    let name_of = |id: &str, label: &str| if label.is_empty() { id.to_string() } else { label.to_string() };
+    let fixtures: Vec<Value> = ids("fixtures").iter().map(|f| json!({ "id": f, "name": name_of(f, &show.fixtures[f].label) })).collect();
+    let palettes: Vec<Value> = ids("palettes").iter().map(|p| json!({ "id": p, "name": name_of(p, &show.presets[p].name) })).collect();
+    let allowed = ids("allowed");
+    let held: Vec<&String> = eng.rt_ref(space).map(|r| allowed.iter().filter(|f| r.manual.iter().any(|e| &e.f == *f && !e.out)).collect()).unwrap_or_default();
+    let now = eng.space(space);
+    let levels: Map<String, Value> = allowed.iter().filter_map(|f| now.get(f).and_then(|m| m.get("intensity")).map(|v| (f.clone(), json!((v * 10.0).round() / 10.0)))).collect();
+    json!({ "groups": groups, "fixtures": fixtures, "palettes": palettes, "held": held, "levels": levels, "members": group_members(eng, space, &ids("groups")) })
+}
+
+/// Each allowed group's fixtures, so the panel can show the level of a selection and mark what is held.
+fn group_members(eng: &LookEngine, space: &str, groups: &[String]) -> Value {
+    let view = super::cli_view::targets_view(&eng.show);
+    Value::Object(groups.iter().map(|g| (g.clone(), json!(qlx_cli::targets::expand_targets(&view, Some(space), &[format!("group:{g}")]).0))).collect())
+}
+
+/// The commands an EXTENDED tap runs (all on the MANUAL layer, through the engine's normal `set` and `clear`), or the refusal.
+/// Body: `{ ext: "set", groups: [..], fixtures: [..], intensity?: 0..100, colour?: 0..100, palette?: id }` or `{ ext: "clear", groups, fixtures }`.
+pub fn ext_cmds(eng: &LookEngine, kiosk_def: &Value, b: &Value) -> Result<Vec<Value>, Value> {
+    let refuse = |m: &str| Err(json!({ "ok": false, "message": m }));
+    let space = kiosk_def["space"].as_str().unwrap_or("");
+    let Some(ext) = kiosk_def.get("ext") else { return refuse("NOT ON THIS KIOSK") };
+    if eng.status(None).remove(space).map_or(false, |s| s["onAir"] == true) { return refuse("ON AIR"); }
+    let (allowed_g, allowed) = (ids_of(ext.get("groups")), ids_of(ext.get("allowed")));
+    let (want_g, want_f) = (ids_of(b.get("groups")), ids_of(b.get("fixtures")));
+    if want_g.iter().any(|g| !allowed_g.contains(g)) || want_f.iter().any(|f| !allowed.contains(f)) { return refuse("NOT ON THIS KIOSK"); }
+    // Nothing picked on a clear means everything this kiosk may touch; on a set it is an error.
+    let mut sel: Vec<String> = want_f.clone();
+    let view = super::cli_view::targets_view(&eng.show);
+    let (fx, _) = qlx_cli::targets::expand_targets(&view, Some(space), &want_g.iter().map(|g| format!("group:{g}")).collect::<Vec<_>>());
+    for f in fx { if !sel.contains(&f) { sel.push(f); } }
+    let sel: Vec<String> = sel.into_iter().filter(|f| allowed.contains(f)).collect();
+    let targets = |v: &[String]| json!(v.iter().map(|f| format!("fix:{f}")).collect::<Vec<_>>());
+    match b["ext"].as_str().unwrap_or("") {
+        "clear" => {
+            let v: Vec<String> = if sel.is_empty() { allowed } else { sel };
+            if v.is_empty() { return refuse("NOTHING SELECTED"); }
+            Ok(vec![json!({ "op": "clear", "layer": "manual", "space": space, "targets": targets(&v), "time": 1 })])
+        }
+        "set" => {
+            if sel.is_empty() { return refuse("NOTHING SELECTED"); }
+            let mut cmds = vec![];
+            let set = |v: &[String], vals: Value, pre: Value| json!({ "op": "set", "layer": "manual", "space": space, "targets": targets(v), "values": vals, "presets": pre, "confirmBig": true });
+            if let Some(p) = b.get("palette").filter(|p| !p.is_null()) {
+                let Some(p) = p.as_str().filter(|p| ids_of(ext.get("palettes")).iter().any(|x| x == p)) else { return refuse("NOT ON THIS KIOSK") };
+                cmds.push(set(&sel, json!({}), json!([p])));
+            }
+            if let Some(c) = b.get("colour").filter(|c| !c.is_null()) {
+                let Some(c) = c.as_f64().filter(|c| c.is_finite() && (0.0..=100.0).contains(c)) else { return refuse("COLOUR 0 TO 100") };
+                // hue-capable (RGB, emitters): hue = 0..100 round the wheel, full saturation. Bicolour (CCT only): 2700 K to 6500 K.
+                let has = |f: &String, p: &str| eng.show.fixtures[f].params.contains(p);
+                let hue: Vec<String> = sel.iter().filter(|f| has(f, "hue")).cloned().collect();
+                let cct: Vec<String> = sel.iter().filter(|f| !has(f, "hue") && has(f, "cct")).cloned().collect();
+                if !hue.is_empty() { cmds.push(set(&hue, json!({ "hue": (c * 3.6).min(359.9), "sat": 100 }), json!([]))); }
+                if !cct.is_empty() { cmds.push(set(&cct, json!({ "cct": super::params::lerp_param("cct", 2700.0, 6500.0, c / 100.0).round() }), json!([]))); }
+                if hue.is_empty() && cct.is_empty() { return refuse("NO COLOUR IN SELECTION"); }
+            }
+            if let Some(i) = b.get("intensity").filter(|i| !i.is_null()) {
+                let Some(i) = i.as_f64().filter(|i| i.is_finite() && (0.0..=100.0).contains(i)) else { return refuse("INTENSITY 0 TO 100") };
+                cmds.push(set(&sel, json!({ "intensity": i }), json!([])));
+            }
+            if cmds.is_empty() { return refuse("NOTHING TO SET"); }
+            Ok(cmds)
+        }
+        _ => refuse("NOT ON THIS KIOSK"),
+    }
 }
 
 /// The command a kiosk tap runs, or the refusal.
