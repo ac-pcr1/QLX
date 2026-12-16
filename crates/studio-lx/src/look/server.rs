@@ -580,6 +580,13 @@ fn handle_connection(stream: &mut TcpStream, sh: &Shared) -> Result<(), String> 
             stream.write_all(h.as_bytes()).map_err(|e| e.to_string())?;
             return if method == "HEAD" { Ok(()) } else { stream.write_all(&body).map_err(|e| e.to_string()) };
         }
+        // Browsers ask for /favicon.ico on their own; answer with the app icon (PNG bytes are fine under that name).
+        if p == "/favicon.ico" {
+            return match crate::assets::serve("/look/icons/qlx-192.png", &format!("{VERSION}")) {
+                Some((st, _, bytes)) => write_raw(stream, st, "image/png", &bytes, method == "HEAD"),
+                None => write_raw(stream, 404, "text/plain", b"not found", method == "HEAD"),
+            };
+        }
         if p == "/manifest.webmanifest" {
             let key_ok = q.get("kiosk").map_or(false, |id| sh.access.kiosk_key_ok(id, q.get("key").map(|s| s.as_str()).unwrap_or("")) && super::kiosk::kiosk_of(&sh.doc.lock().unwrap(), &sh.engine.lock().unwrap(), id).is_some());
             let m = manifest(&sh.doc.lock().unwrap(), &q, key_ok);
@@ -1465,10 +1472,11 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         "GET /api/look" => (200, api_look(sh)),
         "GET /api/show" => (200, doc.lock().unwrap().clone()),
         "GET /api/state" => {
+            let out = out_info(sh); // before the engine lock: out_info locks the engine too
             let eng = engine.lock().unwrap();
             let mut saved = sh.files.save_info();
             { let a = sh.auto_loc.lock().unwrap(); if !a.is_null() { saved["autoTo"] = a.clone(); } }
-            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &saved, &out_info(sh)))
+            (200, super::summary::runtime_state(&eng, *show_seq.lock().unwrap(), &saved, &out))
         }
         // ---- the show on disk ----
         "GET /api/show/saved" => {
@@ -1786,7 +1794,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             v["ok"] = json!(true);
             v["protocols"] = super::outputs::protocols_json();
             v["profiles"] = super::outputs::profiles_json();
-            v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
+            v["output"] = { let out = out_info(sh); super::summary::output_status(&sh.engine.lock().unwrap().show, &out, self_url(sh).as_deref()) };
             (200, v)
         }
         "POST /api/outputs/kill" | "POST /api/outputs/release" => {
@@ -2460,6 +2468,8 @@ fn outputs_view_json(sh: &Shared, show_kind: &str) -> Value {
 
 fn api_look(sh: &Shared) -> Value {
     let first = first_start(sh);
+    // out_info takes the engine lock itself (control_info): build it before this function holds the engine.
+    let out = out_info(sh);
     let eng = sh.engine.lock().unwrap();
     let seq = *sh.show_seq.lock().unwrap();
     let d = sh.doc.lock().unwrap();
@@ -2468,7 +2478,7 @@ fn api_look(sh: &Shared) -> Value {
     show["firstStart"] = json!(first);
     json!({
         "show": show,
-        "state": super::summary::runtime_state(&eng, seq, &sh.files.save_info(), &out_info(sh)),
+        "state": super::summary::runtime_state(&eng, seq, &sh.files.save_info(), &out),
         "version": VERSION,
     })
 }
@@ -3264,7 +3274,7 @@ fn pair_view(sh: &Shared, q: &HashMap<String, String>, revealed: bool) -> Value 
     v["version"] = json!(VERSION);
     v["show"] = json!(show_name);
     v["selfUrl"] = json!(self_url(sh));
-    v["output"] = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
+    v["output"] = { let out = out_info(sh); super::summary::output_status(&sh.engine.lock().unwrap().show, &out, self_url(sh).as_deref()) };
     v["plan"] = ov["plan"].clone();
     v["config"] = config;
     v
@@ -3473,7 +3483,7 @@ fn companion_json(sh: &Shared) -> Value {
     let st = Value::Object(sh.engine.lock().unwrap().status(None).into_iter().collect());
     let mut v = super::deck::companion_vars(&sh.doc.lock().unwrap(), &st);
     let n = { let mut n = sh.companion_n.lock().unwrap(); *n = (*n + 1) % 1_000_000_000; *n };
-    let os = super::summary::output_status(&sh.engine.lock().unwrap().show, &out_info(sh), self_url(sh).as_deref());
+    let os = { let out = out_info(sh); super::summary::output_status(&sh.engine.lock().unwrap().show, &out, self_url(sh).as_deref()) };
     v.insert("out_state".into(), os["label"].clone());
     v.insert("out_live".into(), json!((os["state"] == "live") as i32));
     v.insert("out_killed".into(), json!((!os["kill"].is_null()) as i32));
