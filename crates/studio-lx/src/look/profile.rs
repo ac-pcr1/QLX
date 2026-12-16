@@ -297,7 +297,7 @@ pub fn norm_mode(m: &Value, where_: &str) -> (Option<Mode>, Vec<String>) {
 /// The parameters a mode can drive, in the order Node's `modeParams` produces them (a JS Set keeps insertion order).
 pub fn mode_params_ordered(mode: &Mode) -> Vec<String> {
     let mut ps: Vec<String> = vec!["intensity".into()];
-    let mut add = |ps: &mut Vec<String>, p: &str| {
+    let add = |ps: &mut Vec<String>, p: &str| {
         if !ps.iter().any(|x| x == p) {
             ps.push(p.to_string());
         }
@@ -441,7 +441,7 @@ fn emitters(mode: &Mode, v: &HashMap<String, f64>) -> HashMap<String, f64> {
         .map(|s| s.param.as_str())
         .filter(|p| EMITTERS.contains(p))
         .collect();
-    let mut out = HashMap::new();
+    let out = HashMap::new();
     let own = mode
         .slots
         .iter()
@@ -487,7 +487,7 @@ fn emitters_from(mode: &Mode, v: &RenderValues) -> HashMap<String, f64> {
         }
         return out;
     }
-    let mut rgb = if cm == Some("hs") || (cm.is_none() && v.get("sat").unwrap_or(0.0) > 0.0) {
+    let rgb = if cm == Some("hs") || (cm.is_none() && v.get("sat").unwrap_or(0.0) > 0.0) {
         hsv_rgb(v.get("hue").unwrap_or(0.0), v.get("sat").unwrap_or(0.0))
     } else {
         let mut rgb = kelvin_rgb(v.get("cct").unwrap_or(home_default("cct").unwrap_or(5600.0)));

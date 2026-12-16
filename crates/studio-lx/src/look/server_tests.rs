@@ -27,7 +27,7 @@ fn api_look_summary_and_command_fire() {
     let spaces = body["show"]["spaces"].as_array().unwrap();
     let ids: Vec<_> = spaces
         .iter()
-        .map(|S| S["id"].as_str().unwrap())
+        .map(|sp| sp["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, vec!["interview", "flash1"]);
     assert!(body["show"]["looks"].get("day").is_some());
@@ -719,7 +719,7 @@ fn https_get(port: u16, ca_der: &[u8], path: &str, extra: &str) -> String {
     use std::io::{Read, Write};
     let mut roots = rustls::RootCertStore::empty();
     roots.add(rustls::pki_types::CertificateDer::from(ca_der.to_vec())).unwrap();
-    let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(super::tls::ring_provider()))
         .with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
     let name: rustls::pki_types::ServerName<'static> = "localhost".try_into().unwrap();
     let conn = rustls::ClientConnection::new(std::sync::Arc::new(cfg), name).unwrap();

@@ -188,7 +188,7 @@ mod base64_lite {
 }
 
 fn server_config(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<Arc<rustls::ServerConfig>, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     let cfg = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(|e| e.to_string())?
         .with_no_client_auth().with_single_cert(chain, key).map_err(|e| e.to_string())?;
     Ok(Arc::new(cfg))
@@ -343,3 +343,9 @@ pub fn bridged_peer(real_peer: Option<IpAddr>, real_local: Option<IpAddr>, head:
     if !real_peer.map_or(false, |p| p.is_loopback() || Some(p) == real_local) { return None; }
     Some((head("x-qlx-tls-peer")?, head("x-qlx-tls-local")?))
 }
+
+/// The *ring* crypto provider. rustls 0.23.48 deprecates `ring::default_provider` because it lacks post-quantum key
+/// exchange; the replacement is aws-lc-rs, which needs a C toolchain/cmake on every build host (Windows installer,
+/// Docker, Mac). We keep *ring* on purpose and silence the warning in this one place.
+#[allow(deprecated)]
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider { rustls::crypto::ring::default_provider() }

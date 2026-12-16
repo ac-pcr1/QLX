@@ -25,9 +25,6 @@ fn or<'a>(vals: &[Option<&'a String>]) -> Option<&'a String> {
 }
 fn ors(vals: &[Option<&String>]) -> String { or(vals).cloned().unwrap_or_default() }
 fn kid<'a>(n: Option<&'a Node>, name: &str) -> Option<&'a Node> { n.and_then(|n| n.kid(name)) }
-fn kids<'a>(n: Option<&'a Node>, name: &str) -> Vec<&'a Node> { n.map_or(vec![], |n| n.kids(name)) }
-fn find<'a>(n: Option<&'a Node>, name: &str) -> Option<&'a Node> { n.and_then(|n| n.find(name)) }
-fn find_all<'a>(n: Option<&'a Node>, name: &str) -> Vec<&'a Node> { n.map_or(vec![], |n| n.find_all(name)) }
 fn strip_lead_digits(s: &str) -> String {
     let d = s.bytes().take_while(|c| c.is_ascii_digit()).count();
     if d > 0 && s[d..].starts_with(|c: char| c.is_whitespace()) { s[d..].trim_start().to_string() } else { s.to_string() }
@@ -443,7 +440,7 @@ fn parse_ma3(root: &Node) -> Result<MaModel, String> {
         type_index.insert(short, id);
     }
 
-    let mut resolve_type = |model: &mut MaModel, notes: &mut Vec<String>, r: &str| -> Option<String> {
+    let resolve_type = |model: &mut MaModel, notes: &mut Vec<String>, r: &str| -> Option<String> {
         let s = r.trim();
         if s.is_empty() { return None; }
         if let Some(i) = type_index.get(s) { return Some(i.clone()); }
@@ -485,7 +482,7 @@ fn parse_ma3(root: &Node) -> Result<MaModel, String> {
         model.groups.insert(slug(&name), MGroup { name, number: numd(at(g, "No"), f64::NAN), members });
     }
 
-    let mut read_phasers = |parent: &Node, into: &mut IndexMap<String, CueVals>, unknown: &mut Vec<String>, notes: &mut Vec<String>| {
+    let read_phasers = |parent: &Node, into: &mut IndexMap<String, CueVals>, unknown: &mut Vec<String>, notes: &mut Vec<String>| {
         let direct = parent.kids("Phaser");
         let list = if !direct.is_empty() { direct } else { parent.find_all("Phaser") };
         for ph in list {

@@ -153,9 +153,6 @@ pub struct ShowLoad {
     pub warnings: Vec<String>,
 }
 
-fn is_obj(v: &Value) -> bool {
-    v.is_object()
-}
 
 fn num(v: &Value) -> Option<f64> {
     v.as_f64().filter(|n| n.is_finite())
@@ -423,7 +420,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             continue;
         };
         let space = f.get("space").and_then(|v| v.as_str()).unwrap_or("");
-        let Some(S) = show.spaces.get_mut(space) else {
+        let Some(sp_) = show.spaces.get_mut(space) else {
             errors.push(format!("Fixture {id}: no space \"{space}\""));
             continue;
         };
@@ -456,23 +453,23 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             Some(_) => { errors.push(format!("Fixture {id}: also must be a list of addresses")); continue; }
         }
         let mut bad = false;
-        for P in &patches {
-            let where_ = if P.primary { format!("universe {}", shown(f.get("universe"))) } else { format!("also {}: universe {}", P.raw, P.u) };
-            let known = P.u.fract() == 0.0 && P.u >= 0.0 && P.u <= 65535.0 && S.universes.contains_key(&(P.u as u16));
+        for pre_ in &patches {
+            let where_ = if pre_.primary { format!("universe {}", shown(f.get("universe"))) } else { format!("also {}: universe {}", pre_.raw, pre_.u) };
+            let known = pre_.u.fract() == 0.0 && pre_.u >= 0.0 && pre_.u <= 65535.0 && sp_.universes.contains_key(&(pre_.u as u16));
             if !known {
-                let mut keys: Vec<u16> = S.universes.keys().copied().collect();
+                let mut keys: Vec<u16> = sp_.universes.keys().copied().collect();
                 keys.sort();
                 let list = if keys.is_empty() { "none".to_string() } else { keys.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ") };
                 errors.push(format!("Fixture {id}: {where_} is not one of space {space}'s universes ({list})"));
                 bad = true;
                 break;
             }
-            if !(P.a.fract() == 0.0 && P.a >= 1.0) || P.a + mode.footprint as f64 - 1.0 > 512.0 {
-                errors.push(format!("Fixture {id}: address {} with footprint {} does not fit 1..512", if P.primary { shown(f.get("address")) } else { P.raw.clone() }, mode.footprint));
+            if !(pre_.a.fract() == 0.0 && pre_.a >= 1.0) || pre_.a + mode.footprint as f64 - 1.0 > 512.0 {
+                errors.push(format!("Fixture {id}: address {} with footprint {} does not fit 1..512", if pre_.primary { shown(f.get("address")) } else { pre_.raw.clone() }, mode.footprint));
                 bad = true;
                 break;
             }
-            let (pu, pa) = (P.u as u16, P.a as u16);
+            let (pu, pa) = (pre_.u as u16, pre_.a as u16);
             for i in pa..pa + mode.footprint as u16 {
                 let k = (pu, i);
                 if let Some(o) = slot_owner.get(&k) {
@@ -527,7 +524,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             },
         };
         let params = mode_params(mode);
-        S.fixtures.push(id.into());
+        sp_.fixtures.push(id.into());
         show.fixtures.insert(
             id.into(),
             Fixture {
@@ -654,8 +651,8 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 let fx: Vec<_> = show
                     .fixtures
                     .values()
-                    .filter(|F| F.profile == *pid)
-                    .map(|F| F.id.clone())
+                    .filter(|fix_| fix_.profile == *pid)
+                    .map(|fix_| fix_.id.clone())
                     .collect();
                 for (param, v) in ps {
                     let Some(n) = num(v) else {
@@ -663,8 +660,8 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                         continue;
                     };
                     for fid in &fx {
-                        let F = &show.fixtures[fid];
-                        if F.params.contains(param) {
+                        let fix_ = &show.fixtures[fid];
+                        if fix_.params.contains(param) {
                             by_fix.entry(fid.clone()).or_default().insert(param.clone(), n);
                         }
                     }
@@ -773,12 +770,12 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 .and_then(|o| o.get("preset"))
                 .and_then(|v| v.as_str())
             {
-                let Some(P) = show.presets.get(preset_id) else {
+                let Some(pre_) = show.presets.get(preset_id) else {
                     errors.push(format!("{where_}, {t}: no preset \"{preset_id}\""));
                     continue;
                 };
                 for f in &in_space {
-                    if let Some(vals) = P.values.get(f) {
+                    if let Some(vals) = pre_.values.get(f) {
                         for p in vals.keys() {
                             out.push(Entry {
                                 f: f.clone(),
@@ -831,10 +828,10 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
     };
 
     // Home / safe / palette on spaces
-    for (sid, S) in show.spaces.iter_mut() {
+    for (sid, sp_) in show.spaces.iter_mut() {
         if let Some(Some(hp)) = raw_palette.get(sid) {
             if show.presets.contains_key(hp) {
-                S.home_palette = Some(hp.clone());
+                sp_.home_palette = Some(hp.clone());
             }
         }
     }
@@ -863,14 +860,14 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         );
         // Variable-CCT white sources with no setpoint rest at 5600 K: say so.
         {
-            let S = &show.spaces[&sid];
+            let sp_ = &show.spaces[&sid];
             let homed: HashSet<&str> = home.iter().filter(|e| e.p == "cct").map(|e| e.f.as_str()).collect();
-            let pal = S.home_palette.as_ref().and_then(|h| show.presets.get(h));
-            let var_cct = |F: &Fixture| F.mode.bicolour.is_some() || F.mode.slots.iter().any(|x| x.param == "cct");
-            let no_set: Vec<&String> = S.fixtures.iter().filter(|f| {
-                let Some(F) = show.fixtures.get(*f) else { return false };
-                var_cct(F) && pal.map_or(true, |p| p.values.get(*f).map_or(true, |v| !v.contains_key("cct"))) && !homed.contains(f.as_str())
-                    && !F.mode.slots.iter().any(|x| x.param == "cct" && x.home.is_some())
+            let pal = sp_.home_palette.as_ref().and_then(|h| show.presets.get(h));
+            let var_cct = |fix_: &Fixture| fix_.mode.bicolour.is_some() || fix_.mode.slots.iter().any(|x| x.param == "cct");
+            let no_set: Vec<&String> = sp_.fixtures.iter().filter(|f| {
+                let Some(fix_) = show.fixtures.get(*f) else { return false };
+                var_cct(fix_) && pal.map_or(true, |p| p.values.get(*f).map_or(true, |v| !v.contains_key("cct"))) && !homed.contains(f.as_str())
+                    && !fix_.mode.slots.iter().any(|x| x.param == "cct" && x.home.is_some())
             }).collect();
             if !no_set.is_empty() {
                 let mut types: Vec<String> = vec![];
@@ -878,20 +875,20 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 warnings.push(format!("Space {sid}: no home CCT setpoint for {} ({} fixture{}); resting at 5600 K. Set it in the home palette.", types.join(", "), no_set.len(), if no_set.len() > 1 { "s" } else { "" }));
             }
         }
-        if let Some(S) = show.spaces.get_mut(&sid) {
-            S.home = home;
-            S.safe = safe;
+        if let Some(sp_) = show.spaces.get_mut(&sid) {
+            sp_.home = home;
+            sp_.safe = safe;
         }
     }
 
-    for (id, L) in section_items(&raw, "looks", &mut errors) {
-        let space = L.get("space").and_then(|v| v.as_str()).unwrap_or("");
+    for (id, lk_) in section_items(&raw, "looks", &mut errors) {
+        let space = lk_.get("space").and_then(|v| v.as_str()).unwrap_or("");
         if !show.spaces.contains_key(space) {
             errors.push(format!("Look {id}: no space \"{space}\""));
             continue;
         }
-        let set = L.get("set").cloned().unwrap_or(Value::Object(Map::new()));
-        let excl = L
+        let set = lk_.get("set").cloned().unwrap_or(Value::Object(Map::new()));
+        let excl = lk_
             .get("excludedChannels")
             .and_then(|v| v.as_array())
             .map(|a| {
@@ -908,7 +905,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             &mut errors,
             &mut warnings,
         );
-        let tags = L
+        let tags = lk_
             .get("tags")
             .and_then(|v| v.as_array())
             .map(|a| {
@@ -921,28 +918,28 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             id.into(),
             Look {
                 id: id.into(),
-                name: L.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+                name: lk_.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
                 space: space.into(),
-                timing: parse_timing_opt(L.get("timing")),
+                timing: parse_timing_opt(lk_.get("timing")),
                 tags,
                 entries,
             },
         );
     }
 
-    for (id, O) in section_items(&raw, "overlays", &mut errors) {
-        let space = O.get("space").and_then(|v| v.as_str()).unwrap_or("");
+    for (id, ov_) in section_items(&raw, "overlays", &mut errors) {
+        let space = ov_.get("space").and_then(|v| v.as_str()).unwrap_or("");
         if !show.spaces.contains_key(space) {
             errors.push(format!("Overlay {id}: no space \"{space}\""));
             continue;
         }
-        let merge = O
+        let merge = ov_
             .get("merge")
             .and_then(|v| v.as_str())
             .unwrap_or("ltp")
             .to_string();
-        let set = O.get("set").cloned().unwrap_or(Value::Object(Map::new()));
-        let excl = O
+        let set = ov_.get("set").cloned().unwrap_or(Value::Object(Map::new()));
+        let excl = ov_
             .get("excludedChannels")
             .and_then(|v| v.as_array())
             .map(|a| {
@@ -959,7 +956,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             &mut errors,
             &mut warnings,
         );
-        let hit = O.get("hit").and_then(|h| {
+        let hit = ov_.get("hit").and_then(|h| {
             Some(OverlayHit {
                 hold: h.get("hold").and_then(|v| v.as_f64()).unwrap_or(0.0),
                 retrigger: h
@@ -973,13 +970,13 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             id.into(),
             Overlay {
                 id: id.into(),
-                name: O.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
+                name: ov_.get("name").and_then(|v| v.as_str()).unwrap_or(id).into(),
                 space: space.into(),
-                priority: O.get("priority").and_then(|v| v.as_i64()).unwrap_or(0),
+                priority: ov_.get("priority").and_then(|v| v.as_i64()).unwrap_or(0),
                 merge,
-                inn: O.get("in").and_then(|v| v.as_f64()).unwrap_or(0.5),
-                out: O.get("out").and_then(|v| v.as_f64()).unwrap_or(1.0),
-                exclusive: O
+                inn: ov_.get("in").and_then(|v| v.as_f64()).unwrap_or(0.5),
+                out: ov_.get("out").and_then(|v| v.as_f64()).unwrap_or(1.0),
+                exclusive: ov_
                     .get("exclusive")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
@@ -994,7 +991,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         .into_iter()
         .map(|(id, v)| (id.to_string(), Value::Object(v.clone())))
         .collect();
-    for (id, X) in &fx_items {
+    for (id, fx_def) in &fx_items {
         let tf = |t: &str, where_: &str, errors: &mut Vec<String>| -> Option<Vec<String>> {
             if show.fixtures.contains_key(t) {
                 return Some(vec![t.to_string()]);
@@ -1027,7 +1024,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
         };
         let mut fx = compile_fx(
             id,
-            X,
+            fx_def,
             &show,
             &tf,
             &cs,
@@ -1037,7 +1034,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
             false,
         );
         if let Some(ref mut fx) = fx {
-            fx.number = X.get("number").and_then(|v| v.as_f64()).or_else(|| {
+            fx.number = fx_def.get("number").and_then(|v| v.as_f64()).or_else(|| {
                 Some((show.fx.len() + 1) as f64)
             });
             show.fx.insert(id.clone(), fx.clone());
@@ -1053,7 +1050,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                 errors.push("\"effectsBus.recipes\" must be an object".into());
             } else {
                 let id_re = regex_id();
-                for (id, R) in recipes.as_object().unwrap() {
+                for (id, rec_) in recipes.as_object().unwrap() {
                     if id.starts_with('_') {
                         continue;
                     }
@@ -1092,7 +1089,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                     };
                     if let Some(recipe) = compile_recipe(
                         id,
-                        R,
+                        rec_,
                         &show,
                         &tf,
                         &cs,
@@ -1165,7 +1162,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                             if !v.as_str().map_or(false, |c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())) { errors.push(format!("Kiosk {id}: {f} must be a colour like #2fd17c")); }
                         }
                     }
-                    if let Some(t) = st.get("tile").filter(|v| !v.is_null()) { if !matches!(t.as_str(), Some("S" | "M" | "L")) { errors.push(format!("Kiosk {id}: tile must be S, M or L")); } }
+                    if let Some(t) = st.get("tile").filter(|v| !v.is_null()) { if !matches!(t.as_str(), Some("S" | "M" | "L")) { errors.push(format!("Kiosk {id}: tile must be sp_, M or lk_")); } }
                     if let Some(c) = st.get("columns").filter(|v| !v.is_null()) { if !c.as_i64().map_or(false, |c| (0..=8).contains(&c)) || c.as_f64().map_or(false, |f| f.fract() != 0.0) { errors.push(format!("Kiosk {id}: columns must be 0 (fit) to 8")); } }
                 }
             }
@@ -1194,7 +1191,7 @@ fn regex_id() -> impl Fn(&str) -> bool {
 }
 
 pub fn load_show_file(path: impl AsRef<Path>) -> Result<ShowLoad, String> {
-    let text = fs::read_to_string(path.as_ref()).map_err(|e| e.to_string())?;
+    let text = fs::read_to_string(path.as_ref()).map_err(|e| format!("cannot read show file {}: {e}", path.as_ref().display()))?;
     let raw: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     Ok(load_show(raw))
 }

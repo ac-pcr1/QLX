@@ -65,7 +65,7 @@ pub fn check_layers(show: &Show, cmd: &Value) -> Option<String> {
             if nvals == 0 && npre == 0 { return Some("nothing to set".into()); }
             let sp = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("");
             for (p, v) in values.and_then(|v| v.as_object()).into_iter().flatten() {
-                if !PARAMS.contains(&p.as_str()) && !show.fixtures.values().any(|F| F.space == sp && F.params.contains(p)) { return Some(format!("no parameter \"{p}\"")); }
+                if !PARAMS.contains(&p.as_str()) && !show.fixtures.values().any(|fixture| fixture.space == sp && fixture.params.contains(p)) { return Some(format!("no parameter \"{p}\"")); }
                 if let Some(n) = num(v) {
                     let (lo, hi) = range_of(p);
                     if n < lo || n > hi { return Some(format!("{p} {} is outside {}..{}", qlx_cli::util::js_num(n), qlx_cli::util::js_num(lo), qlx_cli::util::js_num(hi))); }
@@ -151,21 +151,21 @@ impl LookEngine {
             let cur = picture(self, sp, &layer, now);
             let mut adds = vec![];
             for f in fx {
-                let F = &self.show.fixtures[f];
+                let fixture = &self.show.fixtures[f];
                 for (p, v) in &values {
-                    if !F.params.contains(p) { continue; }
+                    if !fixture.params.contains(p) { continue; }
                     let (lo, hi) = range_of(p);
                     let here = cur.get(f).and_then(|m| m.get(p)).copied().unwrap_or(0.0);
                     if let Some(n) = v.as_f64() { adds.push((f.clone(), p.clone(), EntryVal::Num(clamp(n, lo, hi)))); }
                     else if let Some(rp) = v.get("relPercent").and_then(|x| x.as_f64()) { adds.push((f.clone(), p.clone(), EntryVal::Num(clamp(here * (1.0 + rp / 100.0).max(0.0), lo, hi)))); }
                     else if let Some(r) = v.get("rel").and_then(|x| x.as_f64()) { adds.push((f.clone(), p.clone(), EntryVal::Num(clamp(here + r, lo, hi)))); }
                     else if let Some(id) = v.get("preset").and_then(|x| x.as_str()) {
-                        if self.show.presets.get(id).and_then(|P| P.values.get(f)).and_then(|m| m.get(p)).is_some() { adds.push((f.clone(), p.clone(), EntryVal::Preset(id.to_string()))); }
+                        if self.show.presets.get(id).and_then(|pre_| pre_.values.get(f)).and_then(|m| m.get(p)).is_some() { adds.push((f.clone(), p.clone(), EntryVal::Preset(id.to_string()))); }
                     }
                 }
                 for id in &presets {
-                    if let Some(m) = self.show.presets.get(id).and_then(|P| P.values.get(f)) {
-                        for p in m.keys() { if F.params.contains(p) { adds.push((f.clone(), p.clone(), EntryVal::Preset(id.clone()))); } }
+                    if let Some(m) = self.show.presets.get(id).and_then(|pre_| pre_.values.get(f)) {
+                        for p in m.keys() { if fixture.params.contains(p) { adds.push((f.clone(), p.clone(), EntryVal::Preset(id.clone()))); } }
                     }
                 }
             }

@@ -224,14 +224,14 @@ fn norm_target(t: &Value, i: usize) -> Option<Target> {
     let b = o.get("bind").cloned().unwrap_or(Value::Null);
     let route = b.get("strategy").and_then(str_of) == Some("route");
     let universes = parse_universes(o.get("universes").unwrap_or(&Value::Null)).unwrap_or(None);
-    let P = proto(&protocol).unwrap();
+    let preset = proto(&protocol).unwrap();
     let id = o.get("id").and_then(str_of).filter(|s| !s.is_empty() && s.len() <= 40 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).map(String::from).unwrap_or_else(|| format!("t_{}", i + 1));
     let name = clean_name(o.get("name").unwrap_or(&Value::Null));
     let name = if !name.is_empty() { name } else if route { "OS ROUTE".into() } else { format!("TARGET {}", i + 1) };
     Some(Target {
         id, role: o.get("role").and_then(str_of).filter(|r| ROLES.contains(r)).map(String::from), name,
         enabled: o.get("enabled") != Some(&json!(false)),
-        rdm: P.rdm_capable && o.get("rdm") == Some(&json!(true)),
+        rdm: preset.rdm_capable && o.get("rdm") == Some(&json!(true)),
         protocol: protocol.clone(), universes,
         bind: if route { Bind::Route } else {
             Bind::Ipv4 {
@@ -241,8 +241,8 @@ fn norm_target(t: &Value, i: usize) -> Option<Target> {
             }
         },
         dest: if protocol == "artnet" { o.get("dest").and_then(str_of).filter(|s| is_ipv4(s)).map(String::from) } else { None },
-        priority: if P.priority { o.get("priority").and_then(|v| v.as_i64()).filter(|p| pri_ok(*p)) } else { None },
-        port: if P.serial { o.get("port").and_then(str_of).map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.chars().take(80).collect()) } else { None },
+        priority: if preset.priority { o.get("priority").and_then(|v| v.as_i64()).filter(|p| pri_ok(*p)) } else { None },
+        port: if preset.serial { o.get("port").and_then(str_of).map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.chars().take(80).collect()) } else { None },
     })
 }
 
@@ -446,7 +446,7 @@ pub fn apply_profile(cfg: &Cfg, kind: &str) -> (Cfg, Vec<String>) {
 /// One change from the panel. Returns the new config and the message, or the reason it was refused.
 pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg, String), String> {
     let mut cfg = normalize(&cfg0.json());
-    let mut message = "SAVED".to_string();
+    let message: String;
     let Some(op) = op.as_object().filter(|o| !o.is_empty() || true) else { return Err("NOTHING TO CHANGE".into()) };
     let has = |k: &str| op.contains_key(k);
     if has("other") {
@@ -516,12 +516,12 @@ pub fn edit_outputs(cfg0: &Cfg, op: &Value, adapters: &[Adapter]) -> Result<(Cfg
             if let Some(p) = s.get("protocol").filter(|p| !p.is_null()) {
                 let p = proto_arg(p)?;
                 t.protocol = p.clone();
-                let P = proto(&p).unwrap();
-                if !P.rdm_capable { t.rdm = false; }
+                let preset = proto(&p).unwrap();
+                if !preset.rdm_capable { t.rdm = false; }
                 if p != "artnet" { t.dest = None; }
-                if !P.priority { t.priority = None; }
-                if !P.serial { t.port = None; }
-                if P.serial && t.is_route() { return Err("OS ROUTE IS A NETWORK TARGET".into()); }
+                if !preset.priority { t.priority = None; }
+                if !preset.serial { t.port = None; }
+                if preset.serial && t.is_route() { return Err("OS ROUTE IS A NETWORK TARGET".into()); }
             }
             if s.contains_key("universes") { t.universes = parse_universes(&s["universes"])?; }
             if s.contains_key("port") { set_port(&mut t, s.get("port"))?; }
@@ -582,7 +582,7 @@ pub fn outputs_view(cfg: &Cfg, adapters: &[Adapter], o: &ViewOpts) -> Value {
         let st = o.stats.iter().find(|(id, _)| id == &t.id).map(|x| x.1.clone()).unwrap_or_default();
         let serial = is_serial(&t.protocol);
         if serial && state == "ok" && !st.ready && st.last_error.is_some() { state = "down" }
-        let P = proto(&t.protocol).unwrap();
+        let preset = proto(&t.protocol).unwrap();
         let mut resolved = json!({ "ip": r.ip, "ifname": r.ifname });
         if t.protocol == "artnet" { if let Some(ip) = &r.ip { resolved["dest"] = json!(t.dest.clone().unwrap_or_else(|| directed_broadcast(ip, r.netmask.as_deref()))); } }
         let bind_text = if serial { t.port.clone().unwrap_or_else(|| "\u{2014}".into()) } else { match &t.bind {
@@ -594,13 +594,13 @@ pub fn outputs_view(cfg: &Cfg, adapters: &[Adapter], o: &ViewOpts) -> Value {
         } };
         if let Some(ip) = &r.ip { match used.iter_mut().find(|(k, _)| k == ip) { Some(u) => u.1.push(t.name.clone()), None => used.push((ip.clone(), vec![t.name.clone()])) } }
         json!({
-            "id": t.id, "role": t.role, "name": t.name, "enabled": t.enabled, "kind": if serial { "serial" } else { "net" }, "port": t.port, "protocol": t.protocol, "protocolLabel": P.label,
+            "id": t.id, "role": t.role, "name": t.name, "enabled": t.enabled, "kind": if serial { "serial" } else { "net" }, "port": t.port, "protocol": t.protocol, "protocolLabel": preset.label,
             "universes": t.universes, "universesText": universes_text(&t.universes),
-            "bind": t.bind.json(), "dest": t.dest, "priority": t.priority, "priorityCapable": P.priority,
+            "bind": t.bind.json(), "dest": t.dest, "priority": t.priority, "priorityCapable": preset.priority,
             "resolved": resolved, "bindText": bind_text,
             "state": state, "stateText": state_text(state),
-            "rdmCapable": P.rdm_capable, "rdm": if P.rdm_capable { json!(t.rdm) } else { Value::Null },
-            "rdmText": if P.rdm_capable { json!(if t.rdm { "ARMED \u{b7} NO RDM ENGINE" } else { "OFF" }) } else { Value::Null },
+            "rdmCapable": preset.rdm_capable, "rdm": if preset.rdm_capable { json!(t.rdm) } else { Value::Null },
+            "rdmText": if preset.rdm_capable { json!(if t.rdm { "ARMED \u{b7} NO RDM ENGINE" } else { "OFF" }) } else { Value::Null },
             "live": r.ip.is_some() || t.is_route() || (serial && state == "ok"),
             "packets": st.packets, "errors": st.errors, "lastError": st.last_error,
         })

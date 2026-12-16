@@ -144,7 +144,7 @@ mod tests {
 
     fn rig() -> Rig {
         let show = super::super::load_show_file(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/sample-show.qlx.json"))).unwrap().show;
-        let mut eng = super::super::engine::LookEngine::new(show);
+        let eng = super::super::engine::LookEngine::new(show);
         let frames = eng.frames();
         let u = *frames.values().flat_map(|f| f.keys()).min().unwrap();
         let (_, fixtures) = Widget::new(vec![fix(0xA12, "KEY L", 101), fix(0xA13, "KEY R", 137)]);

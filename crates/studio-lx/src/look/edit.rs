@@ -55,11 +55,11 @@ pub fn place_edit(doc: &Value, positions: &Map<String, Value>) -> Result<(Value,
     let mut next = doc.clone();
     let (mut placed, mut cleared) = (0usize, 0usize);
     for (id, p) in positions {
-        let Some(F) = next.get_mut("fixtures").and_then(|v| v.get_mut(id)).and_then(|v| v.as_object_mut()) else {
+        let Some(fix_) = next.get_mut("fixtures").and_then(|v| v.get_mut(id)).and_then(|v| v.as_object_mut()) else {
             return Err(format!("NO FIXTURE {}", id.to_uppercase()));
         };
         if p.is_null() {
-            if F.remove("map").is_some() {
+            if fix_.remove("map").is_some() {
                 cleared += 1;
             }
             continue;
@@ -69,7 +69,7 @@ pub fn place_edit(doc: &Value, positions: &Map<String, Value>) -> Result<(Value,
         let mut m = Map::new();
         m.insert("x".into(), plan_value(x));
         m.insert("y".into(), plan_value(y));
-        F.insert("map".into(), Value::Object(m));
+        fix_.insert("map".into(), Value::Object(m));
         placed += 1;
     }
     if placed == 0 && cleared == 0 {

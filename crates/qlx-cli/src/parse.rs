@@ -92,7 +92,7 @@ fn s(v: &Value) -> &str { v.as_str().unwrap_or("") }
 struct Obj { kind: String, id: String, number: Option<Value>, palette: Option<String>, is_new: bool }
 
 struct P<'a> {
-    show: &'a Value, ctx: &'a Ctx, line: &'a str,
+    show: &'a Value, ctx: &'a Ctx,
     tokens: Vec<String>, spans: Vec<(usize, Option<usize>)>, text: String,
     i: usize, past_end: bool, force: bool, bangs: usize,
     space: String, layer: String,
@@ -137,11 +137,6 @@ impl<'a> P<'a> {
         let pc = PCtx { space: Some(&self.ctx.space), mode: &self.ctx.mode };
         let echo = commands.iter().map(|x| print_command(self.show, x, &pc)).collect::<Vec<_>>().join("; ");
         json!({ "ok": true, "force": self.force, "commands": commands, "echo": echo })
-    }
-    fn plain(&self, extra: Value, echo: String) -> Value {
-        let mut v = json!({ "ok": true, "force": self.force, "commands": [], "echo": echo });
-        if let Some(o) = extra.as_object() { for (k, x) in o { v[k] = x.clone(); } }
-        v
     }
 
     // ---- numbers ----
@@ -999,7 +994,7 @@ fn starts_known(tok: &str, show: &Value) -> bool {
 /// `parse(line, ctx, show)`: see the top of this file.
 pub fn parse(line: &str, ctx: &Ctx, show: &Value) -> Value {
     let Tokens { tokens, force, bangs, spans, text } = tokenize(line);
-    let mut p = P { show, ctx, line, tokens, spans, text, i: 0, past_end: false, force, bangs, space: ctx.space.clone(), layer: if ctx.mode == "run" { "manual".into() } else { "programmer".into() } };
+    let mut p = P { show, ctx, tokens, spans, text, i: 0, past_end: false, force, bangs, space: ctx.space.clone(), layer: if ctx.mode == "run" { "manual".into() } else { "programmer".into() } };
     match p.run() {
         Ok(v) => v,
         Err(Fail(message)) => {

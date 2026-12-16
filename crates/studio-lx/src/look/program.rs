@@ -71,10 +71,6 @@ fn unkey(k: &str) -> (&str, &str) { k.split_once('\u{0}').unwrap_or((k, "")) }
 
 /// `Object.entries(v)` of an object, or nothing.
 fn entries(v: &Value) -> Vec<(&String, &Value)> { v.as_object().map(|o| o.iter().collect()).unwrap_or_default() }
-fn obj_mut(v: &mut Value) -> &mut Map<String, Value> {
-    if !v.is_object() { *v = json!({}); }
-    v.as_object_mut().unwrap()
-}
 /// `delete o[k]`, keeping the order of the rest.
 fn del(v: &mut Value, k: &str) { if let Some(o) = v.as_object_mut() { o.shift_remove(k); } }
 
@@ -101,15 +97,15 @@ fn timing_val(t: &super::params::TimingVal) -> Value {
 pub fn program_view(eng: &LookEngine, doc: &Value) -> Value {
     let mut v = parse_view(eng, doc);
     let s = &eng.show;
-    for (id, P) in &s.presets {
-        let vals: Vec<(String, Value)> = P.values.iter().map(|(f, m)| (f.clone(), Value::Object(m.iter().map(|(p, n)| (p.clone(), jnum(*n))).collect()))).collect();
+    for (id, pre_) in &s.presets {
+        let vals: Vec<(String, Value)> = pre_.values.iter().map(|(f, m)| (f.clone(), Value::Object(m.iter().map(|(p, n)| (p.clone(), jnum(*n))).collect()))).collect();
         v["presets"][id]["values"] = Value::Object(vals.into_iter().collect());
     }
-    for (id, L) in &s.looks { v["looks"][id]["entries"] = entries_json(&L.entries); }
-    for (id, O) in &s.overlays { v["overlays"][id]["entries"] = entries_json(&O.entries); v["overlays"][id]["merge"] = json!(O.merge); }
-    for (id, S) in &s.spaces {
-        v["spaces"][id]["safe"] = entries_json(&S.safe);
-        v["spaces"][id]["fade"] = json!({ "intensity": timing_val(&S.fade.intensity) });
+    for (id, lk_) in &s.looks { v["looks"][id]["entries"] = entries_json(&lk_.entries); }
+    for (id, ov_) in &s.overlays { v["overlays"][id]["entries"] = entries_json(&ov_.entries); v["overlays"][id]["merge"] = json!(ov_.merge); }
+    for (id, sp_) in &s.spaces {
+        v["spaces"][id]["safe"] = entries_json(&sp_.safe);
+        v["spaces"][id]["fade"] = json!({ "intensity": timing_val(&sp_.fade.intensity) });
     }
     v
 }
@@ -216,20 +212,20 @@ pub fn check_edit(show: &Value, cmd: &Value) -> Option<String> {
         }
         "home" => {
             let sp_id = sp.and_then(|v| v.as_str()).unwrap_or("");
-            let S = &show["spaces"][sp_id];
-            if S.is_null() { return Some(format!("no space \"{}\"", js_text(sp))); }
+            let sp_ = &show["spaces"][sp_id];
+            if sp_.is_null() { return Some(format!("no space \"{}\"", js_text(sp))); }
             if cmd["profile"].is_null() == cmd["fixture"].is_null() { return Some("home needs a profile or a fixture".into()); }
             let fixtures = &show["fixtures"];
             let fx: Vec<&Value> = if !cmd["fixture"].is_null() {
-                [&fixtures[s_of(&cmd["fixture"])]].into_iter().filter(|F| !F.is_null() && F["space"] == sp_id).collect()
+                [&fixtures[s_of(&cmd["fixture"])]].into_iter().filter(|fix_| !fix_.is_null() && fix_["space"] == sp_id).collect()
             } else {
-                S["fixtures"].as_array().map(|a| a.iter().filter_map(|f| f.as_str()).map(|f| &fixtures[f]).filter(|F| F["profile"] == cmd["profile"]).collect()).unwrap_or_default()
+                sp_["fixtures"].as_array().map(|a| a.iter().filter_map(|f| f.as_str()).map(|f| &fixtures[f]).filter(|fix_| fix_["profile"] == cmd["profile"]).collect()).unwrap_or_default()
             };
             if fx.is_empty() {
                 return Some(if !cmd["fixture"].is_null() { format!("no fixture \"{}\" in {sp_id}", js_str(&cmd["fixture"])) } else { format!("no {} fixtures in {sp_id}", js_str(&cmd["profile"])) });
             }
             let param = cmd["param"].as_str();
-            if !param.map_or(false, |p| fx.iter().any(|F| F["params"].as_array().map_or(false, |a| a.iter().any(|x| x == p)))) { return Some(format!("no {} parameter there", js_str(&cmd["param"]))); }
+            if !param.map_or(false, |p| fx.iter().any(|fix_| fix_["params"].as_array().map_or(false, |a| a.iter().any(|x| x == p)))) { return Some(format!("no {} parameter there", js_str(&cmd["param"]))); }
             if !cmd["value"].is_null() {
                 let Some(v) = num_of(&cmd["value"]) else { return Some("home value must be a number, or null to clear it".into()) };
                 return within(param.unwrap(), v);
@@ -251,7 +247,7 @@ pub fn check_edit(show: &Value, cmd: &Value) -> Option<String> {
     }
 }
 
-fn params_has(F: &Value, p: &str) -> bool { F["params"].as_array().map_or(false, |a| a.iter().any(|x| x == p)) }
+fn params_has(fix_: &Value, p: &str) -> bool { fix_["params"].as_array().map_or(false, |a| a.iter().any(|x| x == p)) }
 
 fn check_look_channel(show: &Value, cmd: &Value) -> Option<String> {
     let kind = s_of(&cmd["kind"]);
@@ -271,9 +267,9 @@ fn check_look_channel(show: &Value, cmd: &Value) -> Option<String> {
         if fixtures.len() > programmed.len() || seen.len() != fixtures.len() { return Some("invalid programmed channel list".into()); }
         for f in fixtures {
             let Some(fid) = f.as_str().filter(|f| programmed.contains(f)) else { return Some("all selected channels must be programmed in this item".into()) };
-            let F = &show["fixtures"][fid];
-            if F.is_null() || F["space"] != sp { return Some(format!("no fixture \"{fid}\" in {sp}")); }
-            if !params_has(F, "intensity") { return Some(format!("fixture \"{fid}\" has no intensity")); }
+            let fix_ = &show["fixtures"][fid];
+            if fix_.is_null() || fix_["space"] != sp { return Some(format!("no fixture \"{fid}\" in {sp}")); }
+            if !params_has(fix_, "intensity") { return Some(format!("fixture \"{fid}\" has no intensity")); }
         }
         return None;
     }
@@ -284,12 +280,12 @@ fn check_look_channel(show: &Value, cmd: &Value) -> Option<String> {
     let mut seen: Vec<&str> = vec![];
     for c in changes {
         let Some(fixture) = c["fixture"].as_str().filter(|_| is_obj(c)) else { return Some("channel edits need a fixture".into()) };
-        let F = &show["fixtures"][fixture];
-        if F.is_null() || F["space"] != sp { return Some(format!("no fixture \"{fixture}\" in {sp}")); }
+        let fix_ = &show["fixtures"][fixture];
+        if fix_.is_null() || fix_["space"] != sp { return Some(format!("no fixture \"{fixture}\" in {sp}")); }
         if seen.contains(&fixture) { return Some(format!("duplicate fixture \"{fixture}\"")); }
         seen.push(fixture);
         if c["level"].is_null() && c.get("level").is_some() { continue; }
-        if !params_has(F, "intensity") { return Some(format!("fixture \"{fixture}\" has no intensity")); }
+        if !params_has(fix_, "intensity") { return Some(format!("fixture \"{fixture}\" has no intensity")); }
         if !num_of(&c["level"]).map_or(false, |l| (0.0..=100.0).contains(&l)) { return Some("intensity must be 0..100".into()); }
     }
     None
@@ -459,14 +455,14 @@ pub fn record(c: &RecordCtx, cmd: &Value) -> Out {
 fn record_safe(c: &RecordCtx, cmd: &Value) -> Out {
     let show = c.show;
     let sp = s_of(&cmd["space"]);
-    let S = &show["spaces"][sp];
-    let sname = if truthy(&S["name"]) { s_of(&S["name"]).to_string() } else { sp.to_string() };
+    let sp_ = &show["spaces"][sp];
+    let sname = if truthy(&sp_["name"]) { s_of(&sp_["name"]).to_string() } else { sp.to_string() };
     let name = format!("SAFE {}", up(&sname));
     let entries_ = programmer_for(show, sp, c.programmer, &cmd["targets"]).or_else(|e| fail(e))?;
     let mut vals = VMap::new();
     for e in &entries_ { if let Some(v) = entry_value(show, e) { vals.insert(key(s_of(&e["f"]), s_of(&e["p"])), jnum(round(v))); } }
     if vals.is_empty() { return fail("NOTHING SELECTED"); }
-    let had = S["safe"].as_array().map_or(false, |a| !a.is_empty());
+    let had = sp_["safe"].as_array().map_or(false, |a| !a.is_empty());
     let mode = s_of(&cmd["mode"]);
     if mode == "update" && !had { return fail(format!("NO {name} YET: RECORD SAFE")); }
     if had && mode == "record" && !truthy(&cmd["replace"]) {
@@ -475,7 +471,7 @@ fn record_safe(c: &RecordCtx, cmd: &Value) -> Out {
         return ask(format!("REPLACE {name}?"), vec![json!({ "label": "REPLACE", "cmd": c2 })]);
     }
     let mut map = VMap::new();
-    if mode == "update" { for e in S["safe"].as_array().into_iter().flatten() { if let Some(v) = entry_value(show, e) { map.insert(key(s_of(&e["f"]), s_of(&e["p"])), jnum(round(v))); } } }
+    if mode == "update" { for e in sp_["safe"].as_array().into_iter().flatten() { if let Some(v) = entry_value(show, e) { map.insert(key(s_of(&e["f"]), s_of(&e["p"])), jnum(round(v))); } } }
     for (k, v) in vals { map.insert(k, v); }
     let mut next = c.doc.clone();
     next["spaces"][sp]["safe"] = compact_set(show, Some(sp), &map, &[]);
@@ -808,7 +804,7 @@ pub fn housekeeping(show: &Value, doc: &Value, cmd: &Value) -> Out {
     if op == "delete" {
         del(&mut next[sect], id);
         if kind == "preset" {
-            for (_, S) in entries(&next["spaces"]) { if S["homePalette"] == id { return fail(format!("{name} IS THE HOME PALETTE")); } }
+            for (_, sp_) in entries(&next["spaces"]) { if sp_["homePalette"] == id { return fail(format!("{name} IS THE HOME PALETTE")); } }
             if next["homePalette"] == id { return fail(format!("{name} IS THE HOME PALETTE")); }
         }
         return done(next, format!("DELETED {name}"));
@@ -960,18 +956,18 @@ pub fn home_edit(doc: &Value, cmd: &Value) -> Out {
     let (sect, k) = if !cmd["fixture"].is_null() { ("values", s_of(&cmd["fixture"])) } else { ("profiles", s_of(&cmd["profile"])) };
     let param = s_of(&cmd["param"]);
     let what = format!("HOME {} {} {}", if !cmd["fixture"].is_null() { "FIX" } else { "PROFILE" }, up(k), up(param));
-    let P = &mut next["presets"][&id];
+    let pre_ = &mut next["presets"][&id];
     if cmd["value"].is_null() {
-        if P[sect][k][param].is_null() { return fail(format!("{what} IS NOT SET")); }
-        del(&mut P[sect][k], param);
-        if P[sect][k].as_object().map_or(true, |o| o.is_empty()) { del(&mut P[sect], k); }
-        if P["profiles"].is_null() && P["values"].is_null() { P["profiles"] = json!({}); }
+        if pre_[sect][k][param].is_null() { return fail(format!("{what} IS NOT SET")); }
+        del(&mut pre_[sect][k], param);
+        if pre_[sect][k].as_object().map_or(true, |o| o.is_empty()) { del(&mut pre_[sect], k); }
+        if pre_["profiles"].is_null() && pre_["values"].is_null() { pre_["profiles"] = json!({}); }
         return done(next, format!("{what} CLEARED"));
     }
-    if P[sect].is_null() { P[sect] = json!({}); }
-    let mut block = if is_obj(&P[sect][k]) { P[sect][k].clone() } else { json!({}) };
+    if pre_[sect].is_null() { pre_[sect] = json!({}); }
+    let mut block = if is_obj(&pre_[sect][k]) { pre_[sect][k].clone() } else { json!({}) };
     block[param] = cmd["value"].clone();
-    P[sect][k] = block;
+    pre_[sect][k] = block;
     done(next, format!("{what} {}", js_str(&cmd["value"])))
 }
 
@@ -1139,12 +1135,12 @@ pub fn convert(show: &Value, doc: &Value, cmd: &Value) -> Out {
     let (from_key, to_key) = (kind, to_kind);
     let ks: Vec<String> = entries(&next["kiosks"]).iter().filter(|(_, k)| is_obj(k)).map(|(k, _)| (*k).clone()).collect();
     for kid in ks {
-        let K = &mut next["kiosks"][&kid];
-        if let Some(items) = K["items"].as_array_mut() {
+        let kiosk = &mut next["kiosks"][&kid];
+        if let Some(items) = kiosk["items"].as_array_mut() {
             for it in items.iter_mut() { if is_obj(it) && it[from_key] == id { del(it, from_key); it[to_key] = json!(id); moved += 1; } }
         }
         let lk = format!("{from_key}:{id}");
-        if let Some(l) = K["style"]["labels"].as_object_mut() {
+        if let Some(l) = kiosk["style"]["labels"].as_object_mut() {
             if let Some(v) = l.get(&lk).filter(|v| !v.is_null()).cloned() { l.insert(format!("{to_key}:{id}"), v); l.shift_remove(&lk); }
         }
     }
@@ -1155,10 +1151,10 @@ pub fn convert(show: &Value, doc: &Value, cmd: &Value) -> Out {
         for pi in 0..np {
             let kk: Vec<String> = entries(&next["decks"][&d]["pages"][pi]["keys"]).iter().map(|(k, _)| (*k).clone()).collect();
             for kn in kk {
-                let K = &mut next["decks"][&d]["pages"][pi]["keys"][&kn];
-                if !is_obj(K) { continue; }
-                if K["do"] == from_key && K["id"] == id { K["do"] = json!(to_key); moved += 1; }
-                else if K["do"] == "line" && K["line"].as_str().map_or(false, |l| names_word(l, from_key, id)) { lines += 1; }
+                let kiosk = &mut next["decks"][&d]["pages"][pi]["keys"][&kn];
+                if !is_obj(kiosk) { continue; }
+                if kiosk["do"] == from_key && kiosk["id"] == id { kiosk["do"] = json!(to_key); moved += 1; }
+                else if kiosk["do"] == "line" && kiosk["line"].as_str().map_or(false, |l| names_word(l, from_key, id)) { lines += 1; }
             }
         }
     }

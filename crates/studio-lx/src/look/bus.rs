@@ -331,7 +331,7 @@ pub fn apply_bus(
             .then(a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal))
     });
     for inst in ordered {
-        let Some(R) = recipes.get(&inst.recipe) else {
+        let Some(_) = recipes.get(&inst.recipe) else {
             continue;
         };
         let scale = inst.level * (fxgm_pct / 100.0);

@@ -90,13 +90,13 @@ pub fn show_summary(eng: &LookEngine, doc: &Value, show_seq: u64, warnings: &[St
     let live = live_fixtures(doc);
     let profile_name = |p: &str| doc.get("profiles").and_then(|x| x.get(p)).and_then(|x| x.get("name")).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(p).to_string();
 
-    let spaces: Vec<Value> = s.spaces.values().map(|S| {
-        let universes: Map<String, Value> = S.universes.iter().map(|(n, u)| (n.to_string(), json!({ "priority": u.priority }))).collect();
-        let raw = d(doc, "spaces", &S.id);
+    let spaces: Vec<Value> = s.spaces.values().map(|sp_| {
+        let universes: Map<String, Value> = sp_.universes.iter().map(|(n, u)| (n.to_string(), json!({ "priority": u.priority }))).collect();
+        let raw = d(doc, "spaces", &sp_.id);
         let mut o = json!({
-            "id": S.id, "name": S.name, "universes": universes, "sync": S.sync, "fade": timing_json(&S.fade),
-            "manualOnTake": S.manual_on_take, "tsl": raw.and_then(|r| r.get("tsl")).filter(|t| t.is_object()).cloned().unwrap_or(Value::Null),
-            "fixtures": S.fixtures, "homePalette": S.home_palette, "hasSafe": !S.safe.is_empty(),
+            "id": sp_.id, "name": sp_.name, "universes": universes, "sync": sp_.sync, "fade": timing_json(&sp_.fade),
+            "manualOnTake": sp_.manual_on_take, "tsl": raw.and_then(|r| r.get("tsl")).filter(|t| t.is_object()).cloned().unwrap_or(Value::Null),
+            "fixtures": sp_.fixtures, "homePalette": sp_.home_palette, "hasSafe": !sp_.safe.is_empty(),
         });
         if let Some(tp) = talent_positions(raw.and_then(|r| r.get("talentPositions"))) {
             o.as_object_mut().unwrap().insert("talentPositions".into(), tp);
@@ -105,25 +105,25 @@ pub fn show_summary(eng: &LookEngine, doc: &Value, show_seq: u64, warnings: &[St
     }).collect();
 
     let mut fixtures = Map::new();
-    for (id, F) in &s.fixtures {
-        let params = mode_params_ordered(&F.mode);
+    for (id, fixture) in &s.fixtures {
+        let params = mode_params_ordered(&fixture.mode);
         let mut o = json!({
-            "label": F.label, "space": F.space, "universe": F.universe, "address": F.address, "footprint": F.mode.footprint,
-            "profile": F.profile, "type": profile_name(&F.profile), "params": params,
+            "label": fixture.label, "space": fixture.space, "universe": fixture.universe, "address": fixture.address, "footprint": fixture.mode.footprint,
+            "profile": fixture.profile, "type": profile_name(&fixture.profile), "params": params,
         });
         let m = o.as_object_mut().unwrap();
         if live.contains(id) { m.insert("live".into(), json!(true)); }
-        if let Some((x, y)) = F.map { m.insert("map".into(), json!({ "x": x, "y": y })); }
-        if !F.trim.is_empty() {
-            let mut keys: Vec<_> = F.trim.keys().collect();
+        if let Some((x, y)) = fixture.map { m.insert("map".into(), json!({ "x": x, "y": y })); }
+        if !fixture.trim.is_empty() {
+            let mut keys: Vec<_> = fixture.trim.keys().collect();
             keys.sort();
-            m.insert("trim".into(), Value::Object(keys.into_iter().map(|k| (k.clone(), json!(F.trim[k]))).collect()));
+            m.insert("trim".into(), Value::Object(keys.into_iter().map(|k| (k.clone(), json!(fixture.trim[k]))).collect()));
         }
         let mut ranges = Map::new();
         for p in &params {
-            let mut rs: Vec<[f64; 2]> = F.mode.slots.iter().filter(|sl| &sl.param == p && sl.fixed.is_none()).map(|sl| [sl.min, sl.max]).collect();
+            let mut rs: Vec<[f64; 2]> = fixture.mode.slots.iter().filter(|sl| &sl.param == p && sl.fixed.is_none()).map(|sl| [sl.min, sl.max]).collect();
             if p == "cct" {
-                if let Some(b) = &F.mode.bicolour { rs.push([b.warm.min(b.cool), b.warm.max(b.cool)]); }
+                if let Some(b) = &fixture.mode.bicolour { rs.push([b.warm.min(b.cool), b.warm.max(b.cool)]); }
             }
             if rs.is_empty() { continue; }
             let (lo, hi) = range_of(p);
@@ -140,54 +140,54 @@ pub fn show_summary(eng: &LookEngine, doc: &Value, show_seq: u64, warnings: &[St
     let preset_colour = |pid: &str| -> Option<String> {
         let raw = d(doc, "presets", pid)?;
         if raw.get("palette").and_then(|v| v.as_str()) != Some("color") { return None; }
-        let P = s.presets.get(pid)?;
-        for vals in P.values.values() {
+        let preset = s.presets.get(pid)?;
+        for vals in preset.values.values() {
             let c = swatch(Some(&vals.iter().map(|(k, v)| (k.clone(), *v)).collect())).1;
             if !c.is_empty() { return Some(c); }
         }
         None
     };
-    let presets: Map<String, Value> = s.presets.iter().map(|(id, P)| {
+    let presets: Map<String, Value> = s.presets.iter().map(|(id, preset)| {
         let raw = d(doc, "presets", id);
-        let mut o = json!({ "name": P.name, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null), "palette": opt_str(raw.and_then(|r| r.get("palette"))) });
+        let mut o = json!({ "name": preset.name, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null), "palette": opt_str(raw.and_then(|r| r.get("palette"))) });
         let m = o.as_object_mut().unwrap();
         if let Some(g) = raw.and_then(|r| r.get("gel")).and_then(|v| v.as_str()) { m.insert("gel".into(), json!(g.chars().take(40).collect::<String>())); }
         if let Some(c) = preset_colour(id) { m.insert("colour".into(), json!(c)); }
         (id.clone(), o)
     }).collect();
 
-    let looks: Map<String, Value> = s.looks.iter().map(|(id, L)| {
+    let looks: Map<String, Value> = s.looks.iter().map(|(id, lk_)| {
         let raw = d(doc, "looks", id);
-        let mut o = json!({ "name": L.name, "space": L.space, "tags": L.tags, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null) });
+        let mut o = json!({ "name": lk_.name, "space": lk_.space, "tags": lk_.tags, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null) });
         if raw.and_then(|r| r.get("archived")).and_then(|v| v.as_bool()) == Some(true) { o["archived"] = json!(true); }
         (id.clone(), o)
     }).collect();
 
-    let overlays: Map<String, Value> = s.overlays.iter().map(|(id, O)| {
+    let overlays: Map<String, Value> = s.overlays.iter().map(|(id, overlay)| {
         let raw = d(doc, "overlays", id);
-        let hit = O.hit.as_ref().map(|h| json!({ "hold": h.hold, "retrigger": h.retrigger })).unwrap_or(Value::Null);
-        (id.clone(), json!({ "name": O.name, "space": O.space, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null),
-            "hit": hit, "exclusive": O.exclusive, "merge": O.merge, "priority": O.priority }))
+        let hit = overlay.hit.as_ref().map(|h| json!({ "hold": h.hold, "retrigger": h.retrigger })).unwrap_or(Value::Null);
+        (id.clone(), json!({ "name": overlay.name, "space": overlay.space, "number": raw.and_then(|r| r.get("number")).cloned().unwrap_or(Value::Null),
+            "hit": hit, "exclusive": overlay.exclusive, "merge": overlay.merge, "priority": overlay.priority }))
     }).collect();
 
-    let fx: Map<String, Value> = s.fx.iter().map(|(id, X)| (id.clone(), json!({
-        "name": X.name, "space": X.space, "number": X.number, "type": X.type_, "exclusive": X.exclusive, "stopOnTake": X.stop_on_take, "param": X.param,
+    let fx: Map<String, Value> = s.fx.iter().map(|(id, fx_def)| (id.clone(), json!({
+        "name": fx_def.name, "space": fx_def.space, "number": fx_def.number, "type": fx_def.type_, "exclusive": fx_def.exclusive, "stopOnTake": fx_def.stop_on_take, "param": fx_def.param,
     }))).collect();
 
-    let recipes: Map<String, Value> = s.effects_bus.recipes.iter().map(|(id, R)| (id.clone(), json!({
-        "name": R.fx.name, "space": R.fx.space, "kind": R.kind, "type": R.fx.type_, "exclusive": R.fx.exclusive, "param": R.fx.param,
+    let recipes: Map<String, Value> = s.effects_bus.recipes.iter().map(|(id, recipe)| (id.clone(), json!({
+        "name": recipe.fx.name, "space": recipe.fx.space, "kind": recipe.kind, "type": recipe.fx.type_, "exclusive": recipe.fx.exclusive, "param": recipe.fx.param,
     }))).collect();
 
-    let decks: Map<String, Value> = doc.get("decks").and_then(|v| v.as_object()).map(|o| o.iter().filter(|(k, v)| !k.starts_with('_') && v.is_object()).map(|(id, D)| (id.clone(), json!({
-        "name": D.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(id), "model": D.get("model").cloned().unwrap_or(Value::Null),
-        "pages": D.get("pages").and_then(|v| v.as_array()).map_or(0, |a| a.len()),
+    let decks: Map<String, Value> = doc.get("decks").and_then(|v| v.as_object()).map(|o| o.iter().filter(|(k, v)| !k.starts_with('_') && v.is_object()).map(|(id, def_)| (id.clone(), json!({
+        "name": def_.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(id), "model": def_.get("model").cloned().unwrap_or(Value::Null),
+        "pages": def_.get("pages").and_then(|v| v.as_array()).map_or(0, |a| a.len()),
     }))).collect()).unwrap_or_default();
 
     let mut gamuts = Map::new();
-    for F in s.fixtures.values() {
-        if gamuts.contains_key(&F.profile) { continue; }
-        let g = gamut_of(Some(&F.mode));
-        gamuts.insert(F.profile.clone(), json!({ "kind": g.kind, "cct": g.cct, "tint": g.tint, "emitters": g.emitters, "name": profile_name(&F.profile) }));
+    for fixture in s.fixtures.values() {
+        if gamuts.contains_key(&fixture.profile) { continue; }
+        let g = gamut_of(Some(&fixture.mode));
+        gamuts.insert(fixture.profile.clone(), json!({ "kind": g.kind, "cct": g.cct, "tint": g.tint, "emitters": g.emitters, "name": profile_name(&fixture.profile) }));
     }
 
     json!({

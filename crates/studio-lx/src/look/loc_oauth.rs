@@ -30,7 +30,7 @@ pub fn form(pairs: &[(&str, String)]) -> String {
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = super::tls::ring_provider().install_default();
     ureq::Agent::new_with_config(ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(timeout)).build())
 }
 

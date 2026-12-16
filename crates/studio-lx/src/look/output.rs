@@ -64,12 +64,12 @@ pub fn apply_curve(curve: &Curve, x: f64) -> f64 {
     }
 }
 
-pub fn shape_fixture(values: &HashMap<String, f64>, F: &Fixture) -> HashMap<String, f64> {
-    let mut v = apply_trim(values, &F.trim);
+pub fn shape_fixture(values: &HashMap<String, f64>, fixture: &Fixture) -> HashMap<String, f64> {
+    let mut v = apply_trim(values, &fixture.trim);
     if v.contains_key("intensity") {
-        if !matches!(F.curve, Curve::Linear) {
+        if !matches!(fixture.curve, Curve::Linear) {
             let i = v["intensity"];
-            v.insert("intensity".into(), apply_curve(&F.curve, i));
+            v.insert("intensity".into(), apply_curve(&fixture.curve, i));
         }
     }
     v
@@ -82,23 +82,23 @@ fn to_render(values: &HashMap<String, f64>) -> RenderValues {
     RenderValues { values: map, cm }
 }
 
-pub fn space_frames(show: &Show, S: &Space, resolved: &SpaceState) -> HashMap<u16, Vec<u8>> {
+pub fn space_frames(show: &Show, space: &Space, resolved: &SpaceState) -> HashMap<u16, Vec<u8>> {
     let mut out: HashMap<u16, Vec<u8>> = HashMap::new();
-    for u in S.universes.keys() {
+    for u in space.universes.keys() {
         out.insert(*u, vec![0u8; 512]);
     }
-    for id in &S.fixtures {
-        let F = &show.fixtures[id];
+    for id in &space.fixtures {
+        let fixture = &show.fixtures[id];
         let empty = HashMap::new();
         let raw = resolved.get(id).unwrap_or(&empty);
-        let shaped = shape_fixture(raw, F);
+        let shaped = shape_fixture(raw, fixture);
         let rv = to_render(&shaped);
-        if let Some(buf) = out.get_mut(&F.universe) {
-            render_fixture(&F.mode, &rv, buf, F.address);
+        if let Some(buf) = out.get_mut(&fixture.universe) {
+            render_fixture(&fixture.mode, &rv, buf, fixture.address);
         }
-        for &(u, a) in &F.also {
+        for &(u, a) in &fixture.also {
             if let Some(buf) = out.get_mut(&u) {
-                render_fixture(&F.mode, &rv, buf, a);
+                render_fixture(&fixture.mode, &rv, buf, a);
             }
         }
     }
@@ -110,10 +110,10 @@ pub fn all_frames(
     resolved_all: &HashMap<String, SpaceState>,
 ) -> HashMap<String, HashMap<u16, Vec<u8>>> {
     let mut out = HashMap::new();
-    for (id, S) in &show.spaces {
+    for (id, space) in &show.spaces {
         let empty = SpaceState::new();
         let r = resolved_all.get(id).unwrap_or(&empty);
-        out.insert(id.clone(), space_frames(show, S, r));
+        out.insert(id.clone(), space_frames(show, space, r));
     }
     out
 }

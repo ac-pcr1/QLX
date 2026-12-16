@@ -40,7 +40,7 @@ fn art_dmx_packet_fields() {
 
 #[test]
 fn art_net_sequence_runs_one_to_255_and_data_matches_the_engine() {
-    let mut e = eng();
+    let e = eng();
     let art = UdpSocket::bind("127.0.0.1:0").unwrap();
     art.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
     let cfg = SacnConfig { unicast: None, iface: None, port: Some(1), art_port: Some(art.local_addr().unwrap().port()) };
@@ -112,7 +112,7 @@ fn wait<F: Fn() -> bool>(f: F) -> bool {
 
 #[test]
 fn sender_drives_a_usb_widget_and_blanks_it() {
-    let mut e = eng();
+    let e = eng();
     let frames = e.frames();
     let u = *frames.values().flat_map(|f| f.keys()).min().unwrap();
     let want = frames.values().find_map(|f| f.get(&u)).unwrap().clone();

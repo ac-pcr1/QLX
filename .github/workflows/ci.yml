@@ -8,6 +8,9 @@ permissions:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    env:
+      # Any compiler warning fails the build (`cargo build` is clean as of this change).
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
