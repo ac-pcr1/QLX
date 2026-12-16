@@ -78,6 +78,9 @@ fn roles_gate_commands_and_routes() {
     assert_eq!(call(&s, Some(&vw), ROOM, "POST", "/api/show/save", json!({})).0, 403);
     assert_eq!(call(&s, Some(&op), ROOM, "POST", "/api/show/save", json!({})).0, 403);
     assert_eq!(call(&s, Some(&vw), ROOM, "GET", "/api/deck/press?do=panic", json!({})).0, 403);
+    // the refusal is in the log, naming the caller (a silent 403 reads as "keys light, press does nothing")
+    let (_, lg) = call(&s, Some(&vw), ROOM, "GET", "/api/log", json!({}));
+    assert!(lg.to_string().contains("deck 10.9.0.5"), "{lg}");
     // accounts are Admin only
     assert_eq!(call(&s, Some(&pg), ROOM, "GET", "/api/auth/users", json!({})).0, 403);
     assert_eq!(call(&s, Some(&ac), ROOM, "GET", "/api/auth/users", json!({})).1["users"].as_array().unwrap().len(), 4);

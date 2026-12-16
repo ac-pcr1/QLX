@@ -1465,6 +1465,14 @@ fn dispatch(sh: &Shared, method: &str, path_full: &str, mut body: Value, ctx: &R
     let need = role_needed(method, path_only);
     if let Some(n) = need.filter(|n| role < *n) {
         let m = if role == Role::View { "READ ONLY: SIGN IN TO CHANGE THINGS".to_string() } else { format!("NEEDS {}", n.name().to_uppercase()) };
+        // A deck press that is refused for its role looks like "the keys light but do nothing" (Companion can't sign in and
+        // its state poll is a read), so the log says who was refused and why.
+        if matches!(path_only, "/api/deck/press" | "/api/deck/dial") {
+            let from = ctx.addr.trim_start_matches("::ffff:");
+            let by = format!("deck{}", if from.is_empty() { String::new() } else { format!(" {from}") });
+            let what = if path_only.ends_with("dial") { "DIAL" } else { "PRESS" };
+            sh.engine.lock().unwrap().log_fail(&format!("DECK {what} {}", path_full.split_once('?').map_or("", |x| x.1).chars().take(80).collect::<String>()), &by, &format!("{m} ({} ROLE, NOT TRUSTED OR NOT SIGNED IN)", role.name().to_uppercase()));
+        }
         return (403, json!({ "ok": false, "message": m, "role": role.name() }));
     }
     let who = json!({ "ip": Some(ctx.addr.trim_start_matches("::ffff:")).filter(|s| !s.is_empty()), "operator": ctx.operator, "device": ctx.device, "mode": ctx.mode, "setup": sh.access.is_setup(ctx.setup.as_deref(), false), "role": role.name() });
