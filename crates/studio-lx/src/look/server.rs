@@ -27,6 +27,8 @@ use super::program;
 use super::show::{load_show, load_show_file, EntryVal, ShowLoad};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Short git commit this binary was built from (build.rs), "+dirty" with local changes.
+pub const COMMIT: &str = env!("QLX_COMMIT");
 
 /// Everything a connection or the pump thread needs.
 #[derive(Clone)]
@@ -434,9 +436,14 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         let stop = Arc::clone(&stop);
         thread::spawn(move || autosave_loop(&sh, &stop));
     }
+    {
+        let sh = sh.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || lock_watchdog(&sh, &stop));
+    }
 
     if !opts.quiet {
-        eprintln!("QLX look server on http://{addr}");
+        eprintln!("QLX {VERSION} ({COMMIT}) look server on http://{addr}");
     }
 
     Ok(LookServer {
@@ -748,6 +755,23 @@ fn tsl_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
 
 /// Pair alert output: a UDP text line to `alertHost` while the pair is in trouble (3 s of it to raise, 1 s of health to
 /// clear), repeated every 2 s so a relay bridge that restarted catches up. Nothing is sent with no `alertHost`.
+/// Makes a hang visible: if the engine or show-document lock stays taken for 6 s, say so on the console (once, and again
+/// when it frees). A request that never answers is otherwise silent.
+fn lock_watchdog(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
+    let mut stuck = 0u32;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(std::time::Duration::from_secs(2));
+        let free = !matches!(sh.engine.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+            && !matches!(sh.doc.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        if free {
+            if stuck >= 3 { eprintln!("WATCHDOG: engine/show lock is free again"); }
+            stuck = 0;
+        } else {
+            stuck += 1;
+            if stuck == 3 { eprintln!("WATCHDOG: engine or show lock held for over 6 s; requests will hang (a deadlock). Build {VERSION} ({COMMIT})"); }
+        }
+    }
+}
 fn pair_alert_loop(sh: &Shared, stop: &std::sync::atomic::AtomicBool) {
     let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else { return };
     let mut al = super::pair_health::Alerter::new(3000.0, 1000.0);
@@ -2025,7 +2049,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 }
                 None => json!({ "disabled": true }),
             };
-            let mut o = json!({ "started": started, "version": VERSION, "now": now_ms(), "sacn": sacn, "tsl": tsl_health(sh, &eng),
+            let mut o = json!({ "started": started, "version": VERSION, "commit": COMMIT, "now": now_ms(), "sacn": sacn, "tsl": tsl_health(sh, &eng),
                 "clients": sh.hub.len(), "showFile": show_path.display().to_string(), "warnings": warnings.lock().unwrap().len() });
             if let Some(u) = &sh.unicast_text { o["unicast"] = json!(u); }
             if let Some(st) = &sh.store { o["store"] = st.status(); }
@@ -2035,7 +2059,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         "GET /api/about" => {
             let eng = engine.lock().unwrap();
             (200, json!({ "ok": true, "product": "QLX", "version": VERSION,
-                "build": { "version": VERSION, "git": false, "commit": null, "date": null, "branch": null, "tag": null, "dirty": false },
+                "build": { "version": VERSION, "git": false, "commit": COMMIT, "date": null, "branch": null, "tag": null, "dirty": false },
                 "runtime": "rust", "platform": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
