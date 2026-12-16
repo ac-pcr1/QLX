@@ -131,8 +131,12 @@ fn http_get(port: u16, path: &str, tries: u32) -> Option<String> {
 fn http_get_host(host: &str, port: u16, path: &str, tries: u32) -> Option<String> {
   let req = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
   for _ in 0..tries {
-    if let Ok(mut s) = TcpStream::connect((host, port)) {
-      let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
+    let conn = (host, port)
+      .to_socket_addrs()
+      .ok()
+      .and_then(|a| a.into_iter().find_map(|a| TcpStream::connect_timeout(&a, CONNECT_TIMEOUT).ok()));
+    if let Some(mut s) = conn {
+      let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
       let _ = s.set_write_timeout(Some(Duration::from_millis(400)));
       if s.write_all(req.as_bytes()).is_ok() {
         let mut buf = Vec::new();
@@ -363,14 +367,14 @@ fn server_info(state: tauri::State<ServerState>) -> ServerInfo {
   state.0.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-// CONNECT: check the server answers, keep it, and start again on it. "local" goes back to this PC's engine.
+// CONNECT: check it answers like a QLX, keep it, and start again on it. "local" goes back to this PC's engine.
 #[tauri::command]
 async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
   let target = normalize_server(&server)?;
   if let Some(url) = &target {
-    if !server_answers(url) {
-      return Err(format!("NO ANSWER FROM {url}"));
-    }
+    // Refuse a server that isn't a QLX. A different version is the caller's call: the panel shows both versions
+    // and asks before it gets here.
+    probe_server(url)?;
   }
   let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
   save_server(&dir, target.as_deref())?;
@@ -419,9 +423,12 @@ fn main() {
       };
       let mut connect_page = args.iter().any(|a| a == "--choose-server") || problem.is_some();
       if let Some(url) = &remote {
-        if !connect_page && !server_answers(url) {
-          problem = Some(format!("NO ANSWER FROM {url}"));
-          connect_page = true;
+        // Not just a TCP connect: a machine that accepts the connection but isn't a QLX would leave a blank window.
+        if !connect_page {
+          if let Err(e) = probe_server(url) {
+            problem = Some(e);
+            connect_page = true;
+          }
         }
       }
       if let Ok(mut s) = handle.state::<ServerState>().0.lock() {
@@ -572,6 +579,47 @@ mod tests {
     // port 1 on loopback: nothing listens
     let e = probe_server("http://127.0.0.1:1/").unwrap_err();
     assert!(e.starts_with("NO ANSWER FROM"), "{e}");
+  }
+
+  #[test]
+  fn a_listener_that_is_not_a_qlx_fails_the_test() {
+    // Accepts the connection, answers HTML: the old TCP-only check passed this and left a blank window.
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+      for s in l.incoming().flatten().take(4) {
+        let mut s = s;
+        let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\n<html>router</html>");
+      }
+    });
+    let e = probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err();
+    assert!(e.starts_with("NOT A QLX"), "{e}");
+  }
+
+  #[test]
+  fn a_silent_listener_fails_without_hanging() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let t = std::time::Instant::now();
+    let e = probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err();
+    assert!(e.starts_with("NOT A QLX"), "{e}");
+    assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+    drop(l);
+  }
+
+  #[test]
+  fn a_qlx_answer_gives_its_version() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+      for s in l.incoming().flatten().take(4) {
+        let mut s = s;
+        let mut b = [0u8; 512];
+        let _ = s.read(&mut b);
+        let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\n{\"version\":\"9.9.9\"}");
+      }
+    });
+    assert_eq!(probe_server(&format!("http://127.0.0.1:{port}/")).unwrap(), "9.9.9");
   }
 
   #[test]
