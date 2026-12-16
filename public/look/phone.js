@@ -153,18 +153,22 @@
     const sid = S.id, st = Q.spaceState(sid), live = st.look || null, nx = next[sid];
     const sel = document.getElementById('phspace'); if (sel && sel.value !== sid) sel.value = sid;
     const send = c => Q.send({ space: sid, ...c });
+    // Handlers are built once per structure and kept across fast repaints, so they read NEXT when pressed, never a copy
+    // taken at render time (a stale copy made TAKE say "PICK A LOOK FIRST" with a look highlighted).
     const pick = id => {
-      if (nx === id) delete next[sid]; else next[sid] = id;
-      Q.feedback(`NEXT · ${nx === id ? 'CLEARED' : Q.name('look', id || null)}`);
+      const cur = next[sid];
+      if (cur === id) delete next[sid]; else next[sid] = id;
+      Q.feedback(`NEXT · ${cur === id ? 'CLEARED' : Q.name('look', id || null)}`);
       Q.render();
     };
     const take = () => {
-      if (nx === undefined) {
+      const want = next[sid];
+      if (want === undefined) {
         Q.feedback('NEXT · PICK A LOOK FIRST', true);
         return Q.toast('PICK A LOOK FIRST, THEN TAKE', true);
       }
       delete next[sid];
-      return send(nx ? { op: 'fire', look: nx } : { op: 'release' });
+      return send(want ? { op: 'fire', look: want } : { op: 'release' });
     };
     const looks = Object.entries(Q.show.looks).filter(([, L]) => L.space === sid && !L.archived);
     const structure = `${sid}|${Q.show.seq}|${looks.map(([id]) => id).join(',')}|${S.hasSafe ? 1 : 0}|${Q.show.spaces.length}`;
