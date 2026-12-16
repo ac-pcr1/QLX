@@ -3198,6 +3198,18 @@ fn kiosk_call(sh: &Shared, method: &str, id: &str, fire: bool, q: &HashMap<Strin
     let kiosk_def = kiosk_def.unwrap();
     if !fire { return (200, super::kiosk::state(&eng, &d, kiosk_def)); }
     if method != "POST" { return (405, json!({ "ok": false, "message": "POST" })); }
+    if body.get("ext").map_or(false, |e| !e.is_null()) {
+        let cmds = match super::kiosk::ext_cmds(&eng, kiosk_def, body) { Ok(c) => c, Err(r) => return (200, r) };
+        let by = format!("KIOSK {}", kiosk_def["name"].as_str().unwrap_or(""));
+        let mut last = ExecResult { ok: true, message: String::new(), ignored: false, ask: None };
+        for c in &cmds {
+            last = exec_one(&mut eng, c, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, &by, &format!("kiosk {id}"), true);
+            if !last.ok { break; }
+        }
+        let mut o = json!({ "ok": last.ok, "message": last.message });
+        o["state"] = super::kiosk::state(&eng, &d, kiosk_def);
+        return (200, o);
+    }
     let cmd = match super::kiosk::fire_cmd(&eng, &d, kiosk_def, body) { Ok(c) => c, Err(r) => return (200, r) };
     let r = exec_one(&mut eng, &cmd, &sh.doc, &sh.show_seq, &sh.warnings, &sh.files, &format!("KIOSK {}", kiosk_def["name"].as_str().unwrap_or("")), &format!("kiosk {id}"), true);
     let mut o = json!({ "ok": r.ok, "message": r.message });

@@ -1148,7 +1148,25 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                         _ => n += 1,
                     }
                 }
-                if n == 0 { warnings.push(format!("Kiosk {id}: nothing to fire yet")); }
+                let ext = k.get("extended") == Some(&Value::Bool(true));
+                if k.get("extended").map_or(false, |v| !v.is_null() && !v.is_boolean()) { errors.push(format!("Kiosk {id}: extended must be true or false")); }
+                if let Some(m) = k.get("whiteMode").filter(|v| !v.is_null()) { if !matches!(m.as_str(), Some("kelvin" | "warmcool")) { errors.push(format!("Kiosk {id}: whiteMode must be kelvin or warmcool")); } }
+                let mut e = 0;
+                for (field, what) in [("groups", "group"), ("fixtures", "channel"), ("palettes", "palette")] {
+                    let Some(v) = k.get(field).filter(|v| !v.is_null()) else { continue };
+                    let Some(a) = v.as_array() else { errors.push(format!("Kiosk {id}: {field} must be a list")); continue };
+                    for x in a {
+                        let r = x.as_str().unwrap_or("");
+                        match field {
+                            "groups" if !show.groups.contains_key(r) => errors.push(format!("Kiosk {id}: no {what} \"{r}\"")),
+                            "palettes" if !show.presets.contains_key(r) => errors.push(format!("Kiosk {id}: no {what} \"{r}\"")),
+                            "fixtures" => match show.fixtures.get(r) { None => errors.push(format!("Kiosk {id}: no {what} \"{r}\"")), Some(f) if f.space != space => errors.push(format!("Kiosk {id}: {what} {r} is in {}, not {space}", f.space)), _ => e += 1 },
+                            _ => e += 1,
+                        }
+                    }
+                }
+                if ext && e == 0 { warnings.push(format!("Kiosk {id}: extended but no groups or channels listed")); }
+                if n == 0 && !ext { warnings.push(format!("Kiosk {id}: nothing to fire yet")); }
                 if let Some(st) = k.get("style").and_then(|s| s.as_object()) {
                     for f in ["title", "subtitle"] {
                         if let Some(v) = st.get(f).filter(|v| !v.is_null()) { if !v.as_str().map_or(false, |s| s.chars().count() <= 120) { errors.push(format!("Kiosk {id}: {f} must be text (120 characters at most)")); } }

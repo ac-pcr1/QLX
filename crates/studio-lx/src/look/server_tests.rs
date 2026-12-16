@@ -856,6 +856,70 @@ fn kiosk_keys_state_fire_and_lockouts() {
 }
 
 #[test]
+fn kiosk_extended_mode_allow_list_manual_layer_and_lockouts() {
+    let show = sample_copy();
+    let mut doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&show).unwrap()).unwrap();
+    doc["kiosks"] = json!({
+        "plain": { "name": "Plain", "space": "interview", "items": [{ "look": "day" }], "groups": ["keys"] },
+        "ext": { "name": "Ext", "space": "interview", "extended": true, "items": [], "groups": ["keys"], "fixtures": ["fill"], "palettes": ["key-day"] },
+        "wc": { "name": "WC", "space": "interview", "extended": true, "whiteMode": "warmcool", "items": [], "groups": ["keys"] },
+    });
+    fs::write(&show, serde_json::to_string(&doc).unwrap()).unwrap();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let ctx = || super::server::ReqCtx { setup: Some(s.unlock_setup("1234").unwrap()), ..Default::default() };
+    let key_of = |id: &str| s.request_as("POST", "/api/kiosk/key", Some(json!({ "id": id })), ctx()).1["key"].as_str().unwrap().to_string();
+    let (kp, ke, kw) = (key_of("plain"), key_of("ext"), key_of("wc"));
+    let post = |id: &str, key: &str, b: serde_json::Value| s.request("POST", &format!("/api/k/{id}/fire?key={key}"), Some(b)).1;
+    // off by default: no ext block, and the ext calls are refused even with a list in the definition
+    assert!(s.request("GET", &format!("/api/k/plain?key={kp}"), None).1.get("ext").is_none());
+    assert_eq!(post("plain", &kp, json!({ "ext": "set", "groups": ["keys"], "intensity": 50 }))["message"], "NOT ON THIS KIOSK");
+    // on: names to pick, nothing held yet
+    let st = s.request("GET", &format!("/api/k/ext?key={ke}"), None).1;
+    assert_eq!(st["ext"]["groups"][0]["id"], "keys");
+    assert_eq!(st["ext"]["fixtures"][0]["id"], "fill");
+    assert_eq!(st["ext"]["palettes"][0]["id"], "key-day");
+    assert_eq!(st["ext"]["held"], json!([]));
+    assert_eq!(st["ext"]["members"]["keys"], json!(["key-l", "key-r"]));
+    // intensity goes on MANUAL for the group's channels, and the state shows it held
+    let r = post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "intensity": 40 }));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["state"]["ext"]["held"], json!(["key-l", "key-r"]));
+    assert_eq!(r["state"]["ext"]["levels"]["key-l"], 40.0);
+    // colour 0..100 on a bicolour panel is 2700 K..6500 K
+    // WHITE is Kelvin by default (2700..6500), warm/cool (0..100) when the kiosk says so; colour is hue only (bicolour has none)
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 4000 }))["ok"], true);
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 2000 }))["message"], "WHITE 2700 TO 6500 K");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "white": 50 }))["message"], "WHITE 2700 TO 6500 K");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["fill"], "colour": 50 }))["message"], "NO COLOUR IN SELECTION");
+    assert_eq!(s.request("GET", &format!("/api/k/wc?key={kw}"), None).1["ext"]["whiteMode"], "warmcool");
+    assert_eq!(s.request("GET", &format!("/api/k/ext?key={ke}"), None).1["ext"]["whiteMode"], "kelvin");
+    assert_eq!(post("wc", &kw, json!({ "ext": "set", "groups": ["keys"], "white": 100 }))["ok"], true);
+    assert_eq!(post("wc", &kw, json!({ "ext": "set", "groups": ["keys"], "white": 4000 }))["message"], "WHITE 0 TO 100");
+    // a palette on the list applies; one that is not on the list does not
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "palette": "key-day" }))["ok"], true);
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "palette": "home-white" }))["message"], "NOT ON THIS KIOSK");
+    // the allow-list: other groups and channels are refused, a nested group does not widen it
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["backs"], "intensity": 10 }))["message"], "NOT ON THIS KIOSK");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "fixtures": ["back-l"], "intensity": 10 }))["message"], "NOT ON THIS KIOSK");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["talent"], "intensity": 10 }))["message"], "NOT ON THIS KIOSK");
+    // ranges and empty selections
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "intensity": 101 }))["message"], "INTENSITY 0 TO 100");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "colour": -1 }))["message"], "COLOUR 0 TO 100");
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "intensity": 10 }))["message"], "NOTHING SELECTED");
+    // clear lets go of the picked channels only
+    let r = post("ext", &ke, json!({ "ext": "clear", "fixtures": ["fill"] }));
+    assert_eq!(r["ok"], true);
+    // a wrong key does nothing
+    assert_eq!(s.request("POST", "/api/k/ext/fire?key=wrong", Some(json!({ "ext": "set", "groups": ["keys"], "intensity": 5 }))).0, 403);
+    // never on air
+    s.request("POST", "/api/command", Some(json!({ "cmd": { "op": "onair", "space": "interview", "on": true } })));
+    assert_eq!(post("ext", &ke, json!({ "ext": "set", "groups": ["keys"], "intensity": 10 }))["message"], "ON AIR");
+    s.close();
+}
+
+#[test]
 fn scheduled_backup_settings_now_list_and_restore() {
     let show = sample_copy();
     let mut o = LookServerOpts::for_tests(&show);

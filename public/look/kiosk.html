@@ -63,6 +63,34 @@
   #msg.show{display:flex}
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 20px;border-radius:10px;background:#3a1512;color:#ffb4ae;font:600 14px var(--mono);letter-spacing:.06em;opacity:0;transition:opacity .2s;pointer-events:none}
   #toast.show{opacity:1}
+  /* EXTENDED: pick CH / groups, then INTENSITY, PALETTE, COLOUR. Up is blue, down is amber, each with an arrow mark. */
+  #ext{margin-top:6px}
+  #ext[hidden]{display:none}
+  .pick{min-height:64px;height:auto;padding:12px 16px;font-size:17px}
+  .pick b{position:absolute;top:10px;right:14px;font:700 13px var(--mono);letter-spacing:.1em;color:var(--next)}
+  .pick.sel{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--bg))}
+  .pick.sel::before{content:'\2713';position:absolute;top:8px;left:12px;font:700 16px var(--mono);color:var(--accent)}
+  .pick.sel span{margin-left:22px}
+  .ctl{border:1px solid var(--ln);border-radius:12px;background:var(--p1);padding:16px 18px;margin-bottom:12px}
+  .ctl .row{display:flex;align-items:center;gap:12px}
+  .ctl .lab{width:11ch;font:700 15px var(--mono);letter-spacing:.1em}
+  .ctl .val{width:5ch;text-align:right;font:700 28px var(--mono);font-variant-numeric:tabular-nums}
+  .ctl .dir{width:7ch;font:700 14px var(--mono);letter-spacing:.08em}
+  .ctl .dir.up{color:#5aa9ff} .ctl .dir.dn{color:#ffb020}
+  .ctl button.step{width:72px;height:72px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);color:var(--tx);font:700 28px var(--mono);cursor:pointer}
+  .ctl button.step:active{transform:scale(.96)}
+  .ctl input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:72px;margin:0;background:transparent;accent-color:var(--accent);touch-action:none}
+  .ctl input[type=range]::-webkit-slider-runnable-track{height:22px;border-radius:11px;background:var(--trk,var(--p2));border:1px solid var(--ln)}
+  .ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:60px;margin-top:-20px;border-radius:10px;background:var(--tx);border:3px solid var(--bg)}
+  .ctl input[type=range]::-moz-range-track{height:22px;border-radius:11px;background:var(--trk,var(--p2));border:1px solid var(--ln)}
+  .ctl input[type=range]::-moz-range-thumb{width:44px;height:60px;border-radius:10px;background:var(--tx);border:3px solid var(--bg)}
+  #cInt{--trk:linear-gradient(90deg,#1b2128,#e8eef4)}
+  #cWht{--trk:linear-gradient(90deg,#ff9a3c,#fff,#9cc8ff)}
+  #cCol{--trk:linear-gradient(90deg,#f33,#ff3,#3f3,#3ff,#33f,#f3f,#f33)}
+  .ctl.dis{opacity:.4;pointer-events:none}
+  .act{height:72px;padding:0 28px;border:1px solid var(--ln);border-radius:12px;background:var(--p2);color:var(--tx);font:700 17px var(--mono);letter-spacing:.08em;cursor:pointer}
+  .act.rel{background:#2a1513;border-color:#5a2a27;color:#ffb4ae}
+  .locked #ext .ctl,.locked #ext .pick,.locked #ext .act{opacity:.35;pointer-events:none}
 </style>
 </head>
 <body oncontextmenu="return false">
@@ -72,6 +100,7 @@
     <div id="banner"></div>
     <div id="looks"></div>
     <div id="toggles"></div>
+    <div id="ext" hidden></div>
     <div id="msg"></div>
   </main>
 </div>
@@ -101,7 +130,7 @@
   const runs = new Map(), done = new Map();   // fades running on tiles, and tiles just done
 
   const toast = t => { const x = $('#toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('show'), 2200); };
-  const message = t => { const m = $('#msg'); m.textContent = t; m.classList.toggle('show', !!t); $('#looks').hidden = $('#toggles').hidden = !!t; };
+  const message = t => { const m = $('#msg'); m.textContent = t; m.classList.toggle('show', !!t); $('#looks').hidden = $('#toggles').hidden = !!t; if (t) $('#ext').hidden = true; };
 
   function draw() {
     if (!state) return;
@@ -161,8 +190,105 @@
       if (state.release) { const a = el('button', 'tile alloff' + (busy === 'release' ? ' busy' : '')); a.append(el('span', '', 'ALL OFF'), el('i', '', 'HOME')); a.onclick = () => fire({ release: true }); g.append(fill(a, 'release')); }
       T.append(g);
     }
-    if (!looks.length && !toggles.length && !state.release) message('NOTHING ON THIS KIOSK YET'); else message('');
+    if (!looks.length && !toggles.length && !state.release && !state.ext) message('NOTHING ON THIS KIOSK YET'); else message('');
     for (const g of document.querySelectorAll('.grid')) g.style.gridTemplateColumns = state.style?.columns ? `repeat(${state.style.columns},1fr)` : '';
+  }
+
+
+  // ---------- EXTENDED ----------
+  // Selection stays on this screen. Every change is a `set` or `clear` on the MANUAL layer through the controller, for
+  // the picked channels only; the server refuses anything off this kiosk's allow-list. Sliders send at most every 150 ms.
+  const sel = { g: new Set(), f: new Set() };
+  let extSig = '', pend = null, sending = false, touched = { i: 0, c: 0, w: 0 };
+  const pickBody = () => ({ groups: [...sel.g], fixtures: [...sel.f] });
+  const selFixtures = () => { const m = state.ext.members || {}; const o = new Set(sel.f); for (const g of sel.g) for (const f of m[g] || []) o.add(f); return [...o]; };
+  async function send(body) {
+    if (preview) return toast('PREVIEW: TAPS DO NOTHING HERE');
+    if (!state || state.onAir) return;
+    pend = { ...(pend || {}), ...body };
+    if (sending) return;
+    sending = true;
+    while (pend) {
+      const b = pend; pend = null;
+      try {
+        const r = await fetch(`/api/k/${encodeURIComponent(id)}/fire`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-qlx-kiosk': key }, body: JSON.stringify(b) });
+        const j = await r.json();
+        if (!j.ok) toast(j.message || 'REFUSED');
+        if (j.state) { state = j.state; updateExt(); }
+      } catch { toast('NO LINK'); }
+    }
+    sending = false;
+  }
+  const timers = {};
+  const later = (k, fn) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, 150); };
+  function drawExt() {
+    const X = $('#ext'), e = state.ext;
+    if (!e) { X.hidden = true; X.replaceChildren(); extSig = ''; return; }
+    const s = JSON.stringify([e.groups, e.fixtures, e.palettes]);
+    X.hidden = false;
+    if (s === extSig) return updateExt();
+    extSig = s;
+    for (const g of [...sel.g]) if (!e.groups.some(x => x.id === g)) sel.g.delete(g);
+    for (const f of [...sel.f]) if (!e.fixtures.some(x => x.id === f)) sel.f.delete(f);
+    const sec = (title, list, set, mark) => {
+      if (!list.length) return null;
+      const w = el('div'); w.append(el('h2', '', title));
+      const g = el('div', 'grid');
+      for (const it of list) {
+        const t = el('button', 'tile pick'); t.dataset.k = `${mark}:${it.id}`;
+        t.append(el('span', '', (it.number != null ? `${it.number} ` : '') + it.name.toUpperCase()), el('b', ''));
+        t.onclick = () => { set.has(it.id) ? set.delete(it.id) : set.add(it.id); touched = { i: 0, c: 0, w: 0 }; updateExt(); };
+        g.append(t);
+      }
+      w.append(g); return w;
+    };
+    const ctl = (idn, lab, lo = 0, hi = 100, st = 1) => {
+      const c = el('div', 'ctl'); c.id = idn;
+      const r = el('div', 'row'), rg = el('input'); rg.type = 'range'; rg.min = lo; rg.max = hi; rg.step = st; rg.value = lo; rg.dataset.lo = lo;
+      const dn = el('button', 'step', '\u2212'), up = el('button', 'step', '+');
+      const step = d => { rg.value = Math.max(lo, Math.min(hi, Number(rg.value) + d * Math.max(st, (hi - lo) / 20))); rg.oninput(); };
+      dn.onclick = () => step(-1); up.onclick = () => step(1);
+      r.append(el('span', 'lab', lab), dn, rg, up, el('span', 'val', '--'), el('span', 'dir', ''));
+      c.append(r); return c;
+    };
+    const parts = [sec('GROUPS', e.groups, sel.g, 'g'), sec('CHANNELS', e.fixtures, sel.f, 'f')].filter(Boolean);
+    const K = e.whiteMode !== 'warmcool';
+    const ci = ctl('cInt', 'INTENSITY'), cc = ctl('cCol', 'COLOUR'), cw = K ? ctl('cWht', 'WHITE K', 2700, 6500, 100) : ctl('cWht', 'WARM-COOL');
+    ci.querySelector('input').oninput = ev => { touched.i = 1; updateExt(); later('i', () => send({ ext: 'set', ...pickBody(), intensity: Number($('#cInt input').value) })); };
+    cc.querySelector('input').oninput = ev => { touched.c = 1; updateExt(); later('c', () => send({ ext: 'set', ...pickBody(), colour: Number($('#cCol input').value) })); };
+    cw.querySelector('input').oninput = ev => { touched.w = 1; updateExt(); later('w', () => send({ ext: 'set', ...pickBody(), white: Number($('#cWht input').value) })); };
+    const bar = el('div', 'row'); bar.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px';
+    for (const p of e.palettes) { const b = el('button', 'act', p.name.toUpperCase()); b.onclick = () => send({ ext: 'set', ...pickBody(), palette: p.id }); bar.append(b); }
+    const rel = el('button', 'act rel', 'RELEASE'); rel.id = 'extRel'; rel.onclick = () => { send({ ext: 'clear', ...pickBody() }); touched = { i: 0, c: 0, w: 0 }; };
+    bar.append(rel);
+    X.replaceChildren(...parts, el('h2', '', 'CONTROL'), ci, cc, cw, ...(e.palettes.length ? [el('h2', '', 'PALETTES')] : []), bar);
+    updateExt();
+  }
+  function updateExt() {
+    const e = state.ext; if (!e) return;
+    const held = new Set(e.held), fx = selFixtures(), any = fx.length > 0;
+    for (const t of document.querySelectorAll('#ext .pick')) {
+      const [k, i] = [t.dataset.k.slice(0, 1), t.dataset.k.slice(2)];
+      const on = (k === 'g' ? sel.g : sel.f).has(i);
+      t.classList.toggle('sel', on);
+      const ms = k === 'g' ? (e.members[i] || []) : [i];
+      t.querySelector('b').textContent = ms.some(f => held.has(f)) ? 'MAN' : '';
+    }
+    const lv = fx.map(f => e.levels[f]).filter(v => v != null);
+    const now = lv.length ? Math.round(lv.reduce((a, b) => a + b, 0) / lv.length) : null;
+    for (const c of ['#cInt', '#cCol', '#cWht']) $(c).classList.toggle('dis', !any);
+    const ri = $('#cInt input'), vi = $('#cInt .val'), di = $('#cInt .dir');
+    if (!touched.i) ri.value = now == null ? 0 : now;
+    vi.textContent = any ? String(Math.round(Number(ri.value))) : '--';
+    const delta = now == null ? 0 : Number(ri.value) - now;
+    di.className = 'dir' + (touched.i && delta > 0 ? ' up' : touched.i && delta < 0 ? ' dn' : '');
+    di.textContent = touched.i && delta > 0 ? '\u25B2 UP' : touched.i && delta < 0 ? '\u25BC DOWN' : '';
+    const rc = $('#cCol input'), vc = $('#cCol .val');
+    vc.textContent = any && touched.c ? String(Math.round(Number(rc.value))) : '--';
+    const rw = $('#cWht input');
+    $('#cWht .val').textContent = any && touched.w ? String(Math.round(Number(rw.value))) : '--';
+    $('#extRel').textContent = any ? 'RELEASE SELECTED' : 'RELEASE ALL';
+    $('#extRel').disabled = !any && !held.size;
   }
 
   async function poll() {
@@ -171,7 +297,7 @@
       const r = await fetch(`/api/k/${encodeURIComponent(id)}${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`, { headers: key ? { 'x-qlx-kiosk': key } : {}, cache: 'no-store' });
       const j = await r.json();
       if (r.status === 403) { state = null; sig = ''; message(j.message || 'THIS KIOSK IS NOT SET UP'); $('#link').className = 'link bad'; return setTimeout(poll, 5000); }
-      lost = 0; state = j; $('#link').className = 'link'; $('#link').textContent = 'LINK'; draw();
+      lost = 0; state = j; $('#link').className = 'link'; $('#link').textContent = 'LINK'; draw(); drawExt();
     } catch {
       lost++; $('#link').className = 'link bad'; $('#link').textContent = 'NO LINK'; draw();
     }
