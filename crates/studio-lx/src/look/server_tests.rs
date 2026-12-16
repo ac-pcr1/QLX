@@ -909,3 +909,21 @@ fn rdm_routes_need_setup_and_refuse_without_a_line() {
     assert_eq!(s.request_as("POST", "/api/rdm/discover", Some(json!({})), ctx()).1["message"], "NO RDM SESSION OPEN");
     s.close();
 }
+
+/// Regression: with the sACN monitor on (the real app), /api/look and /api/state used to take the engine lock twice
+/// (control_info inside the lock) and hang forever; the panel then sat on CONNECTING.
+#[test]
+fn api_look_and_state_answer_with_sacn_monitor_on() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.sacn_monitor = Some(true);
+    o.monitor_port = Some(0);
+    let s = std::sync::Arc::new(start_look_server(o).expect("start"));
+    for path in ["/api/look", "/api/state", "/api/outputs"] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let s2 = std::sync::Arc::clone(&s);
+        std::thread::spawn(move || { let _ = tx.send(s2.request("GET", path, None).0); });
+        let st = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_else(|_| panic!("{path} hung (engine lock taken twice?)"));
+        assert_eq!(st, 200, "{path}");
+    }
+}

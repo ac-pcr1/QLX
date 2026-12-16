@@ -46,6 +46,7 @@ jobs:
           node-version: 22
       - run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright && npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
       - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/wasm-browser-test.mjs
+      - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/panel-smoke.mjs
   versions:
     # The desktop shell refuses an engine of another version, so the two crates must carry the same one.
     runs-on: ubuntu-latest
