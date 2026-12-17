@@ -476,6 +476,23 @@ impl<'a> P<'a> {
             if let Some(h) = hold { c["holdMs"] = num(h); }
             return Ok(self.out(vec![c]));
         }
+        if w == "OUTPUT" {
+            self.next();
+            let Some(a) = self.pw() else { return fail("OUTPUT ON, BACKUP, OFF, KILL OR RELEASE") };
+            let mut c = match a.as_str() {
+                "ON" | "BACKUP" | "OFF" => json!({ "op": "output", "action": a.to_lowercase() }),
+                "RELEASE" => json!({ "op": "output", "action": "release" }),
+                "KILL" => json!({ "op": "output", "action": "kill", "how": "stop" }),
+                _ => return fail("OUTPUT ON, BACKUP, OFF, KILL OR RELEASE"),
+            };
+            self.next();
+            if a == "KILL" {
+                if self.pw_is("TERMINATE") { self.next(); c["how"] = json!("terminate"); }
+                else if self.pw_is("STOP") { self.next(); }
+            }
+            self.done()?;
+            return Ok(self.out(vec![c]));
+        }
         if w == "RESET" && self.peek1_is("STATE") { self.next(); self.next(); self.done()?; return Ok(self.out(vec![json!({ "op": "reset" })])); }
         if w == "DELETE" {
             self.next();
@@ -1043,5 +1060,18 @@ mod tests {
         assert_eq!((r["ok"].clone(), r["message"].as_str().unwrap()), (json!(false), "NO LOOK NOPE"));
         assert_eq!(r["at"], json!([10, 14]));
         assert_eq!(parse("TAKE LOOK", &ctx(), &show())["incomplete"], true);
+    }
+    #[test]
+    fn output_verbs() {
+        let c = |l: &str| parse(l, &ctx(), &show());
+        assert_eq!(c("output off")["commands"][0], json!({ "op": "output", "action": "off" }));
+        assert_eq!(c("OUTPUT BACKUP")["echo"], "OUTPUT BACKUP");
+        assert_eq!(c("output release")["commands"][0]["action"], "release");
+        assert_eq!(c("output kill")["commands"][0], json!({ "op": "output", "action": "kill", "how": "stop" }));
+        let r = c("output kill terminate");
+        assert_eq!((r["commands"][0]["how"].clone(), r["echo"].clone()), (json!("terminate"), json!("OUTPUT KILL TERMINATE")));
+        assert_eq!(c("output")["ok"], false);
+        assert_eq!(c("output sideways")["ok"], false);
+        assert_eq!(c("output off now")["ok"], false);
     }
 }

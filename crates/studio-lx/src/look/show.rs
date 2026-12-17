@@ -115,6 +115,8 @@ pub struct Overlay {
     pub out: f64,
     pub exclusive: Option<String>,
     pub hit: Option<OverlayHit>,
+    /// Stays up through a look change.
+    pub survive: bool,
     pub entries: Vec<Entry>,
 }
 
@@ -981,6 +983,7 @@ pub fn load_show(mut raw: Value) -> ShowLoad {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
                 hit,
+                survive: ov_.get("survive").and_then(|v| v.as_bool()).unwrap_or(false),
                 entries,
             },
         );

@@ -62,6 +62,7 @@ pub mod inputs;
 pub mod deck;
 pub mod cli_view;
 pub mod companion_export;
+pub mod companion_import;
 pub mod outputs;
 pub mod pair;
 pub mod peer;

@@ -77,6 +77,8 @@ pub struct FxDef {
     pub out: f64,
     pub duration: Option<f64>,
     pub stop_on_take: bool,
+    /// Stays up through a look change.
+    pub survive: bool,
     pub exclusive: Option<String>,
     pub spread: f64,
     pub order: String,
@@ -118,6 +120,8 @@ pub struct FxInst {
     pub at: f64,
     pub p0: f64,
     pub rel: Option<f64>,
+    /// Fade-out seconds when a look change released it; None = the FX's own `out`.
+    pub out: Option<f64>,
     pub anchor: FxAnchor,
     pub rate: Option<RateSpec>,
 }
@@ -288,7 +292,7 @@ pub fn fx_level(x: &FxDef, inst: &FxInst, now: f64) -> f64 {
     match fx_release_at(x, inst) {
         None => pin(now),
         Some(r) if now < r => pin(now),
-        Some(r) => pin(r) * (1.0 - progress(now, r, x.out, 0.0)),
+        Some(r) => pin(r) * (1.0 - progress(now, r, inst.out.unwrap_or(x.out), 0.0)),
     }
 }
 
@@ -297,7 +301,7 @@ pub fn fx_done(x: Option<&FxDef>, inst: &FxInst, now: f64) -> bool {
         return true;
     };
     match fx_release_at(x, inst) {
-        Some(r) => now >= r && progress(now, r, x.out, 0.0) >= 1.0,
+        Some(r) => now >= r && progress(now, r, inst.out.unwrap_or(x.out), 0.0) >= 1.0,
         None => false,
     }
 }
@@ -551,6 +555,7 @@ pub fn compile_fx(
         out: 0.0,
         duration: None,
         stop_on_take: fx_def.get("stopOnTake").and_then(|v| v.as_bool()).unwrap_or(false),
+        survive: fx_def.get("survive").and_then(|v| v.as_bool()).unwrap_or(false),
         exclusive: fx_def
             .get("exclusive")
             .and_then(|v| v.as_str())
@@ -615,6 +620,11 @@ pub fn compile_fx(
     if let Some(v) = fx_def.get("stopOnTake") {
         if !v.is_boolean() {
             errors.push(format!("{where_}: stopOnTake must be true or false"));
+        }
+    }
+    if let Some(v) = fx_def.get("survive") {
+        if !v.is_boolean() {
+            errors.push(format!("{where_}: survive must be true or false"));
         }
     }
     if let Some(v) = fx_def.get("exclusive") {

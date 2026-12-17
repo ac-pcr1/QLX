@@ -93,8 +93,8 @@ fn space_of(v: &Value) -> SpaceRuntime {
             from: b.get("from").filter(|x| x.is_object()).map(state_of), fade: fo(b, "fade"), via: s(b, "via"),
         }),
         prev: v.get("prev").filter(|p| p.is_object()).map(|p| p.get("look").and_then(|x| x.as_str()).map(String::from)),
-        overlays: list("overlays").iter().map(|i| OverlayInst { overlay: s(i, "overlay"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel") }).collect(),
-        fx: list("fx").iter().map(|i| FxInst { fx: s(i, "fx"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), anchor: anchor_of(&i["anchor"]), rate: i.get("rate").and_then(rate_of) }).collect(),
+        overlays: list("overlays").iter().map(|i| OverlayInst { overlay: s(i, "overlay"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), out: None }).collect(),
+        fx: list("fx").iter().map(|i| FxInst { fx: s(i, "fx"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), out: None, anchor: anchor_of(&i["anchor"]), rate: i.get("rate").and_then(rate_of) }).collect(),
         bus: list("bus").iter().map(|i| BusInst { id: s(i, "id"), recipe: s(i, "recipe"), at: f(i, "at"), p0: f(i, "p0"), rel: fo(i, "rel"), anchor: anchor_of(&i["anchor"]), rate: i.get("rate").and_then(rate_of), level: i.get("level").and_then(|x| x.as_f64()).unwrap_or(1.0) }).collect(),
         bus_seq: v.get("busSeq").and_then(|x| x.as_u64()).unwrap_or(0),
         fxgm: v.get("fxgm").and_then(gm_of),
@@ -107,6 +107,7 @@ fn space_of(v: &Value) -> SpaceRuntime {
         safe: v.get("safe") == Some(&json!(true)),
         talent_assign: v.get("talentAssign").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect()).unwrap_or_default(),
         talent_recent: v.get("talentRecent").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_array().map(|a| (k.clone(), a.iter().filter_map(|y| y.as_str().map(String::from)).collect()))).collect()).unwrap_or_default(),
+        ..SpaceRuntime::default()
     }
 }
 

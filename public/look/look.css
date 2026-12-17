@@ -1711,3 +1711,26 @@ input[type=checkbox]:not(.pick):focus-visible{outline:2px solid #fff;outline-off
 input[type=checkbox]:not(.pick):disabled{opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){input[type=checkbox]:not(.pick),input[type=checkbox]:not(.pick)::before{transition:none}}
 .implists .chk[hidden]{display:none}
+
+/* OUTPUT panel (output.js): state, send mode, targets, KILL OUTPUT. Blue up / amber down, each with a mark. */
+dialog.outputpanel{width:min(760px,94vw);max-height:92vh;overflow:auto;padding:14px 16px}
+dialog.outputpanel .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+dialog.outputpanel .op-row,dialog.outputpanel .op-kill,dialog.outputpanel .op-pin{margin-top:12px}
+dialog.outputpanel .op-state{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:10px 0 6px;border:1px solid var(--ln);border-radius:6px;background:var(--p2)}
+dialog.outputpanel .op-mark{font-size:1.4em}
+dialog.outputpanel .op-label{font:700 1.4rem var(--mono);letter-spacing:.08em}
+dialog.outputpanel .op-state[data-state="live"]{color:var(--program);background:var(--program-fill);border-color:var(--program)}
+dialog.outputpanel .op-state[data-state="standby"]{color:var(--preview);background:var(--preview-fill);border-color:var(--preview)}
+dialog.outputpanel .op-state[data-state="off"]{color:var(--edited);background:var(--edited-fill);border-color:var(--edited)}
+dialog.outputpanel .op-who{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--tx2)}
+dialog.outputpanel .op-targets{margin-top:12px}
+dialog.outputpanel .op-kill{padding-top:12px;border-top:1px solid var(--ln)}
+dialog.outputpanel button.op-big{min-height:44px;padding:0 22px;font-weight:700;letter-spacing:.1em}
+dialog.outputpanel button.danger.solid{color:#07090b;background:var(--edited);border-color:var(--edited)}
+
+/* KILL OUTPUT on PLAYBACK: red outline while live, solid red while killed. Mark + text carry state, not colour alone. */
+button.killout{font:700 11px var(--mono);letter-spacing:.08em;min-height:36px;padding:0 14px}
+button.killout.live{color:#ffb4ae;border:2px solid var(--air);background:transparent}
+button.killout.killed{color:#fff;border:2px solid var(--air);background:var(--air);animation:killpulse 1.2s steps(2,end) infinite}
+@keyframes killpulse{50%{background:#8f1d17}}
+@media (prefers-reduced-motion:reduce){button.killout.killed{animation:none}}

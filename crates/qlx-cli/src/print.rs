@@ -135,6 +135,10 @@ pub fn print_command(show: &Value, cmd: &Value, ctx: &PCtx) -> String {
         }
         "parked" => format!("{pre}{} PROGRAMMER{all}", if s(&cmd["action"]) == "discard" { "DISCARD" } else { "RESTORE" }),
         "reset" => "RESET STATE".into(),
+        "output" => match s(&cmd["action"]) {
+            "kill" => format!("OUTPUT KILL{}", if s(&cmd["how"]) == "terminate" { " TERMINATE" } else { "" }),
+            x => format!("OUTPUT {}", x.to_uppercase()),
+        },
         "pairtest" => format!("TEST FAILOVER{}", if cmd["holdMs"].is_null() { String::new() } else { format!(" {}", js_num(cmd["holdMs"].as_f64().unwrap_or(0.0) / 1000.0)) }),
         "record" => {
             let t = strs(&cmd["targets"]);

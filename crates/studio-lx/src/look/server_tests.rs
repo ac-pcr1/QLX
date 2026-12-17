@@ -474,6 +474,17 @@ fn stream_deck_press_dial_companion_and_export() {
     assert_eq!(f["page"]["controls"]["0"]["1"]["type"], "button");
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=5", None);
     assert_eq!(r["message"], "NO SUCH PAGE");
+    // import: the export comes back as the same deck (new copy), then bad input
+    let (_, e) = s.request("GET", "/api/deck/companion-export-all?deck=d", None);
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": e["download"]["body"], "name": "Copy" })));
+    assert_eq!(p["ok"], true, "{p}");
+    assert_eq!(p["totals"]["skipped"], 0, "{p}");
+    assert_eq!(p["deck"]["pages"][0]["keys"]["0"], json!({ "do": "look", "id": look }));
+    assert_eq!(p["deck"]["pages"][0]["keys"]["2"], json!({ "do": "page", "page": 0 }));
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": "nope" })));
+    assert_eq!(p["ok"], false);
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": e["download"]["body"], "deck": "zz" })));
+    assert_eq!(p["message"], "NO SUCH DECK");
 }
 
 #[test]
@@ -989,5 +1000,73 @@ fn api_look_and_state_answer_with_sacn_monitor_on() {
         std::thread::spawn(move || { let _ = tx.send(s2.request("GET", path, None).0); });
         let st = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_else(|_| panic!("{path} hung (engine lock taken twice?)"));
         assert_eq!(st, 200, "{path}");
+    }
+}
+
+#[test]
+fn output_command_needs_pin_asks_then_kills_and_releases() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let cmd = |c: serde_json::Value| Some(json!({ "cmd": c }));
+    // The command answers at once and acts on its own thread: wait for the outputs view to show it.
+    let outputs_when = |f: &dyn Fn(&serde_json::Value) -> bool| {
+        for _ in 0..100 {
+            let (_, r) = s.request("GET", "/api/outputs", None);
+            if f(&r) { return r; }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        s.request("GET", "/api/outputs", None).1
+    };
+    let (_, r) = s.request("POST", "/api/command", cmd(json!({ "op": "output", "action": "off" })));
+    assert_eq!(r["message"], "SETUP PIN", "{r}");
+    let key = s.unlock_setup("1234").unwrap();
+    let ctx = || super::server::ReqCtx { setup: Some(key.clone()), ..Default::default() };
+    // KILL asks first
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "kill" })), ctx());
+    assert!(r["ask"]["question"].as_str().unwrap().starts_with("KILL OUTPUT"), "{r}");
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let (_, r) = s.request("GET", "/api/outputs", None);
+    assert!(r["kill"].is_null(), "asked, not killed: {r}");
+    // confirmed: killed, shown on the outputs view
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "kill", "how": "terminate", "confirm": true })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| !r["kill"].is_null());
+    assert_eq!(r["kill"]["how"], "terminate", "{r}");
+    // RELEASE asks, then sends again
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "release", "confirm": true })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| r["kill"].is_null());
+    assert!(r["kill"].is_null(), "{r}");
+    // BACKUP needs no question; a bad word is refused
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "backup" })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| r["mode"] == "backup");
+    assert_eq!(r["mode"], "backup", "{r}");
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "sideways" })), ctx());
+    assert_eq!(r["ok"], false, "{r}");
+}
+
+#[test]
+fn survive_is_set_on_overlays_and_fx_and_checked() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let run = |c: serde_json::Value| s.request("POST", "/api/command", Some(json!({ "cmd": c }))).1;
+    let (_, doc) = s.request("GET", "/api/show", None);
+    let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+    let ov = sh["overlays"].as_object().unwrap().keys().next().unwrap().clone();
+    let fx = sh["fx"].as_object().unwrap().keys().next().unwrap().clone();
+    for (kind, id) in [("overlay", ov.as_str()), ("fx", fx.as_str())] {
+        let r = run(json!({ "op": "fields", "kind": kind, "id": id, "set": { "survive": true } }));
+        assert_eq!(r["ok"], true, "{kind} {r}");
+        let (_, doc) = s.request("GET", "/api/show", None);
+        let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+        assert_eq!(sh[if kind == "fx" { "fx" } else { "overlays" }][id]["survive"], true, "{kind}");
+        let r = run(json!({ "op": "fields", "kind": kind, "id": id, "set": { "survive": false } }));
+        assert_eq!(r["ok"], true, "{kind} {r}");
+        let (_, doc) = s.request("GET", "/api/show", None);
+        let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+        assert!(sh[if kind == "fx" { "fx" } else { "overlays" }][id].get("survive").is_none(), "{kind}");
     }
 }

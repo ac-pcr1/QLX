@@ -15,7 +15,11 @@
   const panel = (label, ...contents) => h('section', { class: 'panel' }, h('h2', { class: 'hd' }, label), ...contents);
   const upper = value => String(value ?? '').toUpperCase();
   const lastSeen = at => at ? `${Math.max(0, Math.round((Date.now() - at) / 1000))} s ago` : 'never';
-  const exportLink = (href, label, title) => h('a', { class: 'btn', href, download: '', title }, label);
+  const exportLink = (href, label, title) => h('a', { class: 'btn', href, download: '', title, onclick: e => {
+    e.preventDefault();
+    const kind = /format=csv/.test(href) ? 'text/csv' : 'application/json';
+    Q.files.save({ what: label, name: 'export', url: href, type: kind });
+  } }, label);
   const tools = (...items) => h('div', { class: 'row diag-tools' }, ...items);
   const spaceName = id => Q.show.spaces.find(space => space.id === id)?.name || upper(id);
 
