@@ -1046,7 +1046,9 @@ fn output_command_needs_pin_asks_then_kills_and_releases() {
     assert_eq!(r["mode"], "backup", "{r}");
     let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "sideways" })), ctx());
     assert_eq!(r["ok"], false, "{r}");
+}
 
+#[test]
 fn survive_is_set_on_overlays_and_fx_and_checked() {
     let show = sample_copy();
     let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");

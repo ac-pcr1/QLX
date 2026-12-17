@@ -82,6 +82,8 @@ struct Rev {
     saved: u64,
     name: Option<String>,
     saved_at: Option<String>,
+    /// Last SAVE AS copy that left the station (folder, location, this computer): { where, path, at, rev }.
+    copy: Option<Value>,
 }
 
 pub struct ShowFiles {
@@ -99,8 +101,8 @@ impl ShowFiles {
         let rev_path = PathBuf::from(format!("{base}.rev.json"));
         let r = read_json(&rev_path).filter(|v| v["rev"].is_u64() && v["saved"].is_u64() && v["rev"].as_u64() >= v["saved"].as_u64());
         let rev = match r {
-            Some(v) => Rev { rev: v["rev"].as_u64().unwrap(), saved: v["saved"].as_u64().unwrap(), name: v["name"].as_str().map(String::from), saved_at: v["savedAt"].as_str().map(String::from) },
-            None => Rev { rev: 1, saved: 1, name: None, saved_at: None },
+            Some(v) => Rev { rev: v["rev"].as_u64().unwrap(), saved: v["saved"].as_u64().unwrap(), name: v["name"].as_str().map(String::from), saved_at: v["savedAt"].as_str().map(String::from), copy: v.get("copy").filter(|c| c.is_object()).cloned() },
+            None => Rev { rev: 1, saved: 1, name: None, saved_at: None, copy: None },
         };
         let dir = show_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let lib_dir = if dir.file_name().map_or(false, |n| n == "shows") { dir.clone() } else { dir.join("shows") };
@@ -130,6 +132,12 @@ impl ShowFiles {
         o.insert("pending".into(), json!(r.rev.saturating_sub(r.saved)));
         o.insert("savedAs".into(), json!(r.name));
         o.insert("savedAt".into(), json!(r.saved_at));
+        let copy = r.copy.as_ref().map(|c| {
+            let mut c = c.clone();
+            c["edits"] = json!(r.rev.saturating_sub(c["rev"].as_u64().unwrap_or(r.rev)));
+            c
+        });
+        o.insert("copy".into(), json!(copy));
         base
     }
 
@@ -138,6 +146,7 @@ impl ShowFiles {
         let mut o = json!({ "rev": r.rev, "saved": r.saved });
         if let Some(n) = &r.name { o["name"] = json!(n); }
         if let Some(a) = &r.saved_at { o["savedAt"] = json!(a); }
+        if let Some(c) = &r.copy { o["copy"] = c.clone(); }
         let _ = write_json_atomic(&self.rev_path, &o);
     }
 
@@ -186,6 +195,18 @@ impl ShowFiles {
             r.saved = r.rev;
             r.name = name;
             r.saved_at = Some(iso(now_ms()));
+        }
+        self.write_rev();
+        let old = self.save_info();
+        *self.info.lock().unwrap() = self.fields(old);
+    }
+
+    /// SAVE AS wrote a copy elsewhere (the station's own name is unchanged): remember where and when.
+    pub fn note_copy(&self, place: &str, path: &str) {
+        {
+            let mut r = self.rev.lock().unwrap();
+            let rev = r.rev;
+            r.copy = Some(json!({ "where": place, "path": path, "at": iso(now_ms()), "rev": rev }));
         }
         self.write_rev();
         let old = self.save_info();
@@ -359,6 +380,23 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_copy_is_remembered_and_counts_edits_since() {
+        let d = tmp("copy");
+        let show = d.join("show.qlx.json");
+        let f = ShowFiles::new(&show, &d.join("show").display().to_string());
+        assert!(f.save_info()["copy"].is_null());
+        f.note_copy("THIS COMPUTER", "C:\\Docs\\a.qlx.json");
+        let c = f.save_info()["copy"].clone();
+        assert_eq!(c["path"], "C:\\Docs\\a.qlx.json");
+        assert_eq!(c["edits"], 0);
+        assert!(f.save_info()["savedAs"].is_null(), "a copy does not name the station show");
+        f.changed(&json!({ "name": "x" }));
+        assert_eq!(f.save_info()["copy"]["edits"], 1);
+        let g = ShowFiles::new(&show, &d.join("show").display().to_string());
+        assert_eq!(g.save_info()["copy"]["path"], "C:\\Docs\\a.qlx.json", "kept over a restart");
     }
 
     #[test]

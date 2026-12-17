@@ -9,6 +9,14 @@
 ### Fixed
 - Lock order between the output banner and output settings (`out_info` held the sender lock while taking the outputs lock; `apply_outputs` takes them the other way round). Could hang requests while an output change ran.
 
+### File operations
+- SAVE AS > THIS COMPUTER: FILE DIALOG opens at SAVE (desktop app: native dialog, the app writes the file; browser: file dialog where it has one). It no longer falls back to a download when no place was picked first. BROWSER DOWNLOAD is its own named choice.
+- One result line for every file action: full path written, or CANCELLED, or DOWNLOAD STARTED (browser folder unknown).
+- EXPORT, backup, report, log, diagnostics and Companion exports use the same save (`public/look/files.js`).
+- SHOW FILE: row SAVED renamed SHOWS FOLDER; new row LAST COPY (path, time, edits since). Wording "NOT SAVED AS (NO NAME)" replaced.
+- Show info: single-line NOTE is now VERSION (kept in `location.version`; an old `note` shows as VERSION). NOTES unchanged.
+- Command line: SAVE, SAVE AS, EXPORT, OPEN SHOW, IMPORT.
+
 ## 0.7.0 (2026-12-16)
 
 First tagged release of the Rust-only repo. 0.6.0 was only the engine version number; it was never tagged or published here.
