@@ -112,7 +112,8 @@ pub fn plan(doc: &Value, file: &Value, target: Option<&Value>, name: &str, appen
                     if let Some(bg) = c["style"]["bgcolor"].as_u64().filter(|b| *b != OFF_BG && *b <= 0xffffff) { key["color"] = json!(format!("#{bg:06x}")); }
                 };
                 let mut key: Option<Value> = None;
-                let (mut status, mut what) = ("skip", String::new());
+                let mut status = "skip";
+                let what: String;
                 if texp && text.contains("pair_text") {
                     key = Some(json!({ "do": "pair" })); status = "ok"; what = "PAIR".into();
                 } else if let Some(a) = acts.iter().find(|a| a["definitionId"] == "set_page") {
