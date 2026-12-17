@@ -33,7 +33,7 @@ Same on every page and deck. The show's per-key colours are not exported.
 
 | Item | Rule |
 |---|---|
-| Label size | Largest of 14, 11, 9 that fits the widest word, else 7. Never `auto`. Keys of one kind on a page (looks; everything else) share the smallest size any of them needs. Words wrap on spaces. |
+| Label size | Largest of 14, 11, 9 that fits (14 is the target; shorten labels to fit it) the widest word, else 7. Never `auto`. Keys of one kind on a page (looks; everything else) share the smallest size any of them needs. Words wrap on spaces. |
 | Idle fill | Looks, overlays, FX, command lines: blue-slate. Page keys: grey. ON AIR: dark red. Everything else: near-black. |
 | Live fill | White text. Look: blue `●`. Overlay, FX, HAND OVER: amber `◆`. ON AIR, BLACKOUT, SAFE: red `■`. The mark is in the key text, so state reads without colour. |
 | Guarded keys | ON AIR, BLACKOUT, SAFE and every `OFF` key fire after a 1 s hold, not on press. Label ends `HOLD`. A tap does nothing. `OFF` on a space page reads `SPACE OFF` when the name is long. |

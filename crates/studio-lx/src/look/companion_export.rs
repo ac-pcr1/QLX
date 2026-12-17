@@ -30,7 +30,7 @@ const SIZE_FLOOR: u32 = 7;
 const HOLD_MS: u32 = 1000;
 const GUARDED: [&str; 4] = ["onair", "blackout", "safe", "release"];
 /// Usable key width in px at the 72 px key, and the width of a bold sans label in em (Arial caps, +5%).
-const FIT_PX: f32 = 60.0;
+const FIT_PX: f32 = 62.0;
 /// Default for `home_key` on a deck: the key that returns to page 1 on every other page. -1 turns it off.
 const HOME_KEY: i64 = -2;
 const PAIR_OK: u32 = 0x2fd17c;
