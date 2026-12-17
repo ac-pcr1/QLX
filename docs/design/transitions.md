@@ -23,10 +23,12 @@ Manual (programmer) values clear on TAKE unless the space is `keep`.
 5. **Not released:** masters, SAFE, BLACKOUT, ON AIR, the work light.
 6. Each release logs one line: `TAKE NIGHT · RELEASED 2 OVL 1 FX 3 TALENT`.
 
-## Questions
+## Decided (AC, Dec 17)
 
-1. Which overlays or FX must survive a look change (bug, ticker, work light)? Proposed: a per-item `sticky` flag, default off. Any current show items that need it?
-2. An overlay or FX fired within 1 s after a TAKE (automation sends look then hit): released or kept? Proposed: kept; release only what was live at the TAKE.
-3. A look change in a space with a LOOK fade: release at the start of the fade or the end? Proposed: start, with the overlay's release time.
-4. Talent: same-look re-take (TAKE the look already live): release or not? Proposed: not.
-5. Talent timeout (clear after N minutes with no change)? Proposed: no.
+1. **Survive flag.** Overlays and FX carry `survive` (default off). A flagged item is not released by a look change. No show item needs it today.
+2. **Surface hit after an automation take wins.** A hit from a control surface after an automation take is kept, and is not undone by that take. It may be a manual correction of an automation error. Switch `MANUAL AFTER AUTO` (default on), under SYSTEM settings (it changes behaviour for every operator). Take source is logged: `AUTO` (RossTalk, GPIO, trigger) or `SURFACE` (panel, deck, OSC).
+3. **Release at the start of the fade.** Overlays, FX and talent fade out with the look's fade, from its first frame, so they leave smoothly. A look with no fade releases at once.
+4. **Re-take of the live look releases.** It is a return to zero for that look: overlays, FX and talent clear.
+5. **Talent timeout 1 hour.** A talent assignment clears 60 min after it was set. System setting `TALENT TIMEOUT`, default 60, 0 = off.
+
+Still open: exact meaning of switch OFF in 2 (proposed: a surface hit within 2 s after an automation take is treated like any earlier item and released by the next look change as usual, with no special priority).
