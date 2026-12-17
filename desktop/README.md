@@ -9,7 +9,11 @@ application, not "Chrome on localhost".
    network server is set (see below).
 2. Waits until `http://127.0.0.1:8080/api/look` answers.
 3. Shows the panel inside the window.
-4. On quit, stops the engine it started.
+4. On close (window X, Cmd+Q) with an engine this shell started: asks CLOSE WINDOW / STOP ENGINE / CANCEL.
+   CLOSE WINDOW leaves the engine running and the output up; the next start attaches to it. STOP ENGINE stops it,
+   with a second confirm when any space is on air or has output live, or the state can't be read. A network server
+   or an engine the shell only attached to: no prompt, closing never stops it. A detached engine is stopped from
+   Task Manager or `taskkill /IM qlx-engine.exe`. Not tested on real hardware.
 
 If an engine of the same version is already running on the port, the shell attaches to it. A different version on the
 port is refused with a message.
