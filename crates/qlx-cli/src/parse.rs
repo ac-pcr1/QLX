@@ -476,6 +476,16 @@ impl<'a> P<'a> {
             if let Some(h) = hold { c["holdMs"] = num(h); }
             return Ok(self.out(vec![c]));
         }
+        // NOTE text: dev notes (feature dev-tools). The text is the rest of the line as typed.
+        if w == "NOTE" {
+            self.next();
+            let Some(at) = self.spans.get(self.i).map(|s| s.0) else { return fail("NOTE NEEDS TEXT") };
+            let utf16: Vec<u16> = self.text.encode_utf16().collect();
+            let text: String = String::from_utf16_lossy(&utf16[at.min(utf16.len())..]).trim().chars().take(2000).collect();
+            self.i = self.tokens.len();
+            if text.is_empty() { return fail("NOTE NEEDS TEXT"); }
+            return Ok(self.out(vec![json!({ "op": "devnote", "text": text })]));
+        }
         if w == "OUTPUT" {
             self.next();
             let Some(a) = self.pw() else { return fail("OUTPUT ON, BACKUP, OFF, KILL OR RELEASE") };
@@ -1064,6 +1074,8 @@ mod tests {
     #[test]
     fn output_verbs() {
         let c = |l: &str| parse(l, &ctx(), &show());
+        assert_eq!(c("note Stage label  overlaps")["commands"][0], json!({ "op": "devnote", "text": "Stage label  overlaps" }));
+        assert_eq!(c("note")["ok"], false);
         assert_eq!(c("output off")["commands"][0], json!({ "op": "output", "action": "off" }));
         assert_eq!(c("OUTPUT BACKUP")["echo"], "OUTPUT BACKUP");
         assert_eq!(c("output release")["commands"][0]["action"], "release");
