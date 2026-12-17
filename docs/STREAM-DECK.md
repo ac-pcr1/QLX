@@ -56,3 +56,7 @@ To move a deck to another server later, change only the `qlx` connection's Base 
 - `GET /api/deck/companion-export?deck=<id>&page=<n>` is one page; the panel's EXPORT COMPANION · ALL PAGES writes the whole deck as `.companionconfig`.
 - A key can run a command line (`line` keys), which goes through the same parser as the command bar.
 - Companion 5.1.x and Generic HTTP 3.1 or 3.2 are what the KGO decks use. Not retested here against a real deck with this Rust build.
+
+## OUTPUT KILL key
+
+Key action `output` (`do=output`, no space). Press: STOP sending (same as OUTPUT > KILL STOP). Press again: RELEASE. Lit from `out_killed` = 1. Operator level, logged as the deck; the panel's KILL still needs the Setup PIN. Hold guard and red `▼ OUTPUT KILLED` style are in the Companion file, not the server.

@@ -467,6 +467,15 @@ fn stream_deck_press_dial_companion_and_export() {
     assert!(r["text"].is_string());
     let (_, r) = s.request("GET", "/api/deck/dial?deck=d&dial=7", None);
     assert_eq!(r["message"], "NO SUCH DIAL");
+    // OUTPUT KILL key: press kills, the companion variable follows, a second press releases.
+    assert_eq!(s.request("GET", "/api/companion", None).1["out_killed"], 0);
+    let (_, r) = s.request("GET", "/api/deck/press?do=output", None);
+    assert_eq!((r["ok"].clone(), r["killed"].clone()), (json!(true), json!(true)), "{r}");
+    assert!(r["message"].as_str().unwrap().starts_with("OUTPUT KILLED"), "{r}");
+    assert_eq!(s.request("GET", "/api/companion", None).1["out_killed"], 1);
+    let (_, r) = s.request("GET", "/api/deck/press?do=output", None);
+    assert_eq!((r["ok"].clone(), r["message"].as_str().unwrap()), (json!(true), "OUTPUT RELEASED"), "{r}");
+    assert_eq!(s.request("GET", "/api/companion", None).1["out_killed"], 0);
     // export files are downloads
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=0", None);
     let f: serde_json::Value = serde_json::from_str(r["download"]["body"].as_str().unwrap()).unwrap();
