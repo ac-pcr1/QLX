@@ -474,6 +474,17 @@ fn stream_deck_press_dial_companion_and_export() {
     assert_eq!(f["page"]["controls"]["0"]["1"]["type"], "button");
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=5", None);
     assert_eq!(r["message"], "NO SUCH PAGE");
+    // import: the export comes back as the same deck (new copy), then bad input
+    let (_, e) = s.request("GET", "/api/deck/companion-export-all?deck=d", None);
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": e["download"]["body"], "name": "Copy" })));
+    assert_eq!(p["ok"], true, "{p}");
+    assert_eq!(p["totals"]["skipped"], 0, "{p}");
+    assert_eq!(p["deck"]["pages"][0]["keys"]["0"], json!({ "do": "look", "id": look }));
+    assert_eq!(p["deck"]["pages"][0]["keys"]["2"], json!({ "do": "page", "page": 0 }));
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": "nope" })));
+    assert_eq!(p["ok"], false);
+    let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": e["download"]["body"], "deck": "zz" })));
+    assert_eq!(p["message"], "NO SUCH DECK");
 }
 
 #[test]

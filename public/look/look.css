@@ -1727,3 +1727,10 @@ dialog.outputpanel .op-targets{margin-top:12px}
 dialog.outputpanel .op-kill{padding-top:12px;border-top:1px solid var(--ln)}
 dialog.outputpanel button.op-big{min-height:44px;padding:0 22px;font-weight:700;letter-spacing:.1em}
 dialog.outputpanel button.danger.solid{color:#07090b;background:var(--edited);border-color:var(--edited)}
+
+/* KILL OUTPUT on PLAYBACK: red outline while live, solid red while killed. Mark + text carry state, not colour alone. */
+button.killout{font:700 11px var(--mono);letter-spacing:.08em;min-height:36px;padding:0 14px}
+button.killout.live{color:#ffb4ae;border:2px solid var(--air);background:transparent}
+button.killout.killed{color:#fff;border:2px solid var(--air);background:var(--air);animation:killpulse 1.2s steps(2,end) infinite}
+@keyframes killpulse{50%{background:#8f1d17}}
+@media (prefers-reduced-motion:reduce){button.killout.killed{animation:none}}

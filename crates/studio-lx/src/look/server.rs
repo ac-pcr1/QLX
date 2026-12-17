@@ -1802,6 +1802,18 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             }
         }
         "GET /api/deck/companion" | "GET /api/deck/companion-export" | "GET /api/deck/companion-export-all" | "GET /api/deck/companion-poll" => deck_companion(sh, &path, &q, ctx),
+        "POST /api/deck/companion-import" => {
+            // Preview only: the plan and the deck it would make. The panel saves it as a normal DECKS config write.
+            let doc = sh.doc.lock().unwrap().clone();
+            let file = match &body["file"] { Value::String(t) => serde_json::from_str::<Value>(t).unwrap_or(Value::Null), v => v.clone() };
+            if !file.is_object() { (200, json!({ "ok": false, "message": "NOT A COMPANION FILE (JSON)" })) }
+            else {
+                let id = body["deck"].as_str().unwrap_or("");
+                let target = if id.is_empty() { None } else { super::deck::deck_of(&doc, id) };
+                if !id.is_empty() && target.is_none() { (200, json!({ "ok": false, "message": "NO SUCH DECK" })) }
+                else { (200, super::companion_import::plan(&doc, &file, target.as_ref(), body["name"].as_str().unwrap_or(""), body["append"] == true)) }
+            }
+        }
         "POST /api/parse" => (200, api_parse(sh, &body)),
         "POST /api/print" => {
             let view = cli_view(sh);

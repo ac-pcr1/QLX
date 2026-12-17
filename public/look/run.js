@@ -18,6 +18,15 @@
     return v === 'open' ? true : v === 'closed' ? false : Q.density?.() !== 'control-room';
   };
   let timer = null;
+  // KILL OUTPUT beside the space filter: same op as the OUTPUT panel and the line OUTPUT KILL | RELEASE.
+  // The server asks for confirmation (and the setup PIN) before it acts. State shows in the label and mark.
+  const killButton = () => {
+    const k = Q.state?.output?.kill;
+    const act = k ? 'release' : 'kill';
+    return h('button', { class: 'killout ' + (k ? 'killed' : 'live'), 'data-state': k ? 'killed' : 'live', 'aria-pressed': String(!!k),
+      title: k ? 'OUTPUT RELEASE' : 'OUTPUT KILL', onclick: () => Q.send({ op: 'output', action: act }) },
+      h('span', { 'aria-hidden': 'true' }, k ? '▼ ' : '▲ '), k ? 'OUTPUT KILLED · RELEASE' : 'OUTPUT LIVE · KILL');
+  };
   // Live state ticks rebuild the boards; replacing a control between pointerdown and click swallows the press.
   // Hold the DOM steady while a finger or mouse is down on the board, then redraw after the click lands.
   let boardPointer = null, redrawAfterPress = false, boardReleaseTimer = null;
@@ -649,6 +658,7 @@
             if (changed) Q.feedback(`PLAYBACK VIEW · ${l}`);
           } }, l)),
         h('span', { class: 'sp1' }),
+        killButton(),
         Q.full ? h('span', { class: 'fullstat m' },
           Q.connected ? null : h('span', { class: 'tag air' }, 'NO LINK'),
           Q.clockText()) : null,
