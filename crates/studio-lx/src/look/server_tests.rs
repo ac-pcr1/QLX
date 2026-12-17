@@ -991,3 +991,26 @@ fn api_look_and_state_answer_with_sacn_monitor_on() {
         assert_eq!(st, 200, "{path}");
     }
 }
+
+#[test]
+fn survive_is_set_on_overlays_and_fx_and_checked() {
+    let show = sample_copy();
+    let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
+    let run = |c: serde_json::Value| s.request("POST", "/api/command", Some(json!({ "cmd": c }))).1;
+    let (_, doc) = s.request("GET", "/api/show", None);
+    let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+    let ov = sh["overlays"].as_object().unwrap().keys().next().unwrap().clone();
+    let fx = sh["fx"].as_object().unwrap().keys().next().unwrap().clone();
+    for (kind, id) in [("overlay", ov.as_str()), ("fx", fx.as_str())] {
+        let r = run(json!({ "op": "fields", "kind": kind, "id": id, "set": { "survive": true } }));
+        assert_eq!(r["ok"], true, "{kind} {r}");
+        let (_, doc) = s.request("GET", "/api/show", None);
+        let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+        assert_eq!(sh[if kind == "fx" { "fx" } else { "overlays" }][id]["survive"], true, "{kind}");
+        let r = run(json!({ "op": "fields", "kind": kind, "id": id, "set": { "survive": false } }));
+        assert_eq!(r["ok"], true, "{kind} {r}");
+        let (_, doc) = s.request("GET", "/api/show", None);
+        let sh = if doc["show"].is_object() { &doc["show"] } else { &doc };
+        assert!(sh[if kind == "fx" { "fx" } else { "overlays" }][id].get("survive").is_none(), "{kind}");
+    }
+}

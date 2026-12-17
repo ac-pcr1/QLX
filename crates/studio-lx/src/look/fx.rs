@@ -622,6 +622,11 @@ pub fn compile_fx(
             errors.push(format!("{where_}: stopOnTake must be true or false"));
         }
     }
+    if let Some(v) = fx_def.get("survive") {
+        if !v.is_boolean() {
+            errors.push(format!("{where_}: survive must be true or false"));
+        }
+    }
     if let Some(v) = fx_def.get("exclusive") {
         if !v.is_string() {
             errors.push(format!("{where_}: exclusive must be a name"));

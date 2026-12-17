@@ -112,7 +112,7 @@
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
   // Panel prefs (SETUP > USER > PREFERENCES). USER is this browser (localStorage); the TABLET DEFAULT is the server's default for every
   // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
-  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false };
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false, talentTimeout: 60, manualAfterAuto: true };
   Q.appSettingDefs = null;
   const storedInt = (key, min, max) => {
     const raw = store.get(key);
