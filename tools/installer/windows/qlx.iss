@@ -34,7 +34,8 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases
-DefaultDirName={localappdata}\Programs\{#MyAppName}
+; {autopf}: %LOCALAPPDATA%\Programs for a per-user install, C:\Program Files for an all-users (admin) install
+DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=license.txt
@@ -62,11 +63,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 Name: "addtopath"; Description: "Add QLX to the &PATH (QLX.exe --server=..., --choose-server from any command prompt)"; GroupDescription: "Command line:"
 Name: "startup"; Description: "Start QLX when I sign in to Windows"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "shareddata"; Description: "Keep the show and settings in C:\ProgramData\QLX, shared by all users on this PC"; GroupDescription: "Data (all-users install only):"; Flags: unchecked; Check: IsAdminInstallMode
 
 [Files]
 Source: "{#QlxShellExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 Source: "{#QlxEngineExe}"; DestDir: "{app}"; DestName: "{#MyEngineExeName}"; Flags: ignoreversion
 Source: "{#QlxSampleShow}"; DestDir: "{app}"; DestName: "sample-show.qlx.json"; Flags: ignoreversion
+
+[Dirs]
+Name: "{commonappdata}\QLX"; Permissions: users-modify; Tasks: shareddata
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -74,7 +79,7 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{a
 Name: "{group}\{#MyAppName} - Choose server"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--choose-server"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startup
+Name: "{autostartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startup
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch QLX now"; Flags: nowait postinstall skipifsilent skipifdoesntexist runasoriginaluser
@@ -215,11 +220,25 @@ begin
     'The A/B service, if installed, lives in a different folder and is not affected.';
 end;
 
+// qlx-data.txt next to QLX.exe names the data folder (the shell reads it). Written for the shared-data task,
+// removed otherwise so an update with the box cleared goes back to per-user data.
+procedure DataFile;
+var
+  F: String;
+begin
+  F := ExpandConstant('{app}\qlx-data.txt');
+  if WizardIsTaskSelected('shareddata') then
+    SaveStringToFile(F, ExpandConstant('{commonappdata}\QLX') + #13#10, False)
+  else
+    DeleteFile(F);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Prev: String;
 begin
   if CurStep <> ssPostInstall then exit;
+  DataFile;
   Prev := PreviousDir;
   // An update into another folder: the old folder leaves the PATH.
   if (Prev <> '') and (NormDir(Prev) <> NormDir(ExpandConstant('{app}'))) then PathRemove(Prev);

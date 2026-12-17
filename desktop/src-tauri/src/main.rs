@@ -96,6 +96,43 @@ fn reveal_in_file_manager(path: &Path) {
   }
 }
 
+// Data folder override: --data=<dir>, QLX_DATA, or the first line of qlx-data.txt next to this exe (a relative path
+// is taken from the exe's folder). Set: the show, server.json and the WebView profile live there instead of the user's
+// AppData. The portable zip ships qlx-data.txt = ".\\data"; an all-users install can point it at a shared folder.
+const DATA_FILE: &str = "qlx-data.txt";
+
+fn data_override_from(arg: Option<String>, env: Option<String>, exe_dir: Option<&Path>) -> Option<PathBuf> {
+  let pick = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+  if let Some(v) = arg.and_then(pick) {
+    return Some(PathBuf::from(v));
+  }
+  if let Some(v) = env.and_then(pick) {
+    return Some(PathBuf::from(v));
+  }
+  let dir = exe_dir?;
+  let text = std::fs::read_to_string(dir.join(DATA_FILE)).ok()?;
+  let line = text.trim_start_matches('\u{feff}').lines().next().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())?;
+  let p = PathBuf::from(line);
+  Some(if p.is_absolute() { p } else { dir.join(p) })
+}
+
+fn data_override() -> Option<PathBuf> {
+  let args: Vec<String> = std::env::args().collect();
+  let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+  data_override_from(arg_value(&args, "--data"), std::env::var("QLX_DATA").ok(), exe_dir.as_deref())
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+  match data_override() {
+    Some(d) => Ok(d),
+    None => app.path().app_data_dir().map_err(|e| format!("No app data folder: {e}")),
+  }
+}
+
+fn config_dir(app: &AppHandle) -> Option<PathBuf> {
+  data_override().or_else(|| app.path().app_config_dir().ok())
+}
+
 fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
   let mut out = Vec::new();
   if let Ok(p) = std::env::var("QLX_ENGINE") {
@@ -196,7 +233,7 @@ fn resolve_show(app: &AppHandle) -> Result<PathBuf, String> {
   if let Some(p) = std::env::var_os("QLX_SHOW").filter(|p| !p.is_empty()) {
     return Ok(PathBuf::from(p));
   }
-  let dir = app.path().app_data_dir().map_err(|e| format!("No app data folder: {e}"))?;
+  let dir = data_dir(app)?;
   let show = dir.join(SHOW_FILE);
   if show.is_file() {
     return Ok(show);
@@ -475,7 +512,7 @@ async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
       return Err(format!("NO ANSWER FROM {url}"));
     }
   }
-  let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+  let dir = config_dir(&app).ok_or("No config folder")?;
   save_server(&dir, target.as_deref())?;
   app.restart();
 }
@@ -510,7 +547,7 @@ fn main() {
 
       // Which server: --server=<url> (kept), QLX_SERVER (this run only), else the kept one, else this PC.
       let args: Vec<String> = std::env::args().collect();
-      let config_dir = app.path().app_config_dir().ok();
+      let config_dir = config_dir(&handle);
       let mut problem: Option<String> = None;
       if let Some(v) = arg_value(&args, "--server") {
         match normalize_server(&v) {
@@ -594,7 +631,11 @@ fn main() {
         .app_config_dir()
         .map(|dir| !dir.join(app.handle().filename()).exists())
         .unwrap_or(true);
-      let win = WebviewWindowBuilder::from_config(app, &config)?
+      let mut builder = WebviewWindowBuilder::from_config(app, &config)?;
+      if let Some(d) = data_override() {
+        builder = builder.data_directory(d.join("webview"));
+      }
+      let win = builder
         .on_new_window(|target, _features| {
           open_in_browser(&target);
           NewWindowResponse::Deny
@@ -706,6 +747,21 @@ mod tests {
     save_server(&dir, None).unwrap();
     assert_eq!(read_saved_server(&dir), None, "local");
     assert_eq!(read_last_server(&dir), Some("http://10.0.0.140:8080/".into()), "THIS PC keeps the last server");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn data_folder_override_order() {
+    let dir = std::env::temp_dir().join(format!("qlx-data-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(data_override_from(None, None, Some(&dir)), None, "no file, no override");
+    std::fs::write(dir.join(DATA_FILE), "\u{feff}.\\data\r\n").unwrap();
+    assert_eq!(data_override_from(None, None, Some(&dir)), Some(dir.join(".\\data")), "relative to the exe folder");
+    std::fs::write(dir.join(DATA_FILE), "\n").unwrap();
+    assert_eq!(data_override_from(None, None, Some(&dir)), None, "blank file");
+    std::fs::write(dir.join(DATA_FILE), "D:\\shared").unwrap();
+    assert_eq!(data_override_from(None, Some("E:\\env".into()), Some(&dir)), Some(PathBuf::from("E:\\env")), "env beats file");
+    assert_eq!(data_override_from(Some("F:\\arg".into()), Some("E:\\env".into()), Some(&dir)), Some(PathBuf::from("F:\\arg")), "arg beats env");
     let _ = std::fs::remove_dir_all(&dir);
   }
 }
