@@ -13,8 +13,23 @@ const URL_VAR: &str = "qlx_url";
 const MISS_LIMIT: u32 = 2;
 const MISS_START: u32 = 9;
 const WHITE: u32 = 0xffffff;
-const BLACK: u32 = 0;
-const OFF_BG: u32 = 0x1b2026;
+/// Idle fills by role. One calm family: blue-slate for looks, grey for navigation, near-black for system keys.
+const BG_LOOK: u32 = 0x1c2733;
+const BG_NAV: u32 = 0x38404a;
+const BG_SYS: u32 = 0x22252a;
+const BG_ONAIR: u32 = 0x3a1f22;
+const OFF_BG: u32 = BG_SYS;
+/// Live fills. White text on all; the mark in the label carries the state as well as the colour.
+const LIVE_LOOK: u32 = 0x1d5fbf;
+const LIVE_AUX: u32 = 0x9a5b00;
+const LIVE_ONAIR: u32 = 0xc0262b;
+/// Label size: Companion sizes are fixed steps. SIZE_STD when the widest word fits a key, else SIZE_LONG.
+const SIZE_STD: &str = "14";
+const SIZE_LONG: &str = "7";
+/// Usable key width in px at the 72 px key, and the width of a bold sans label in em (Arial caps, +5%).
+const FIT_PX: f32 = 64.0;
+/// Default for `home_key` on a deck: the key that returns to page 1 on every other page. -1 turns it off.
+const HOME_KEY: i64 = -2;
 const PAIR_OK: u32 = 0x2fd17c;
 const PAIR_DOWN: u32 = 0xe5383b;
 
@@ -40,12 +55,37 @@ fn cv(n: &str) -> String { format!("$(custom:{n})") }
 fn field(v: &str, k: &str) -> String { format!("{}[{}]", cv(v), s(k)) }
 fn miss_of(l: char) -> String { format!("({} ?? {MISS_START})", cv(pv(l).3)) }
 
-fn rgb(c: &Value) -> Option<u32> {
-    let t = c.as_str()?;
-    if t.len() == 7 && t.starts_with('#') && t[1..].bytes().all(|b| b.is_ascii_hexdigit()) { u32::from_str_radix(&t[1..], 16).ok() } else { None }
-}
 fn lit_color(d: &str) -> u32 {
-    match d { "look" => 0x2fd17c, "overlay" | "fx" | "handover" => 0xf2a33a, _ => 0xe5383b }
+    match d { "look" => LIVE_LOOK, "overlay" | "fx" | "handover" => LIVE_AUX, _ => LIVE_ONAIR }
+}
+fn lit_mark(d: &str) -> &'static str {
+    match d { "look" => "\u{25cf}", "overlay" | "fx" | "handover" => "\u{25c6}", _ => "\u{25a0}" }
+}
+fn idle_bg(d: &str) -> u32 {
+    match d { "look" | "overlay" | "fx" | "line" => BG_LOOK, "page" | "home" => BG_NAV, "onair" => BG_ONAIR, _ => BG_SYS }
+}
+fn glyph_em(c: char) -> f32 {
+    match c {
+        'A' | 'K' | 'V' | 'X' | 'Y' | 'B' | 'E' | 'P' | 'S' => 0.667,
+        'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
+        'F' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' | ' ' | '/' => 0.278,
+        'J' => 0.5,
+        'L' => 0.556,
+        'M' => 0.833,
+        'W' => 0.944,
+        '0'..='9' => 0.556,
+        '-' => 0.333,
+        '%' => 0.889,
+        '\u{25b6}' | '\u{25c0}' => 1.0,
+        _ => 0.6,
+    }
+}
+/// Size step for a label: by its widest word, so keys on one deck look alike and nothing clips.
+pub fn label_size(text: &str) -> &'static str {
+    let em = text.split_whitespace().map(|w| w.chars().map(glyph_em).sum::<f32>()).fold(0.0, f32::max);
+    if em * 14.0 * 1.05 > FIT_PX { SIZE_LONG } else { SIZE_STD }
 }
 fn lit_var(key: &Value) -> Option<String> {
     let id = key["id"].as_str().unwrap_or("");
@@ -117,21 +157,24 @@ fn set_page(ids: &mut Ids, offset: i64) -> Value {
         "options": { "surfaceId": { "isExpression": false, "value": "self" }, "page": page } })
 }
 
-fn lit_feedback(ids: &mut Ids, bg: u32, expr: &str) -> Value {
+fn lit_feedback(ids: &mut Ids, bg: u32, expr: &str, text: Option<String>) -> Value {
+    let mut style = json!({ "bgcolor": bg, "color": WHITE });
+    if let Some(t) = text { style["text"] = json!(t); }
     json!({ "id": ids.next(), "type": "feedback", "definitionId": "check_expression", "connectionId": "internal",
         "options": { "expression": { "isExpression": false, "value": expr } },
-        "isInverted": { "isExpression": false, "value": false }, "style": { "bgcolor": bg, "color": BLACK } })
+        "isInverted": { "isExpression": false, "value": false }, "style": style })
 }
 
 struct Steps { down: Vec<Value>, up: Vec<Value>, left: Vec<Value>, right: Vec<Value> }
 fn button(text: &str, bg: u32, st: Steps, feedbacks: Vec<Value>, rotary: bool, text_expr: bool) -> Value {
+    let size = if text_expr { SIZE_STD } else { label_size(text) };
     let mut sets = Map::new();
     sets.insert("down".into(), json!(st.down));
     sets.insert("up".into(), json!(st.up));
     if rotary { sets.insert("rotate_left".into(), json!(st.left)); sets.insert("rotate_right".into(), json!(st.right)); }
     json!({
         "type": "button", "options": { "stepProgression": "auto", "rotaryActions": rotary },
-        "style": { "text": text, "textExpression": text_expr, "size": "auto", "alignment": "center:center", "pngalignment": "center:center", "color": WHITE, "bgcolor": bg, "show_topbar": false, "png64": null },
+        "style": { "text": text, "textExpression": text_expr, "size": size, "alignment": "center:center", "pngalignment": "center:center", "color": WHITE, "bgcolor": bg, "show_topbar": false, "png64": null },
         "feedbacks": feedbacks,
         "steps": { "0": { "action_sets": Value::Object(sets), "options": { "runWhileHeld": [] } } },
         "localVariables": [],
@@ -159,27 +202,44 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
     let (_, cols, rows, dials) = model(m).ok_or_else(|| format!("deck {deck_id}: unknown model"))?;
     let page = d["pages"].get(n).ok_or_else(|| format!("deck {deck_id}: no page {}", n + 1))?;
     let mut controls: BTreeMap<usize, BTreeMap<usize, Value>> = BTreeMap::new();
+    let home = home_slot(d, m, cols, rows).unwrap_or(-1);
+    let mut slots: Vec<Option<Value>> = (0..cols * rows).map(|k| page["keys"].get(k.to_string()).filter(|x| !x.is_null()).cloned()).collect();
+    let mut is_home = vec![false; cols * rows];
+    if n > 0 && home >= 0 && (home as usize) < slots.len() {
+        let h = home as usize;
+        // A key already on the home slot moves to the first empty one; a page key back to page 1 is just replaced.
+        if let Some(old) = slots[h].take() {
+            let back = old["do"] == "page" && old["page"].as_i64() == Some(0);
+            if !back { if let Some(e) = slots.iter().position(|x| x.is_none()) { slots[e] = Some(old); } }
+        }
+        slots[h] = Some(json!({ "do": "page", "page": 0, "label": "\u{25c0} STUDIO" }));
+        is_home[h] = true;
+    }
     for k in 0..cols * rows {
-        let Some(key) = page["keys"].get(k.to_string()).filter(|x| !x.is_null()) else { continue };
+        let Some(key) = &slots[k] else { continue };
+        let is_home = is_home[k];
+        // With the STUDIO key on the page, any other key back to page 1 is a duplicate.
+        if home >= 0 && n > 0 && !is_home && key["do"] == "page" && key["page"].as_i64() == Some(0) { continue; }
         let text = key_label(doc, key).to_uppercase();
-        let bg = rgb(&key["color"]).unwrap_or(OFF_BG);
         let pos = (k / cols, k % cols + (m == "studio") as usize);
         let kd = key["do"].as_str().unwrap_or("");
+        let bg = idle_bg(kd);
+        let bg = if is_home { idle_bg("home") } else { bg };
         let c = if kd == "page" {
             let sp = set_page(ids, key["page"].as_i64().unwrap_or(0) - n as i64);
             button(&text, bg, steps(vec![sp], vec![]), vec![], false, false)
         } else if kd == "pair" {
             let st = cv(STATE_VAR);
             let r = refresh(ids, o);
-            let f1 = lit_feedback(ids, PAIR_OK, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] == 1"));
-            let f2 = lit_feedback(ids, PAIR_DOWN, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] != 1"));
+            let f1 = lit_feedback(ids, PAIR_OK, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] == 1"), None);
+            let f2 = lit_feedback(ids, PAIR_DOWN, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] != 1"), None);
             button(&format!("{st}[\"pair_text\"] ?? {}", s(&text)), bg, steps(vec![r], vec![]), vec![f1, f2], false, true)
         } else {
             let kq = key_query(key);
             let url = at(o, &format!("/api/deck/press?deck={}&page={n}&key={k}{}", enc(deck_id), if kq.is_empty() { String::new() } else { format!("&{kq}") }));
             let press = http_get(ids, &url, o, "");
             let up = refresh(ids, o);
-            let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)))], None => vec![] };
+            let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)), Some(format!("{} {text}", lit_mark(kd))))], None => vec![] };
             button(&text, bg, steps(vec![press], vec![up]), fb, false, false)
         };
         controls.entry(pos.0).or_default().insert(pos.1, c);
@@ -198,6 +258,13 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
     let ctl: Map<String, Value> = controls.into_iter().map(|(r, row)| (r.to_string(), Value::Object(row.into_iter().map(|(c, v)| (c.to_string(), v)).collect()))).collect();
     let name = page["name"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(|| format!("{} {}", d["name"].as_str().filter(|x| !x.is_empty()).unwrap_or(deck_id), n + 1));
     Ok(json!({ "name": name.to_uppercase(), "controls": Value::Object(ctl), "gridSize": grid_size(m, cols, rows) }))
+}
+
+/// Key index that returns to page 1 on pages 2 and up (None when off). Default: bottom row, second key.
+pub fn home_slot(d: &Value, m: &str, cols: usize, rows: usize) -> Option<i64> {
+    let h = d.get("home_key").and_then(|v| v.as_i64()).unwrap_or(HOME_KEY);
+    if h == HOME_KEY { return Some(if m == "studio" { (cols * rows - 1) as i64 } else { ((rows - 1) * cols + 1) as i64 }); }
+    (h >= 0).then_some(h)
 }
 
 pub fn page_export(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts) -> Result<Value, String> {
@@ -303,4 +370,56 @@ pub fn sheet(doc: &Value, id: &str, d: &Value, base: &str) -> String {
         l.push(String::new());
     }
     l.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_sizes_are_two_steps() {
+        for w in ["ON AIR", "MIDDAY", "STUDIO OFF", "NIGHT", "SPACES"] { assert_eq!(label_size(w), "14", "{w}"); }
+        for w in ["AFTERNOON", "WEEKEND MORNING", "BLACKOUT", "INTERVIEW"] { assert_eq!(label_size(w), "7", "{w}"); }
+    }
+
+    fn deck() -> (Value, Value) {
+        let doc = json!({ "looks": { "a": { "name": "A", "space": "s" }, "b": { "name": "B", "space": "s" } }, "spaces": { "s": { "name": "S" } } });
+        let d = json!({ "model": "xl_placeholder", "pages": [] });
+        (doc, d)
+    }
+
+    #[test]
+    fn home_slot_default_and_off() {
+        let (_, mut d) = deck();
+        assert_eq!(home_slot(&d, "mk2", 5, 3), Some(11));
+        assert_eq!(home_slot(&d, "studio", 16, 2), Some(31));
+        d["home_key"] = json!(-1);
+        assert_eq!(home_slot(&d, "mk2", 5, 3), None);
+        d["home_key"] = json!(4);
+        assert_eq!(home_slot(&d, "mk2", 5, 3), Some(4));
+    }
+
+    #[test]
+    fn every_page_after_the_first_has_the_studio_key_in_one_place() {
+        let (doc, mut d) = deck();
+        let m = ["mk2", "original", "xl"].into_iter().find(|m| model(m).map_or(false, |x| x.1 == 5 && x.2 == 3)).expect("a 3x5 model");
+        d["model"] = json!(m);
+        let page = |keys: Value| json!({ "name": "P", "keys": keys });
+        d["pages"] = json!([
+            page(json!({ "0": { "do": "look", "id": "a" }, "9": { "do": "page", "page": 1 } })),
+            page(json!({ "0": { "do": "look", "id": "b" }, "11": { "do": "look", "id": "a" }, "9": { "do": "page", "page": 0, "label": "MAIN" } })),
+        ]);
+        let o = Opts { base: "http://x:1".into(), key: false, build: "t".into(), pair: None, start: 1 };
+        let p0 = page_export(&doc, "d", &d, 0, &o).unwrap();
+        assert!(p0["page"]["controls"]["2"]["1"].is_null(), "no home key on page 1");
+        let p1 = page_export(&doc, "d", &d, 1, &o).unwrap();
+        let c = &p1["page"]["controls"];
+        assert_eq!(c["2"]["1"]["style"]["text"], "\u{25c0} STUDIO");
+        assert_eq!(c["2"]["1"]["steps"]["0"]["action_sets"]["down"][0]["definitionId"], "set_page");
+        assert_eq!(c["2"]["1"]["steps"]["0"]["action_sets"]["down"][0]["options"]["page"]["value"], "$(this:page) - 1");
+        assert!(c["1"]["4"].is_null(), "old back-to-page-1 key dropped");
+        // the look that sat on the home slot moved to the first empty key
+        assert_eq!(c["0"]["1"]["style"]["text"], "A");
+        for r in c.as_object().unwrap().values() { for b in r.as_object().unwrap().values() { assert_eq!(b["style"]["size"], "14"); } }
+    }
 }

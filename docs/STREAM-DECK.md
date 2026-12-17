@@ -27,6 +27,21 @@ and is what the KGO decks use. The only thing QLX needs from it is the server ad
 
 To move a deck to another server later, change only the `qlx` connection's Base URL in Companion. No re-import.
 
+## Key style (export)
+
+Same on every page and deck. The show's per-key colours are not exported.
+
+| Item | Rule |
+|---|---|
+| Label size | `14` if the widest word fits the key (about 6 letters), else `7`. Never `auto`. Words wrap on spaces. |
+| Idle fill | Looks, overlays, FX, command lines: blue-slate. Page keys: grey. ON AIR: dark red. Everything else: near-black. |
+| Live fill | White text. Look: blue `●`. Overlay, FX, HAND OVER: amber `◆`. ON AIR, BLACKOUT, SAFE: red `■`. The mark is in the key text, so state reads without colour. |
+| Pair key | Green OK, red down, as before. |
+| `◀ STUDIO` | On every page except the first, same key: bottom row, second from left (`home_key`, key index; default bottom row key 2, `-1` = off). Goes to page 1. A key already on that slot moves to the first empty key; other keys that go to page 1 are dropped from the page. |
+
+Long labels: keep words to 6 letters or set the key label. Size thresholds are `FIT_PX` and `SIZE_*` in
+`companion_export.rs`.
+
 ## When a key does nothing
 
 - Keys exported before Dec 15 pressed by deck, page and key number only. If the server Companion points at has no
