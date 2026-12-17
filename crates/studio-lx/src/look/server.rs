@@ -3576,6 +3576,7 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
             r["pair"] = pair_status(sh);
             return (200, r);
         }
+        "output" => return deck_output(sh, &by, &input),
         "line" => {
             // A saved deck key is set up in advance: no question over 50 channels.
             let id = d.as_ref().and_then(|d| d["id"].as_str()).filter(|i| !i.is_empty()).unwrap_or("companion").to_string();
@@ -3592,6 +3593,35 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
     let echo = print_line(&cli_view(sh), &cmd, q.get("space").map(|s| s.as_str()), "run");
     let r = sh.engine.lock().unwrap().exec_logged(&cmd, &input, &by);
     (200, json!({ "ok": r.ok, "message": r.message, "echo": echo }))
+}
+
+/// OUTPUT KILL key: stops the sACN send (STOP, the same as the OUTPUT panel), and a second press releases it.
+/// A deck press is Operator level, like STUDIO OFF; the panel's own KILL stays behind the Setup PIN.
+fn deck_output(sh: &Shared, by: &str, input: &str) -> (u16, Value) {
+    let release = sh.outputs.lock().unwrap().cfg.kill.is_some();
+    let op = if release { json!({ "release": true }) } else { json!({ "kill": { "how": "stop", "by": by } }) };
+    // Following with a leader answering: the leader sets it and this copy copies it back; applied here at once either way.
+    let pair = sh.pair.lock().unwrap().clone();
+    let mut forwarded = false;
+    if let Some(p) = pair.as_ref().filter(|p| !p.leading()) {
+        if p.status()["peer"]["ok"] == true && p.status()["peer"]["role"] == "leader" {
+            let k = if release { Value::Null } else { json!({ "how": "stop", "by": by }) };
+            forwarded = p.post_peer("/api/peer/kill", &json!({ "kill": k }), 2000).map_or(false, |r| r["ok"] == true);
+        }
+    }
+    let r = sh.outputs.lock().unwrap().edit(&op);
+    match r {
+        Err(m) => (200, json!({ "ok": false, "message": m })),
+        Ok(_) => {
+            apply_outputs(sh);
+            let msg = if release { "OUTPUT RELEASED" } else { "OUTPUT KILLED \u{b7} STOPPED" };
+            let tail = match &pair { None => "", Some(p) => if forwarded { " \u{b7} BOTH COPIES" } else if p.leading() { " \u{b7} FOLLOWER COPIES IT" } else { " \u{b7} THIS COPY ONLY (NO LEADER)" } };
+            let message = format!("{msg}{tail}");
+            sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": input, "by": by, "cmd": null, "ok": true,
+                "message": format!("{message} \u{b7} {}", by.to_uppercase()).chars().take(160).collect::<String>() }));
+            (200, json!({ "ok": true, "message": message, "killed": !release }))
+        }
+    }
 }
 
 fn deck_dial(sh: &Shared, q: &HashMap<String, String>) -> Value {

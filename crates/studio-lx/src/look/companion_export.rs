@@ -28,7 +28,7 @@ const SIZES: [u32; 3] = [14, 11, 9];
 const SIZE_FLOOR: u32 = 7;
 /// Keys that fire only when held this long, so a bump can't take the studio dark.
 const HOLD_MS: u32 = 1000;
-const GUARDED: [&str; 4] = ["onair", "blackout", "safe", "release"];
+const GUARDED: [&str; 5] = ["onair", "blackout", "safe", "release", "output"];
 /// Usable key width in px at the 72 px key, and the width of a bold sans label in em (Arial caps, +5%).
 const FIT_PX: f32 = 62.0;
 /// Default for `home_key` on a deck: the key that returns to page 1 on every other page. -1 turns it off.
@@ -62,10 +62,10 @@ fn lit_color(d: &str) -> u32 {
     match d { "look" => LIVE_LOOK, "overlay" | "fx" | "handover" => LIVE_AUX, _ => LIVE_ONAIR }
 }
 fn lit_mark(d: &str) -> &'static str {
-    match d { "look" => "\u{25cf}", "overlay" | "fx" | "handover" => "\u{25c6}", _ => "\u{25a0}" }
+    match d { "look" => "\u{25cf}", "overlay" | "fx" | "handover" => "\u{25c6}", "output" => "\u{25bc}", _ => "\u{25a0}" }
 }
 fn idle_bg(d: &str) -> u32 {
-    match d { "look" | "overlay" | "fx" | "line" => BG_LOOK, "page" | "home" => BG_NAV, "onair" => BG_ONAIR, _ => BG_SYS }
+    match d { "look" | "overlay" | "fx" | "line" => BG_LOOK, "page" | "home" => BG_NAV, "onair" | "output" => BG_ONAIR, _ => BG_SYS }
 }
 fn glyph_em(c: char) -> f32 {
     match c {
@@ -101,6 +101,7 @@ fn lit_var(key: &Value) -> Option<String> {
         "fx" => Some(format!("fx_{id}")),
         d @ ("onair" | "blackout" | "safe") => Some(format!("{}_{d}", key["space"].as_str().unwrap_or(""))),
         "handover" => Some("pair_armed".into()),
+        "output" => Some("out_killed".into()),
         _ => None,
     }
 }
@@ -265,7 +266,7 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
             let url = at(o, &format!("/api/deck/press?deck={}&page={n}&key={k}{}", enc(deck_id), if kq.is_empty() { String::new() } else { format!("&{kq}") }));
             let press = http_get(ids, &url, o, "");
             let up = refresh(ids, o);
-            let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)), Some(format!("{} {text}", lit_mark(kd))))], None => vec![] };
+            let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)), Some(if kd == "output" { "\u{25bc} OUTPUT\\nKILLED\\nHOLD".to_string() } else { format!("{} {text}", lit_mark(kd)) }))], None => vec![] };
             button(&text, bg, steps(vec![press], vec![up]), fb, false, false, px, hold)
         };
         controls.entry(pos.0).or_default().insert(pos.1, c);
@@ -378,6 +379,7 @@ pub fn sheet(doc: &Value, id: &str, d: &Value, base: &str) -> String {
                 "fxstop" => format!("{}_fx_running", key["space"].as_str().unwrap_or("")),
                 "handover" => "pair_armed".into(),
                 "pair" => "pair_peer_ok".into(),
+                "output" => "out_killed".into(),
                 _ => String::new(),
             };
             l.push(format!("| {} | {} | {} | {press} | {} |", k / cols + 1, k % cols + 1, key_label(doc, key).to_uppercase(), if lit.is_empty() { String::new() } else { format!("`$(generic:{lit})` = 1") }));
@@ -469,5 +471,23 @@ mod tests {
         let look = &c["0"]["2"]["steps"]["0"];
         assert_eq!(look["action_sets"]["down"].as_array().unwrap().len(), 1);
         assert!(look["action_sets"].get("1000").is_none());
+    }
+
+    #[test]
+    fn output_key_is_held_red_and_lit_from_out_killed() {
+        let (doc, mut d) = deck();
+        d["model"] = json!("mk2");
+        d["pages"] = json!([{ "name": "P", "keys": { "11": { "do": "output" } } }]);
+        let o = Opts { base: "http://x:1".into(), key: false, build: "t".into(), pair: None, start: 1 };
+        let b = &page_export(&doc, "d", &d, 0, &o).unwrap()["page"]["controls"]["2"]["1"];
+        assert_eq!(b["style"]["text"], "OUTPUT KILL\\nHOLD");
+        assert_eq!(b["steps"]["0"]["action_sets"]["down"].as_array().unwrap().len(), 0);
+        assert_eq!(b["steps"]["0"]["action_sets"]["1000"].as_array().unwrap().len(), 1);
+        let url = b["steps"]["0"]["action_sets"]["1000"][0]["options"]["url"]["value"].as_str().unwrap();
+        assert!(url.ends_with("&do=output"), "{url}");
+        let f = &b["feedbacks"][0];
+        assert!(f["options"]["expression"]["value"].as_str().unwrap().contains("out_killed"));
+        assert_eq!(f["style"]["bgcolor"], LIVE_ONAIR);
+        assert_eq!(f["style"]["text"], "\u{25bc} OUTPUT\\nKILLED\\nHOLD");
     }
 }

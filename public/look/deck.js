@@ -9,7 +9,7 @@
   // deck.js wants spaces keyed by id; the panel's show summary lists them.
   const showFor = () => ({ ...Q.show, spaces: Object.fromEntries((Q.show.spaces || []).map(S => [S.id, S])) });
 
-  const GUARDED = new Set(['onair', 'blackout', 'safe', 'release']), HOLD_MS = 1000;
+  const GUARDED = new Set(['onair', 'blackout', 'safe', 'release', 'output']), HOLD_MS = 1000;
   // RUN > DECK shows what Companion's keys are: on every page after the first, a ◀ STUDIO key in one place (bottom row, second
   // from the left; last key on a Studio). A key already there moves to the first empty key; other keys to page 1 are dropped.
   // `home` marks the added key, `at` the index each key has in the saved deck (a moved key still presses by its action).

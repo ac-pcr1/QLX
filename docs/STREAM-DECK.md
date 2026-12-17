@@ -36,7 +36,8 @@ Same on every page and deck. The show's per-key colours are not exported.
 | Label size | Largest of 14, 11, 9 that fits (14 is the target; shorten labels to fit it) the widest word, else 7. Never `auto`. Keys of one kind on a page (looks; everything else) share the smallest size any of them needs. Words wrap on spaces. |
 | Idle fill | Looks, overlays, FX, command lines: blue-slate. Page keys: grey. ON AIR: dark red. Everything else: near-black. |
 | Live fill | White text. Look: blue `●`. Overlay, FX, HAND OVER: amber `◆`. ON AIR, BLACKOUT, SAFE: red `■`. The mark is in the key text, so state reads without colour. |
-| Guarded keys | ON AIR, BLACKOUT, SAFE and every `OFF` key fire after a 1 s hold, not on press. Label ends `HOLD`. A tap does nothing. `OFF` on a space page reads `SPACE OFF` when the name is long. |
+| Guarded keys | ON AIR, BLACKOUT, SAFE, OUTPUT KILL and every `OFF` key fire after a 1 s hold, not on press. Label ends `HOLD`. A tap does nothing. `OFF` on a space page reads `SPACE OFF` when the name is long. |
+| OUTPUT KILL | Key action `output` (`do=output`, no space). Hold 1 s: stops the sACN send (STOP, as OUTPUT > KILL). Hold again: releases. Dark red idle. Lit red `▼ OUTPUT KILLED` from `out_killed` = 1. Operator level, logged. Key 12 on page 1 of the KGO deck. |
 | Pair key | Green OK, red down, as before. |
 | `◀ STUDIO` | On every page except the first, same key: bottom row, second from left (`home_key`, key index; default bottom row key 2, `-1` = off). Goes to page 1. A key already on that slot moves to the first empty key; other keys that go to page 1 are dropped from the page. |
 
