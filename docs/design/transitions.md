@@ -29,6 +29,6 @@ Manual (programmer) values clear on TAKE unless the space is `keep`.
 2. **Surface hit after an automation take wins.** A hit from a control surface after an automation take is kept, and is not undone by that take. It may be a manual correction of an automation error. Switch `MANUAL AFTER AUTO` (default on), under SYSTEM settings (it changes behaviour for every operator). Take source is logged: `AUTO` (RossTalk, GPIO, trigger) or `SURFACE` (panel, deck, OSC).
 3. **Release at the start of the fade.** Overlays, FX and talent fade out with the look's fade, from its first frame, so they leave smoothly. A look with no fade releases at once.
 4. **Re-take of the live look releases.** It is a return to zero for that look: overlays, FX and talent clear.
-5. **Talent timeout 1 hour.** A talent assignment clears 60 min after it was set. System setting `TALENT TIMEOUT`, default 60, 0 = off.
+5. **Talent timeout 1 hour.** A talent assignment clears 60 min after it was set. User setting `TALENT TIMEOUT` (SETTINGS > USER > PREFERENCES), default 60 min, 0 = off.
 
 Still open: exact meaning of switch OFF in 2 (proposed: a surface hit within 2 s after an automation take is treated like any earlier item and released by the next look change as usual, with no special priority).
