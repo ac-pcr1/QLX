@@ -9,18 +9,46 @@
   // deck.js wants spaces keyed by id; the panel's show summary lists them.
   const showFor = () => ({ ...Q.show, spaces: Object.fromEntries((Q.show.spaces || []).map(S => [S.id, S])) });
 
+  const GUARDED = new Set(['onair', 'blackout', 'safe', 'release']), HOLD_MS = 1000;
+  // RUN > DECK shows what Companion's keys are: on every page after the first, a ◀ STUDIO key in one place (bottom row, second
+  // from the left; last key on a Studio). A key already there moves to the first empty key; other keys to page 1 are dropped.
+  // `home` marks the added key, `at` the index each key has in the saved deck (a moved key still presses by its action).
+  function runKeys(model, keys, n) {
+    const M = L.MODELS[model], total = M.cols * M.rows, out = {};
+    for (const [k, v] of Object.entries(keys || {})) if (v) out[k] = { ...v, at: Number(k) };
+    if (n > 0) {
+      const hk = M.dials === 2 ? total - 1 : (M.rows - 1) * M.cols + 1;
+      if (hk < total) {
+        for (const [k, v] of Object.entries(out)) if (v.do === 'page' && v.page === 0) delete out[k];
+        const old = out[hk]; delete out[hk];
+        if (old && !(old.do === 'page' && old.page === 0)) { const e = Array.from({ length: total }, (_, i) => i).find(i => !out[i] && i !== hk); if (e != null) out[e] = old; }
+        out[hk] = { do: 'page', page: 0, label: '◀ STUDIO', home: true, at: -1 };
+      }
+    }
+    return out;
+  }
   // The deck as a rack unit: dials at the ends (Studio: one each side; Plus: four under the keys), keys in the model's grid.
   // onMove(from, to): drag a key onto another (pointer events: mouse, pen, touch). A drag never counts as a tap.
   // onMenu(i, key): a key's right-click / long-press items (context-menu.js); a drag cancels the long press.
-  function rack(model, keys, { live = () => false, sel = null, onKey, onMove, onMenu = null, dials = [] } = {}) {
+  function rack(model, keys, { live = () => false, sel = null, onKey, onMove, onMenu = null, dials = [], run = false } = {}) {
     const M = L.MODELS[model], show = showFor();
     let drag = null, over = null;
     const target = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.dkey[data-k]');
     const mark = el => { if (over === el) return; over?.classList.remove('dropto'); over = el; el?.classList.add('dropto'); };
-    const grid = h('div', { class: 'dkeys' + (onMove ? ' dragable' : ''), style: { gridTemplateColumns: `repeat(${M.cols},minmax(0,1fr))` } },
+    const grid = h('div', { class: 'dkeys' + (onMove ? ' dragable' : '') + (run ? ' run' : ''), style: { gridTemplateColumns: `repeat(${M.cols},minmax(0,1fr))` } },
       Array.from({ length: M.cols * M.rows }, (_, i) => {
         const key = keys?.[i];
-        const cls = 'dkey' + (key ? ` k-${key.do}` : ' empty') + (key && live(key) ? ' live' : '') + (sel === i ? ' sel' : '');
+        const guard = run && key && GUARDED.has(key.do);
+        const cls = 'dkey' + (key ? ` k-${key.do}` : ' empty') + (key && live(key) ? ' live' : '') + (sel === i ? ' sel' : '') + (guard ? ' guard' : '') + (key?.home ? ' home' : '');
+        // Guarded keys (ON AIR, OFF, BLACKOUT, SAFE) fire after a 1 s hold, never on a tap or a bump. Mouse, touch, or Enter / Space held.
+        let holdT = null;
+        const holdStart = e => { if (holdT || (e.button)) return; const el = e.currentTarget; el.classList.add('holding'); holdT = setTimeout(() => { holdT = null; el.classList.remove('holding'); el.dataset.held = '1'; onKey?.(i, key); }, HOLD_MS); };
+        const holdStop = e => { if (holdT) { clearTimeout(holdT); holdT = null; } e.currentTarget.classList.remove('holding'); };
+        const holds = guard ? {
+          onpointerdown: holdStart, onpointerup: holdStop, onpointerleave: holdStop, onpointercancel: holdStop, oncontextmenu: e => e.preventDefault(),
+          onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) holdStart(e); } },
+          onkeyup: e => { if (e.key === 'Enter' || e.key === ' ') holdStop(e); },
+        } : {};
         const drags = onMove && key ? {
           onpointerdown: e => { if (e.button) return; drag = { i, x: e.clientX, y: e.clientY, on: false, el: e.currentTarget }; e.currentTarget.setPointerCapture?.(e.pointerId); },
           onpointermove: e => {
@@ -42,8 +70,8 @@
         const both = Object.fromEntries([...new Set([...Object.keys(drags), ...Object.keys(menu)])].map(k =>
           [k, drags[k] && menu[k] ? e => { drags[k](e); menu[k](e); } : drags[k] || menu[k]]));
         return h('button', { class: cls, 'data-k': i, title: key ? `${L.ACTIONS[key.do]}: ${L.keyLabel(show, key)}` : `Key ${i + 1}: empty`, style: key?.color ? { '--kc': key.color } : {},
-          ...both, onclick: e => { if (e.currentTarget.dataset.dragged) { delete e.currentTarget.dataset.dragged; return; } onKey?.(i, key); } },
-          key ? [h('b', {}, U(L.keyLabel(show, key))), h('small', {}, L.keySub(show, key))] : h('small', {}, String(i + 1)));
+          ...both, ...holds, onclick: e => { if (guard) { delete e.currentTarget.dataset.held; return; } if (e.currentTarget.dataset.dragged) { delete e.currentTarget.dataset.dragged; return; } onKey?.(i, key); } },
+          key ? [h('b', {}, U(L.keyLabel(show, key))), run ? (guard ? h('small', { class: 'hold' }, 'HOLD') : null) : h('small', {}, L.keySub(show, key))] : h('small', {}, run ? '' : String(i + 1)));
       }));
     const dial = d => h('div', { class: 'ddial' }, h('div', { class: 'knob' }, d.label || ''), h('div', { class: 'ptr' }, d.text || ''), d.buttons || null);
     if (M.dials === 2) return h('div', { class: 'drack studio' }, dial(dials[0] || {}), grid, dial(dials[1] || {}));
@@ -62,8 +90,10 @@
     }
     Q.render(true);
   };
-  const press = async (id, page, key, pages) => {
-    const r = await Q.call('GET', `/api/deck/press?deck=${encodeURIComponent(id)}&page=${page}&key=${key}&by=panel&space=${encodeURIComponent(Q.space)}`);
+  const press = async (id, page, key, pages, k) => {
+    if (k?.home) { runPage = 0; Q.feedback(`DECK PAGE · ${pages[0]?.name || 1}`); Q.render(); return; }
+    const kq = L.keyQuery(k);
+    const r = await Q.call('GET', `/api/deck/press?deck=${encodeURIComponent(id)}&page=${page}&key=${k?.at ?? key}${kq ? `&${kq}` : ''}&by=panel&space=${encodeURIComponent(Q.space)}`);
     if (r.page != null) {
       if (runDeck === id && runPage !== r.page) {
         runPage = r.page; Q.feedback(`DECK PAGE · ${pages[runPage]?.name || runPage + 1}`); Q.render();
@@ -105,7 +135,7 @@
         } }, U(p.name || `PAGE ${n + 1}`)))) : null].filter(Boolean));
       const dials = (d.dials || []).map((sp, i) => ({ label: U(doc.spaces?.[sp]?.name || sp || ''), text: dialText[`${runDeck}:${i}`] || '',
         buttons: sp ? h('div', { class: 'turn' }, h('button', { onclick: () => turn(runDeck, i, '&step=-1') }, '◀'), h('button', { onclick: () => turn(runDeck, i, '&push=1') }, 'PUSH'), h('button', { onclick: () => turn(runDeck, i, '&step=1') }, '▶')) : null }));
-      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i, pages), dials }));
+      $('#dbody').replaceChildren(rack(d.model, runKeys(d.model, pg.keys, runPage), { run: true, live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i, pages, k), dials }));
     },
   });
 

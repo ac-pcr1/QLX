@@ -1711,3 +1711,23 @@ input[type=checkbox]:not(.pick):focus-visible{outline:2px solid #fff;outline-off
 input[type=checkbox]:not(.pick):disabled{opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){input[type=checkbox]:not(.pick),input[type=checkbox]:not(.pick)::before{transition:none}}
 .implists .chk[hidden]{display:none}
+
+/* RUN > DECK: same roles, size and live marks as the Companion export (docs/design/button-style.md). */
+.dkeys.run{gap:6px}
+.dkeys.run .dkey{background:#1c2733;border:1px solid #2d3b4b;color:#fff;padding:2px}
+.dkeys.run .dkey b{font:700 15px/1.15 var(--mono);-webkit-line-clamp:4;text-transform:uppercase}
+.dkeys.run .dkey.k-page,.dkeys.run .dkey.home{background:#38404a;border-color:#4a5866}
+.dkeys.run .dkey.k-release,.dkeys.run .dkey.k-blackout,.dkeys.run .dkey.k-safe,.dkeys.run .dkey.k-fxstop{background:#22252a;border-color:#3a3f46}
+.dkeys.run .dkey.k-onair{background:#3a1f22;border-color:#5a2f33}
+.dkeys.run .dkey.empty{background:transparent;border:1px dashed #1d242b}
+.dkeys.run .dkey small.hold{font:700 11px var(--mono);color:#fff;margin-top:0}
+.dkeys.run .dkey.live{box-shadow:none;border-color:#fff3}
+.dkeys.run .dkey.live.k-look,.dkeys.run .dkey.live.k-line{background:#1d5fbf}
+.dkeys.run .dkey.live.k-overlay,.dkeys.run .dkey.live.k-fx{background:#9a5b00}
+.dkeys.run .dkey.live.k-onair,.dkeys.run .dkey.live.k-blackout,.dkeys.run .dkey.live.k-safe,.dkeys.run .dkey.live.k-release,.dkeys.run .dkey.live.k-fxstop{background:#c0262b}
+.dkeys.run .dkey.live b::before{content:'\25cf  '}
+.dkeys.run .dkey.live.k-overlay b::before,.dkeys.run .dkey.live.k-fx b::before{content:'\25c6  '}
+.dkeys.run .dkey.live.k-onair b::before,.dkeys.run .dkey.live.k-blackout b::before,.dkeys.run .dkey.live.k-safe b::before,.dkeys.run .dkey.live.k-release b::before,.dkeys.run .dkey.live.k-fxstop b::before{content:'\25a0  '}
+.dkeys.run .dkey.guard{position:relative;user-select:none;touch-action:none}
+.dkeys.run .dkey.guard::after{content:'';position:absolute;left:0;bottom:0;height:4px;width:0;background:#fff}
+.dkeys.run .dkey.guard.holding::after{width:100%;transition:width 1s linear}
