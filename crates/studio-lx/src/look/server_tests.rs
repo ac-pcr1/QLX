@@ -991,3 +991,48 @@ fn api_look_and_state_answer_with_sacn_monitor_on() {
         assert_eq!(st, 200, "{path}");
     }
 }
+
+#[test]
+fn output_command_needs_pin_asks_then_kills_and_releases() {
+    let show = sample_copy();
+    let mut o = LookServerOpts::for_tests(&show);
+    o.setup_pin = Some("1234".into());
+    let s = start_look_server(o).expect("start");
+    let cmd = |c: serde_json::Value| Some(json!({ "cmd": c }));
+    // The command answers at once and acts on its own thread: wait for the outputs view to show it.
+    let outputs_when = |f: &dyn Fn(&serde_json::Value) -> bool| {
+        for _ in 0..100 {
+            let (_, r) = s.request("GET", "/api/outputs", None);
+            if f(&r) { return r; }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        s.request("GET", "/api/outputs", None).1
+    };
+    let (_, r) = s.request("POST", "/api/command", cmd(json!({ "op": "output", "action": "off" })));
+    assert_eq!(r["message"], "SETUP PIN", "{r}");
+    let key = s.unlock_setup("1234").unwrap();
+    let ctx = || super::server::ReqCtx { setup: Some(key.clone()), ..Default::default() };
+    // KILL asks first
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "kill" })), ctx());
+    assert!(r["ask"]["question"].as_str().unwrap().starts_with("KILL OUTPUT"), "{r}");
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let (_, r) = s.request("GET", "/api/outputs", None);
+    assert!(r["kill"].is_null(), "asked, not killed: {r}");
+    // confirmed: killed, shown on the outputs view
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "kill", "how": "terminate", "confirm": true })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| !r["kill"].is_null());
+    assert_eq!(r["kill"]["how"], "terminate", "{r}");
+    // RELEASE asks, then sends again
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "release", "confirm": true })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| r["kill"].is_null());
+    assert!(r["kill"].is_null(), "{r}");
+    // BACKUP needs no question; a bad word is refused
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "backup" })), ctx());
+    assert_eq!(r["ok"], true, "{r}");
+    let r = outputs_when(&|r| r["mode"] == "backup");
+    assert_eq!(r["mode"], "backup", "{r}");
+    let (_, r) = s.request_as("POST", "/api/command", cmd(json!({ "op": "output", "action": "sideways" })), ctx());
+    assert_eq!(r["ok"], false, "{r}");
+}

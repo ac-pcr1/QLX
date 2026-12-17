@@ -12,7 +12,8 @@ Page: SETTINGS > SYSTEM > FAILOVER (`TAB 43`). Service install: [deploy/RUNBOOK.
 | Pair | SETTINGS > SYSTEM > FAILOVER: PRIMARY, SECONDARY, FAILOVER state, FORCE FAILOVER (confirm). Under ADVANCED · PAIR SETUP: THIS COPY, PEER ADDRESS, PAIR KEY, FAILOVER, POLL, STANDBY offset, TEST LINK, SAVE · START PAIR, UNPAIR. Per machine in `<show>.pair.json`. |
 | Banner | Every page, under the top bar: LIVE / STANDBY / OUTPUT OFF (from what the engine last sent, not the settings), PRIMARY and SECONDARY with addresses, or `PRIMARY QLX (THIS) · UNPAIRED` and `BACKUP EOS 90`; sACN priority sent; universes; RIG (who wins on the wire, from the sACN monitor); first warning. Click: SETTINGS > SYSTEM > FAILOVER. Same on `/status`. |
 | Priority | SETTINGS > SYSTEM > OUTPUTS > sACN PRIORITY: show priority per universe (both copies), per-target priority (this machine), OTHER CONSOLE name and priority; LIVE and STANDBY per universe; warnings when either is at or below the other console. |
-| KILL | SETTINGS > SYSTEM > OUTPUTS > KILL OUTPUT (Setup PIN, confirm): STOP SENDING (default) or STREAM TERMINATED (3 packets per universe). Pair-wide. RELEASE sends again. Kept over a restart. |
+| OUTPUT panel | Click the LIVE / STANDBY / OUTPUT OFF badge or the status bar, any page or mode. State, SEND ON / BACKUP / OFF, one ON / OFF row per target, KILL OUTPUT / RELEASE, FORCE FAILOVER on a pair. Controls need the Setup PIN (asked in the panel). Each action is a command, shown on the bar. Line: `OUTPUT ON`, `OUTPUT BACKUP`, `OUTPUT OFF`, `OUTPUT KILL [TERMINATE]`, `OUTPUT RELEASE` (OFF, KILL and RELEASE ask first). SETTINGS > SYSTEM > OUTPUTS and FAILOVER keep the detail. |
+| KILL | OUTPUT panel or SETTINGS > SYSTEM > OUTPUTS > KILL OUTPUT (Setup PIN, confirm): STOP SENDING (default) or STREAM TERMINATED (3 packets per universe). Pair-wide. RELEASE sends again. Kept over a restart. |
 | Restart | State saved every 500 ms to `<show>.state.json` and resumed at start. A copy restarted with no peer leads with its last state after a 3 s start grace. |
 | Status page | `/status`: PAIR panel (role, leader, term, takeovers, peer URL, RTT or last OK, failover time, errors). |
 | Companion vars | `GET /api/companion` adds `pair_n` (counts up each poll), `pair_on`, `pair_node`, `pair_role` (`leader`/`follower`/`syncing`/`single`), `pair_lead`, `pair_leader`, `pair_peer_ok`, `pair_term`, `pair_armed`, `pair_text` (`A LEAD · B OK`), `pair_health` (`single`/`ok`/`sync`/`alone`/`degraded`/`ignored`), `pair_alert` (0/1), `pair_alert_text` (`A ALONE · B DOWN`), and `out_state` (`LIVE`/`STANDBY`/`OUTPUT OFF`), `out_live`, `out_killed`, `out_priority`, `out_text`. |
@@ -128,7 +129,7 @@ Eos: Eos takes the rig for that time.
    releases both.
 
 "Pass back" is the return of control: Eos to QLX is RELEASE (or starting QLX), B to A is FORCE FAILOVER or HAND OVER.
-KILL is for handing the rig to Eos on purpose; it is not on the main panel or the Stream Deck.
+KILL is for handing the rig to Eos on purpose. It is not on the Stream Deck. It sits in the OUTPUT panel (badge, below) behind the Setup PIN and a confirm.
 
 ## 8. Split brain, the witness question, pair alerts
 

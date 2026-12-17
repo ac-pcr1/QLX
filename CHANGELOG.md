@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Operator
+- OUTPUT panel: the LIVE / STANDBY / OUTPUT OFF badge and the status bar open one panel on any page. State, SEND ON / BACKUP / OFF, per-target ON / OFF, KILL OUTPUT / RELEASE, FORCE FAILOVER. Setup PIN in the panel.
+- Command line: `OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE` (Setup PIN; OFF, KILL, RELEASE ask first).
+- Desktop app: the window X asks CLOSE QLX? first (this PC's server stops with the app).
+
+### Fixed
+- Lock order between the output banner and output settings (`out_info` held the sender lock while taking the outputs lock; `apply_outputs` takes them the other way round). Could hang requests while an output change ran.
+
 ## 0.7.0 (2026-12-16)
 
 First tagged release of the Rust-only repo. 0.6.0 was only the engine version number; it was never tagged or published here.

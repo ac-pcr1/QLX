@@ -30,6 +30,7 @@
 //        saved state at start waits parked, off stage: RESTORE PROGRAMMER puts it back, DISCARD PROGRAMMER drops it
 //   { op: 'reset', confirm? }   RESET STATE: every space back to home (RELEASE ALL, bus off, parked dropped); asks
 //        first without confirm. Setup PIN. GM, SAFE, BLACKOUT, ON AIR and talent stay as they are.
+//   { op: 'output', action: 'on'|'backup'|'off'|'kill'|'release', how?: 'stop'|'terminate' }   OUTPUT: send mode, KILL, RELEASE. Setup PIN. Run by the server (outputs.json, not the show).
 //   { op: 'pairtest', holdMs?, confirm? }   TEST FAILOVER: a real handover to the other copy of a pair and back. Run by
 //        the server (src/look/server.js), not the engine; asks first without confirm. Setup PIN.
 //   { op: 'record', space, kind, id, mode: 'record'|'update', ... }   see program.js
@@ -363,4 +364,4 @@ export const editsShow = cmd => EDIT_OPS.has(cmd?.op);
 // FX, groups and palettes, playback and typing levels never need it.
 // Talent people-library edits are EDIT content (KD-15), not Setup config — no PIN.
 // RESET STATE takes everything back to home, so it needs the PIN too (AC, Dec 13). So does TEST FAILOVER.
-export const needsSetup = cmd => (cmd?.op === 'config' && cmd.section !== 'talent') || cmd?.op === 'reset' || cmd?.op === 'pairtest';
+export const needsSetup = cmd => (cmd?.op === 'config' && cmd.section !== 'talent') || cmd?.op === 'reset' || cmd?.op === 'pairtest' || cmd?.op === 'output';

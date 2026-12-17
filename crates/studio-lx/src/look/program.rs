@@ -40,7 +40,7 @@ fn js_trim(s: &str) -> String { s.trim_matches(|c: char| c.is_whitespace() || c 
 /// Setup edits (patch, universes, triggers, output ...) and RESET STATE need the Setup PIN. Talent edits don't.
 pub fn needs_setup(cmd: &Value) -> bool {
     let op = cmd["op"].as_str().unwrap_or("");
-    (op == "config" && cmd["section"] != "talent") || op == "reset" || op == "pairtest"
+    (op == "config" && cmd["section"] != "talent") || op == "reset" || op == "pairtest" || op == "output"
 }
 fn ust(v: &Value) -> String { up(&js_str(v)) }
 fn s_of(v: &Value) -> &str { v.as_str().unwrap_or("") }

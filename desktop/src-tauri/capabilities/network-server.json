@@ -9,6 +9,8 @@
   "permissions": [
     "allow-server-info",
     "allow-connect-server",
-    "allow-test-server"
+    "allow-test-server",
+    "allow-quit-app",
+    "allow-quit-cancel"
   ]
 }

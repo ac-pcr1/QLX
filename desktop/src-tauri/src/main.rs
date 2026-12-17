@@ -20,6 +20,8 @@ use tauri::{AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 struct EngineState(Mutex<Option<Child>>);
+// Window X: the page asks CLOSE QLX? first. True while that question is up; X again then closes (a page that cannot answer).
+struct CloseAsk(std::sync::atomic::AtomicBool);
 // What the CONNECT page shows: the server in use or tried, and why it is showing (no answer, bad address).
 #[derive(Default, Clone, serde::Serialize)]
 struct ServerInfo {
@@ -358,6 +360,21 @@ async fn test_server(server: String) -> Result<String, String> {
   }
 }
 
+// Window X confirmed by the page (or no page to ask): leave. The engine child is stopped on exit.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+  app.exit(0);
+}
+
+// The page's CLOSE QLX? was cancelled: the next X asks again.
+#[tauri::command]
+fn quit_cancel(state: tauri::State<CloseAsk>) {
+  state.0.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+// Script run in the page when X is pressed. The panel (QLX.confirmQuit) asks; a page without it quits at once.
+const CLOSE_SCRIPT: &str = "(()=>{const i=window.__TAURI_INTERNALS__;if(window.QLX&&window.QLX.confirmQuit)window.QLX.confirmQuit();else if(i)i.invoke('quit_app');})()";
+
 #[tauri::command]
 fn server_info(state: tauri::State<ServerState>) -> ServerInfo {
   state.0.lock().map(|s| s.clone()).unwrap_or_default()
@@ -385,8 +402,9 @@ fn main() {
         .build(),
     )
     .manage(EngineState(Mutex::new(None)))
+    .manage(CloseAsk(std::sync::atomic::AtomicBool::new(false)))
     .manage(ServerState(Mutex::new(ServerInfo { version: SHELL_VERSION, ..Default::default() })))
-    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server])
+    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server, quit_app, quit_cancel])
     .setup(|app| {
       let handle = app.handle().clone();
       let port: u16 = std::env::var("QLX_PORT")
@@ -503,6 +521,20 @@ fn main() {
         })
         .build()?;
       apply_window_guardrails(&win, first_run);
+      // X asks first: closing stops this PC's server and the lighting output with it.
+      let closing = win.clone();
+      win.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+          let ask = closing.app_handle().state::<CloseAsk>();
+          if ask.0.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return; // already asking: this second X closes
+          }
+          api.prevent_close();
+          if closing.eval(CLOSE_SCRIPT).is_err() {
+            closing.app_handle().exit(0);
+          }
+        }
+      });
       if !connect_page {
         win.navigate(url)?;
       }

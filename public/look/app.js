@@ -1468,14 +1468,14 @@
             h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Settings, Show file, Save, Labs, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS ▾'),
             h('button', { type: 'button', class: 'chrome-tool', id: 'morebtn', hidden: topFit !== 'fold', 'aria-haspopup': 'menu', title: 'Diagnostics, Save, Viewer, Views and Tools', onclick: e => openMoreMenu(e.currentTarget) }, 'MENU ▾')))),
       // Status bar (AC, Dec 14): show name and version on the left (tap: SAVE and HISTORY), output detail in the
-      // middle (tap: SYSTEM > FAILOVER), LIVE / STANDBY / OUTPUT OFF on the right.
+      // middle (tap: the OUTPUT panel), LIVE / STANDBY / OUTPUT OFF on the right.
       h('div', { id: 'statebar', 'data-state': 'off' },
         h('button', { class: 'showchip', id: 'showchip', title: 'SAVE AND HISTORY', onclick: () => openShow() },
           h('b', {}, Q.show.name.toUpperCase()),
           h('span', { class: 'ver', id: 'showver' }, 'v1'),
           h('span', { class: 'pend', id: 'showpend' })),
-        h('div', { id: 'sbinfo', class: 'sb-info', role: 'status', 'aria-live': 'polite', title: 'SYSTEM > FAILOVER', onclick: toPair }),
-        h('button', { id: 'sbstate', class: 'sb-state', title: 'SYSTEM > FAILOVER', onclick: toPair }, 'OUTPUT —')),
+        h('div', { id: 'sbinfo', class: 'sb-info', role: 'status', 'aria-live': 'polite', title: 'OUTPUT', onclick: () => Q.openOutput() }),
+        h('button', { id: 'sbstate', class: 'sb-state', title: 'OUTPUT', onclick: () => Q.openOutput() }, 'OUTPUT —')),
       h('div', { id: 'page' }),
       ...(Q.phone ? [] : [cmdBar()]),
       compactFeedback());
@@ -1484,8 +1484,7 @@
   }
   // Output state bar (src/look/output-state.js): one full-width row under the chrome on every page and in FULL SCREEN.
   // LIVE / STANDBY / OUTPUT OFF, which copy is primary and secondary (or the console that backs QLX up), the sACN
-  // priority this copy sent in its last frame, its universes, and who wins the rig on the wire. Tap: SETUP > PAIR.
-  const toPair = async () => { if (Q.mode !== 'setup' && !await Q.setMode('setup')) return; Q.go('pair'); };
+  // priority this copy sent in its last frame, its universes, and who wins the rig on the wire. Tap: the OUTPUT panel (output.js).
   function renderStateBar() {
     const el = $('#statebar'), info = $('#sbinfo'), badge = $('#sbstate'); if (!el || !info || !badge) return;
     const o = Q.state?.output;
@@ -2050,6 +2049,17 @@
   // an install prompt, kept for ABOUT > INSTALL APP; iPad installs from Share > Add to Home Screen.
   // Tauri WebView is the desktop shell — show DESKTOP SHELL instead of PWA NOT INSTALLED.
   Q.desktopShell = !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
+  // Window X in the desktop shell (desktop/src-tauri): ask first. On THIS PC the server runs inside the app, so closing
+  // stops the output; on a network server it only closes the panel.
+  Q.confirmQuit = async () => {
+    const inv = window.__TAURI_INTERNALS__?.invoke; if (!inv) return;
+    const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+    const o = Q.state?.output, live = o && o.state === 'live';
+    const text = local
+      ? `CLOSE QLX? THIS PC'S SERVER STOPS${live ? ' AND ITS OUTPUT GOES DARK' : ''}.`
+      : 'CLOSE THIS PANEL? THE SERVER KEEPS RUNNING.';
+    if (await Q.confirm(text, 'CLOSE', true)) inv('quit_app'); else inv('quit_cancel');
+  };
   // UI size (density.js): SMALL / NORMAL / LARGE (CONTROL ROOM), this browser only. Default NORMAL in the
   // desktop shell, SMALL in a browser. Scales the chrome, PLAYBACK and small action buttons through --ui-scale.
   const DENSITY = window.QLXDensity;
