@@ -386,7 +386,7 @@ mod tests {
     fn a_copy_is_remembered_and_counts_edits_since() {
         let d = tmp("copy");
         let show = d.join("show.qlx.json");
-        let f = ShowFiles::open(&show);
+        let f = ShowFiles::new(&show, &d.join("show").display().to_string());
         assert!(f.save_info()["copy"].is_null());
         f.note_copy("THIS COMPUTER", "C:\\Docs\\a.qlx.json");
         let c = f.save_info()["copy"].clone();
@@ -395,7 +395,7 @@ mod tests {
         assert!(f.save_info()["savedAs"].is_null(), "a copy does not name the station show");
         f.changed(&json!({ "name": "x" }));
         assert_eq!(f.save_info()["copy"]["edits"], 1);
-        let g = ShowFiles::open(&show);
+        let g = ShowFiles::new(&show, &d.join("show").display().to_string());
         assert_eq!(g.save_info()["copy"]["path"], "C:\\Docs\\a.qlx.json", "kept over a restart");
     }
 
