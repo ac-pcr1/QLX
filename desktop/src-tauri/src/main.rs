@@ -11,15 +11,23 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
+mod close_policy;
+
 use tauri::webview::{DownloadEvent, NewWindowResponse};
-use tauri::{AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 struct EngineState(Mutex<Option<Child>>);
+// Set only by STOP ENGINE: the engine is killed at exit. Any other exit leaves it running (output stays up).
+static STOP_ENGINE_AT_EXIT: AtomicBool = AtomicBool::new(false);
+// A close dialog is open: further close requests are ignored.
+static CLOSE_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
 // What the CONNECT page shows: the server in use or tried, and why it is showing (no answer, bad address).
 #[derive(Default, Clone, serde::Serialize)]
 struct ServerInfo {
@@ -227,6 +235,82 @@ fn spawn_engine(path: &Path, show: &Path, port: u16) -> Result<Child, String> {
   cmd.spawn().map_err(|e| format!("Could not start engine {}: {e}", path.display()))
 }
 
+// ---- close confirm (Dec 17) ----
+
+fn engine_port() -> u16 {
+  std::env::var("QLX_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(DEFAULT_PORT)
+}
+
+// This shell started the engine (not a network server, not an engine it attached to).
+fn owns_engine(app: &AppHandle) -> bool {
+  app.try_state::<EngineState>().map_or(false, |s| s.0.lock().map_or(false, |g| g.is_some()))
+}
+
+fn label_of(r: MessageDialogResult) -> String {
+  match r {
+    MessageDialogResult::Custom(s) => s,
+    MessageDialogResult::Yes => "YES".into(),
+    MessageDialogResult::No => "NO".into(),
+    MessageDialogResult::Ok => "OK".into(),
+    MessageDialogResult::Cancel => "CANCEL".into(),
+  }
+}
+
+fn stop_and_exit(app: &AppHandle) {
+  STOP_ENGINE_AT_EXIT.store(true, Ordering::SeqCst);
+  app.exit(0);
+}
+
+// Window X (or quit) with an engine this shell started: CLOSE WINDOW leaves the engine running, STOP ENGINE stops it
+// (second confirm when anything is live or the state can't be read), CANCEL stays. Dialog buttons are native.
+fn confirm_close(app: &AppHandle) {
+  if CLOSE_DIALOG_OPEN.swap(true, Ordering::SeqCst) {
+    return;
+  }
+  let a = app.clone();
+  app
+    .dialog()
+    .message(close_policy::ASK)
+    .title(close_policy::TITLE)
+    .buttons(MessageDialogButtons::YesNoCancelCustom(
+      close_policy::CLOSE_WINDOW.into(),
+      close_policy::STOP_ENGINE.into(),
+      close_policy::CANCEL.into(),
+    ))
+    .show_with_result(move |r| match close_policy::choice_from(&label_of(r)) {
+      close_policy::Choice::CloseWindow => a.exit(0),
+      close_policy::Choice::Cancel => CLOSE_DIALOG_OPEN.store(false, Ordering::SeqCst),
+      close_policy::Choice::StopEngine => {
+        // /api/look is read off the dialog thread's callback; a dead engine answers nothing (state unknown).
+        let b = a.clone();
+        thread::spawn(move || {
+          let body = http_get(engine_port(), "/api/look", 2);
+          match close_policy::stop_warning(body.and_then(|t| close_policy::live_reasons(&t))) {
+            None => stop_and_exit(&b),
+            Some(warn) => {
+              let c = b.clone();
+              b.dialog()
+                .message(warn)
+                .title(close_policy::STOP_ENGINE)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                  close_policy::STOP_ENGINE.into(),
+                  close_policy::CANCEL.into(),
+                ))
+                .show_with_result(move |r| {
+                  let l = label_of(r);
+                  if l == close_policy::STOP_ENGINE || l == "OK" {
+                    stop_and_exit(&c);
+                  } else {
+                    CLOSE_DIALOG_OPEN.store(false, Ordering::SeqCst);
+                  }
+                });
+            }
+          }
+        });
+      }
+    });
+}
+
 // Window floor that fits the monitor: never larger than its work area.
 fn min_size_for(work_w: f64, work_h: f64) -> (f64, f64) {
   let w = if work_w > 0.0 { MIN_W.min(work_w) } else { MIN_W };
@@ -379,6 +463,16 @@ async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
 
 fn main() {
   tauri::Builder::default()
+    .plugin(tauri_plugin_dialog::init())
+    .on_window_event(|window, event| {
+      if let WindowEvent::CloseRequested { api, .. } = event {
+        let app = window.app_handle();
+        if window.label() == MAIN_WINDOW && owns_engine(app) {
+          api.prevent_close();
+          confirm_close(app);
+        }
+      }
+    })
     .plugin(
       tauri_plugin_window_state::Builder::default()
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
@@ -511,7 +605,17 @@ fn main() {
     .build(tauri::generate_context!())
     .expect("QLX desktop failed to start")
     .run(|app, event| {
+      // Quit without a window close (Cmd+Q, last window gone): same confirm. Explicit app.exit(code) passes through.
+      if let RunEvent::ExitRequested { api, code: None, .. } = &event {
+        if owns_engine(app) {
+          api.prevent_exit();
+          confirm_close(app);
+        }
+      }
       if let RunEvent::Exit = event {
+        if !STOP_ENGINE_AT_EXIT.load(Ordering::SeqCst) {
+          return; // engine keeps running; the next start attaches to it
+        }
         if let Some(state) = app.try_state::<EngineState>() {
           if let Ok(mut guard) = state.0.lock() {
             if let Some(mut child) = guard.take() {
