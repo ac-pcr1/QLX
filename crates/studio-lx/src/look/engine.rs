@@ -310,11 +310,13 @@ impl LookEngine {
     /// The same, here, with no forwarding (the leader running what the follower sent).
     pub fn exec_raw_logged(&mut self, cmd: &Value, input: &str, by: &str) -> ExecResult {
         let at = self.now();
-        self.cur_auto = by.starts_with("rosstalk") || by.starts_with("closure");
+        let auto = by.starts_with("rosstalk") || by.starts_with("closure");
+        self.cur_auto = auto;
         let r = self.exec(cmd);
-        if !self.cur_auto { self.keep_surface_hits(at); }
+        if !auto { self.keep_surface_hits(at); }
         self.cur_auto = false;
-        self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": r.ok, "message": r.message }));
+        let src = if auto { "AUTO" } else { "SURFACE" };
+        self.log_push(json!({ "at": at, "input": input, "by": by, "src": src, "cmd": cmd, "ok": r.ok, "message": r.message }));
         r
     }
 
@@ -631,7 +633,9 @@ impl LookEngine {
                 let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
                 let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
                 for s in self.spaces_of(space) {
-                    self.rt(&s).safe = on;
+                    let rt = self.rt(&s);
+                    rt.safe = on;
+                    if on { rt.talent_assign.clear(); rt.talent_at.clear(); }
                 }
                 ok_msg(format!(
                     "SAFE {} {}",
@@ -674,7 +678,9 @@ impl LookEngine {
                 let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
                 let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
                 for s in self.spaces_of(space) {
-                    self.rt(&s).on_air = on;
+                    let rt = self.rt(&s);
+                    rt.on_air = on;
+                    if !on { rt.talent_assign.clear(); rt.talent_at.clear(); }
                 }
                 ok_msg(format!(
                     "{} {}",
@@ -748,7 +754,8 @@ impl LookEngine {
         // releases everything, flagged or not.
         let retake = self.rt_ref(&lk_.space).and_then(|rt| rt.base.as_ref()).and_then(|b| b.look.as_deref()) == Some(look_id);
         let auto = self.cur_auto;
-        let (n_ov, n_fx, n_tal) = self.release_layers(&lk_.space, now, retake, auto);
+        let fade_len = self.look_fade(&lk_, fade);
+        let (n_ov, n_fx, n_tal) = self.release_layers(&lk_.space, now, retake, auto, fade_len);
         let rt = self.rt(&lk_.space);
         rt.prev = Some(rt.base.as_ref().and_then(|b| b.look.clone()));
         rt.base = Some(BaseRec {
@@ -766,9 +773,19 @@ impl LookEngine {
         ok_msg(format!("TAKE {}{rel}", lk_.name.to_uppercase()))
     }
 
+    /// Seconds a look change fades over: the command's, else the look's intensity time, else the space's (down time).
+    fn look_fade(&self, lk_: &super::show::Look, cmd_fade: Option<f64>) -> f64 {
+        use super::params::TimingVal;
+        if let Some(f) = cmd_fade { return f.max(0.0); }
+        let val = |t: &TimingVal| match t { TimingVal::Sec(v) => Some(*v), TimingVal::Split { up, down } => down.or(*up), TimingVal::Missing => None };
+        lk_.timing.as_ref().and_then(|t| val(&t.intensity))
+            .or_else(|| self.show.spaces.get(&lk_.space).and_then(|s| val(&s.fade.intensity)))
+            .unwrap_or(0.0).max(0.0)
+    }
+
     /// What a look change lets go of: overlays and FX (not `survive`, and not kept surface hits when automation did the
     /// take), and every talent assignment. `all` ignores both exceptions. Returns (overlays, FX, talent) released.
-    fn release_layers(&mut self, space: &str, now: f64, all: bool, auto: bool) -> (usize, usize, usize) {
+    fn release_layers(&mut self, space: &str, now: f64, all: bool, auto: bool, fade: f64) -> (usize, usize, usize) {
         let keep_hits = auto && self.manual_after_auto && !all;
         let (ovs, fxs): (Vec<(usize, f64)>, Vec<(usize, f64)>) = {
             let Some(rt) = self.runtime.spaces.get(space) else { return (0, 0, 0) };
@@ -786,8 +803,8 @@ impl LookEngine {
             (ovs, fxs)
         };
         let rt = self.rt(space);
-        for (idx, r) in &ovs { if let Some(i) = rt.overlays.get_mut(*idx) { i.rel = Some(*r); } }
-        for (idx, r) in &fxs { if let Some(i) = rt.fx.get_mut(*idx) { i.rel = Some(*r); } }
+        for (idx, r) in &ovs { if let Some(i) = rt.overlays.get_mut(*idx) { i.rel = Some(*r); i.out = Some(fade); } }
+        for (idx, r) in &fxs { if let Some(i) = rt.fx.get_mut(*idx) { i.rel = Some(*r); i.out = Some(fade); } }
         let tal = rt.talent_assign.len();
         rt.talent_assign.clear();
         rt.talent_at.clear();
@@ -905,7 +922,7 @@ impl LookEngine {
                 None => format!("HOME {}", s.to_uppercase()),
             };
             let auto = self.cur_auto;
-            self.release_layers(&s, now, false, auto);
+            self.release_layers(&s, now, false, auto, fade_cmd.unwrap_or(back_fade));
             let rt = self.rt(&s);
             rt.prev = Some(rt.base.as_ref().and_then(|b| b.look.clone()));
             rt.base = Some(BaseRec {
@@ -963,7 +980,7 @@ impl LookEngine {
             if restart {
                 rt.overlays.retain(|i| !same(i));
             }
-            rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+            rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None, out: None });
             return ok_msg(format!("HIT {up}"));
         }
         if live.iter().any(|i| i.rel.is_none()) {
@@ -971,7 +988,7 @@ impl LookEngine {
         }
         let p0 = max_level(&live);
         rt.overlays.retain(|i| !same(i));
-        rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+        rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None, out: None });
         ok_msg(format!("OVERLAY {up} IN"))
     }
 
@@ -1087,6 +1104,7 @@ impl LookEngine {
             at: now,
             p0,
             rel: None,
+            out: None,
             anchor: old_anchor.unwrap_or_else(|| FxAnchor {
                 at: now,
                 cycles: 0.0,

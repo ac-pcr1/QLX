@@ -212,7 +212,8 @@ fn stop_on_take_and_exclusive() {
     e.exec(&json!({ "op": "fire", "look": "night" }));
     clock.at(24_000.0);
     let fx = e.status(None)["interview"]["fx"].as_array().unwrap().clone();
-    assert_eq!(fx.iter().find(|f| f["fx"] == "win").unwrap()["level"], 50);
+    // fades out over the look's fade (night: 4 s), 1 s in
+    assert_eq!(fx.iter().find(|f| f["fx"] == "win").unwrap()["level"], 75);
     // a look change releases every FX, not only stopOnTake ones
     assert!(e.rt_ref("interview").unwrap().fx.iter().all(|i| i.rel.is_some()));
 
@@ -358,4 +359,31 @@ fn surface_hit_after_automation_take_survives_the_next_automation_take() {
         e.exec_logged(&json!({ "op": "fire", "look": "night" }), "KEY", "deck studio");
         assert_eq!(live_fx(&e), 0);
     }
+}
+
+#[test]
+fn overlay_survive_and_release_fade_follow_the_look_fade() {
+    let (clock, mut e) = day_rig();
+    let ids: Vec<String> = e.show.overlays.keys().cloned().collect();
+    let ov = ids.iter().find(|i| e.show.overlays[*i].space == "interview").cloned().expect("an interview overlay");
+    e.exec(&json!({ "op": "overlay", "overlay": ov, "on": true }));
+    let live = |e: &LookEngine| e.rt_ref("interview").unwrap().overlays.iter().filter(|i| i.rel.is_none()).count();
+    assert_eq!(live(&e), 1);
+    // survive keeps it
+    e.show.overlays.get_mut(&ov).unwrap().survive = true;
+    clock.at(11_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night", "fade": 4 }));
+    assert_eq!(live(&e), 1);
+    // not flagged: released at the take, fading over the look's 4 s
+    e.show.overlays.get_mut(&ov).unwrap().survive = false;
+    clock.at(12_000.0);
+    e.exec(&json!({ "op": "fire", "look": "day", "fade": 4 }));
+    assert_eq!(live(&e), 0);
+    let i = e.rt_ref("interview").unwrap().overlays[0].clone();
+    assert_eq!(i.out, Some(4.0));
+    let o = &e.show.overlays[&ov];
+    let (r, now) = (i.rel.unwrap(), e.now());
+    let lvl = |t: f64| super::resolve::overlay_level(o, &i, t);
+    assert!(lvl(r + 2_000.0) < lvl(r) && lvl(r + 2_000.0) > 0.0, "still fading at +2 s of 4 s (now {now})");
+    assert!(super::resolve::overlay_done(o, &i, r + 4_001.0));
 }

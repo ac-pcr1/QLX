@@ -30,6 +30,8 @@ pub struct OverlayInst {
     pub at: f64,
     pub p0: f64,
     pub rel: Option<f64>,
+    /// Fade-out seconds when a look change released it (the look's fade); None = the overlay's own `out`.
+    pub out: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -342,13 +344,13 @@ pub fn overlay_level(ov_: &super::show::Overlay, inst: &OverlayInst, now: f64) -
     match overlay_release_at(ov_, inst) {
         None => pin(now),
         Some(r) if now < r => pin(now),
-        Some(r) => pin(r) * (1.0 - progress(now, r, ov_.out, 0.0)),
+        Some(r) => pin(r) * (1.0 - progress(now, r, inst.out.unwrap_or(ov_.out), 0.0)),
     }
 }
 
 pub fn overlay_done(ov_: &super::show::Overlay, inst: &OverlayInst, now: f64) -> bool {
     match overlay_release_at(ov_, inst) {
-        Some(r) => now >= r && progress(now, r, ov_.out, 0.0) >= 1.0,
+        Some(r) => now >= r && progress(now, r, inst.out.unwrap_or(ov_.out), 0.0) >= 1.0,
         None => false,
     }
 }

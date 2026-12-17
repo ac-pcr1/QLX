@@ -120,6 +120,8 @@ pub struct FxInst {
     pub at: f64,
     pub p0: f64,
     pub rel: Option<f64>,
+    /// Fade-out seconds when a look change released it; None = the FX's own `out`.
+    pub out: Option<f64>,
     pub anchor: FxAnchor,
     pub rate: Option<RateSpec>,
 }
@@ -290,7 +292,7 @@ pub fn fx_level(x: &FxDef, inst: &FxInst, now: f64) -> f64 {
     match fx_release_at(x, inst) {
         None => pin(now),
         Some(r) if now < r => pin(now),
-        Some(r) => pin(r) * (1.0 - progress(now, r, x.out, 0.0)),
+        Some(r) => pin(r) * (1.0 - progress(now, r, inst.out.unwrap_or(x.out), 0.0)),
     }
 }
 
@@ -299,7 +301,7 @@ pub fn fx_done(x: Option<&FxDef>, inst: &FxInst, now: f64) -> bool {
         return true;
     };
     match fx_release_at(x, inst) {
-        Some(r) => now >= r && progress(now, r, x.out, 0.0) >= 1.0,
+        Some(r) => now >= r && progress(now, r, inst.out.unwrap_or(x.out), 0.0) >= 1.0,
         None => false,
     }
 }
