@@ -14,8 +14,6 @@
     "core:window:allow-set-title",
     "allow-server-info",
     "allow-connect-server",
-    "allow-test-server",
-    "allow-quit-app",
-    "allow-quit-cancel"
+    "allow-test-server"
   ]
 }
