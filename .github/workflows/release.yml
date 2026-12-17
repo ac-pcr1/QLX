@@ -1,6 +1,6 @@
 # Release builds, attached to the release for each tag (vX.Y.Z), or kept as workflow artifacts on a manual run
 # (Actions > Release > Run workflow).
-#   Windows: QLX-<ver>-windows-x64-setup.exe (desktop app installer) and studio-lx-windows-x64.zip (the engine / service binary)
+#   Windows: QLX-<ver>-windows-x64-setup.exe (desktop app installer), QLX-<ver>-windows-x64-portable.zip (no install) and studio-lx-windows-x64.zip (the engine / service binary)
 #   Linux, Mac: studio-lx-<platform>.tar.gz
 #   Mac: QLX-<ver>-mac-<arch>.dmg and .app.zip (arm64 and Intel; ad-hoc signed, not notarized)
 #   Docker: ghcr.io/<owner>/qlx:<ver> (and :latest for a final release) plus QLX-<ver>-docker-amd64.tar.gz for `docker load`
@@ -137,10 +137,42 @@ jobs:
           Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
           if ((([Environment]::GetEnvironmentVariable('Path','User')) -split ';') -contains $dir) { throw 'PATH entry left after uninstall' }
           Write-Host 'install, update and uninstall keep the PATH right'
+      - name: All-users install smoke test
+        # The runner is an administrator, so /ALLUSERS works without a prompt.
+        run: |
+          $setup = (Get-ChildItem dist/QLX-*-windows-x64-setup.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'qlx-allusers'
+          Start-Process $setup -ArgumentList '/ALLUSERS','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',"/DIR=$dir",'/TASKS=addtopath,shareddata' -Wait
+          foreach ($f in 'QLX.exe','qlx-engine.exe','qlx-data.txt') { if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" } }
+          if ((Get-Content (Join-Path $dir 'qlx-data.txt') -First 1).Trim() -ne "$env:ProgramData\QLX") { throw 'qlx-data.txt does not name ProgramData\QLX' }
+          if (-not (Test-Path "$env:ProgramData\QLX")) { throw 'ProgramData\QLX not created' }
+          if (([Environment]::GetEnvironmentVariable('Path','Machine') -split ';') -notcontains $dir) { throw 'machine PATH has no install folder' }
+          $un = Join-Path $dir (Get-ChildItem $dir -Filter 'unins*.exe' | Select-Object -First 1).Name
+          Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          if (([Environment]::GetEnvironmentVariable('Path','Machine') -split ';') -contains $dir) { throw 'machine PATH entry left after uninstall' }
+          Write-Host 'all-users install: data pointer written, machine PATH set and cleared'
+      - name: Portable zip
+        run: |
+          ./tools/installer/windows/portable.ps1
+          $zip = (Get-ChildItem dist/QLX-*-windows-x64-portable.zip | Select-Object -First 1).FullName
+          $out = Join-Path $env:RUNNER_TEMP 'qlx-portable-check'
+          Expand-Archive $zip $out
+          foreach ($f in 'QLX.exe','qlx-engine.exe','sample-show.qlx.json','qlx-data.txt','README.txt') { if (-not (Test-Path (Join-Path $out "QLX/$f"))) { throw "portable zip: missing $f" } }
+          # The engine runs from the unpacked folder with its data beside it
+          $e = Start-Process (Join-Path $out 'QLX/qlx-engine.exe') -ArgumentList '--data=data','--port=18081','--no-sacn','--no-https' -WorkingDirectory (Join-Path $out 'QLX') -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30 -and -not $ok; $i++) { Start-Sleep 1; try { $ok = (Invoke-WebRequest http://127.0.0.1:18081/api/look -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch {} }
+            if (-not $ok) { throw 'portable engine did not answer' }
+            if (-not (Test-Path (Join-Path $out 'QLX/data/show.qlx.json'))) { throw 'engine wrote no data\show.qlx.json' }
+          } finally { Stop-Process -Id $e.Id -Force -ErrorAction SilentlyContinue }
+          Write-Host 'portable zip: files present, engine runs with data beside it'
       - uses: actions/upload-artifact@v4
         with:
           name: windows-app
-          path: dist/*-setup.exe
+          path: |
+            dist/*-setup.exe
+            dist/*-portable.zip
   mac-app:
     strategy:
       fail-fast: false
@@ -266,7 +298,7 @@ jobs:
           TAG: ${{ inputs.attach_tag != '' && inputs.attach_tag || github.ref_name }}
         run: |
           pre=""; [[ "$TAG" == *-* ]] && pre="--prerelease"
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" $pre --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), QLX-*-mac-*.dmg, studio-lx-* (engine / service binary), QLX-*-docker-amd64.tar.gz (docker load). Check files against SHA256SUMS.txt. Update steps: docs/RELEASE.md."
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "QLX ${TAG#v}" $pre --notes "Downloads: QLX-*-windows-x64-setup.exe (desktop app), QLX-*-windows-x64-portable.zip (no install), QLX-*-mac-*.dmg, studio-lx-* (engine / service binary), QLX-*-docker-amd64.tar.gz (docker load). Check files against SHA256SUMS.txt. Update steps: docs/RELEASE.md."
           shopt -s nullglob
           files=(dist/*.zip dist/*.tar.gz dist/*-setup.exe dist/*.dmg dist/SHA256SUMS.txt)
           gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber

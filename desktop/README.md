@@ -15,7 +15,7 @@ If an engine of the same version is already running on the port, the shell attac
 port is refused with a message.
 
 The local engine's show is `show.qlx.json` in the app data folder (Windows: `%APPDATA%\io.wds.qlx.desktop`). The
-first start copies `sample-show.qlx.json` (installed next to the app) there. `QLX_SHOW=<file>` runs another show.
+first start copies `sample-show.qlx.json` (installed next to the app) there. `QLX_SHOW=<file>` runs another show. `--data=<dir>`, `QLX_DATA` or `qlx-data.txt` next to the app moves the show, `server.json` and the WebView profile to that folder (portable and shared installs).
 `QLX_PORT` changes the port. Nothing is written into the install folder, so updates and uninstall never touch shows.
 
 ## Network server
