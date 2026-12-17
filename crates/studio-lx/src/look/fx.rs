@@ -77,6 +77,8 @@ pub struct FxDef {
     pub out: f64,
     pub duration: Option<f64>,
     pub stop_on_take: bool,
+    /// Stays up through a look change.
+    pub survive: bool,
     pub exclusive: Option<String>,
     pub spread: f64,
     pub order: String,
@@ -551,6 +553,7 @@ pub fn compile_fx(
         out: 0.0,
         duration: None,
         stop_on_take: fx_def.get("stopOnTake").and_then(|v| v.as_bool()).unwrap_or(false),
+        survive: fx_def.get("survive").and_then(|v| v.as_bool()).unwrap_or(false),
         exclusive: fx_def
             .get("exclusive")
             .and_then(|v| v.as_str())

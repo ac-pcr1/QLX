@@ -213,10 +213,8 @@ fn stop_on_take_and_exclusive() {
     clock.at(24_000.0);
     let fx = e.status(None)["interview"]["fx"].as_array().unwrap().clone();
     assert_eq!(fx.iter().find(|f| f["fx"] == "win").unwrap()["level"], 50);
-    assert_eq!(
-        fx.iter().find(|f| f["fx"] == "back-pulse").unwrap()["level"],
-        100
-    );
+    // a look change releases every FX, not only stopOnTake ones
+    assert!(e.rt_ref("interview").unwrap().fx.iter().all(|i| i.rel.is_some()));
 
     // exclusive
     let (clock, mut e) = day_rig();
@@ -295,4 +293,69 @@ fn bounce_chase_sequence() {
         got.push(val(&e, "bg-1", "intensity").round() as i64);
     }
     assert_eq!(got, vec![10, 20, 30, 20, 10, 20, 30, 20]);
+}
+
+fn live_fx(e: &LookEngine) -> usize {
+    e.rt_ref("interview").unwrap().fx.iter().filter(|i| i.rel.is_none()).count()
+}
+
+#[test]
+fn look_change_releases_fx_unless_survive_and_retake_releases_all() {
+    let (clock, mut e) = day_rig();
+    e.exec(&json!({ "op": "fx", "fx": "back-pulse", "on": true }));
+    e.exec(&json!({ "op": "fx", "fx": "bg-wipe", "on": true }));
+    assert_eq!(live_fx(&e), 2);
+    e.show.fx.get_mut("bg-wipe").unwrap().survive = true;
+    clock.at(11_000.0);
+    let r = e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert!(r.message.contains("RELEASED 0 OVL 1 FX 0 TALENT"), "{}", r.message);
+    assert_eq!(live_fx(&e), 1, "survive stays");
+    clock.at(12_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert_eq!(live_fx(&e), 0, "re-take releases even a survive FX");
+}
+
+#[test]
+fn look_change_clears_talent_and_it_times_out() {
+    let (clock, mut e) = day_rig();
+    let put = |e: &mut LookEngine| { let at = e.now(); let rt = e.rt("interview"); rt.talent_assign.insert("desk_a".into(), "jane".into()); rt.talent_at.insert("desk_a".into(), at); };
+    put(&mut e);
+    clock.at(11_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert!(e.rt_ref("interview").unwrap().talent_assign.is_empty());
+    // timeout: 60 min
+    put(&mut e);
+    let t0 = e.now();
+    clock.at(11_000.0 + 59.0 * 60_000.0);
+    assert!(e.now() - t0 > 3_000_000.0);
+    e.tick(None);
+    assert_eq!(e.rt_ref("interview").unwrap().talent_assign.len(), 1);
+    clock.at(11_000.0 + 60.0 * 60_000.0);
+    e.tick(None);
+    assert!(e.rt_ref("interview").unwrap().talent_assign.is_empty());
+    // 0 = off
+    e.talent_timeout_min = 0.0;
+    put(&mut e);
+    clock.at(11_000.0 + 300.0 * 60_000.0);
+    e.tick(None);
+    assert_eq!(e.rt_ref("interview").unwrap().talent_assign.len(), 1);
+}
+
+#[test]
+fn surface_hit_after_automation_take_survives_the_next_automation_take() {
+    for on in [true, false] {
+        let (clock, mut e) = day_rig();
+        e.manual_after_auto = on;
+        clock.at(20_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "night" }), "RT", "rosstalk 10.0.0.1");
+        clock.at(20_500.0);
+        e.exec_logged(&json!({ "op": "fx", "fx": "back-pulse", "on": true }), "KEY", "deck studio");
+        clock.at(25_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "day" }), "RT", "rosstalk 10.0.0.1");
+        assert_eq!(live_fx(&e), on as usize, "switch {on}");
+        // a surface take releases it either way
+        clock.at(26_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "night" }), "KEY", "deck studio");
+        assert_eq!(live_fx(&e), 0);
+    }
 }

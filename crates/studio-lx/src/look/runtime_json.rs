@@ -107,6 +107,7 @@ fn space_of(v: &Value) -> SpaceRuntime {
         safe: v.get("safe") == Some(&json!(true)),
         talent_assign: v.get("talentAssign").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect()).unwrap_or_default(),
         talent_recent: v.get("talentRecent").and_then(|x| x.as_object()).map(|m| m.iter().filter_map(|(k, x)| x.as_array().map(|a| (k.clone(), a.iter().filter_map(|y| y.as_str().map(String::from)).collect()))).collect()).unwrap_or_default(),
+        ..SpaceRuntime::default()
     }
 }
 

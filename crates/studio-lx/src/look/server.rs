@@ -355,6 +355,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         if let Some(p) = &opts.library { sh.files.set_lib(p.clone()); }
     }
     apply_outputs(&sh);
+    { let s = sh.settings.lock().unwrap().clone(); apply_engine_settings(&sh, &s); }
     start_pair(&sh, false);
     {
         // RossTalk `CMD` and OSC `/qlx/cmd` lines run on a command bar of their own.
@@ -1795,6 +1796,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                     Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
                     Ok(()) => {
                         *sh.settings.lock().unwrap() = next.clone();
+                        apply_engine_settings(sh, &next);
                         sh.hub.broadcast_all(&json!({ "type": "settings", "settings": next }));
                         (200, json!({ "ok": true, "settings": next, "message": message }))
                     }
@@ -3892,4 +3894,11 @@ fn auth_route(sh: &Shared, method: &str, path: &str, body: &Value, ctx: &ReqCtx)
         }
     };
     (200, r)
+}
+
+/// The settings the engine itself reads: TALENT TIMEOUT (minutes, 0 = off) and MANUAL AFTER AUTO.
+fn apply_engine_settings(sh: &Shared, s: &Value) {
+    let mut e = sh.engine.lock().unwrap();
+    e.talent_timeout_min = s["talentTimeout"].as_f64().unwrap_or(60.0);
+    e.manual_after_auto = s["manualAfterAuto"].as_bool().unwrap_or(true);
 }

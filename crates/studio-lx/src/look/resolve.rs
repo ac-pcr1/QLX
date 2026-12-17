@@ -96,6 +96,12 @@ pub struct SpaceRuntime {
     /// Talent: position id to the person on it, and the people recently on each position (newest first).
     pub talent_assign: indexmap::IndexMap<String, String>,
     pub talent_recent: indexmap::IndexMap<String, Vec<String>>,
+    /// When each position got its person (ms), for TALENT TIMEOUT.
+    pub talent_at: indexmap::IndexMap<String, f64>,
+    /// When automation last took a look here (ms).
+    pub auto_take_at: Option<f64>,
+    /// Surface hits that follow an automation take: (is FX, id, start ms). Automation look changes leave them up.
+    pub kept: Vec<(bool, String, u64)>,
 }
 
 #[derive(Debug, Clone, Default)]
