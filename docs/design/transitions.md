@@ -35,10 +35,10 @@ Still open: exact meaning of switch OFF in 2 (proposed: a surface hit within 2 s
 
 ## Built (Dec 17)
 
-- A TAKE or BACK releases overlays, FX and talent for that space from the first frame. Overlays and FX fade out on their own `out`/release time, not the look's fade time. `survive: true` on an overlay or FX keeps it. Re-taking the live look releases everything.
-- `stopOnTake` on an FX is now redundant (all FX release); a `survive` FX ignores it.
-- RELEASE also clears talent. RESET STATE and ON AIR off do not yet (RESET keeps talent by design today; ask AC).
-- Settings are in `<show>.settings.json`: `talentTimeout` (min, 0 = off, default 60) and `manualAfterAuto` (default on). AC wants TALENT TIMEOUT under USER > PREFERENCES and MANUAL AFTER AUTO under SYSTEM: panel placement not done.
-- Source: RossTalk and closure inputs are AUTO; everything else is SURFACE. OSC counts as SURFACE.
-- Log line on TAKE: `TAKE NIGHT · RELEASED 2 OVL 1 FX 3 TALENT`. The AUTO / SURFACE tag is not logged yet.
-- Not done: ON AIR off and PANIC release talent; a survive flag editor in the panel.
+- A TAKE or BACK releases overlays, FX and talent for that space from the first frame. Overlays and FX fade out over the look's fade (command fade, else the look's intensity time, else the space's); no fade = at once. Re-taking the live look releases everything, flagged or not.
+- `survive: true` on an overlay or FX keeps it. Set from the PLAYBACK tile menu (SURVIVE LOOK CHANGE) or `fields` with `set: { survive: true }`.
+- `stopOnTake` on an FX is redundant now (all FX release); a `survive` FX ignores it.
+- RELEASE, ON AIR off and PANIC (SAFE on) also clear talent. RESET STATE keeps talent (unchanged).
+- Settings, `<show>.settings.json`, Setup PIN to change: `talentTimeout` (min, 0 = off, default 60; shown on USER > PREFERENCES and SYSTEM > MACHINE) and `manualAfterAuto` (default on; SYSTEM > MACHINE > LOOK CHANGE).
+- Source: RossTalk and closure inputs are AUTO; everything else, OSC included, is SURFACE. Each log entry carries `src`.
+- TAKE message: `TAKE NIGHT · RELEASED 2 OVL 1 FX 3 TALENT`.
