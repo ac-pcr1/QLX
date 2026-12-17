@@ -33,14 +33,14 @@ Same on every page and deck. The show's per-key colours are not exported.
 
 | Item | Rule |
 |---|---|
-| Label size | `14` if the widest word fits the key (about 6 letters), else `7`. Never `auto`. Words wrap on spaces. |
+| Label size | Largest of 14, 11, 9 that fits the widest word, else 7. Never `auto`. Keys of one kind on a page (looks; everything else) share the smallest size any of them needs. Words wrap on spaces. |
 | Idle fill | Looks, overlays, FX, command lines: blue-slate. Page keys: grey. ON AIR: dark red. Everything else: near-black. |
 | Live fill | White text. Look: blue `●`. Overlay, FX, HAND OVER: amber `◆`. ON AIR, BLACKOUT, SAFE: red `■`. The mark is in the key text, so state reads without colour. |
+| Guarded keys | ON AIR, BLACKOUT, SAFE and every `OFF` key fire after a 1 s hold, not on press. Label ends `HOLD`. A tap does nothing. `OFF` on a space page reads `SPACE OFF` when the name is long. |
 | Pair key | Green OK, red down, as before. |
 | `◀ STUDIO` | On every page except the first, same key: bottom row, second from left (`home_key`, key index; default bottom row key 2, `-1` = off). Goes to page 1. A key already on that slot moves to the first empty key; other keys that go to page 1 are dropped from the page. |
 
-Long labels: keep words to 6 letters or set the key label. Size thresholds are `FIT_PX` and `SIZE_*` in
-`companion_export.rs`.
+Size thresholds, hold time and guarded keys are `FIT_PX`, `SIZES`, `HOLD_MS`, `GUARDED` in `companion_export.rs`.
 
 ## When a key does nothing
 

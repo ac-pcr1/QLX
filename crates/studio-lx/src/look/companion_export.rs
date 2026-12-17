@@ -23,11 +23,14 @@ const OFF_BG: u32 = BG_SYS;
 const LIVE_LOOK: u32 = 0x1d5fbf;
 const LIVE_AUX: u32 = 0x9a5b00;
 const LIVE_ONAIR: u32 = 0xc0262b;
-/// Label size: Companion sizes are fixed steps. SIZE_STD when the widest word fits a key, else SIZE_LONG.
-const SIZE_STD: &str = "14";
-const SIZE_LONG: &str = "7";
+/// Label size steps, largest first. A label takes the largest that fits the key; 7 when none does.
+const SIZES: [u32; 3] = [14, 11, 9];
+const SIZE_FLOOR: u32 = 7;
+/// Keys that fire only when held this long, so a bump can't take the studio dark.
+const HOLD_MS: u32 = 1000;
+const GUARDED: [&str; 4] = ["onair", "blackout", "safe", "release"];
 /// Usable key width in px at the 72 px key, and the width of a bold sans label in em (Arial caps, +5%).
-const FIT_PX: f32 = 64.0;
+const FIT_PX: f32 = 60.0;
 /// Default for `home_key` on a deck: the key that returns to page 1 on every other page. -1 turns it off.
 const HOME_KEY: i64 = -2;
 const PAIR_OK: u32 = 0x2fd17c;
@@ -82,11 +85,14 @@ fn glyph_em(c: char) -> f32 {
         _ => 0.6,
     }
 }
-/// Size step for a label: by its widest word, so keys on one deck look alike and nothing clips.
-pub fn label_size(text: &str) -> &'static str {
+/// Size step for a label: by its widest word.
+pub fn label_px(text: &str) -> u32 {
     let em = text.split_whitespace().map(|w| w.chars().map(glyph_em).sum::<f32>()).fold(0.0, f32::max);
-    if em * 14.0 * 1.05 > FIT_PX { SIZE_LONG } else { SIZE_STD }
+    SIZES.into_iter().find(|s| em * *s as f32 * 1.05 <= FIT_PX).unwrap_or(SIZE_FLOOR)
 }
+/// Keys of one kind on a page share one size: the smallest any of them needs.
+fn group(kd: &str) -> usize { if matches!(kd, "look" | "overlay" | "fx" | "line") { 0 } else { 1 } }
+
 fn lit_var(key: &Value) -> Option<String> {
     let id = key["id"].as_str().unwrap_or("");
     match key["do"].as_str()? {
@@ -166,17 +172,24 @@ fn lit_feedback(ids: &mut Ids, bg: u32, expr: &str, text: Option<String>) -> Val
 }
 
 struct Steps { down: Vec<Value>, up: Vec<Value>, left: Vec<Value>, right: Vec<Value> }
-fn button(text: &str, bg: u32, st: Steps, feedbacks: Vec<Value>, rotary: bool, text_expr: bool) -> Value {
-    let size = if text_expr { SIZE_STD } else { label_size(text) };
+fn button(text: &str, bg: u32, st: Steps, feedbacks: Vec<Value>, rotary: bool, text_expr: bool, size: u32, hold: bool) -> Value {
+    let size = size.to_string();
     let mut sets = Map::new();
-    sets.insert("down".into(), json!(st.down));
+    let mut held = json!([]);
+    if hold {
+        sets.insert("down".into(), json!([]));
+        sets.insert(HOLD_MS.to_string(), json!(st.down));
+        held = json!([HOLD_MS]);
+    } else {
+        sets.insert("down".into(), json!(st.down));
+    }
     sets.insert("up".into(), json!(st.up));
     if rotary { sets.insert("rotate_left".into(), json!(st.left)); sets.insert("rotate_right".into(), json!(st.right)); }
     json!({
         "type": "button", "options": { "stepProgression": "auto", "rotaryActions": rotary },
         "style": { "text": text, "textExpression": text_expr, "size": size, "alignment": "center:center", "pngalignment": "center:center", "color": WHITE, "bgcolor": bg, "show_topbar": false, "png64": null },
         "feedbacks": feedbacks,
-        "steps": { "0": { "action_sets": Value::Object(sets), "options": { "runWhileHeld": [] } } },
+        "steps": { "0": { "action_sets": Value::Object(sets), "options": { "runWhileHeld": held } } },
         "localVariables": [],
     })
 }
@@ -215,32 +228,45 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
         slots[h] = Some(json!({ "do": "page", "page": 0, "label": "\u{25c0} STUDIO" }));
         is_home[h] = true;
     }
+    // First pass: label and size per key.
+    let mut labels: Vec<Option<(String, String)>> = vec![None; cols * rows];
+    let mut min_px = [u32::MAX; 2];
     for k in 0..cols * rows {
         let Some(key) = &slots[k] else { continue };
+        if home >= 0 && n > 0 && !is_home[k] && key["do"] == "page" && key["page"].as_i64() == Some(0) { slots[k] = None; continue; }
+        let kd = key["do"].as_str().unwrap_or("").to_string();
+        let mut text = key_label(doc, key).to_uppercase();
+        if kd == "release" && key.get("label").map_or(true, |l| l.is_null()) && label_px(&text) < SIZES[0] { text = "SPACE OFF".into(); }
+        let g = group(&kd);
+        min_px[g] = min_px[g].min(label_px(&text));
+        let shown = if GUARDED.contains(&kd.as_str()) { format!("{text}\\nHOLD") } else { text };
+        labels[k] = Some((kd, shown));
+    }
+    for k in 0..cols * rows {
+        let Some(key) = &slots[k] else { continue };
+        let Some((kd, text)) = labels[k].clone() else { continue };
+        let kd = kd.as_str();
         let is_home = is_home[k];
-        // With the STUDIO key on the page, any other key back to page 1 is a duplicate.
-        if home >= 0 && n > 0 && !is_home && key["do"] == "page" && key["page"].as_i64() == Some(0) { continue; }
-        let text = key_label(doc, key).to_uppercase();
         let pos = (k / cols, k % cols + (m == "studio") as usize);
-        let kd = key["do"].as_str().unwrap_or("");
-        let bg = idle_bg(kd);
-        let bg = if is_home { idle_bg("home") } else { bg };
+        let px = min_px[group(kd)];
+        let bg = if is_home { idle_bg("home") } else { idle_bg(kd) };
+        let hold = GUARDED.contains(&kd);
         let c = if kd == "page" {
             let sp = set_page(ids, key["page"].as_i64().unwrap_or(0) - n as i64);
-            button(&text, bg, steps(vec![sp], vec![]), vec![], false, false)
+            button(&text, bg, steps(vec![sp], vec![]), vec![], false, false, px, false)
         } else if kd == "pair" {
             let st = cv(STATE_VAR);
             let r = refresh(ids, o);
             let f1 = lit_feedback(ids, PAIR_OK, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] == 1"), None);
             let f2 = lit_feedback(ids, PAIR_DOWN, &format!("{st}[\"pair_on\"] == 1 && {st}[\"pair_peer_ok\"] != 1"), None);
-            button(&format!("{st}[\"pair_text\"] ?? {}", s(&text)), bg, steps(vec![r], vec![]), vec![f1, f2], false, true)
+            button(&format!("{st}[\"pair_text\"] ?? {}", s(&text)), bg, steps(vec![r], vec![]), vec![f1, f2], false, true, 14, false)
         } else {
             let kq = key_query(key);
             let url = at(o, &format!("/api/deck/press?deck={}&page={n}&key={k}{}", enc(deck_id), if kq.is_empty() { String::new() } else { format!("&{kq}") }));
             let press = http_get(ids, &url, o, "");
             let up = refresh(ids, o);
             let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)), Some(format!("{} {text}", lit_mark(kd))))], None => vec![] };
-            button(&text, bg, steps(vec![press], vec![up]), fb, false, false)
+            button(&text, bg, steps(vec![press], vec![up]), fb, false, false, px, hold)
         };
         controls.entry(pos.0).or_default().insert(pos.1, c);
     }
@@ -253,7 +279,7 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
         let up = vec![refresh(ids, o)];
         let left = vec![http_get(ids, &format!("{dial}&step=-1"), o, "")];
         let right = vec![http_get(ids, &format!("{dial}&step=1"), o, "")];
-        controls.entry(pos.0).or_default().insert(pos.1, button(&format!("{name}\\nLOOKS"), OFF_BG, Steps { down, up, left, right }, vec![], true, false));
+        controls.entry(pos.0).or_default().insert(pos.1, button(&format!("{name}\\nLOOKS"), OFF_BG, Steps { down, up, left, right }, vec![], true, false, 14, false));
     }
     let ctl: Map<String, Value> = controls.into_iter().map(|(r, row)| (r.to_string(), Value::Object(row.into_iter().map(|(c, v)| (c.to_string(), v)).collect()))).collect();
     let name = page["name"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(|| format!("{} {}", d["name"].as_str().filter(|x| !x.is_empty()).unwrap_or(deck_id), n + 1));
@@ -377,9 +403,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn label_sizes_are_two_steps() {
-        for w in ["ON AIR", "MIDDAY", "STUDIO OFF", "NIGHT", "SPACES"] { assert_eq!(label_size(w), "14", "{w}"); }
-        for w in ["AFTERNOON", "WEEKEND MORNING", "BLACKOUT", "INTERVIEW"] { assert_eq!(label_size(w), "7", "{w}"); }
+    fn label_sizes_are_steps() {
+        for w in ["ON AIR", "MIDDAY", "STUDIO OFF", "NIGHT", "SPACES", "ATG"] { assert_eq!(label_px(w), 14, "{w}"); }
+        assert_eq!(label_px("MORNING"), 11);
+        assert_eq!(label_px("WEEKEND MORNING"), 11);
+        assert_eq!(label_px("AFTERNOON"), 9);
+        assert_eq!(label_px("ABCDEFGHIJKLMNOP"), 7);
     }
 
     fn deck() -> (Value, Value) {
@@ -421,5 +450,24 @@ mod tests {
         // the look that sat on the home slot moved to the first empty key
         assert_eq!(c["0"]["1"]["style"]["text"], "A");
         for r in c.as_object().unwrap().values() { for b in r.as_object().unwrap().values() { assert_eq!(b["style"]["size"], "14"); } }
+    }
+
+    #[test]
+    fn on_air_and_release_fire_on_hold_only() {
+        let (doc, mut d) = deck();
+        d["model"] = json!("mk2");
+        d["pages"] = json!([{ "name": "P", "keys": { "0": { "do": "onair", "space": "s" }, "1": { "do": "release", "space": "s" }, "2": { "do": "look", "id": "a" } } }]);
+        let o = Opts { base: "http://x:1".into(), key: false, build: "t".into(), pair: None, start: 1 };
+        let c = page_export(&doc, "d", &d, 0, &o).unwrap()["page"]["controls"].clone();
+        for k in ["0", "1"] {
+            let st = &c["0"][k]["steps"]["0"];
+            assert_eq!(st["action_sets"]["down"].as_array().unwrap().len(), 0, "{k}");
+            assert_eq!(st["action_sets"]["1000"].as_array().unwrap().len(), 1, "{k}");
+            assert_eq!(st["options"]["runWhileHeld"], json!([1000]));
+            assert!(c["0"][k]["style"]["text"].as_str().unwrap().ends_with("\\nHOLD"));
+        }
+        let look = &c["0"]["2"]["steps"]["0"];
+        assert_eq!(look["action_sets"]["down"].as_array().unwrap().len(), 1);
+        assert!(look["action_sets"].get("1000").is_none());
     }
 }
