@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 struct EngineState(Mutex<Option<Child>>);
@@ -363,6 +364,25 @@ fn server_info(state: tauri::State<ServerState>) -> ServerInfo {
   state.0.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
+// SAVE FILE: the OS save dialog; the page picks nothing but the suggested name and the text. The file is written here
+// (this PC), never by the page, so only a place the person chose gets a file. Returns the full path written, or None
+// when the dialog is cancelled. Local pages only (capabilities/default.json), not a server on the network.
+#[tauri::command]
+async fn save_file(app: AppHandle, name: String, body: String) -> Result<Option<String>, String> {
+  let name = Path::new(&name).file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
+  let mut dialog = app.dialog().file().set_file_name(&name);
+  if let Some(dir) = app.path().document_dir().ok() {
+    dialog = dialog.set_directory(dir);
+  }
+  if let Some(ext) = Path::new(&name).extension().and_then(|e| e.to_str()) {
+    dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
+  }
+  let Some(picked) = dialog.blocking_save_file() else { return Ok(None) };
+  let path = picked.into_path().map_err(|e| e.to_string())?;
+  std::fs::write(&path, body).map_err(|e| format!("{}: {e}", path.display()))?;
+  Ok(Some(path.display().to_string()))
+}
+
 // CONNECT: check the server answers, keep it, and start again on it. "local" goes back to this PC's engine.
 #[tauri::command]
 async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
@@ -384,9 +404,10 @@ fn main() {
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
         .build(),
     )
+    .plugin(tauri_plugin_dialog::init())
     .manage(EngineState(Mutex::new(None)))
     .manage(ServerState(Mutex::new(ServerInfo { version: SHELL_VERSION, ..Default::default() })))
-    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server])
+    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server, save_file])
     .setup(|app| {
       let handle = app.handle().clone();
       let port: u16 = std::env::var("QLX_PORT")

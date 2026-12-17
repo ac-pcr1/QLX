@@ -129,7 +129,7 @@
       Q.feedback(`${U(what)} · ${U(msg)}`); Q.toast(`${U(what)} · ${U(msg)}`, true); return;
     }
     const type = res.headers.get('content-type') || 'text/plain';
-    const dl = () => { const u = URL.createObjectURL(new Blob([text], { type })); const x = h('a', { href: u, download: name }); document.body.append(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+    const dl = () => Q.files.save({ what, name, text, type });
     const d = h('dialog', { class: 'dsheet' }, h('div', { class: 'hd' }, `${U(what)} · ${name}`), h('pre', { class: 'm' }, text),
       h('menu', {}, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(text); Q.toast('COPIED'); } catch { Q.toast('COPY BLOCKED', true); } } }, 'COPY'),
         h('button', { onclick: dl }, 'DOWNLOAD'), h('button', { class: 'on', onclick: () => d.close() }, 'CLOSE')));
@@ -262,11 +262,11 @@
         editor = h('div', { class: 'panel dedit' },
           h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `DECK · ${U(d.name || sDeck)}`), h('span', { class: 'count' + (dirty ? ' warn' : '') }, dirty ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED'), h('span', { class: 'tbsp' }),
             h('a', { class: 'btn', href: `/api/deck/companion?deck=${encodeURIComponent(sDeck)}`, title: 'Per key: the GET Companion sends and the variable that lights it (as saved)' }, 'COMPANION MAP'),
-            h('a', { class: 'btn', href: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}`, title: 'Companion 5.x page import file for this page (as saved). Import > page; connection "qlx", Base URL = this controller' }, 'EXPORT COMPANION'),
-            h('a', { class: 'btn', href: `/api/deck/companion-export-all?deck=${encodeURIComponent(sDeck)}`, title: 'Companion 5.x import file: every page of this deck (as saved), tally trigger, custom variables. Full Import with Buttons ticked replaces all Companion pages; Buttons tab imports page by page'
+            h('a', { class: 'btn', href: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}`, onclick: e => { e.preventDefault(); Q.files.save({ what: 'EXPORT COMPANION', name: 'companion.companionconfig', url: e.currentTarget.getAttribute('href'), type: 'application/octet-stream' }); }, title: 'Companion 5.x page import file for this page (as saved). Import > page; connection "qlx", Base URL = this controller' }, 'EXPORT COMPANION'),
+            h('a', { class: 'btn', href: `/api/deck/companion-export-all?deck=${encodeURIComponent(sDeck)}`, onclick: e => { e.preventDefault(); Q.files.save({ what: 'EXPORT COMPANION · ALL PAGES', name: 'companion.companionconfig', url: e.currentTarget.getAttribute('href'), type: 'application/octet-stream' }); }, title: 'Companion 5.x import file: every page of this deck (as saved), tally trigger, custom variables. Full Import with Buttons ticked replaces all Companion pages; Buttons tab imports page by page'
               + (Q.state?.pair?.paired ? '. PAIRED: keys follow the leading copy (A and B), tally trigger required' : '') }, 'EXPORT COMPANION · ALL PAGES'),
             Q.more(d.name || sDeck, [{ label: 'COMPANION TALLY TRIGGER', run: () => { location.href = '/api/deck/companion-poll'; } },
-              { label: 'EXPORT COMPANION · WITH KEY HEADER', run: () => { location.href = `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}&key=1`; } },
+              { label: 'EXPORT COMPANION · WITH KEY HEADER', run: () => Q.files.save({ what: 'EXPORT COMPANION · WITH KEY HEADER', name: 'companion.companionconfig', url: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}&key=1`, type: 'application/octet-stream' }) },
               { label: 'EXPORT COMPANION · ALL PAGES · WITH KEY HEADER', run: () => deckFile(`/api/deck/companion-export-all?deck=${encodeURIComponent(did)}&key=1`, 'EXPORT COMPANION · ALL PAGES · WITH KEY HEADER', guard, did) },
               { label: 'COMPANION TALLY TRIGGER · WITH KEY HEADER', run: () => { location.href = '/api/deck/companion-poll?key=1'; } },
               // A deck on a studio PC driving the network server: Companion's "qlx" connection Base URL = that server.

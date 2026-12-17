@@ -1536,6 +1536,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, o)
         }
         "POST /api/show/save" => (200, sh.files.save_show_to(&doc.lock().unwrap(), sh.files.saved_as().as_deref(), "saved")),
+        // The desktop shell or a browser wrote a copy on the person's computer: remember where (full path when known).
+        "POST /api/show/copied" => {
+            let place = body["where"].as_str().unwrap_or("THIS COMPUTER").chars().take(40).collect::<String>().to_uppercase();
+            let path: String = body["path"].as_str().unwrap_or("").chars().take(500).collect();
+            sh.files.note_copy(&place, &path);
+            (200, json!({ "ok": true, "saved": sh.files.save_info() }))
+        }
         "POST /api/show/saveas" => {
             let name: String = body["name"].as_str().unwrap_or("").trim().chars().take(64).collect();
             let slug = super::files::lib_slug(&name);
@@ -1562,7 +1569,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 return (200, json!({ "ok": false, "exists": true, "file": file.display().to_string(), "message": format!("{}.QLX.JSON IS ALREADY THERE", slug.to_uppercase()) }));
             }
             match write_json_atomic(&file, &doc.lock().unwrap()) {
-                Ok(()) => (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()) })),
+                Ok(()) => { sh.files.note_copy("THIS MACHINE", &file.display().to_string()); (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()), "saved": sh.files.save_info() })) }
                 Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
             }
         }
@@ -1579,7 +1586,16 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let d = doc.lock().unwrap().clone();
             let name = if body["name"].is_null() { String::new() } else { qlx_cli::util::js_str(&body["name"]) };
             match sh.locations.save(&jss(&body["loc"]), &name, &d, body["replace"] == json!(true)) {
-                Ok(r) => { let mut o = json!({ "ok": true, "message": format!("SAVED TO {}", r["label"].as_str().unwrap_or("")) }); for (k, v) in r.as_object().unwrap() { o[k] = v.clone(); } (200, o) }
+                Ok(r) => {
+                    let mut o = json!({ "ok": true, "message": format!("SAVED TO {}", r["label"].as_str().unwrap_or("")) });
+                    for (k, v) in r.as_object().unwrap() { o[k] = v.clone(); }
+                    let place = r["label"].as_str().unwrap_or("LOCATION").to_uppercase();
+                    let sep = if r["where"].as_str().unwrap_or("").contains('\\') { "\\" } else { "/" };
+                    let path = format!("{}{sep}{}", r["where"].as_str().unwrap_or("").trim_end_matches(['/', '\\']), r["file"].as_str().unwrap_or(&name));
+                    sh.files.note_copy(&place, &path);
+                    o["saved"] = sh.files.save_info();
+                    (200, o)
+                }
                 Err(e) => (200, loc_err(&e)),
             }
         }
@@ -2113,11 +2129,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let loc = |note: bool| -> Option<Value> {
                 let g = |k: &str, n: usize| { let v = d::text(&b[k], n); if v.is_empty() { d::text(&b["location"][k], n) } else { v } };
                 let (venue, site) = (g("venue", 80), g("site", 80));
-                let note_t = if note { g("note", 200) } else { String::new() };
+                let version = if note { let v = g("version", 40); if v.is_empty() { g("note", 40) } else { v } } else { String::new() };
+                let note_t = String::new();
                 let mut m = Map::new();
                 if !venue.is_empty() { m.insert("venue".into(), json!(venue)); }
                 if !site.is_empty() { m.insert("site".into(), json!(site)); }
-                if !note_t.is_empty() { m.insert("note".into(), json!(note_t)); }
+                if !version.is_empty() { m.insert("version".into(), json!(version)); }
+                let _ = note_t;
                 if !m.is_empty() { return Some(Value::Object(m)); }
                 if !note { match &b["location"] { Value::String(s) => { let t: String = s.trim().chars().take(120).collect(); return Some(json!(t)); } l @ Value::Object(_) => return Some(l.clone()), _ => {} } }
                 None

@@ -363,9 +363,7 @@
     let lastReport = null;
     const exportBtn = h('button', { type: 'button', disabled: true, title: 'Save this report as JSON', onclick: () => {
       if (!lastReport) return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify(lastReport, null, 1)], { type: 'application/json' }));
-      const a = h('a', { href: url, download: `qlx-profile-${lastReport.profile}-${lastReport.mode}.json`.replace(/[^\w.-]/g, '_') });
-      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      Q.files.save({ what: 'EXPORT REPORT', name: `qlx-profile-${lastReport.profile}-${lastReport.mode}.json`.replace(/[^\w.-]/g, '_'), text: JSON.stringify(lastReport, null, 1) });
     } }, 'EXPORT REPORT');
     const report = h('pre', { class: 'diag-profile-report', 'aria-live': 'polite' }, '');
     const meta = h('div', { class: 'diag-note dim' });
@@ -1225,7 +1223,7 @@
   const locText = loc => {
     if (!loc) return '';
     if (typeof loc === 'string') return loc;
-    return [loc.venue, loc.site].filter(Boolean).join(' · ') || loc.note || '';
+    return [loc.venue, loc.site].filter(Boolean).join(' · ') || loc.version || loc.note || '';
   };
   const sectCount = (o) => Object.keys(o || {}).filter(k => !k.startsWith('_')).length;
   const presetReady = P => !!(P && ((P.values && Object.keys(P.values).length) || (P.profiles && Object.keys(P.profiles).length)));
@@ -1527,16 +1525,16 @@
 
     // ---- LOCATION: venue/site + spaces as stage locations ----
     const L0 = doc.location && typeof doc.location === 'object'
-      ? { venue: doc.location.venue || '', site: doc.location.site || '', note: doc.location.note || '' }
-      : { venue: typeof doc.location === 'string' ? doc.location : '', site: '', note: '' };
+      ? { venue: doc.location.venue || '', site: doc.location.site || '', version: doc.location.version || doc.location.note || '' }
+      : { venue: typeof doc.location === 'string' ? doc.location : '', site: '', version: '' };
     const venueInp = inp(L0.venue || '', { placeholder: 'VENUE / BUILDING' });
     const siteInp = inp(L0.site || '', { placeholder: 'SITE / CITY' });
-    const noteInp = inp(L0.note || '', { placeholder: 'NOTE (OPTIONAL)' });
+    const noteInp = inp(L0.version || '', { placeholder: 'VERSION (OPTIONAL)' });
     const locBar = h('div', { class: 'full row actbar' }, h('button', { class: 'on', onclick: () => locGuard.save() }, 'SAVE LOCATION'));
     // Location of the live show: edited on the SHOW WIZARD page (THIS SHOW), shown read-only here.
-    const locForm = h('div', { class: 'form' }, field('VENUE', venueInp), field('SITE', siteInp), field('NOTE', noteInp), locBar);
+    const locForm = h('div', { class: 'form' }, field('VENUE', venueInp), field('SITE', siteInp), field('VERSION', noteInp), locBar);
     const locGuard = Q.watchForm({ id: 'show:location', label: 'SHOW LOCATION', scope: locForm, bar: locBar,
-      save: () => saveShowField('location', { venue: venueInp.value, site: siteInp.value, note: noteInp.value }) });
+      save: () => saveShowField('location', { venue: venueInp.value, site: siteInp.value, version: noteInp.value }) });
     const spacesTable = h('table', { class: 't ov-spaces' },
       h('tr', {}, h('th', {}, 'SPACE'), h('th', {}, 'UNIVERSES'), h('th', {}, 'FIX')),
       spaces.length ? spaces.map(([id, S]) => {
@@ -1806,10 +1804,10 @@
       const d = h('dialog', { class: 'show-io', 'aria-label': 'Export' },
         h('div', { class: 'hd' }, 'EXPORT'),
         h('div', { class: 'iopane' },
-          h('p', { class: 'dim m' }, 'QLX SHOW FILE (.QLX.JSON) TO THIS COMPUTER. THE STATION SHOW IS UNCHANGED.'),
+          h('p', { class: 'dim m' }, 'QLX SHOW FILE (.QLX.JSON) TO THIS COMPUTER: FILE DIALOG IN THE APP, DOWNLOAD IN A BROWSER WITHOUT ONE. THE STATION SHOW IS UNCHANGED.'),
           h('p', { class: 'dim m' }, 'EOS / GRANDMA FORMATS: NOT AVAILABLE.'),
           h('div', { class: 'row iopick' },
-            h('button', { class: 'act', title: 'Download a copy of the live show', onclick: () => { d.close(); location.href = `/api/show/export${sv.savedAs ? `?name=${encodeURIComponent(sv.savedAs)}` : ''}`; } }, 'QLX SHOW FILE'))),
+            h('button', { class: 'act', title: 'Download a copy of the live show', onclick: () => { d.close(); Q.files.save({ what: 'EXPORT SHOW', copied: true, name: 'show.qlx.json', url: `/api/show/export${sv.savedAs ? `?name=${encodeURIComponent(sv.savedAs)}` : ''}` }); } }, 'QLX SHOW FILE'))),
         h('menu', {}, h('button', { type: 'button', onclick: () => d.close() }, 'CLOSE')));
       d.onclose = () => d.remove(); document.body.append(d); d.showModal();
     };
@@ -1819,12 +1817,12 @@
         h('span', { class: 'sf-name', title: doc.name || '' }, U(doc.name || 'UNTITLED')),
         h('span', { class: 'tag sf-kind' + (doc.showKind ? '' : ' unset'), title: 'Show type. Set on SHOW WIZARD.' },
           doc.showKind ? `SHOW TYPE: ${kindLabel(doc.showKind)}` : 'SHOW TYPE NOT SET'),
-        h('button', { class: 'act sf-info', title: 'Show name, show type, venue, site, note, notes. Also in SAVE AS.', onclick: () => Q.showInfo.edit() }, 'EDIT INFO…'),
+        h('button', { class: 'act sf-info', title: 'Show name, show type, venue, site, version, notes. Also in SAVE AS.', onclick: () => Q.showInfo.edit() }, 'EDIT INFO…'),
         impBusy || opening ? h('span', { class: 'dim m' }, 'READING FILE…') : null),
       h('div', { class: 'showfile-actions' },
-        h('button', { class: 'act' + (opening ? ' sel' : ''), disabled: opening, title: 'Open a QLX show file (.qlx.json) as the live show. Preview, then OPEN. Current show copied to HISTORY.', onclick: pickOpenShow }, 'OPEN SHOW…'),
-        h('button', { class: 'act', title: 'Another console\'s export (Eos, grandMA) or a fixture file. Review, then APPLY.', onclick: openImport }, 'IMPORT…'),
-        h('button', { class: 'act', title: 'Show file to this computer', onclick: openExport }, 'EXPORT…'),
+        h('button', { class: 'act' + (opening ? ' sel' : ''), 'data-fileop': 'open', disabled: opening, title: 'Open a QLX show file (.qlx.json) as the live show. Preview, then OPEN. Current show copied to HISTORY.', onclick: pickOpenShow }, 'OPEN SHOW…'),
+        h('button', { class: 'act', 'data-fileop': 'import', title: 'Another console\'s export (Eos, grandMA) or a fixture file. Review, then APPLY.', onclick: openImport }, 'IMPORT…'),
+        h('button', { class: 'act', 'data-fileop': 'export', title: 'Show file to this computer', onclick: openExport }, 'EXPORT…'),
         h('button', { class: 'act on', title: 'Save where the show is saved (its name in the shows folder). Ctrl+S', onclick: () => Q.saveShow() }, 'SAVE'),
         h('button', { class: 'act', title: 'Name and place: shows folder, a location or this computer. Ctrl+Shift+S', onclick: () => Q.saveShowAs() }, 'SAVE AS…'),
         h('button', { class: 'act', title: 'Own page: new show, this show\'s type and location', onclick: openWizardPage }, 'SHOW WIZARD…'),
@@ -1836,9 +1834,10 @@
         h('div', { class: 'kv ov-kv' },
           kv('FILE', sv.file || '—', { class: 'm sf-path', title: 'Show file (autosaved)' + (sv.library ? ` · shows folder ${sv.library}` : '') }),
           h('span', {}, 'AUTOSAVE'), h('b', { id: 'autosaveline', class: 'sf-auto m', title: AUTOSAVE_TIP(sv.autosave), 'data-remote': sv.autosave?.remote ? U(sv.autosave.remote.label) : '' }, ''),
-          h('span', {}, 'SAVED'), h('b', { id: 'savedline', class: 'savedline sf-saved m', title: SAVED_TIP }, ''),
+          h('span', {}, 'SHOWS FOLDER'), h('b', { id: 'savedline', class: 'savedline sf-saved m', title: SAVED_TIP }, ''),
+          h('span', {}, 'LAST COPY'), h('b', { id: 'copyline', class: 'sf-copy m', title: COPY_TIP }, ''),
           kv('LOCATION', U(locText(doc.location) || 'NOT SET'), { class: locText(doc.location) ? '' : 'dim' }),
-          L0.note ? kv('NOTE', U(L0.note), { class: 'dim' }) : null,
+          (L0.version || L0.note) ? kv('VERSION', U(L0.version || L0.note), { class: 'dim' }) : null,
           doc._about ? kv('ABOUT', U(doc._about), { class: 'dim sf-about' }) : null),
         spacesTable,
         counts));
@@ -1874,12 +1873,13 @@
   // Show bar state, from the live state. AUTOSAVE: every change is in the show file (and the network store) as made.
   // SAVED: the show's name in the shows folder and whether edits since SAVE are only in the autosave.
   const SAVED_TIP = 'SAVE writes the show to its name in the shows folder. SAVE AS names it and picks the place.';
+  const COPY_TIP = 'SAVE AS to a folder, a location or this computer writes a copy. The station show and its name are unchanged.';
   const AUTOSAVE_TIP = a => `Every change is written as it is made: ${a?.file || 'show file'}${a?.remote ? ` · copied to ${a.remote.label}${a.remote.error ? ` · ERROR ${a.remote.error}` : ''}` : ''}`;
   let savedKey = '';
   const savedLine = (force = false) => {
     const el = document.getElementById('savedline'), au = document.getElementById('autosaveline'), s = Q.state?.saved; if (!el || !s) return;
     const t = s.autoTo;
-    const key = `${s.at}|${s.ok}|${s.message}|${s.rev}|${s.pending}|${s.savedAs}|${s.savedAt}|${t ? `${t.label}|${t.ok}|${t.at}|${t.message}` : ''}`; if (!force && key === savedKey) return; savedKey = key;
+    const key = `${s.at}|${s.ok}|${s.message}|${s.rev}|${s.pending}|${s.savedAs}|${s.savedAt}|${s.copy ? `${s.copy.path}|${s.copy.at}|${s.copy.edits}` : ''}|${t ? `${t.label}|${t.ok}|${t.at}|${t.message}` : ''}`; if (!force && key === savedKey) return; savedKey = key;
     if (au) {
       // AUTOSAVE ALSO TO (STORAGE): the location's copy, when one is set.
       const also = t ? (t.ok ? ` · ALSO ${U(t.label)}${t.at ? ` ${fmtSavedAt(t.at)}` : ''}` : ` · ${U(t.label)} FAILED: ${t.message}`) : '';
@@ -1889,15 +1889,22 @@
     const name = s.savedAs ? U(s.savedAs) : null;
     const st = !name ? 'pend' : s.pending ? 'pend' : 'ok';
     el.className = `savedline sf-saved m ${st}`;
-    el.textContent = !name ? 'NOT SAVED AS (NO NAME)'
+    // SHOWS FOLDER: the station's named copy that SAVE writes. No name yet: the show lives only in the show file (FILE row).
+    el.textContent = !name ? 'NONE · SHOW FILE ONLY · SAVE AS… > SHOWS FOLDER NAMES IT'
       : s.pending ? `${name} · ${s.pending} EDIT${s.pending === 1 ? '' : 'S'} SINCE SAVE`
-      : `SAVED: ${name}${s.savedAt ? ` · ${fmtSavedAt(s.savedAt)}` : ''}`;
+      : `${name}${s.savedAt ? ` · SAVED ${fmtSavedAt(s.savedAt)}` : ''}`;
+    const cp = document.getElementById('copyline');
+    if (cp) {
+      const c = s.copy;
+      cp.className = `sf-copy m ${c && c.edits ? 'pend' : c ? 'ok' : 'dim'}`;
+      cp.textContent = !c ? 'NONE' : `${c.path || c.where} · ${c.where} · ${fmtSavedAt(c.at)}${c.edits ? ` · ${c.edits} EDIT${c.edits === 1 ? '' : 'S'} SINCE COPY` : ''}`;
+    }
   };
   Q.pages.show.render = () => savedLine();
   Q.pages.show.saved = () => redrawShow();
   Q.pages.show.openWizard = () => { showView = 'wizard'; wizardOpen = true; wizardStep = 0; wiz = kindDefaults(wiz.kind || 'tv-studio'); redrawShow(); };
 
-  // ---------- SHOW INFO: name, show type, venue, site, note, notes. Saved in the show file. ----------
+  // ---------- SHOW INFO: name, show type, venue, site, version, notes. Saved in the show file. ----------
   // AC, Dec 14: "show info should be rolled into the save". No tab of its own: the fields are in SAVE AS, and EDIT INFO…
   // on the SHOW FILE overview and in the show chip opens them alone. Same fields the SHOW WIZARD sets; each change is
   // one { op: 'config', section: 'show' } (Setup PIN). Without the PIN the fields show read-only.
@@ -1905,27 +1912,27 @@
     async form() {
       const doc = await Q.loadDoc();
       const L0 = doc.location && typeof doc.location === 'object'
-        ? { venue: doc.location.venue || '', site: doc.location.site || '', note: doc.location.note || '' }
-        : { venue: typeof doc.location === 'string' ? doc.location : '', site: '', note: '' };
+        ? { venue: doc.location.venue || '', site: doc.location.site || '', version: doc.location.version || doc.location.note || '' }
+        : { venue: typeof doc.location === 'string' ? doc.location : '', site: '', version: '' };
       const ro = !Q.setupOk, off = ro ? { disabled: true } : {};
       const f = {
         name: inp(doc.name || '', { maxlength: 80, ...off }),
         kind: sel(doc.showKind || '', [['', 'NOT SET'], ...SHOW_KINDS.map(K => [K.id, K.label])], off),
         venue: inp(L0.venue, { placeholder: 'VENUE / BUILDING', ...off }), site: inp(L0.site, { placeholder: 'SITE / CITY', ...off }),
-        note: inp(L0.note, { placeholder: 'NOTE', ...off }),
+        version: inp(L0.version, { placeholder: 'VERSION', ...off }),
         about: h('textarea', { class: 'm', rows: 3, maxlength: 500, placeholder: 'NOTES', ...off }, doc._about || ''),
       };
       const steps = () => {
         const out = [];
         if (f.name.value.trim() !== (doc.name || '')) out.push(['name', f.name.value]);
         if (f.kind.value !== (doc.showKind || '')) out.push(['showKind', f.kind.value]);
-        const loc = { venue: f.venue.value, site: f.site.value, note: f.note.value };
+        const loc = { venue: f.venue.value, site: f.site.value, version: f.version.value };
         if (JSON.stringify(loc) !== JSON.stringify(L0)) out.push(['location', loc]);
         if (f.about.value.trim() !== (doc._about || '')) out.push(['about', f.about.value.trim() ? f.about.value : null]);
         return out;
       };
       const node = h('div', { class: 'form showinfo-form' },
-        field('SHOW NAME', f.name), field('SHOW TYPE', f.kind), field('VENUE', f.venue), field('SITE', f.site), field('NOTE', f.note), field('NOTES', f.about),
+        field('SHOW NAME', f.name), field('SHOW TYPE', f.kind), field('VENUE', f.venue), field('SITE', f.site), field('VERSION', f.version), field('NOTES', f.about),
         ro ? h('p', { class: 'full dim m' }, 'READ ONLY · SETUP PIN TO EDIT') : null);
       // Send the changed fields; stops at the first refusal.
       const apply = async () => {

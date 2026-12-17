@@ -1007,13 +1007,13 @@ fn show_meta_edit(doc: &Value, cmd: &Value) -> Out {
         next["location"] = json!(text);
         return done(next, format!("SET {what}"));
     }
-    let Some(m) = v.as_object() else { return fail("LOCATION MUST BE TEXT OR { VENUE, SITE, NOTE }") };
+    let Some(m) = v.as_object() else { return fail("LOCATION MUST BE TEXT OR { VENUE, SITE, VERSION }") };
     let mut loc = serde_json::Map::new();
-    for k in ["venue", "site", "note"] {
+    for k in ["venue", "site", "version", "note"] {
         let x = m.get(k);
         if x.map_or(true, |x| x.is_null() || *x == "") { continue; }
         let Some(t) = x.and_then(|x| x.as_str()) else { return fail(format!("LOCATION {} MUST BE TEXT", up(k))) };
-        loc.insert(k.into(), json!(js_trim(t).chars().take(if k == "note" { 200 } else { 80 }).collect::<String>()));
+        loc.insert(k.into(), json!(js_trim(t).chars().take(match k { "note" => 200, "version" => 40, _ => 80 }).collect::<String>()));
     }
     if loc.is_empty() { del(&mut next, "location"); return done(next, format!("CLEARED {what}")); }
     next["location"] = Value::Object(loc);
