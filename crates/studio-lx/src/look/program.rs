@@ -877,6 +877,7 @@ pub fn fields(show: &Value, doc: &Value, cmd: &Value) -> Out {
         if s["archived"] == true { o["archived"] = json!(true); } else if s["archived"] == false { del(o, "archived"); }
     } else {
         for k in ["priority", "merge", "in", "out"] { if !s[k].is_null() { o[k] = s[k].clone(); } }
+        if s["survive"] == true { o["survive"] = json!(true); } else if s["survive"] == false { del(o, "survive"); }
         if let Some(x) = s.get("exclusive") { if x.is_null() { del(o, "exclusive"); } else { o["exclusive"] = x.clone(); } }
         if s.get("hit").map_or(false, |h| h.is_null()) { del(o, "hit"); }
         else if truthy(&s["hit"]) {
@@ -907,7 +908,7 @@ fn fx_fields(show: &Value, mut next: Value, cmd: &Value) -> Out {
     }
     let o = &mut next["fx"][id];
     if !s["name"].is_null() { o["name"] = json!(js_str(&s["name"]).trim()); }
-    for k in ["param", "shape", "spread", "order", "direction", "fade", "smooth", "seed", "in", "out", "priority", "stopOnTake", "steps"] { if let Some(v) = s.get(k) { o[k] = v.clone(); } }
+    for k in ["param", "shape", "spread", "order", "direction", "fade", "smooth", "seed", "in", "out", "priority", "stopOnTake", "survive", "steps"] { if let Some(v) = s.get(k) { o[k] = v.clone(); } }
     if truthy(&s["param"]) && o["size"].is_null() && s.get("low").is_none() && s.get("high").is_none() {
         let (lo, hi) = range_of(s_of(&s["param"]));
         o["low"] = jnum(lo);
@@ -932,6 +933,7 @@ fn fx_fields(show: &Value, mut next: Value, cmd: &Value) -> Out {
     if let Some(d) = s.get("duration") { if d.is_null() { del(o, "duration"); } else { o["duration"] = d.clone(); } }
     if let Some(x) = s.get("exclusive") { if x.is_null() { del(o, "exclusive"); } else { o["exclusive"] = x.clone(); } }
     if o["stopOnTake"] == false { del(o, "stopOnTake"); }
+    if o["survive"] == false { del(o, "survive"); }
     done(next, format!("{} SET", label("fx", id, show)))
 }
 
@@ -1050,7 +1052,7 @@ pub fn config_edit(doc: &Value, cmd: &Value) -> Out {
 // CONVERT: LOOK n AS OVERLAY / OVERLAY n AS LOOK
 
 const LOOK_ONLY: [&str; 2] = ["timing", "archived"];
-const OVERLAY_ONLY: [&str; 6] = ["priority", "merge", "in", "out", "exclusive", "hit"];
+const OVERLAY_ONLY: [&str; 7] = ["priority", "merge", "in", "out", "exclusive", "hit", "survive"];
 
 pub fn convert(show: &Value, doc: &Value, cmd: &Value) -> Out {
     let kind = s_of(&cmd["kind"]);

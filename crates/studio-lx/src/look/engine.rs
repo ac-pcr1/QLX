@@ -162,6 +162,13 @@ pub struct LookEngine {
     /// RESET STATE keeps a copy of the state first: Ok(file name) or Err(message). No hook, no copy.
     pub on_reset: Option<std::sync::Arc<dyn Fn(&Value) -> Result<String, String> + Send + Sync>>,
     pub log_sink: Option<std::sync::Arc<dyn Fn(&Value) + Send + Sync>>,
+    /// MANUAL AFTER AUTO (system setting, default on): a surface hit within 2 s after an automation take is kept through
+    /// automation look changes.
+    pub manual_after_auto: bool,
+    /// TALENT TIMEOUT in minutes (user setting, default 60, 0 = off).
+    pub talent_timeout_min: f64,
+    /// The command being run came in over RossTalk or a closure.
+    cur_auto: bool,
 }
 
 /// One step of UNDO or REDO: the show document as it was, what the edit was called, and whether it was a Setup edit.
@@ -205,6 +212,9 @@ impl LookEngine {
             undo: vec![],
             redo: vec![],
             log_sink: None,
+            manual_after_auto: true,
+            talent_timeout_min: 60.0,
+            cur_auto: false,
             setup: false,
             on_reset: None,
         }
@@ -238,6 +248,7 @@ impl LookEngine {
 
     /// Assign or clear a talent person on a named position. person null or NONE clears.
     fn _talent(&mut self, cmd: &Value) -> ExecResult {
+        let now = self.now();
         let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let Some(sp_) = self.show.spaces.get(&space) else { return fail(format!("NO SPACE {}", up(&space))) };
         let pref = cmd.get("position").and_then(|v| v.as_str()).unwrap_or("");
@@ -251,9 +262,11 @@ impl LookEngine {
         let rt = self.rt(&space);
         let Some((id, name)) = who else {
             rt.talent_assign.shift_remove(&pos_id);
+            rt.talent_at.shift_remove(&pos_id);
             return ok_msg(format!("TALENT {} NONE", up(&pos_name)));
         };
         rt.talent_assign.insert(pos_id.clone(), id.clone());
+        rt.talent_at.insert(pos_id.clone(), now);
         let mut recent: Vec<String> = rt.talent_recent.get(&pos_id).cloned().unwrap_or_default().into_iter().filter(|x| *x != id).collect();
         recent.insert(0, id.clone());
         recent.truncate(8);
@@ -300,8 +313,13 @@ impl LookEngine {
     /// The same, here, with no forwarding (the leader running what the follower sent).
     pub fn exec_raw_logged(&mut self, cmd: &Value, input: &str, by: &str) -> ExecResult {
         let at = self.now();
+        let auto = by.starts_with("rosstalk") || by.starts_with("closure");
+        self.cur_auto = auto;
         let r = self.exec(cmd);
-        self.log_push(json!({ "at": at, "input": input, "by": by, "cmd": cmd, "ok": r.ok, "message": r.message }));
+        if !auto { self.keep_surface_hits(at); }
+        self.cur_auto = false;
+        let src = if auto { "AUTO" } else { "SURFACE" };
+        self.log_push(json!({ "at": at, "input": input, "by": by, "src": src, "cmd": cmd, "ok": r.ok, "message": r.message }));
         r
     }
 
@@ -383,7 +401,13 @@ impl LookEngine {
     pub fn tick(&mut self, now: Option<f64>) -> bool {
         let now = now.unwrap_or_else(|| self.now());
         let mut changed = false;
+        let tmo = self.talent_timeout_min * 60000.0;
         for rt in self.runtime.spaces.values_mut() {
+            if tmo > 0.0 {
+                for k in rt.talent_assign.keys() { rt.talent_at.entry(k.clone()).or_insert(now); }
+                let old: Vec<String> = rt.talent_at.iter().filter(|(_, at)| now - **at >= tmo).map(|(k, _)| k.clone()).collect();
+                for k in old { rt.talent_assign.shift_remove(&k); rt.talent_at.shift_remove(&k); changed = true; }
+            }
             for layer in [&mut rt.manual, &mut rt.programmer] {
                 let n = layer.len();
                 layer.retain(|e| !super::resolve::layer_out_done(e, now));
@@ -612,7 +636,9 @@ impl LookEngine {
                 let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
                 let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
                 for s in self.spaces_of(space) {
-                    self.rt(&s).safe = on;
+                    let rt = self.rt(&s);
+                    rt.safe = on;
+                    if on { rt.talent_assign.clear(); rt.talent_at.clear(); }
                 }
                 ok_msg(format!(
                     "SAFE {} {}",
@@ -655,7 +681,9 @@ impl LookEngine {
                 let space = cmd.get("space").and_then(|v| v.as_str()).unwrap_or("all");
                 let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
                 for s in self.spaces_of(space) {
-                    self.rt(&s).on_air = on;
+                    let rt = self.rt(&s);
+                    rt.on_air = on;
+                    if !on { rt.talent_assign.clear(); rt.talent_at.clear(); }
                 }
                 ok_msg(format!(
                     "{} {}",
@@ -725,33 +753,12 @@ impl LookEngine {
             .get(&lk_.space)
             .map(|s| s.manual_on_take != "keep")
             .unwrap_or(true);
-        // FX with stopOnTake: compute release times before mutating runtime.
-        let stop_rels: Vec<(usize, f64)> = self
-            .rt_ref(&lk_.space)
-            .map(|rt| {
-                rt.fx
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, i)| i.rel.is_none())
-                    .filter(|(_, i)| {
-                        self.show
-                            .fx
-                            .get(&i.fx)
-                            .map(|fx_def| fx_def.stop_on_take)
-                            .unwrap_or(false)
-                    })
-                    .map(|(idx, i)| {
-                        let r = self
-                            .show
-                            .fx
-                            .get(&i.fx)
-                            .and_then(|fx_def| fx_release_at(fx_def, i))
-                            .unwrap_or(now);
-                        (idx, r.min(now))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        // A look change releases overlays, FX and talent from the first frame of its fade. Re-taking the live look
+        // releases everything, flagged or not.
+        let retake = self.rt_ref(&lk_.space).and_then(|rt| rt.base.as_ref()).and_then(|b| b.look.as_deref()) == Some(look_id);
+        let auto = self.cur_auto;
+        let fade_len = self.look_fade(&lk_, fade);
+        let (n_ov, n_fx, n_tal) = self.release_layers(&lk_.space, now, retake, auto, fade_len);
         let rt = self.rt(&lk_.space);
         rt.prev = Some(rt.base.as_ref().and_then(|b| b.look.clone()));
         rt.base = Some(BaseRec {
@@ -764,14 +771,62 @@ impl LookEngine {
         if clear_manual {
             rt.manual.clear();
         }
-        for (idx, r) in stop_rels {
-            if let Some(i) = rt.fx.get_mut(idx) {
-                if i.rel.is_none() {
-                    i.rel = Some(r);
-                }
-            }
+        rt.auto_take_at = auto.then_some(now);
+        let rel = if n_ov + n_fx + n_tal > 0 { format!(" \u{b7} RELEASED {n_ov} OVL {n_fx} FX {n_tal} TALENT") } else { String::new() };
+        ok_msg(format!("TAKE {}{rel}", lk_.name.to_uppercase()))
+    }
+
+    /// Seconds a look change fades over: the command's, else the look's intensity time, else the space's (down time).
+    fn look_fade(&self, lk_: &super::show::Look, cmd_fade: Option<f64>) -> f64 {
+        use super::params::TimingVal;
+        if let Some(f) = cmd_fade { return f.max(0.0); }
+        let val = |t: &TimingVal| match t { TimingVal::Sec(v) => Some(*v), TimingVal::Split { up, down } => down.or(*up), TimingVal::Missing => None };
+        lk_.timing.as_ref().and_then(|t| val(&t.intensity))
+            .or_else(|| self.show.spaces.get(&lk_.space).and_then(|s| val(&s.fade.intensity)))
+            .unwrap_or(0.0).max(0.0)
+    }
+
+    /// What a look change lets go of: overlays and FX (not `survive`, and not kept surface hits when automation did the
+    /// take), and every talent assignment. `all` ignores both exceptions. Returns (overlays, FX, talent) released.
+    fn release_layers(&mut self, space: &str, now: f64, all: bool, auto: bool, fade: f64) -> (usize, usize, usize) {
+        let keep_hits = auto && self.manual_after_auto && !all;
+        let (ovs, fxs): (Vec<(usize, f64)>, Vec<(usize, f64)>) = {
+            let Some(rt) = self.runtime.spaces.get(space) else { return (0, 0, 0) };
+            let kept = |is_fx: bool, id: &str, at: f64| keep_hits && rt.kept.iter().any(|(f, i, a)| *f == is_fx && i == id && *a == at as u64);
+            let ovs = rt.overlays.iter().enumerate()
+                .filter(|(_, i)| i.rel.is_none())
+                .filter(|(_, i)| match self.show.overlays.get(&i.overlay) { Some(o) => (all || !o.survive) && !kept(false, &i.overlay, i.at), None => true })
+                .map(|(idx, i)| (idx, self.show.overlays.get(&i.overlay).and_then(|o| overlay_release_at(o, i)).unwrap_or(now).min(now)))
+                .collect();
+            let fxs = rt.fx.iter().enumerate()
+                .filter(|(_, i)| i.rel.is_none())
+                .filter(|(_, i)| match self.show.fx.get(&i.fx) { Some(x) => (all || !x.survive) && !kept(true, &i.fx, i.at), None => true })
+                .map(|(idx, i)| (idx, self.show.fx.get(&i.fx).and_then(|x| fx_release_at(x, i)).unwrap_or(now).min(now)))
+                .collect();
+            (ovs, fxs)
+        };
+        let rt = self.rt(space);
+        for (idx, r) in &ovs { if let Some(i) = rt.overlays.get_mut(*idx) { i.rel = Some(*r); i.out = Some(fade); } }
+        for (idx, r) in &fxs { if let Some(i) = rt.fx.get_mut(*idx) { i.rel = Some(*r); i.out = Some(fade); } }
+        let tal = rt.talent_assign.len();
+        rt.talent_assign.clear();
+        rt.talent_at.clear();
+        if !auto { rt.kept.clear(); }
+        (ovs.len(), fxs.len(), tal)
+    }
+
+    /// After a surface command: overlays and FX it started within 2 s of an automation take stay through automation
+    /// look changes (MANUAL AFTER AUTO).
+    fn keep_surface_hits(&mut self, now: f64) {
+        if !self.manual_after_auto { return; }
+        for rt in self.runtime.spaces.values_mut() {
+            let Some(t) = rt.auto_take_at else { continue };
+            if now - t > 2000.0 { continue; }
+            let mut add: Vec<(bool, String, u64)> = rt.overlays.iter().filter(|i| i.at >= t && i.rel.is_none()).map(|i| (false, i.overlay.clone(), i.at as u64))
+                .chain(rt.fx.iter().filter(|i| i.at >= t && i.rel.is_none()).map(|i| (true, i.fx.clone(), i.at as u64))).collect();
+            add.retain(|k| !rt.kept.contains(k));
+            rt.kept.extend(add);
         }
-        ok_msg(format!("TAKE {}", lk_.name.to_uppercase()))
     }
 
     fn release(&mut self, space: &str, now: f64) {
@@ -834,6 +889,9 @@ impl LookEngine {
         }
         rt.manual.clear();
         rt.programmer.clear();
+        rt.talent_assign.clear();
+        rt.talent_at.clear();
+        rt.kept.clear();
     }
 
     fn back(&mut self, cmd: &Value, now: f64) -> ExecResult {
@@ -866,6 +924,8 @@ impl LookEngine {
                     .unwrap_or_else(|| id.to_uppercase()),
                 None => format!("HOME {}", s.to_uppercase()),
             };
+            let auto = self.cur_auto;
+            self.release_layers(&s, now, false, auto, fade_cmd.unwrap_or(back_fade));
             let rt = self.rt(&s);
             rt.prev = Some(rt.base.as_ref().and_then(|b| b.look.clone()));
             rt.base = Some(BaseRec {
@@ -923,7 +983,7 @@ impl LookEngine {
             if restart {
                 rt.overlays.retain(|i| !same(i));
             }
-            rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+            rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None, out: None });
             return ok_msg(format!("HIT {up}"));
         }
         if live.iter().any(|i| i.rel.is_none()) {
@@ -931,7 +991,7 @@ impl LookEngine {
         }
         let p0 = max_level(&live);
         rt.overlays.retain(|i| !same(i));
-        rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None });
+        rt.overlays.push(OverlayInst { overlay: overlay_id.into(), at: now, p0, rel: None, out: None });
         ok_msg(format!("OVERLAY {up} IN"))
     }
 
@@ -1047,6 +1107,7 @@ impl LookEngine {
             at: now,
             p0,
             rel: None,
+            out: None,
             anchor: old_anchor.unwrap_or_else(|| FxAnchor {
                 at: now,
                 cycles: 0.0,
