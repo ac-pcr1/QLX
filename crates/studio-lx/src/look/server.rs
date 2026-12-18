@@ -3668,6 +3668,14 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
             r["pair"] = pair_status(sh);
             return (200, r);
         }
+        "output" => {
+            // OUTPUT KILL key: STOP sending; the next press releases. Operator level like STUDIO OFF (the panel's KILL needs the Setup PIN).
+            let release = sh.outputs.lock().unwrap().cfg.kill.is_some();
+            return match output_action(sh, if release { "release" } else { "kill" }, "stop", &by) {
+                Ok(message) => (200, json!({ "ok": true, "message": message, "killed": !release })),
+                Err(message) => { sh.engine.lock().unwrap().log_fail(&input, &by, &message); (200, json!({ "ok": false, "message": message })) }
+            };
+        }
         "line" => {
             // A saved deck key is set up in advance: no question over 50 channels.
             let id = d.as_ref().and_then(|d| d["id"].as_str()).filter(|i| !i.is_empty()).unwrap_or("companion").to_string();

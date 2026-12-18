@@ -55,6 +55,7 @@ fn lit_var(key: &Value) -> Option<String> {
         "fx" => Some(format!("fx_{id}")),
         d @ ("onair" | "blackout" | "safe") => Some(format!("{}_{d}", key["space"].as_str().unwrap_or(""))),
         "handover" => Some("pair_armed".into()),
+        "output" => Some("out_killed".into()),
         _ => None,
     }
 }
@@ -285,6 +286,7 @@ pub fn sheet(doc: &Value, id: &str, d: &Value, base: &str) -> String {
                 "fxstop" => format!("{}_fx_running", key["space"].as_str().unwrap_or("")),
                 "handover" => "pair_armed".into(),
                 "pair" => "pair_peer_ok".into(),
+                "output" => "out_killed".into(),
                 _ => String::new(),
             };
             l.push(format!("| {} | {} | {} | {press} | {} |", k / cols + 1, k % cols + 1, key_label(doc, key).to_uppercase(), if lit.is_empty() { String::new() } else { format!("`$(generic:{lit})` = 1") }));
