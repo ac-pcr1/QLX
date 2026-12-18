@@ -404,6 +404,7 @@
       eosTalentPanel(),
       playerPanel(),
       capsPanel(),
+      Q.devNotesPanel?.(),
       h('div', { class: 'panel setpanel' },
         h('div', { class: 'hd' }, 'SIMULATORS'),
         setrow('REDUNDANCY', 'A/B handover drill. Simulation only: no peer, no DMX. Real failover: SYSTEM > FAILOVER.',
@@ -429,6 +430,7 @@
     const cols = which === 'machine' || which === 'labs';
     rootEl.replaceChildren(h('div', { class: 'pad setpage' }, h('div', { class: `setgrid${cols ? ' setcols' : ''}` }, ...pages[which]().filter(Boolean))));
   }
+  Q.labsRedraw = () => { if (which === 'labs') redraw(true); };
   for (const id of Object.keys(pages)) {
     Q.addPage(id, {
       mount(root) {
