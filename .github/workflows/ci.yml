@@ -12,7 +12,7 @@ jobs:
       # Any compiler warning fails the build (`cargo build` is clean as of this change).
       RUSTFLAGS: -D warnings
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --locked
@@ -25,7 +25,7 @@ jobs:
     # The hosted deploy builds the Dockerfile from a bare checkout; a workspace member it doesn't copy breaks it.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build -t qlx-ci .
       - name: Run the image and check health
         run: |
@@ -38,14 +38,14 @@ jobs:
     # then run the corpus through it in a real browser.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.97.0
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: tools/build-wasm.sh --check
       - run: cargo build -p studio-lx --locked
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright && npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
@@ -55,7 +55,7 @@ jobs:
     # The desktop shell refuses an engine of another version, so the two crates must carry the same one.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           e=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/studio-lx/Cargo.toml | head -1)
           d=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1)
@@ -66,7 +66,7 @@ jobs:
     # What can't be checked on Linux: the Windows service module, and the Tauri shell's own tests.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --locked
@@ -82,14 +82,14 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             . -> target
             desktop/src-tauri -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -120,7 +120,7 @@ jobs:
           Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
           if ((([Environment]::GetEnvironmentVariable('Path','User')) -split ';') -contains $dir) { throw 'PATH entry left after uninstall' }
           Write-Host 'install, update and uninstall keep the PATH right'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: QLX-windows-setup
           path: dist/*-setup.exe
@@ -133,14 +133,14 @@ jobs:
         include:
           - { name: mac-arm64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             . -> target
             desktop/src-tauri -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -170,7 +170,7 @@ jobs:
           ls -la "$HOME/Library/Application Support/io.wds.qlx.desktop" || true
           pkill -f "QLX.app/Contents/MacOS" || true
           [ "$ok" = yes ]
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: QLX-mac-${{ matrix.name }}
           path: |
