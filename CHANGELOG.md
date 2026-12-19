@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Setup unlock: password-manager and browser autofill blocked on PIN, name and code fields; NAME field hidden until an account exists.
+
 ### Operator
 - OUTPUT panel: the LIVE / STANDBY / OUTPUT OFF badge and the status bar open one panel on any page. State, SEND ON / BACKUP / OFF, per-target ON / OFF, KILL OUTPUT / RELEASE, FORCE FAILOVER. Setup PIN in the panel.
 - Command line: `OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE` (Setup PIN; OFF, KILL, RELEASE ask first).
