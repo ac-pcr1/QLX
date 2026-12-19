@@ -572,9 +572,9 @@
 {"l":"TAB FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
 {"l":"TAB FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
 {"l":"TAB FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
-{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"TAB SHOW FILE","incomplete":false,"at":[0,3]},"pv":"","se":false}
-{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"TAB SHOW FILE","incomplete":false,"at":[0,3]},"pv":"","se":false}
-{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"TAB SHOW FILE","incomplete":false,"at":[0,3]},"pv":"","se":false}
+{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"TAB SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
 {"l":"TAB CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"TAB CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"TAB CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
@@ -767,9 +767,9 @@
 {"l":"PAGE FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
 {"l":"PAGE FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
 {"l":"PAGE FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 27","go":{"id":"bus","mode":"edit","scope":null,"num":27,"text":"EDIT FX"}},"pv":"","se":false}
-{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"PAGE SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
-{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"PAGE SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
-{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":false,"force":false,"commands":[],"message":"NO PAGE SHOW FILE","echo":"PAGE SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
+{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"PAGE SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
 {"l":"PAGE CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"PAGE CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"PAGE CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
@@ -962,9 +962,9 @@
 {"l":"FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":false,"force":false,"commands":[],"message":"FX NEEDS A NUMBER OR NAME","echo":"FX","incomplete":true,"at":[0,2]},"pv":"","se":false}
 {"l":"FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":false,"force":false,"commands":[],"message":"FX NEEDS A NUMBER OR NAME","echo":"FX","incomplete":true,"at":[0,2]},"pv":"","se":false}
 {"l":"FX","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":false,"force":false,"commands":[],"message":"FX NEEDS A NUMBER OR NAME","echo":"FX","incomplete":true,"at":[0,2]},"pv":"","se":false}
-{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":false,"force":false,"commands":[],"message":"UNRECOGNIZED SHOW","echo":"SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
-{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":false,"force":false,"commands":[],"message":"UNRECOGNIZED SHOW","echo":"SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
-{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":false,"force":false,"commands":[],"message":"UNRECOGNIZED SHOW","echo":"SHOW FILE","incomplete":false,"at":[0,4]},"pv":"","se":false}
+{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
+{"l":"SHOW FILE","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 31","go":{"id":"show","mode":"setup","scope":"SHOW","num":31,"text":"SETTINGS SHOW SHOW FILE"}},"pv":"","se":false}
 {"l":"CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"run"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"edit"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
 {"l":"CONFIG","c":{"space":"interview","mode":"edit","selection":[],"open":null,"ui":"setup"},"r":{"ok":true,"force":false,"commands":[],"echo":"TAB 32","go":{"id":"config","mode":"setup","scope":"SHOW","num":32,"text":"SETTINGS SHOW CONFIG"}},"pv":"","se":false}
@@ -17084,10 +17084,10 @@
 {"k":"choices","w":["EDIT","P"],"ui":"run","r":[{"line":"TAB 21","num":21,"text":"EDIT PROGRAMMER"},{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"},{"line":"TAB 26","num":26,"text":"EDIT PALETTES"}]}
 {"k":"choices","w":["EDIT","P"],"ui":"edit","r":[{"line":"TAB 21","num":21,"text":"EDIT PROGRAMMER"},{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"},{"line":"TAB 26","num":26,"text":"EDIT PALETTES"}]}
 {"k":"choices","w":["EDIT","P"],"ui":"setup","r":[{"line":"TAB 21","num":21,"text":"EDIT PROGRAMMER"},{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"},{"line":"TAB 26","num":26,"text":"EDIT PALETTES"}]}
-{"k":"choices","w":["F"],"ui":null,"r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["F"],"ui":"run","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["F"],"ui":"edit","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["F"],"ui":"setup","r":[{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"},{"line":"TAB 27","num":27,"text":"EDIT FX"}]}
+{"k":"choices","w":["F"],"ui":null,"r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["F"],"ui":"run","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["F"],"ui":"edit","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"},{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["F"],"ui":"setup","r":[{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"},{"line":"TAB 27","num":27,"text":"EDIT FX"}]}
 {"k":"choices","w":["FX"],"ui":null,"r":[{"line":"TAB 27","num":27,"text":"EDIT FX"}]}
 {"k":"choices","w":["FX"],"ui":"run","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"}]}
 {"k":"choices","w":["FX"],"ui":"edit","r":[{"line":"TAB 27","num":27,"text":"EDIT FX"}]}
@@ -17104,10 +17104,10 @@
 {"k":"choices","w":["LIB"],"ui":"run","r":[{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"}]}
 {"k":"choices","w":["LIB"],"ui":"edit","r":[{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"}]}
 {"k":"choices","w":["LIB"],"ui":"setup","r":[{"line":"TAB 22","num":22,"text":"EDIT PLAYBACK"}]}
-{"k":"choices","w":["S","F"],"ui":null,"r":[{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["S","F"],"ui":"run","r":[{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["S","F"],"ui":"edit","r":[{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
-{"k":"choices","w":["S","F"],"ui":"setup","r":[{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["S","F"],"ui":null,"r":[{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["S","F"],"ui":"run","r":[{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["S","F"],"ui":"edit","r":[{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
+{"k":"choices","w":["S","F"],"ui":"setup","r":[{"line":"TAB 31","num":31,"text":"SETTINGS SHOW SHOW FILE"},{"line":"TAB 43","num":43,"text":"SETTINGS SYSTEM FAILOVER"}]}
 {"k":"choices","w":["1"],"ui":null,"r":[{"line":"TAB 1","num":1,"text":"RUN"},{"line":"TAB 11","num":11,"text":"RUN PLAYBACK"},{"line":"TAB 12","num":12,"text":"RUN STAGE"}]}
 {"k":"choices","w":["1"],"ui":"run","r":[{"line":"TAB 1","num":1,"text":"RUN"},{"line":"TAB 11","num":11,"text":"RUN PLAYBACK"},{"line":"TAB 12","num":12,"text":"RUN STAGE"}]}
 {"k":"choices","w":["1"],"ui":"edit","r":[{"line":"TAB 1","num":1,"text":"RUN"},{"line":"TAB 11","num":11,"text":"RUN PLAYBACK"},{"line":"TAB 12","num":12,"text":"RUN STAGE"}]}
