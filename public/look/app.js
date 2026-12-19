@@ -326,16 +326,16 @@
     // SYSTEM order and names (AC, Dec 14): SETUP (page id 'machine') first, the one-time config, then OUTPUTS, FAILOVER
     // (page id 'pair'), STORAGE (page id 'locations'), PATHS.
     // PREFERENCES (this browser, no PIN) sits in SYSTEM as PREFS; the USER scope is gone (two setup pages: SHOW, SYSTEM).
-    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths', 'settings']],
+    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths', 'settings', 'labs']],
   ];
   // One rail per scope. A section stacks its pages in one pane; the first page is the one a rail click opens and the PIN rule follows.
   Q.SETUP_SECTIONS = {
     show: [['file', 'FILE', ['show']], ['spaces', 'SPACES', ['config']], ['patch', 'PATCH', ['patch']], ['triggers', 'TRIGGERS', ['triggers', 'tsl']], ['devices', 'DEVICES', ['kiosks', 'decks']]],
-    system: [['server', 'SERVER', ['machine']], ['outputs', 'OUTPUTS', ['outputs']], ['failover', 'FAILOVER', ['pair']], ['storage', 'STORAGE', ['locations', 'paths']], ['prefs', 'PREFS', ['settings']]],
+    system: [['server', 'SERVER', ['machine']], ['outputs', 'OUTPUTS', ['outputs']], ['failover', 'FAILOVER', ['pair']], ['storage', 'STORAGE', ['locations', 'paths']], ['prefs', 'PREFS', ['settings']], ['tools', 'TOOLS', ['labs']]],
   };
   // Edge colour per section (AC, Dec 18): SHOW sections in blues and teals, SYSTEM sections in rose and orange, so the
   // scope reads at a glance. A coloured edge only, never a fill; the TAB number stays beside it. Not amber (down) or green/red (live).
-  const SECTION_HUE = { file: 212, spaces: 190, patch: 232, triggers: 170, devices: 252, server: 340, outputs: 8, failover: 322, storage: 28, prefs: 295 };
+  const SECTION_HUE = { file: 212, spaces: 190, patch: 232, triggers: 170, devices: 252, server: 340, outputs: 8, failover: 322, storage: 28, prefs: 295, tools: 310 };
   const sectionOf = id => { for (const [scope, list] of Object.entries(Q.SETUP_SECTIONS)) { const sec = list.find(([, , ids]) => ids.includes(id)); if (sec) return { scope, sec }; } return null; };
   const scopeOf = id => Q.SETUP_SCOPES.find(([, , ids]) => ids.includes(id))?.[0] || null;
   Q.setupScope = () => scopeOf(Q.page) || session.get('qlx.setup.scope') || 'show';
@@ -1610,7 +1610,7 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const sx = Q.mode === 'setup' && !Q.phone && (!SIDE.includes(Q.page) || Q.page === 'show') ? sectionOf(Q.page) : null;
+    const sx = Q.mode === 'setup' && !Q.phone && (!SIDE.includes(Q.page) || Q.page === 'show' || Q.page === 'labs') ? sectionOf(Q.page) : null;
     const pg = sx && !(Q.needsPin(Q.page) && !Q.setupOk) ? sectionPage(sx) : SIDE.includes(Q.page) ? (Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page])
       : Q.phone && Q.pages.phone ? Q.pages.phone : Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }

@@ -20,7 +20,8 @@ SYSTEM (machine / browser): SERVER, OUTPUTS, FAILOVER, STORAGE, PREFS, TOOLS.
 | FAILOVER, REDUNDANCY (sim) | SYSTEM > FAILOVER, SIM button |
 | STORAGE, PATHS, backups | SYSTEM > STORAGE |
 | PREFERENCES | SYSTEM > PREFS |
-| LABS, DIAGNOSTICS, ABOUT | SYSTEM > TOOLS |
+| LABS | SYSTEM > TOOLS (REDUNDANCY sim opens from it) |
+| DIAGNOSTICS, ABOUT | stay header pages (LINK badge, QLX mark) |
 
 ## Rules
 - Rail items: large buttons, count/status chip, no hover needed (Raritan).
