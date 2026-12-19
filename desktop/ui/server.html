@@ -22,6 +22,7 @@
     button:disabled { opacity: 0.5; cursor: default; }
     .msg { min-height: 1.4em; margin-top: 1rem; font-size: 0.95rem; letter-spacing: 0.04em; }
     .err { color: #ff8a7a; }
+    button.big { font-size: 1.25rem; padding: 1rem 1.6rem; flex: 1 1 100%; background: #2b6fd6; border-color: #2b6fd6; }
     .dim { opacity: 0.6; font-size: 0.85rem; margin-top: 1.6rem; line-height: 1.5; }
   </style>
 </head>
@@ -29,6 +30,10 @@
   <div class="wrap">
     <div class="box">
       <h1>QLX · SERVER</h1>
+      <div class="row" id="rescue" style="display:none;margin:0 0 1.4rem">
+        <button id="bigLocal" class="big">USE THIS PC</button>
+        <button id="retry">RETRY</button>
+      </div>
       <label for="server">SERVER ADDRESS</label>
       <input id="server" placeholder="10.0.0.140:8080 or qlx-a:8080" spellcheck="false" autocomplete="off" />
       <div class="row">
@@ -48,12 +53,14 @@
     const busy = on => { for (const b of document.querySelectorAll('button')) b.disabled = on || (b.id === 'local' && !hasLocal); };
     async function go(server) {
       if (!T) return say('OPEN THIS PAGE FROM THE QLX APP', true);
-      busy(true); say(server === 'local' ? 'STARTING THIS PC…' : `CONNECTING ${server}…`);
+      busy(true); say(server === 'local' ? 'STARTING THIS PC…' : `CHECKING ${server}…`);
       try { await T.invoke('connect_server', { server }); }
       catch (e) { say(String(e), true); busy(false); }
     }
     $('connect').onclick = () => { const v = $('server').value.trim(); if (v) go(v); else say('TYPE THE SERVER ADDRESS', true); };
     $('local').onclick = () => go('local');
+    $('bigLocal').onclick = () => go('local');
+    $('retry').onclick = () => go($('server').value.trim() || 'local');
     $('server').addEventListener('keydown', e => { if (e.key === 'Enter') $('connect').click(); });
     (async () => {
       if (!T) return;
@@ -63,7 +70,12 @@
         if (shown) $('server').value = shown.replace(/\/$/, '');
         if (!info.local) { hasLocal = false; $('local').disabled = true; $('localnote').textContent = 'NO ENGINE ON THIS PC'; }
         else if (!info.server) { $('local').className = 'on'; $('connect').className = ''; $('localnote').textContent = 'IN USE'; }
-        if (info.error) say(info.error, true);
+        if (info.error) {
+          say(info.error, true);
+          $('rescue').style.display = 'flex';
+          if (!info.local) { $('bigLocal').disabled = true; $('bigLocal').textContent = 'NO ENGINE ON THIS PC'; }
+          if (!shown) $('retry').style.display = 'none';
+        }
         $('ver').textContent = `v${info.version}`;
       } catch (e) { say(String(e), true); }
       $('server').focus();

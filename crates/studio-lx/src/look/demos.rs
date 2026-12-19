@@ -148,7 +148,7 @@ pub fn empty_show(o: EmptyShow) -> Value {
     if let Some(l) = o.location.filter(|l| !l.is_null() && l != "") { doc.insert("location".into(), l); }
     if o.first_start {
         doc.insert("_firstStart".into(), json!(true));
-        doc.insert("_about".into(), json!("Made on first start. Open a demo, or start a new show, from TOOLS > SHOW FILE."));
+        doc.insert("_about".into(), json!("First start. TOOLS > SHOW FILE."));
     }
     let mut spaces = Map::new();
     match o.spaces.filter(|s| !s.is_empty()) {
@@ -215,13 +215,13 @@ pub fn wizard_show(name: &str, show_kind: &str, location: Option<Value>, from_de
             if !kind.is_empty() { o.insert("showKind".into(), json!(kind)); }
             else if o.get("showKind").map_or(true, |k| !crate::util::truthy(k)) && demo["showKind"].as_str().map_or(false, |k| !k.is_empty()) { o.insert("showKind".into(), demo["showKind"].clone()); }
             if let Some(l) = loc { o.insert("location".into(), l); }
-            if !o.get("_about").map_or(false, crate::util::truthy) { o.insert("_about".into(), json!(format!("Opened from demo {} via the show wizard.", demo["name"].as_str().unwrap_or("")))); }
+            if !o.get("_about").map_or(false, crate::util::truthy) { o.insert("_about".into(), json!(format!("From demo {} (show wizard).", demo["name"].as_str().unwrap_or("")))); }
         }
         return Ok((doc, Some(demo)));
     }
     if let Some(p) = wizard_spaces_problem(spaces) { return Err(p); }
     let mut doc = empty_show(EmptyShow { show_name, space_name: "", first_start: false, show_kind: kind, location: loc, spaces });
-    doc["_about"] = json!(format!("Made with the show wizard{}. Patch fixtures, then record presets and looks.", if kind.is_empty() { String::new() } else { format!(" ({kind})") }));
+    doc["_about"] = json!(format!("Show wizard{}.", if kind.is_empty() { String::new() } else { format!(" ({kind})") }));
     attach_starter_bus_recipes(&mut doc);
     Ok((doc, None))
 }

@@ -9,6 +9,7 @@
   "permissions": [
     "allow-server-info",
     "allow-connect-server",
-    "allow-test-server"
+    "allow-test-server",
+    "allow-choose-server"
   ]
 }

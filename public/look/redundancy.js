@@ -117,7 +117,7 @@
 
     rootEl.replaceChildren(h('div', { class: 'pad rdpage' },
       h('div', { class: 'hd' }, 'SERVER REDUNDANCY TEST'),
-      h('p', { class: 'dim m' }, 'Simulation only. Hostnames and readings are mock data — nothing connects to a peer or sends DMX.'),
+      h('p', { class: 'dim m' }, 'Simulation. Mock data. No peer, no DMX.'),
       h('div', { class: 'rd-path' }, h('span', {}, pathMode), h('span', { class: 'dim' }, 'Break before make · interruption possible')),
       h('ol', { class: 'rd-steps' }, ...stages.map((s, i) => h('li', {},
         h('button', { type: 'button', 'aria-current': i === state.stage ? 'step' : null, onclick: () => { choose(i); Q.feedback(`REDUNDANCY STAGE · ${i + 1}`); } },

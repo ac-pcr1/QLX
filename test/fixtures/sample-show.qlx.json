@@ -1,5 +1,5 @@
 {
-  "_about": "Made-up sample show for the QLX look engine (milestone 1). Not a real rig: the KGO Eos show is still to come. Two spaces: an interview room on universe 6 and a flash camera on universe 8. Run it: node src/look/headless.js --show=test/fixtures/sample-show.qlx.json, then node tools/send.js rosstalk \"GPI 1\".",
+  "_about": "Test fixture, not a real rig. Spaces: Interview (U6), Flash 1 (U8). Run: studio-lx --show=test/fixtures/sample-show.qlx.json.",
   "qlx": 1,
   "name": "Sample studio",
   "showKind": "tv-studio",
