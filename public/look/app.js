@@ -1677,10 +1677,13 @@
   const unlockPage = {
     id: 'unlock',
     mount(root) {
-      const inp = h('input', { type: 'password', class: 'm', autocomplete: 'off', placeholder: 'PIN OR PASSWORD', 'aria-label': 'Setup PIN or password', style: { fontSize: '20px', width: '220px' } });
-      const name = h('input', { class: 'm', autocomplete: 'username', placeholder: 'NAME (BLANK: SETUP PIN)', 'aria-label': 'Account name', style: { fontSize: '20px', width: '260px' } });
-      const code = h('input', { class: 'm', autocomplete: 'one-time-code', inputmode: 'numeric', placeholder: 'AUTHENTICATOR CODE', 'aria-label': 'Authenticator code', style: { fontSize: '20px', width: '240px', display: 'none' } });
+      const inp = h('input', { type: 'password', class: 'm', autocomplete: 'new-password', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'PIN OR PASSWORD', 'aria-label': 'Setup PIN or password', style: { fontSize: '20px', width: '220px' } });
+      const name = h('input', { class: 'm', autocomplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'NAME (BLANK: SETUP PIN)', 'aria-label': 'Account name', style: { fontSize: '20px', width: '260px' } });
+      const code = h('input', { class: 'm', autocomplete: 'off', inputmode: 'numeric', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'AUTHENTICATOR CODE', 'aria-label': 'Authenticator code', style: { fontSize: '20px', width: '240px', display: 'none' } });
       const msg = h('div', { class: 'm dim' });
+      const showName = () => { name.style.display = Q.auth?.accounts ? '' : 'none'; }; // name only once accounts exist
+      showName();
+      if (!Q.auth) Q.account.refresh().then(showName).catch(() => {});
       const go = async () => {
         const r = name.value.trim() ? await Q.account.signIn(name.value.trim(), inp.value, code.value) : await unlock(inp.value);
         if (r.needCode) { code.style.display = ''; msg.textContent = 'TYPE THE CODE FROM YOUR AUTHENTICATOR APP, OR A RECOVERY CODE'; code.focus(); return; }
