@@ -1,4 +1,4 @@
-// QLX web UI (milestone 4): the shell for the look engine's panel. Top bar with RUN / EDIT / SETTINGS, the page, and
+// QLX web UI: the shell for the look engine's panel. Top bar with RUN / EDIT / SETTINGS, the page, and
 // one command line at the bottom of every page. Built on the v2 panel's pieces (core.css, the command bar, boards)
 // but talks to the look server (src/look/server.js).
 //
@@ -2053,7 +2053,7 @@
           h('span', {}, 'STATION'), h('b', {}, a.show?.station || ''),
           h('span', {}, 'SAVED'), h('b', {}, saved || '')),
         Q.show?.firstStart ? h('div', { class: 'about-demo-info showhelp-info' },
-          h('p', { class: 'dim m' }, 'THIS STATION HAS AN EMPTY SHOW FILE. USE DEMO STARTERS FOR PATCH, PRESETS, AND LOOKS — OR CREATE YOUR OWN FROM TOOLS > SHOW FILE.'),
+          h('p', { class: 'dim m' }, 'EMPTY SHOW. OPEN A DEMO OR CREATE ONE: TOOLS > SHOW FILE.'),
           h('button', { type: 'button', class: 'helplink', onclick: () => Q.demos(true) }, 'BROWSE DEMO SHOWS…')) : null);
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
       // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.

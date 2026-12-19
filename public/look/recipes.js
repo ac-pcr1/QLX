@@ -689,7 +689,7 @@
     if (!box) return;
     const ids = recipeFixtures(targets);
     if (!ids.length) {
-      box.replaceChildren(h('span', { class: 'dim bustarget-empty' }, 'No fixtures yet — type target ids, or select on the command line and USE SELECTION'));
+      box.replaceChildren(h('span', { class: 'dim bustarget-empty' }, 'NO FIXTURES. TYPE IDS OR USE SELECTION'));
       return;
     }
     const shown = ids.slice(0, TARGET_CHIP_CAP);
