@@ -974,11 +974,12 @@ fn placement_impact(
                 index: Some(place.index),
             });
         }
-    } else if let Some(missing) = space_id {
+    } else if space_id.is_some() {
         issues.push(Problem {
             code: ProblemCode::Universe,
             message: format!(
-                "Fixture {fixture_id}: space \"{missing}\" is missing"
+                "Fixture {fixture_id}: space \"{}\" is missing",
+                space_id.unwrap()
             ),
             fixture: Some(fixture_id.into()),
             index: Some(place.index),
