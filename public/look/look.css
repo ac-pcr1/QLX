@@ -1753,3 +1753,8 @@ button.killout.killed{color:#fff;border:2px solid var(--air);background:var(--ai
 .setrail button.sel{background:hsl(var(--eh) 30% 18%);border-color:hsl(var(--eh) 70% 55%);border-left-width:5px;color:#fff}
 .setrail.min .tabno{display:none}
 .setshell .setbody{border-left:3px solid hsl(var(--eh) 70% 55%);padding-left:0}
+/* Row editors (TRIGGERS, TSL, ...): SAVE only on a row with unsaved edits, marked by an amber edge; the row's ⋯ only on the row in use (focus or hover).
+   visibility, not display, so the columns do not jump. Right-click / long-press still opens the row menu. */
+tr.guarded:not(.unsaved) td.acts > button.on{visibility:hidden}
+tr.guarded:not(.unsaved):not(:focus-within):not(:hover) td.acts > button.more{visibility:hidden}
+tr.guarded.unsaved{box-shadow:inset 4px 0 0 var(--edited)}

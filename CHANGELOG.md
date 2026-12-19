@@ -6,6 +6,7 @@
 - DEV NOTES (Cargo feature `dev-tools`, off by default): NOTE button / `NOTE text` saves panel image, state and text to `.dev-notes/inbox`; `/fix-notes` works through them. LABS > DEV NOTES. See docs/DEV-NOTES.md.
 
 ### Operator
+- Row editors (TRIGGERS, TSL and other rows with SAVE): SAVE shows only on a row with unsaved edits, marked by an amber edge. The row's ⋯ shows only on the row in focus or under the pointer; right-click still opens it.
 - SETTINGS is two pages, SHOW and SYSTEM, each with a left section rail instead of a tab row. SHOW: FILE, SPACES, PATCH, TRIGGERS (+TSL), DEVICES (KIOSKS + DECKS). SYSTEM: SERVER, OUTPUTS, FAILOVER, STORAGE (+PATHS), PREFS. USER scope folded into SYSTEM > PREFS. PATCH folds the rail to two letters. Each rail item has a coloured edge (blues and teals for SHOW, rose and orange for SYSTEM) and its TAB number. Page ids, TAB numbers and PIN rules unchanged; `PAGE FILE | SPACES | DEVICES | SERVER | PREFS` added. Phone layout unchanged. LABS is SYSTEM > TOOLS (REDUNDANCY sim opens from it). DIAGNOSTICS and ABOUT stay header pages.
 - OUTPUT panel: the LIVE / STANDBY / OUTPUT OFF badge and the status bar open one panel on any page. State, SEND ON / BACKUP / OFF, per-target ON / OFF, KILL OUTPUT / RELEASE, FORCE FAILOVER. Setup PIN in the panel.
 - Command line: `OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE` (Setup PIN; OFF, KILL, RELEASE ask first).
