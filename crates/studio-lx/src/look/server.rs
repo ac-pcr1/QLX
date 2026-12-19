@@ -346,6 +346,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             None => u.ip.to_string(),
         }).collect::<Vec<_>>().join(",")),
     };
+    #[cfg(feature = "dev-tools")]
+    super::devnotes::init(&show_path, Arc::clone(&sh.settings));
     {
         let dir = super::persist::absolute(&show_path).parent().map(|d| d.to_path_buf()).unwrap_or_default();
         let moved = persist.moved.lock().unwrap();
@@ -2081,6 +2083,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
                 "ports": { "http": port, "https": sh.https.port(), "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
+                "devTools": dev_tools_about(),
                 "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": sh.store.as_ref().map(|s| s.status()), "https": sh.https.about() }))
         }
         "GET /api/levels" => {
@@ -2369,6 +2372,12 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let opener = if cfg!(windows) { "explorer.exe" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
             let _ = std::process::Command::new(opener).arg(&dir).spawn();
             (200, json!({ "ok": true, "message": format!("OPENED {}", dir.display()) }))
+        }
+        "POST /api/devnotes" => {
+            #[cfg(feature = "dev-tools")]
+            { let seq = *show_seq.lock().unwrap(); let eng = engine.lock().unwrap(); (200, super::devnotes::request(&eng, seq, &body)) }
+            #[cfg(not(feature = "dev-tools"))]
+            (200, json!({ "ok": false, "message": "DEV NOTES NOT IN THIS BUILD" }))
         }
         "POST /api/cmd" => (200, api_cmd(sh, &body, is_setup(false))),
         "POST /api/command" => {
@@ -2743,6 +2752,14 @@ pub fn recover_access(show: &Path, name: &str) -> Result<String, String> {
 }
 
 /// `<show without .qlx.json>.<ext>`: the files Node keeps beside the show (`.access.json`, `.settings.json`, ...).
+/// `/api/about` `devTools`: null in a build without the feature, else where the notes go.
+fn dev_tools_about() -> Value {
+    #[cfg(feature = "dev-tools")]
+    { json!({ "dir": super::devnotes::dir_text() }) }
+    #[cfg(not(feature = "dev-tools"))]
+    { Value::Null }
+}
+
 fn sibling(show: &Path, ext: &str) -> PathBuf {
     PathBuf::from(format!("{}.{ext}", base_of(show)))
 }
@@ -2774,6 +2791,12 @@ fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: 
     }
     if forward && c.get("op").and_then(|v| v.as_str()) != Some("pairtest") { if let Some(r) = eng.forward(c, input, by) { return r; } }
     let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    if op == "devnote" {
+        #[cfg(feature = "dev-tools")]
+        { let (ok, message) = super::devnotes::run(eng, *show_seq.lock().unwrap(), c, by); return ExecResult { ok, message, ignored: false, ask: None }; }
+        #[cfg(not(feature = "dev-tools"))]
+        return ExecResult { ok: false, message: "DEV NOTES NOT IN THIS BUILD".into(), ignored: false, ask: None };
+    }
     if op == "pairtest" {
         if let Some(h) = eng.on_pairtest.clone() { return h(eng, c, input, by); }
     }
@@ -3644,6 +3667,14 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
             sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": input, "by": by, "cmd": null, "ok": r["ok"], "message": msg }));
             r["pair"] = pair_status(sh);
             return (200, r);
+        }
+        "output" => {
+            // OUTPUT KILL key: STOP sending; the next press releases. Operator level like STUDIO OFF (the panel's KILL needs the Setup PIN).
+            let release = sh.outputs.lock().unwrap().cfg.kill.is_some();
+            return match output_action(sh, if release { "release" } else { "kill" }, "stop", &by) {
+                Ok(message) => (200, json!({ "ok": true, "message": message, "killed": !release })),
+                Err(message) => { sh.engine.lock().unwrap().log_fail(&input, &by, &message); (200, json!({ "ok": false, "message": message })) }
+            };
         }
         "line" => {
             // A saved deck key is set up in advance: no question over 50 channels.

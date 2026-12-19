@@ -135,6 +135,7 @@ pub fn print_command(show: &Value, cmd: &Value, ctx: &PCtx) -> String {
         }
         "parked" => format!("{pre}{} PROGRAMMER{all}", if s(&cmd["action"]) == "discard" { "DISCARD" } else { "RESTORE" }),
         "reset" => "RESET STATE".into(),
+        "devnote" => format!("NOTE {}", s(&cmd["text"])),
         "output" => match s(&cmd["action"]) {
             "kill" => format!("OUTPUT KILL{}", if s(&cmd["how"]) == "terminate" { " TERMINATE" } else { "" }),
             x => format!("OUTPUT {}", x.to_uppercase()),
