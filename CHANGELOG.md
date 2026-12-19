@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### Development
+- Command line tests: palette lines, near-miss typos (no panic, message and span valid), every help example fails only for show state.
 - DEV NOTES (Cargo feature `dev-tools`, off by default): NOTE button / `NOTE text` saves panel image, state and text to `.dev-notes/inbox`; `/fix-notes` works through them. LABS > DEV NOTES. See docs/DEV-NOTES.md.
 
 ### Operator
+- Command line: `CP`, `IP`, `PR` take a palette name as well as a number (`GROUP keys CP warm`); `PALETTE n` finds the one palette with that number; `NO CP 3 · IP 3 EXISTS` when the number is in another kind.
 - OUTPUT panel: the LIVE / STANDBY / OUTPUT OFF badge and the status bar open one panel on any page. State, SEND ON / BACKUP / OFF, per-target ON / OFF, KILL OUTPUT / RELEASE, FORCE FAILOVER. Setup PIN in the panel.
 - Command line: `OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE` (Setup PIN; OFF, KILL, RELEASE ask first).
 
