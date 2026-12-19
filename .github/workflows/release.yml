@@ -37,7 +37,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tag matches the version in Cargo.toml
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -68,7 +68,7 @@ jobs:
             tar -C target/release -czf dist/studio-lx-${{ matrix.name }}.tar.gz studio-lx
           fi
           ls -la dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.name }}
           path: dist/*
@@ -79,14 +79,14 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             . -> target
             desktop/src-tauri -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -167,7 +167,7 @@ jobs:
             if (-not (Test-Path (Join-Path $out 'QLX/data/show.qlx.json'))) { throw 'engine wrote no data\show.qlx.json' }
           } finally { Stop-Process -Id $e.Id -Force -ErrorAction SilentlyContinue }
           Write-Host 'portable zip: files present, engine runs with data beside it'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-app
           path: |
@@ -182,14 +182,14 @@ jobs:
           - { os: macos-15-intel, name: mac-x64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             . -> target
             desktop/src-tauri -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -218,7 +218,7 @@ jobs:
           ls -la "$HOME/Library/Application Support/io.wds.qlx.desktop" || true
           pkill -f "QLX.app/Contents/MacOS" || true
           [ "$ok" = yes ]
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: QLX-mac-${{ matrix.name }}
           path: |
@@ -230,7 +230,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Image names
         id: n
         run: |
@@ -251,7 +251,7 @@ jobs:
           mkdir -p dist
           docker save "${{ steps.n.outputs.img }}:${{ steps.n.outputs.ver }}" | gzip > "dist/QLX-${{ steps.n.outputs.ver }}-docker-amd64.tar.gz"
           ls -la dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: docker-image
           path: dist/*
@@ -269,7 +269,7 @@ jobs:
     needs: [engine, windows-app, mac-app, docker]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -278,7 +278,7 @@ jobs:
           cd dist
           rm -f SHA256SUMS.txt
           sha256sum * | tee SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: checksums
           path: dist/SHA256SUMS.txt
@@ -288,7 +288,7 @@ jobs:
     needs: [checksums]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
