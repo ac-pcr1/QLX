@@ -177,7 +177,7 @@ fn page_content(doc: &Value, deck_id: &str, d: &Value, n: usize, o: &Opts, ids: 
             button(&format!("{st}[\"pair_text\"] ?? {}", s(&text)), bg, steps(vec![r], vec![]), vec![f1, f2], false, true)
         } else {
             let kq = key_query(key);
-            let url = at(o, &format!("/api/deck/press?deck={}&page={n}&key={k}{}", enc(deck_id), if kq.is_empty() { String::new() } else { format!("&{kq}") }));
+            let url = at(o, &format!("/api/deck/press?deck={}&page={n}&key={k}&v={}{}", enc(deck_id), super::deck::layout_rev(d), if kq.is_empty() { String::new() } else { format!("&{kq}") }));
             let press = http_get(ids, &url, o, "");
             let up = refresh(ids, o);
             let fb = match lit_var(key) { Some(v) => vec![lit_feedback(ids, lit_color(kd), &format!("{}[{}] == 1", cv(STATE_VAR), s(&v)))], None => vec![] };
@@ -279,7 +279,7 @@ pub fn sheet(doc: &Value, id: &str, d: &Value, base: &str) -> String {
             let Some(key) = p["keys"].get(k.to_string()).filter(|x| !x.is_null()) else { continue };
             let kq = key_query(key);
             let kd = key["do"].as_str().unwrap_or("");
-            let press = if kd == "page" { format!("Companion: go to page {}", key["page"].as_i64().unwrap_or(-1) + 1) } else { format!("`{base}/api/deck/press?deck={id}&page={n}&key={k}{}`", if kq.is_empty() { String::new() } else { format!("&{kq}") }) };
+            let press = if kd == "page" { format!("Companion: go to page {}", key["page"].as_i64().unwrap_or(-1) + 1) } else { format!("`{base}/api/deck/press?deck={id}&page={n}&key={k}&v={}{}`", super::deck::layout_rev(d), if kq.is_empty() { String::new() } else { format!("&{kq}") }) };
             let lit = match kd {
                 "look" | "overlay" | "fx" => lit_var(key).unwrap_or_default(),
                 "onair" | "blackout" | "safe" => lit_var(key).unwrap_or_default(),
