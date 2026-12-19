@@ -333,6 +333,9 @@
     show: [['file', 'FILE', ['show']], ['spaces', 'SPACES', ['config']], ['patch', 'PATCH', ['patch']], ['triggers', 'TRIGGERS', ['triggers', 'tsl']], ['devices', 'DEVICES', ['kiosks', 'decks']]],
     system: [['server', 'SERVER', ['machine']], ['outputs', 'OUTPUTS', ['outputs']], ['failover', 'FAILOVER', ['pair']], ['storage', 'STORAGE', ['locations', 'paths']], ['prefs', 'PREFS', ['settings']]],
   };
+  // Edge colour per section (AC, Dec 18): SHOW sections in blues and teals, SYSTEM sections in rose and orange, so the
+  // scope reads at a glance. A coloured edge only, never a fill; the TAB number stays beside it. Not amber (down) or green/red (live).
+  const SECTION_HUE = { file: 212, spaces: 190, patch: 232, triggers: 170, devices: 252, server: 340, outputs: 8, failover: 322, storage: 28, prefs: 295 };
   const sectionOf = id => { for (const [scope, list] of Object.entries(Q.SETUP_SECTIONS)) { const sec = list.find(([, , ids]) => ids.includes(id)); if (sec) return { scope, sec }; } return null; };
   const scopeOf = id => Q.SETUP_SCOPES.find(([, , ids]) => ids.includes(id))?.[0] || null;
   Q.setupScope = () => scopeOf(Q.page) || session.get('qlx.setup.scope') || 'show';
@@ -1634,9 +1637,13 @@
       id: `section:${sid}`,
       mount(root) {
         const rail = h('nav', { class: `setrail${sid === 'patch' ? ' min' : ''}`, 'aria-label': 'Setup sections' }, Q.SETUP_SECTIONS[scope].map(([id, label, pids]) =>
-          h('button', { class: id === sid ? 'sel' : '', 'data-s': id, title: label, onclick: () => Q.go(pids[0]) }, h('span', { class: 'rl' }, label), h('span', { class: 'rs' }, label.slice(0, 2)))));
+          h('button', { class: id === sid ? 'sel' : '', 'data-s': id, title: label, onclick: () => Q.go(pids[0]) },
+            h('span', { class: 'rl' }, label), h('span', { class: 'rs' }, label.slice(0, 2)),
+            h('span', { class: 'tabno', 'aria-hidden': 'true' }, Q.pageNumber(pids[0]) || ''))));
+        for (const b of rail.children) b.style.setProperty('--eh', SECTION_HUE[b.dataset.s]);
         const panes = ids.map(pid => h('div', { class: 'setpane', 'data-pane': pid }));
         root.append(h('div', { class: 'setshell' }, rail, h('div', { class: 'setbody' }, panes)));
+        root.firstChild.style.setProperty('--eh', SECTION_HUE[sid]);
         panes.forEach((el, i) => Q.pages[ids[i]]?.mount?.(el, Q));
       },
       render(root) { ids.forEach(pid => { const el = root.querySelector(`[data-pane="${pid}"]`); if (el) Q.pages[pid]?.render?.(el, Q); }); },
