@@ -957,6 +957,7 @@
   // RUN always opens on PLAYBACK, the default state; EDIT and SETTINGS reopen their last page.
   const landingFor = mode => (mode === 'run' ? NAV.run[0][0] : pageFor(mode));
   Q.setMode = async mode => {
+    if (Q.phone && mode !== 'run') return false;  // a phone has RUN only
     const changed = Q.mode !== mode;
     const page = landingFor(mode);
     if (!changed && Q.page === page) return true;
@@ -992,6 +993,8 @@
   Q.pageNumber = id => Q.pageTable?.numberOf(id, Q.mode) ?? '';
   Q.go = id => {
     if (MOVED[id]) id = MOVED[id];
+    // A phone has no setup: SETUP pages, SHOW FILE and LABS are not opened there (links, CLI jumps, old bookmarks).
+    if (Q.phone && (NAV.setup.some(([p]) => p === id) || id === 'labs')) return;
     // A SETUP page asked for from RUN or EDIT (TOOLS > SETTINGS, the PAIR chip, older links): switch mode first.
     // SHOW FILE from TOOLS stays a side trip in RUN and EDIT, as before.
     if (Q.mode !== 'setup' && id !== 'show' && !isModePage(Q.mode, id) && NAV.setup.some(([p]) => p === id)) {
@@ -1302,7 +1305,8 @@
       { label: 'LABS', title: 'Test tweaks and simulators, not final settings', run: () => Q.go('labs') },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
-    return items;
+    // A phone never configures: no SETTINGS, SHOW FILE or LABS in its menu.
+    return Q.phone ? items.filter(it => !['SETTINGS', 'SHOW FILE', 'LABS', 'LOCK', 'SAVE'].includes(it.label)) : items;
   };
   // The tab row: the mode's pages, or in SETUP only the pages of the current scope (SHOW, SYSTEM or USER).
   const navFor = mode => {
