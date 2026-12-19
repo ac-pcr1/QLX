@@ -1,4 +1,4 @@
-// QLX web UI (milestone 4): the shell for the look engine's panel. Top bar with RUN / EDIT / SETTINGS, the page, and
+// QLX web UI: the shell for the look engine's panel. Top bar with RUN / EDIT / SETTINGS, the page, and
 // one command line at the bottom of every page. Built on the v2 panel's pieces (core.css, the command bar, boards)
 // but talks to the look server (src/look/server.js).
 //
@@ -325,9 +325,18 @@
     ['show', 'SHOW', ['show', 'config', 'triggers', 'tsl', 'patch', 'kiosks', 'decks']],
     // SYSTEM order and names (AC, Dec 14): SETUP (page id 'machine') first, the one-time config, then OUTPUTS, FAILOVER
     // (page id 'pair'), STORAGE (page id 'locations'), PATHS.
-    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths']],
-    ['user', 'USER', ['settings']],
+    // PREFERENCES (this browser, no PIN) sits in SYSTEM as PREFS; the USER scope is gone (two setup pages: SHOW, SYSTEM).
+    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths', 'settings', 'labs']],
   ];
+  // One rail per scope. A section stacks its pages in one pane; the first page is the one a rail click opens and the PIN rule follows.
+  Q.SETUP_SECTIONS = {
+    show: [['file', 'FILE', ['show']], ['spaces', 'SPACES', ['config']], ['patch', 'PATCH', ['patch']], ['triggers', 'TRIGGERS', ['triggers', 'tsl']], ['devices', 'DEVICES', ['kiosks', 'decks']]],
+    system: [['server', 'SERVER', ['machine']], ['outputs', 'OUTPUTS', ['outputs']], ['failover', 'FAILOVER', ['pair']], ['storage', 'STORAGE', ['locations', 'paths']], ['prefs', 'PREFS', ['settings']], ['tools', 'TOOLS', ['labs']]],
+  };
+  // Edge colour per section (AC, Dec 18): SHOW sections in blues and teals, SYSTEM sections in rose and orange, so the
+  // scope reads at a glance. A coloured edge only, never a fill; the TAB number stays beside it. Not amber (down) or green/red (live).
+  const SECTION_HUE = { file: 212, spaces: 190, patch: 232, triggers: 170, devices: 252, server: 340, outputs: 8, failover: 322, storage: 28, prefs: 295, tools: 310 };
+  const sectionOf = id => { for (const [scope, list] of Object.entries(Q.SETUP_SECTIONS)) { const sec = list.find(([, , ids]) => ids.includes(id)); if (sec) return { scope, sec }; } return null; };
   const scopeOf = id => Q.SETUP_SCOPES.find(([, , ids]) => ids.includes(id))?.[0] || null;
   Q.setupScope = () => scopeOf(Q.page) || session.get('qlx.setup.scope') || 'show';
   // Pages that open without the Setup PIN while in SETUP.
@@ -762,6 +771,24 @@
     scope.addEventListener('input', g.paint);
     scope.addEventListener('change', g.paint);
     scope.addEventListener('click', () => setTimeout(g.paint));
+    // Clicking off an edited row or form asks once: SAVE (stays put and returns to the field if the entry is invalid) or
+    // DISCARD. Page changes and picking another item keep their own prompt (Q.leaving). Focus moving inside the form,
+    // to its own bar, to the command line or the top bar, or into a dialog or menu, does not ask.
+    let asking = false;
+    scope.addEventListener('focusout', () => setTimeout(async () => {
+      if (asking || !g.dirty() || !document.hasFocus()) return;
+      const to = document.activeElement;
+      if (to && (scope.contains(to) || bar?.contains(to) || to.closest?.('#cmd, #top, dialog, .rowmenu'))) return;
+      if (document.querySelector('dialog[open], .rowmenu')) return;
+      asking = true;
+      const a = await Q.choose(`Discard unsaved changes? ${label}`, [{ id: 'keep', label: 'KEEP EDITING' }, { id: 'discard', label: 'DISCARD', cls: 'danger' }, { id: 'save', label: 'SAVE', cls: 'on' }]);
+      asking = false;
+      if (a === 'save') {
+        const r = await g.save();
+        if (!r?.ok) { Q.feedback(`UNSAVED · ${label} NOT SAVED`, true); (scope.querySelector('input.bad, select.bad, textarea.bad') || scope.querySelector('input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])'))?.focus(); }
+      } else if (a === 'keep') (scope.querySelector('input.bad, select.bad, textarea.bad') || scope.querySelector('input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])'))?.focus();
+      else { g.discard(); Q.feedback(`UNSAVED · ${label} DISCARDED`); }
+    }));
     requestAnimationFrame(() => { g.seen = true; g.paint(); });
     g.paint();
     return g;
@@ -771,7 +798,7 @@
     const list = Q.unsaved();
     if (!list.length) return true;
     const what = list.map(g => g.label).join(' · ');
-    const a = await Q.choose(`Unsaved changes: ${what}. Save them before you go?`, [
+    const a = await Q.choose(`Discard unsaved changes? ${what}`, [
       { id: 'keep', label: 'KEEP EDITING' },
       { id: 'discard', label: 'DISCARD', cls: 'danger' },
       { id: 'save', label: list.length > 1 ? 'SAVE ALL' : 'SAVE', cls: 'on' }]);
@@ -930,6 +957,7 @@
   // RUN always opens on PLAYBACK, the default state; EDIT and SETTINGS reopen their last page.
   const landingFor = mode => (mode === 'run' ? NAV.run[0][0] : pageFor(mode));
   Q.setMode = async mode => {
+    if (Q.phone && mode !== 'run') return false;  // a phone has RUN only
     const changed = Q.mode !== mode;
     const page = landingFor(mode);
     if (!changed && Q.page === page) return true;
@@ -965,6 +993,8 @@
   Q.pageNumber = id => Q.pageTable?.numberOf(id, Q.mode) ?? '';
   Q.go = id => {
     if (MOVED[id]) id = MOVED[id];
+    // A phone has no setup: SETUP pages, SHOW FILE and LABS are not opened there (links, CLI jumps, old bookmarks).
+    if (Q.phone && (NAV.setup.some(([p]) => p === id) || id === 'labs')) return;
     // A SETUP page asked for from RUN or EDIT (TOOLS > SETTINGS, the PAIR chip, older links): switch mode first.
     // SHOW FILE from TOOLS stays a side trip in RUN and EDIT, as before.
     if (Q.mode !== 'setup' && id !== 'show' && !isModePage(Q.mode, id) && NAV.setup.some(([p]) => p === id)) {
@@ -989,6 +1019,7 @@
   };
   // SETUP > SHOW / SYSTEM / USER: the last page used in that scope, else its first.
   Q.goScope = scope => {
+    if (scope === 'user') return Q.go('settings');
     const ids = Q.SETUP_SCOPES.find(([s]) => s === scope)?.[2];
     if (!ids) return;
     const last = session.get(`qlx.page.setup.${scope}`);
@@ -1274,13 +1305,13 @@
       { label: 'LABS', title: 'Test tweaks and simulators, not final settings', run: () => Q.go('labs') },
       ...(Q.mode === 'setup' && Q.setupOk ? [{ label: 'LOCK', run: () => Q.lock() }] : []),
     ];
-    return items;
+    // A phone never configures: no SETTINGS, SHOW FILE or LABS in its menu.
+    return Q.phone ? items.filter(it => !['SETTINGS', 'SHOW FILE', 'LABS', 'LOCK', 'SAVE'].includes(it.label)) : items;
   };
   // The tab row: the mode's pages, or in SETUP only the pages of the current scope (SHOW, SYSTEM or USER).
   const navFor = mode => {
     if (mode !== 'setup') return NAV[mode];
-    const ids = Q.SETUP_SCOPES.find(([sc]) => sc === Q.setupScope())?.[2] || [];
-    return NAV.setup.filter(([id]) => ids.includes(id));
+    return [];  // SETUP pages are the rail inside the page, not tabs in the bar
   };
   const viewButtons = () => {
     const diag = Q.page === 'diagnostics';
@@ -1291,8 +1322,8 @@
   // SETUP's scope switch, left of the tab row.
   const scopeSwitch = () => (Q.mode !== 'setup' ? null
     : h('div', { class: 'seg scopes', id: 'scopesel', role: 'group', 'aria-label': 'Settings scope' }, Q.SETUP_SCOPES.map(([id, l]) =>
-      h('button', { 'data-g': id, class: scopeOf(Q.page) === id ? 'sel' : '', title: SCOPE_TITLE[id], onclick: () => Q.goScope(id) }, h('span', { class: 'tabno', 'aria-hidden': 'true' }, { show: 3, system: 4, user: 5 }[id]), l))));
-  const SCOPE_TITLE = { show: 'Saved in the show file (Setup PIN)', system: 'This machine: setup, outputs, failover, storage, paths (Setup PIN)', user: 'This browser only' };
+      h('button', { 'data-g': id, class: scopeOf(Q.page) === id ? 'sel' : '', title: SCOPE_TITLE[id], onclick: () => Q.goScope(id) }, h('span', { class: 'tabno', 'aria-hidden': 'true' }, { show: 3, system: 4 }[id]), l))));
+  const SCOPE_TITLE = { show: 'Saved in the show file (Setup PIN)', system: 'This machine: server, outputs, failover, storage, paths. PREFS: this browser' };
   let navLayoutQueued = false;
   let navLayoutObs;
   const queueNavLayout = () => {
@@ -1601,7 +1632,8 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = SIDE.includes(Q.page) ? (Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page])
+    const sx = Q.mode === 'setup' && !Q.phone && (!SIDE.includes(Q.page) || Q.page === 'show' || Q.page === 'labs') ? sectionOf(Q.page) : null;
+    const pg = sx && !(Q.needsPin(Q.page) && !Q.setupOk) ? sectionPage(sx) : SIDE.includes(Q.page) ? (Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page])
       : Q.phone && Q.pages.phone ? Q.pages.phone : Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
@@ -1617,14 +1649,41 @@
     renderStat(); renderBar(); decorate();
   }
 
+  // ---------- SETUP rail ----------
+  // The page for a rail section: rail on the left, the section's pages stacked on the right. PATCH folds the rail to
+  // short labels so the grid gets the width. Member pages mount into their own pane and draw as before.
+  const sectionPages = {};
+  const sectionPage = ({ scope, sec }) => {
+    const [sid, , ids] = sec;
+    return sectionPages[sid] ||= {
+      id: `section:${sid}`,
+      mount(root) {
+        const rail = h('nav', { class: `setrail${sid === 'patch' ? ' min' : ''}`, 'aria-label': 'Setup sections' }, Q.SETUP_SECTIONS[scope].map(([id, label, pids]) =>
+          h('button', { class: id === sid ? 'sel' : '', 'data-s': id, title: label, onclick: () => Q.go(pids[0]) },
+            h('span', { class: 'rl' }, label), h('span', { class: 'rs' }, label.slice(0, 2)),
+            h('span', { class: 'tabno', 'aria-hidden': 'true' }, Q.pageNumber(pids[0]) || ''))));
+        for (const b of rail.children) b.style.setProperty('--eh', SECTION_HUE[b.dataset.s]);
+        const panes = ids.map(pid => h('div', { class: 'setpane', 'data-pane': pid }));
+        root.append(h('div', { class: 'setshell' }, rail, h('div', { class: 'setbody' }, panes)));
+        root.firstChild.style.setProperty('--eh', SECTION_HUE[sid]);
+        panes.forEach((el, i) => Q.pages[ids[i]]?.mount?.(el, Q));
+      },
+      render(root) { ids.forEach(pid => { const el = root.querySelector(`[data-pane="${pid}"]`); if (el) Q.pages[pid]?.render?.(el, Q); }); },
+      leave() { ids.forEach(pid => Q.pages[pid]?.leave?.()); },
+    };
+  };
+
   // ---------- UNLOCK (Setup PIN) ----------
   const unlockPage = {
     id: 'unlock',
     mount(root) {
-      const inp = h('input', { type: 'password', class: 'm', autocomplete: 'off', placeholder: 'PIN OR PASSWORD', 'aria-label': 'Setup PIN or password', style: { fontSize: '20px', width: '220px' } });
-      const name = h('input', { class: 'm', autocomplete: 'username', placeholder: 'NAME (BLANK: SETUP PIN)', 'aria-label': 'Account name', style: { fontSize: '20px', width: '260px' } });
-      const code = h('input', { class: 'm', autocomplete: 'one-time-code', inputmode: 'numeric', placeholder: 'AUTHENTICATOR CODE', 'aria-label': 'Authenticator code', style: { fontSize: '20px', width: '240px', display: 'none' } });
+      const inp = h('input', { type: 'password', class: 'm', autocomplete: 'new-password', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'PIN OR PASSWORD', 'aria-label': 'Setup PIN or password', style: { fontSize: '20px', width: '220px' } });
+      const name = h('input', { class: 'm', autocomplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'NAME (BLANK: SETUP PIN)', 'aria-label': 'Account name', style: { fontSize: '20px', width: '260px' } });
+      const code = h('input', { class: 'm', autocomplete: 'off', inputmode: 'numeric', 'data-bwignore': 'true', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other', placeholder: 'AUTHENTICATOR CODE', 'aria-label': 'Authenticator code', style: { fontSize: '20px', width: '240px', display: 'none' } });
       const msg = h('div', { class: 'm dim' });
+      const showName = () => { name.style.display = Q.auth?.accounts ? '' : 'none'; }; // name only once accounts exist
+      showName();
+      if (!Q.auth) Q.account.refresh().then(showName).catch(() => {});
       const go = async () => {
         const r = name.value.trim() ? await Q.account.signIn(name.value.trim(), inp.value, code.value) : await unlock(inp.value);
         if (r.needCode) { code.style.display = ''; msg.textContent = 'TYPE THE CODE FROM YOUR AUTHENTICATOR APP, OR A RECOVERY CODE'; code.focus(); return; }
@@ -1636,7 +1695,7 @@
         h('div', { class: 'hd' }, 'SETUP'),
         h('p', { class: 'dim' }, 'SHOW and SYSTEM settings, SHOW FILE.'),
         h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, name, inp, code, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg,
-        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { title: 'This browser: no PIN', onclick: () => Q.goScope('user') }, 'USER PREFERENCES'))));
+        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { title: 'This browser: no PIN', onclick: () => Q.go('settings') }, 'PREFERENCES'))));
       Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
       setTimeout(() => (Q.auth?.accounts ? name : inp).focus(), 50);
     },
@@ -1997,7 +2056,7 @@
           h('span', {}, 'STATION'), h('b', {}, a.show?.station || ''),
           h('span', {}, 'SAVED'), h('b', {}, saved || '')),
         Q.show?.firstStart ? h('div', { class: 'about-demo-info showhelp-info' },
-          h('p', { class: 'dim m' }, 'THIS STATION HAS AN EMPTY SHOW FILE. USE DEMO STARTERS FOR PATCH, PRESETS, AND LOOKS — OR CREATE YOUR OWN FROM TOOLS > SHOW FILE.'),
+          h('p', { class: 'dim m' }, 'EMPTY SHOW. OPEN A DEMO OR CREATE ONE: TOOLS > SHOW FILE.'),
           h('button', { type: 'button', class: 'helplink', onclick: () => Q.demos(true) }, 'BROWSE DEMO SHOWS…')) : null);
       const p = a.ports || {}, on = v => (v ? v : 'OFF');
       // HTTPS and the installed app. A tablet trusts the box's CA once; the panel then installs as an app.

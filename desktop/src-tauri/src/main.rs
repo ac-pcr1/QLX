@@ -174,20 +174,30 @@ fn http_get(port: u16, path: &str, tries: u32) -> Option<String> {
 }
 
 fn http_get_host(host: &str, port: u16, path: &str, tries: u32) -> Option<String> {
+  http_fetch(host, port, path, tries).map(|(_, body)| body)
+}
+
+// GET returning (status code, body). A gateway error page (502, 503, 504) comes back as its status, not as a QLX.
+fn http_fetch(host: &str, port: u16, path: &str, tries: u32) -> Option<(u16, String)> {
   let req = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
   for _ in 0..tries {
-    if let Ok(mut s) = TcpStream::connect((host, port)) {
-      let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
+    let conn = (host, port)
+      .to_socket_addrs()
+      .ok()
+      .and_then(|a| a.into_iter().find_map(|a| TcpStream::connect_timeout(&a, CONNECT_TIMEOUT).ok()));
+    if let Some(mut s) = conn {
+      let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
       let _ = s.set_write_timeout(Some(Duration::from_millis(400)));
       if s.write_all(req.as_bytes()).is_ok() {
         let mut buf = Vec::new();
         if s.read_to_end(&mut buf).is_ok() {
           let raw = String::from_utf8_lossy(&buf);
+          let status = raw.split_whitespace().nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
           if let Some(idx) = raw.find("\r\n\r\n") {
-            return Some(raw[idx + 4..].to_string());
+            return Some((status, raw[idx + 4..].to_string()));
           }
           if let Some(idx) = raw.find("\n\n") {
-            return Some(raw[idx + 2..].to_string());
+            return Some((status, raw[idx + 2..].to_string()));
           }
         }
       }
@@ -465,7 +475,10 @@ fn probe_server(server: &str) -> Result<String, String> {
   }
   let host = u.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']').to_string();
   let port = u.port_or_known_default().unwrap_or(DEFAULT_PORT);
-  let body = http_get_host(&host, port, "/api/about", 2).ok_or_else(|| format!("NOT A QLX: {server}"))?;
+  let (status, body) = http_fetch(&host, port, "/api/about", 2).ok_or_else(|| format!("NOT A QLX: {server}"))?;
+  if !(200..300).contains(&status) {
+    return Err(format!("ERROR {status} FROM {server}"));
+  }
   let v: serde_json::Value = serde_json::from_str(body.trim()).map_err(|_| format!("NOT A QLX: {server}"))?;
   v.get("version").and_then(|x| x.as_str()).map(|s| s.to_string()).ok_or_else(|| format!("NOT A QLX: {server}"))
 }
@@ -503,18 +516,83 @@ async fn save_file(app: AppHandle, name: String, body: String) -> Result<Option<
   Ok(Some(path.display().to_string()))
 }
 
-// CONNECT: check the server answers, keep it, and start again on it. "local" goes back to this PC's engine.
+// CONNECT: check it answers like a QLX, keep it, and start again on it. "local" goes back to this PC's engine.
 #[tauri::command]
 async fn connect_server(app: AppHandle, server: String) -> Result<(), String> {
   let target = normalize_server(&server)?;
   if let Some(url) = &target {
-    if !server_answers(url) {
-      return Err(format!("NO ANSWER FROM {url}"));
-    }
+    // Refuse a server that isn't a QLX. A different version is the caller's call: the panel shows both versions
+    // and asks before it gets here.
+    probe_server(url)?;
   }
   let dir = config_dir(&app).ok_or("No config folder")?;
   save_server(&dir, target.as_deref())?;
   app.restart();
+}
+
+// CHANGE SERVER: from the recovery overlay (or anywhere) to the CONNECT page.
+#[tauri::command]
+fn choose_server(app: AppHandle) -> Result<(), String> {
+  let win = app.get_webview_window(MAIN_WINDOW).ok_or("NO WINDOW")?;
+  #[cfg(target_os = "windows")]
+  let base = "http://tauri.localhost/";
+  #[cfg(not(target_os = "windows"))]
+  let base = "tauri://localhost/";
+  let url: url::Url = format!("{base}{CONNECT_PAGE}").parse().map_err(|e: url::ParseError| e.to_string())?;
+  win.navigate(url).map_err(|e| e.to_string())
+}
+
+// The recovery overlay, drawn over whatever the window shows (the panel, or the server's raw 502 page). Idempotent.
+fn overlay_js(addr: &str, why: &str, local: bool) -> String {
+  let (a, w) = (serde_json::to_string(addr).unwrap(), serde_json::to_string(why).unwrap());
+  format!(
+    r#"(function(){{var A={a},W={w},L={local};var d=document.getElementById('qlx-down');
+if(d){{d.querySelector('.why').textContent=W;return;}}
+var T=window.__TAURI_INTERNALS__;d=document.createElement('div');d.id='qlx-down';
+d.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#0b0f14;color:#e8eef7;font-family:Segoe UI,system-ui,sans-serif;display:grid;place-items:center';
+d.innerHTML='<div style="width:min(560px,92%)"><div style="font-size:1.3rem;letter-spacing:.1em;font-weight:600">SERVER DOWN</div><div class="addr" style="margin-top:.6rem;opacity:.7"></div><div class="why" style="margin:.8rem 0 1.2rem;color:#ff8a7a"></div><div style="display:flex;gap:.6rem;flex-wrap:wrap"></div></div>';
+d.querySelector('.addr').textContent=A;d.querySelector('.why').textContent=W;
+var row=d.querySelector('div div:last-child');
+function B(t,big,f){{var b=document.createElement('button');b.textContent=t;b.style.cssText='font:inherit;font-weight:600;letter-spacing:.08em;padding:.8rem 1.2rem;border-radius:4px;border:1px solid #2a3542;background:'+(big?'#2b6fd6':'#1b2430')+';color:inherit;cursor:pointer;'+(big?'font-size:1.25rem;padding:1rem 1.6rem;flex:1 1 100%':'');b.onclick=f;row.appendChild(b);return b;}}
+var u=B(L?'USE THIS PC':'NO ENGINE ON THIS PC',true,function(){{T.invoke('connect_server',{{server:'local'}}).catch(function(e){{d.querySelector('.why').textContent=String(e);}});}});if(!L)u.disabled=true;
+B('RETRY',false,function(){{d.querySelector('.why').textContent='CHECKING…';T.invoke('test_server',{{server:A}}).then(function(){{location.reload();}},function(e){{d.querySelector('.why').textContent=String(e);}});}});
+B('CHANGE SERVER',false,function(){{T.invoke('choose_server');}});
+document.documentElement.appendChild(d);}})();"#
+  )
+}
+
+const OVERLAY_OFF_JS: &str = "var d=document.getElementById('qlx-down');if(d){d.remove();location.reload();}";
+const WATCH_EVERY: Duration = Duration::from_secs(4);
+const WATCH_FAILS: u32 = 2;
+
+// While the window shows a network server: if it stops answering like a QLX (goes away, or a gateway starts
+// returning 502/503/504), cover the window with the recovery overlay; when it answers again, remove it and reload.
+fn spawn_watchdog(app: AppHandle, server: String) {
+  thread::spawn(move || {
+    let mut fails = 0u32;
+    let mut shown = false;
+    loop {
+      thread::sleep(WATCH_EVERY);
+      let Some(win) = app.get_webview_window(MAIN_WINDOW) else { return };
+      match probe_server(&server) {
+        Ok(_) => {
+          fails = 0;
+          if shown {
+            shown = false;
+            let _ = win.eval(OVERLAY_OFF_JS);
+          }
+        }
+        Err(why) => {
+          fails += 1;
+          if fails >= WATCH_FAILS {
+            shown = true;
+            let local = app.state::<ServerState>().0.lock().map(|s| s.local).unwrap_or(false);
+            let _ = win.eval(&overlay_js(server.trim_end_matches('/'), &why, local));
+          }
+        }
+      }
+    }
+  });
 }
 
 fn main() {
@@ -537,7 +615,7 @@ fn main() {
     .plugin(tauri_plugin_dialog::init())
     .manage(EngineState(Mutex::new(None)))
     .manage(ServerState(Mutex::new(ServerInfo { version: SHELL_VERSION, ..Default::default() })))
-    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server, save_file])
+    .invoke_handler(tauri::generate_handler![server_info, connect_server, test_server, choose_server, save_file])
     .setup(|app| {
       let handle = app.handle().clone();
       let port: u16 = std::env::var("QLX_PORT")
@@ -570,9 +648,12 @@ fn main() {
       };
       let mut connect_page = args.iter().any(|a| a == "--choose-server") || problem.is_some();
       if let Some(url) = &remote {
-        if !connect_page && !server_answers(url) {
-          problem = Some(format!("NO ANSWER FROM {url}"));
-          connect_page = true;
+        // Not just a TCP connect: a machine that accepts the connection but isn't a QLX would leave a blank window.
+        if !connect_page {
+          if let Err(e) = probe_server(url) {
+            problem = Some(e);
+            connect_page = true;
+          }
         }
       }
       if let Ok(mut s) = handle.state::<ServerState>().0.lock() {
@@ -660,6 +741,9 @@ fn main() {
       apply_window_guardrails(&win, first_run);
       if !connect_page {
         win.navigate(url)?;
+        if let Some(r) = &remote {
+          spawn_watchdog(handle.clone(), r.clone());
+        }
       }
       Ok(())
     })
@@ -737,6 +821,87 @@ mod tests {
     // port 1 on loopback: nothing listens
     let e = probe_server("http://127.0.0.1:1/").unwrap_err();
     assert!(e.starts_with("NO ANSWER FROM"), "{e}");
+  }
+
+  #[test]
+  fn a_listener_that_is_not_a_qlx_fails_the_test() {
+    // Accepts the connection, answers HTML: the old TCP-only check passed this and left a blank window.
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+      for s in l.incoming().flatten().take(4) {
+        let mut s = s;
+        let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\n<html>router</html>");
+      }
+    });
+    let e = probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err();
+    assert!(e.starts_with("NOT A QLX"), "{e}");
+  }
+
+  #[test]
+  fn a_silent_listener_fails_without_hanging() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let t = std::time::Instant::now();
+    let e = probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err();
+    assert!(e.starts_with("NOT A QLX"), "{e}");
+    assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+    drop(l);
+  }
+
+  #[test]
+  fn a_qlx_answer_gives_its_version() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+      for s in l.incoming().flatten().take(4) {
+        let mut s = s;
+        let mut b = [0u8; 512];
+        let _ = s.read(&mut b);
+        let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\n{\"version\":\"9.9.9\"}");
+      }
+    });
+    assert_eq!(probe_server(&format!("http://127.0.0.1:{port}/")).unwrap(), "9.9.9");
+  }
+
+  fn canned(reply: &'static [u8]) -> u16 {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+      for s in l.incoming().flatten().take(4) {
+        let mut s = s;
+        let mut b = [0u8; 512];
+        let _ = s.read(&mut b);
+        let _ = s.write_all(reply);
+      }
+    });
+    port
+  }
+
+  #[test]
+  fn a_gateway_error_page_is_an_error_with_its_code() {
+    for (reply, code) in [
+      (&b"HTTP/1.1 502 Bad Gateway\r\n\r\n<h1>Server Error 502</h1>"[..], "502"),
+      (&b"HTTP/1.1 503 Service Unavailable\r\n\r\n<h1>503</h1>"[..], "503"),
+      (&b"HTTP/1.1 504 Gateway Timeout\r\n\r\n<h1>504</h1>"[..], "504"),
+    ] {
+      let port = canned(Box::leak(reply.to_vec().into_boxed_slice()));
+      let e = probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err();
+      assert!(e.starts_with(&format!("ERROR {code} FROM")), "{e}");
+    }
+  }
+
+  #[test]
+  fn a_502_that_carries_json_is_still_an_error() {
+    let port = canned(b"HTTP/1.1 502 Bad Gateway\r\n\r\n{\"version\":\"0.7.0\"}");
+    assert!(probe_server(&format!("http://127.0.0.1:{port}/")).unwrap_err().starts_with("ERROR 502"));
+  }
+
+  #[test]
+  fn the_overlay_carries_the_address_and_reason_safely() {
+    let js = overlay_js("http://x:1", "ERROR 502 FROM \"x\"</script>", true);
+    assert!(js.contains("qlx-down") && js.contains("USE THIS PC") && js.contains("CHANGE SERVER") && js.contains("RETRY"));
+    assert!(js.contains(r#"ERROR 502 FROM \"x\"#), "quotes are escaped");
   }
 
   #[test]

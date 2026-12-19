@@ -60,3 +60,18 @@ To move a deck to another server later, change only the `qlx` connection's Base 
 ## OUTPUT KILL key
 
 Key action `output` (`do=output`, no space). Press: STOP sending (same as OUTPUT > KILL STOP). Press again: RELEASE. Lit from `out_killed` = 1. Operator level, logged as the deck; the panel's KILL still needs the Setup PIN. Hold guard and red `▼ OUTPUT KILLED` style are in the Companion file, not the server.
+
+## Keys that don't match the show
+
+Every key in an export carries `v=<layout stamp>`: a hash of what the deck's keys do (action, look or space, page jump, command
+line; names and colours don't count). The server compares it with the saved deck when a key is pressed.
+
+- **Same layout:** nothing to see; a previous warning clears.
+- **`LAYOUT CHANGED`:** the deck was edited, or the keys came from another show. A key that names its own look or action still
+  fires; the press is flagged.
+- **`NO SUCH DECK HERE`:** this show has no deck with that id. The press is refused (404, `… RE-EXPORT COMPANION`).
+
+A flag shows as a red line on RUN > DECK and SETUP > DECKS (`COMPANION KEYS DO NOT MATCH THIS SHOW … RE-EXPORT AND IMPORT`),
+one row in the trigger log, `GET /api/deck/stale`, and in the Companion variables `deck_stale` (0/1) and `deck_stale_text`
+(use a feedback on any key or a trigger to show them on the deck). Re-export from DECKS, import in Companion, and press a key.
+Keys exported before this version have no stamp and are never flagged.
