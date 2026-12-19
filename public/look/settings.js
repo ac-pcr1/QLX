@@ -173,14 +173,35 @@
     const say = (note, bad = false, busy = false) => { Object.assign(st, { note, bad, busy, draft: input.value }); Q.render(true); };
     const run = async (kind, target) => {
       const label = target.trim() ? target.trim() : 'THIS PC';
-      say(kind === 'test' ? `TESTING ${label}…` : `CONNECTING ${label}…`, false, true);
+      say(kind === 'test' ? `TESTING ${label}…` : `CHECKING ${label}…`, false, true);
       try {
-        if (kind === 'test') say(`${label} ANSWERS · ${(await shellCall('test_server', { server: target })).replace(/^(\d)/, 'v$1')}`);
-        else await shellCall('connect_server', { server: target });
+        const ver = await shellCall('test_server', { server: target }); // refuses a server that doesn't answer like a QLX
+        const v = /^\d/.test(ver) ? `v${ver}` : ver;
+        if (kind === 'test') return say(`${label} ANSWERS · ${v}`);
+        // Nothing is kept and the app does not restart until this is confirmed.
+        const diff = /^\d/.test(ver) && st.version && ver !== st.version;
+        Object.assign(st, { confirm: { target, label, ver: v, diff }, note: null, busy: false, draft: input.value });
+        Q.render(true);
       } catch (e) { say(String(e), true); }
     };
+    const doConnect = async () => {
+      const c = st.confirm; st.confirm = null;
+      say(`RESTARTING ON ${c.label}…`, false, true);
+      try { await shellCall('connect_server', { server: c.target }); } catch (e) { say(String(e), true); }
+    };
+    const cancel = () => { st.confirm = null; st.note = null; Q.render(true); };
     const dis = st.busy ? { disabled: 'disabled' } : {};
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim()) run('connect', input.value); } });
+    if (st.confirm) {
+      const c = st.confirm;
+      return h('div', { class: 'panel setpanel' }, h('div', { class: 'hd' }, 'SERVER', h('span', { class: 'r dim m' }, 'THIS APP')),
+        h('div', { class: 'm', style: { marginTop: '10px' } }, `${c.label} ANSWERS · ${c.ver}`),
+        c.diff ? h('div', { class: 'warn m', style: { marginTop: '6px' } }, `VERSION DIFFERS · THIS APP v${st.version}`) : null,
+        h('div', { class: 'm', style: { marginTop: '6px' } }, 'APP RESTARTS AND OPENS IT. THIS WINDOW CLOSES.'),
+        h('div', { class: 'row', style: { marginTop: '10px' } },
+          h('button', { class: 'on', onclick: doConnect }, 'RESTART'),
+          h('button', { onclick: cancel }, 'CANCEL')));
+    }
     return h('div', { class: 'panel setpanel' }, h('div', { class: 'hd' }, 'SERVER', h('span', { class: 'r dim m' }, 'THIS APP')),
       kv([['OPENS', st.server ? st.server.replace(/\/$/, '') : 'THIS PC'], ['APP', st.version ? `v${st.version}` : null]]),
       h('div', { class: 'row', style: { marginTop: '10px' } }, input),

@@ -15,6 +15,7 @@
     "allow-server-info",
     "allow-connect-server",
     "allow-test-server",
+    "allow-choose-server",
     "allow-save-file"
   ]
 }

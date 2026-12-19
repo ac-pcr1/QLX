@@ -35,12 +35,14 @@ then; the window is just the panel of that server.
 | `QLX_SERVER=http://10.0.0.140:8080` | That server for this run only, nothing kept |
 
 From inside the app: SETTINGS > SYSTEM > SETUP > **SERVER** (`public/look/settings.js`) shows the server in use and
-takes an address with CONNECT (keeps it and restarts the app), TEST (checks the server answers and shows its version,
+takes an address with CONNECT (checks the server answers like a QLX, shows its version, and only restarts the app after RESTART is pressed; CANCEL keeps nothing), TEST (checks the server answers and shows its version,
 keeps nothing) or THIS PC. It works from the network server's own panel too; only the app's `server_info`,
 `connect_server` and `test_server` commands are open to it (`src-tauri/capabilities/network-server.json`).
 
 The choice is kept in `server.json` in the app config folder (Windows: `%APPDATA%\io.wds.qlx.desktop`). If the kept
-server doesn't answer within 3 s at start, the CONNECT page opens with the error.
+server doesn't answer like a QLX (a TCP connect plus `/api/about`, about 3 s per try) at start, the CONNECT page opens with the error, a big USE THIS PC button and RETRY. CONNECT refuses an address that isn't a QLX (HTTP errors such as 502/503/504 count as not a QLX); a different version only warns. While a network server is open, the shell re-checks it every 4 s; after 2 failures a SERVER DOWN overlay (USE THIS PC, RETRY, CHANGE SERVER) covers the window, and goes away on its own when the server answers again.
+
+**Reset (stuck on a dead server):** `QLX.exe --server=local`, or `QLX.exe --choose-server`, or delete `server.json` in `%APPDATA%\io.wds.qlx.desktop`. `QLX_SERVER` overrides the kept server for one run.
 Use the server's `http://` address (port 8080): an HTTPS port has a certificate the webview doesn't trust until the
 QLX CA is installed on this PC. A paired server: point at the address that leads, or at either copy.
 
