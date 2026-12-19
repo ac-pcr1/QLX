@@ -771,6 +771,23 @@
     scope.addEventListener('input', g.paint);
     scope.addEventListener('change', g.paint);
     scope.addEventListener('click', () => setTimeout(g.paint));
+    // Clicking off an edited row or form asks once: SAVE (stays put and returns to the field if the entry is invalid) or
+    // ABANDON. Page changes and picking another item keep their own prompt (Q.leaving). Focus moving inside the form,
+    // to its own bar, to the command line or the top bar, or into a dialog or menu, does not ask.
+    let asking = false;
+    scope.addEventListener('focusout', () => setTimeout(async () => {
+      if (asking || !g.dirty() || !document.hasFocus()) return;
+      const to = document.activeElement;
+      if (to && (scope.contains(to) || bar?.contains(to) || to.closest?.('#cmd, #top, dialog, .rowmenu'))) return;
+      if (document.querySelector('dialog[open], .rowmenu')) return;
+      asking = true;
+      const a = await Q.choose(`${label}: unsaved changes.`, [{ id: 'abandon', label: 'ABANDON', cls: 'danger' }, { id: 'save', label: 'SAVE', cls: 'on' }]);
+      asking = false;
+      if (a === 'save') {
+        const r = await g.save();
+        if (!r?.ok) { Q.feedback(`UNSAVED · ${label} NOT SAVED`, true); (scope.querySelector('input.bad, select.bad, textarea.bad') || scope.querySelector('input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])'))?.focus(); }
+      } else { g.discard(); Q.feedback(`UNSAVED · ${label} ABANDONED`); }
+    }));
     requestAnimationFrame(() => { g.seen = true; g.paint(); });
     g.paint();
     return g;
