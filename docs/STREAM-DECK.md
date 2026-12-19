@@ -49,6 +49,14 @@ To move a deck to another server later, change only the `qlx` connection's Base 
 
 - `GET /api/deck/press?deck=<id>&page=<n>&key=<n>[&do=look&id=<id>]` fires a key. `/api/deck/dial?deck=&dial=&step=` turns a dial.
 - `GET /api/companion` returns the JSON Companion polls (tally, pair and output variables).
+- IMPORT COMPANION (SETTINGS > SHOW > DECKS): reads a page or full `.companionconfig`, previews, then saves as ADD TO / REPLACE / NEW DECK.
+  Keys match by press URL (`do=` + `id=` or `kspace=`) and page jumps. Skipped, listed with the reason: ids not in this show, other Companion
+  modules' actions, keys off the deck grid, LINE keys. Kept from the deck: dial spaces. Not read: text size, style, feedback (rebuilt on export).
+  Key text and background colour that differ from the default are kept as label and colour. `POST /api/deck/companion-import` is the preview only.
 - `GET /api/deck/companion-export?deck=<id>&page=<n>` is one page; the panel's EXPORT COMPANION · ALL PAGES writes the whole deck as `.companionconfig`.
 - A key can run a command line (`line` keys), which goes through the same parser as the command bar.
 - Companion 5.1.x and Generic HTTP 3.1 or 3.2 are what the KGO decks use. Not retested here against a real deck with this Rust build.
+
+## OUTPUT KILL key
+
+Key action `output` (`do=output`, no space). Press: STOP sending (same as OUTPUT > KILL STOP). Press again: RELEASE. Lit from `out_killed` = 1. Operator level, logged as the deck; the panel's KILL still needs the Setup PIN. Hold guard and red `▼ OUTPUT KILLED` style are in the Companion file, not the server.

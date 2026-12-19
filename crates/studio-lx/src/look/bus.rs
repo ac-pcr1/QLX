@@ -284,6 +284,7 @@ fn as_fx_inst(inst: &BusInst) -> FxInst {
         at: inst.at,
         p0: inst.p0,
         rel: inst.rel,
+        out: None,
         anchor: inst.anchor.clone(),
         rate: inst.rate.clone(),
     }

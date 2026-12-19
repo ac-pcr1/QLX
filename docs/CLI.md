@@ -374,6 +374,7 @@ A channel number finds that fixture in any space. The space menu is the home for
 | Delete | DELETE the palette, group or look open on the page (asks first) |
 | Ctrl+S | SAVE |
 | Ctrl+Shift+S | SAVE AS |
+| `SAVE`, `SAVE AS`, `EXPORT`, `OPEN SHOW`, `IMPORT` | the same as the SHOW FILE buttons (panel-side; EXPORT, OPEN SHOW and IMPORT need the Setup PIN). Not in the parser, HELP or autocomplete yet. |
 
 ## Not built yet
 

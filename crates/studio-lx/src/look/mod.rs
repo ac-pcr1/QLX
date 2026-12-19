@@ -41,6 +41,8 @@ pub mod rdm_session;
 mod output_usb_tests;
 pub mod sacn_monitor;
 pub mod capture;
+#[cfg(feature = "dev-tools")]
+pub mod devnotes;
 pub mod player;
 pub mod viewer;
 pub mod failsim;
@@ -62,6 +64,7 @@ pub mod inputs;
 pub mod deck;
 pub mod cli_view;
 pub mod companion_export;
+pub mod companion_import;
 pub mod outputs;
 pub mod pair;
 pub mod peer;

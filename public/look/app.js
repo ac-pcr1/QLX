@@ -112,7 +112,7 @@
   Q.cliName = name => String(name ?? '').replace(/[^a-zA-Z0-9]+/g, '');
   // Panel prefs (SETUP > USER > PREFERENCES). USER is this browser (localStorage); the TABLET DEFAULT is the server's default for every
   // tablet (/api/settings, Setup PIN to change). A USER value wins; with none, the APP value applies.
-  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false };
+  Q.appSettings = { cmdChips: true, chipPrefix: 40, popupOpacity: 100, wheelFine: false, cmdPanel: false, talentTimeout: 60, manualAfterAuto: true };
   Q.appSettingDefs = null;
   const storedInt = (key, min, max) => {
     const raw = store.get(key);
@@ -466,6 +466,8 @@
     Q.bar = r.bar;
   };
   Q.line = async (line, extra = {}, { quiet = false, shouldSend } = {}) => {
+    const fileOp = await Q.files?.line(line);
+    if (fileOp) { if (fileOp.ok === false) Q.showResult(fileOp.echo, fileOp); return fileOp; }
     const space = Q.space;
     // Pin the home space at Enter so a later room change does not retarget this line, and a late
     // response cannot drag the selector back.
@@ -1033,7 +1035,7 @@
   // AUTOSAVE: every change is written to the show file as it is made (and to the network store, when the station has
   // one). SAVE (AC, Dec 6): write the show where it is saved: the show file, and its shows-folder file after SAVE AS or
   // OPEN from there; a copy goes to HISTORY. SAVE AS (AC, Dec 13): a name and a place, as in any app.
-  const keepSaved = r => { if (Q.state) Q.state.saved = { ...(Q.state.saved || {}), at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending, savedAs: r.savedAs, savedAt: r.savedAt }; };
+  const keepSaved = r => { if (Q.state) Q.state.saved = { ...(Q.state.saved || {}), at: r.at, ok: true, message: null, rev: r.rev, pending: r.pending, savedAs: r.savedAs, savedAt: r.savedAt, copy: r.copy !== undefined ? r.copy : Q.state.saved?.copy }; };
   // One SAVE at a time: a double press or a held Ctrl+S sends one.
   let saving = false;
   Q.saveShow = async () => {
@@ -1061,11 +1063,10 @@
     const [lib, locs] = await Promise.all([Q.call('GET', '/api/show/library'), Q.locations?.saveTargets?.() || []]);
     const sep = lib.sep || '/';
     const join = (dir, f) => (dir ? `${String(dir).replace(/[\\/]+$/, '')}${dir.includes('\\') ? '\\' : sep}${f}` : f);
-    const picker = typeof window.showSaveFilePicker === 'function';
-    let handle = null;
+    const dlg = Q.files.dialog(); // 'app' | 'browser' | null
     const nameInp = h('input', { class: 'm', value: lib.savedAs || showSlug(Q.show?.name), style: { width: '100%' } });
     const dirInp = h('input', { class: 'm', value: localStorage.getItem('qlx.saveas.dir') || lib.localFolder || (lib.home ? join(lib.home, 'Documents') : ''), style: { width: '100%' }, placeholder: 'FULL FOLDER PATH' });
-    let to = 'folder', compWay = lib.local ? 'folder' : 'download';
+    let to = 'folder', compWay = dlg === 'app' ? 'dialog' : lib.local ? 'folder' : dlg ? 'dialog' : 'download';
     const dest = h('div', { class: 'm saveas-dest' });
     const extra = h('div', {});
     const curLoc = () => locs.find(l => `loc:${l.id}` === to);
@@ -1074,8 +1075,8 @@
       if (to === 'folder') return [join(lib.dir, `${slug || 'NAME'}.qlx.json`), lib.remote ? `MIRRORED TO ${String(lib.remote.label).toUpperCase()}` : 'SAVE WRITES HERE TOO'];
       if (to === 'computer') {
         if (compWay === 'folder') return [join(dirInp.value.trim() || 'FOLDER', `${slug || 'NAME'}.qlx.json`), 'A COPY ON THIS MACHINE. THE STATION IS UNCHANGED'];
-        if (compWay === 'browse') return [handle ? handle.name : `${slug || 'NAME'}.qlx.json · PICK A PLACE: BROWSE…`, 'A COPY ON THIS COMPUTER. THE STATION IS UNCHANGED'];
-        return [`DOWNLOADS (BROWSER) · ${slug || 'NAME'}.qlx.json`, 'A COPY ON THIS COMPUTER. THE STATION IS UNCHANGED'];
+        if (compWay === 'dialog') return [`${slug || 'NAME'}.qlx.json`, `SAVE OPENS ${dlg === 'app' ? 'THE FILE DIALOG' : "THE BROWSER'S FILE DIALOG"}: YOU PICK THE FOLDER. THE STATION IS UNCHANGED`];
+        return [`${slug || 'NAME'}.qlx.json`, "BROWSER DOWNLOAD: THE BROWSER PICKS THE FOLDER (ITS DOWNLOADS SETTING). THE STATION IS UNCHANGED"];
       }
       const x = curLoc();
       return x ? [join(x.where || x.label, locFile(nameInp.value) || 'NAME.qlx.json'), 'A COPY. SAVE STILL WRITES THE SHOWS FOLDER'] : ['', ''];
@@ -1086,13 +1087,9 @@
       const way = (id, label, ok = true) => h('button', { type: 'button', class: compWay === id ? 'sel' : '', disabled: !ok, onclick: () => { compWay = id; drawExtra(); drawDest(); } }, label);
       Q.put(extra, h('div', { class: 'seg' },
         lib.local ? way('folder', 'FOLDER') : null,
-        picker ? way('browse', 'BROWSE…') : null,
-        way('download', 'DOWNLOADS')),
-      compWay === 'folder' ? dirInp : null,
-      compWay === 'browse' ? h('button', { type: 'button', onclick: async () => {
-        try { handle = await window.showSaveFilePicker({ suggestedName: `${showSlug(nameInp.value) || 'show'}.qlx.json`, types: [{ description: 'QLX show', accept: { 'application/json': ['.json'] } }] }); } catch { /* cancelled */ }
-        drawDest();
-      } }, handle ? 'CHANGE…' : 'BROWSE…') : null);
+        dlg ? way('dialog', 'FILE DIALOG') : null,
+        way('download', 'BROWSER DOWNLOAD')),
+      compWay === 'folder' ? dirInp : null);
     };
     const pick = (e, t) => { to = t; seg.querySelectorAll('button').forEach(b => b.classList.toggle('sel', b === e.currentTarget)); drawExtra(); drawDest(); };
     const kindsSet = new Set(locs.map(x => x.kind));
@@ -1132,21 +1129,16 @@
         let r = await Q.call('POST', '/api/show/saveto', { dir, name });
         const declined = !r.ok && r.exists && !await Q.confirm(`${r.message}. REPLACE IT?`, 'REPLACE', true);
         if (!r.ok && r.exists && !declined) r = await Q.call('POST', '/api/show/saveto', { dir, name, overwrite: true });
-        Q.saveResult('THIS COMPUTER', r, declined);
+        Q.saveResult('THIS MACHINE', r, declined, r.file || join(dir, locFile(name)));
         if (!r.ok) return declined ? null : Q.toast(r.message || 'NOT SAVED', true);
+        if (r.saved && Q.state) Q.state.saved = { ...(Q.state.saved || {}), copy: r.saved.copy };
         localStorage.setItem('qlx.saveas.dir', dir);
         return Q.toast(r.message);
       }
-      if (compWay === 'browse' && handle) {
-        try {
-          const body = await (await fetch(`/api/show/export?name=${encodeURIComponent(name)}`, { headers: Q.setupKey ? { 'x-qlx-setup': Q.setupKey } : {} })).text();
-          const w = await handle.createWritable(); await w.write(body); await w.close();
-          Q.saveResult('THIS COMPUTER', { ok: true });
-          return Q.toast(`SAVED A COPY: ${handle.name}`);
-        } catch (e) { Q.saveResult('THIS COMPUTER', { ok: false, message: 'BROWSER COULD NOT WRITE' }); return Q.toast(`NOT SAVED: ${String(e?.message || e).toUpperCase()}`, true); }
-      }
-      const a = h('a', { href: `/api/show/export?name=${encodeURIComponent(name)}`, download: '' }); document.body.append(a); a.click(); a.remove();
-      Q.saveResult('DOWNLOADS', { ok: true });
+      // FILE DIALOG opens now, at SAVE (no earlier step to forget). BROWSER DOWNLOAD says it is a download.
+      const dl = compWay === 'download';
+      const fr = await Q.files.save({ what: 'SAVE AS', name: locFile(name), url: `/api/show/export?name=${encodeURIComponent(name)}`, forceDownload: dl, copied: true });
+      if (fr.ok) Q.pages[Q.page]?.saved?.();
       return;
     }
     let r = await Q.call('POST', '/api/show/saveas', { name });
@@ -1192,7 +1184,7 @@
       h('div', { class: 'row' },
         h('button', { class: 'on', onclick: async () => { await Q.saveShow(); d.close(); } }, 'SAVE'),
         h('button', { onclick: async () => { d.close(); await Q.saveShowAs(); } }, 'SAVE AS…'),
-        Q.showInfo ? h('button', { title: 'Show name, show type, venue, site, note, notes', onclick: async () => { d.close(); await Q.showInfo.edit(); } }, 'EDIT INFO…') : null),
+        Q.showInfo ? h('button', { title: 'Show name, show type, venue, site, version, notes', onclick: async () => { d.close(); await Q.showInfo.edit(); } }, 'EDIT INFO…') : null),
       h('div', { class: 'k' }, 'HISTORY'),
       h('div', { class: 'histlist' }, hist.length ? hist.slice(0, 12).map(x => h('div', { class: 'histrow' },
         h('span', { class: 'm' }, x.at ? new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : x.file),
@@ -1468,14 +1460,14 @@
             h('button', { type: 'button', class: 'chrome-tool', id: 'toolsbtn', 'aria-haspopup': 'menu', title: 'About, Help, Settings, Show file, Save, Labs, Lock', onclick: e => openToolsMenu(e.currentTarget) }, 'TOOLS ▾'),
             h('button', { type: 'button', class: 'chrome-tool', id: 'morebtn', hidden: topFit !== 'fold', 'aria-haspopup': 'menu', title: 'Diagnostics, Save, Viewer, Views and Tools', onclick: e => openMoreMenu(e.currentTarget) }, 'MENU ▾')))),
       // Status bar (AC, Dec 14): show name and version on the left (tap: SAVE and HISTORY), output detail in the
-      // middle (tap: SYSTEM > FAILOVER), LIVE / STANDBY / OUTPUT OFF on the right.
+      // middle (tap: the OUTPUT panel), LIVE / STANDBY / OUTPUT OFF on the right.
       h('div', { id: 'statebar', 'data-state': 'off' },
         h('button', { class: 'showchip', id: 'showchip', title: 'SAVE AND HISTORY', onclick: () => openShow() },
           h('b', {}, Q.show.name.toUpperCase()),
           h('span', { class: 'ver', id: 'showver' }, 'v1'),
           h('span', { class: 'pend', id: 'showpend' })),
-        h('div', { id: 'sbinfo', class: 'sb-info', role: 'status', 'aria-live': 'polite', title: 'SYSTEM > FAILOVER', onclick: toPair }),
-        h('button', { id: 'sbstate', class: 'sb-state', title: 'SYSTEM > FAILOVER', onclick: toPair }, 'OUTPUT —')),
+        h('div', { id: 'sbinfo', class: 'sb-info', role: 'status', 'aria-live': 'polite', title: 'OUTPUT', onclick: () => Q.openOutput() }),
+        h('button', { id: 'sbstate', class: 'sb-state', title: 'OUTPUT', onclick: () => Q.openOutput() }, 'OUTPUT —')),
       h('div', { id: 'page' }),
       ...(Q.phone ? [] : [cmdBar()]),
       compactFeedback());
@@ -1484,8 +1476,7 @@
   }
   // Output state bar (src/look/output-state.js): one full-width row under the chrome on every page and in FULL SCREEN.
   // LIVE / STANDBY / OUTPUT OFF, which copy is primary and secondary (or the console that backs QLX up), the sACN
-  // priority this copy sent in its last frame, its universes, and who wins the rig on the wire. Tap: SETUP > PAIR.
-  const toPair = async () => { if (Q.mode !== 'setup' && !await Q.setMode('setup')) return; Q.go('pair'); };
+  // priority this copy sent in its last frame, its universes, and who wins the rig on the wire. Tap: the OUTPUT panel (output.js).
   function renderStateBar() {
     const el = $('#statebar'), info = $('#sbinfo'), badge = $('#sbstate'); if (!el || !info || !badge) return;
     const o = Q.state?.output;
@@ -1907,8 +1898,8 @@
   Q.actionResult = (label, r) => Q.feedback(`${label} · ${r.ok ? 'OK' : 'REFUSED'}`, !r.ok);
   // SAVE AS: where it went, or why not. declined: the name was already there and REPLACE was not pressed, so nothing
   // was written (not a refusal). The reason on a failure is the save's own short message (no path is put in it).
-  Q.saveResult = (where, r, declined = false) => Q.feedback(declined ? `SAVE AS · NOT SAVED · NAME ALREADY IN ${where}`
-    : r.ok ? `SAVE AS · SAVED TO ${where}` : `SAVE AS · NOT SAVED · ${String(r.message || 'FAILED').slice(0, 60)}`, !r.ok && !declined);
+  Q.saveResult = (where, r, declined = false, path = '') => Q.feedback(declined ? `SAVE AS · NOT SAVED · NAME ALREADY IN ${where}`
+    : r.ok ? `SAVE AS · SAVED ${path || `TO ${where}`}` : `SAVE AS · NOT SAVED · ${String(r.message || 'FAILED').slice(0, 60)}`, !r.ok && !declined);
   Q.showResult = (echo, r) => {
     const msg = r.message || (r.ok === false ? 'REFUSED' : 'OK');
     const same = echo && String(msg).trim().toUpperCase() === String(echo).trim().toUpperCase();

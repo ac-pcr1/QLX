@@ -9,13 +9,17 @@ application, not "Chrome on localhost".
    network server is set (see below).
 2. Waits until `http://127.0.0.1:8080/api/look` answers.
 3. Shows the panel inside the window.
-4. On quit, stops the engine it started.
+4. On close (window X, Cmd+Q) with an engine this shell started: asks CLOSE WINDOW / STOP ENGINE / CANCEL.
+   CLOSE WINDOW leaves the engine running and the output up; the next start attaches to it. STOP ENGINE stops it,
+   with a second confirm when any space is on air or has output live, or the state can't be read. A network server
+   or an engine the shell only attached to: no prompt, closing never stops it. A detached engine is stopped from
+   Task Manager or `taskkill /IM qlx-engine.exe`. Not tested on real hardware.
 
 If an engine of the same version is already running on the port, the shell attaches to it. A different version on the
 port is refused with a message.
 
 The local engine's show is `show.qlx.json` in the app data folder (Windows: `%APPDATA%\io.wds.qlx.desktop`). The
-first start copies `sample-show.qlx.json` (installed next to the app) there. `QLX_SHOW=<file>` runs another show.
+first start copies `sample-show.qlx.json` (installed next to the app) there. `QLX_SHOW=<file>` runs another show. `--data=<dir>`, `QLX_DATA` or `qlx-data.txt` next to the app moves the show, `server.json` and the WebView profile to that folder (portable and shared installs).
 `QLX_PORT` changes the port. Nothing is written into the install folder, so updates and uninstall never touch shows.
 
 ## Network server
