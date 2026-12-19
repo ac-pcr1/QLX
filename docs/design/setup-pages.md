@@ -32,5 +32,6 @@ SYSTEM (machine / browser): SERVER, OUTPUTS, FAILOVER, STORAGE, PREFS, TOOLS.
 - Terse operator wording; no tooltips.
 
 ## Open
-- CONFIG split between SPACES and OUTPUTS: confirm which fields go where.
-- Phone layout: rail becomes a top select.
+- CONFIG stays whole in SHOW > SPACES: its sACN OUTPUT panel is per-space show data (saved in the show file); SYSTEM > OUTPUTS is this machine (NICs, send mode, RDM). No split.
+- Rail click opens the page directly, like the old tabs. Typed form is `PAGE <name>` (SERVER, FILE, SPACES, DEVICES, PREFS aliases added).
+- Phone: phones open phone.js in every mode, so the rail is not drawn there; no change.
