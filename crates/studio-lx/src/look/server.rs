@@ -87,6 +87,9 @@ pub(crate) struct Shared {
     cli_view: Arc<Mutex<(u64, Option<Arc<Value>>)>>,
     handover_at: Arc<Mutex<Option<std::time::Instant>>>,
     companion_n: Arc<Mutex<u64>>,
+    /// Decks whose Companion keys were made for another layout or show: deck id -> {kind, at, from}. Set by a press whose
+    /// `v=` stamp differs from the saved layout, cleared by a press that matches.
+    deck_stale: Arc<Mutex<std::collections::BTreeMap<String, Value>>>,
     dial_pos: Arc<Mutex<HashMap<String, usize>>>,
     /// One command bar per panel tab (and per deck or remote box): its selection, open item, history and question.
     bars: Arc<Mutex<indexmap::IndexMap<String, super::bar::Bar>>>,
@@ -315,6 +318,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         cli_view: Arc::new(Mutex::new((0, None))),
         handover_at: Arc::new(Mutex::new(None)),
         companion_n: Arc::new(Mutex::new(0)),
+        deck_stale: Arc::new(Mutex::new(std::collections::BTreeMap::new())),
         dial_pos: Arc::new(Mutex::new(HashMap::new())),
         bars: Arc::new(Mutex::new(indexmap::IndexMap::new())),
         persist: persist.clone(),
@@ -1850,6 +1854,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
         }
         "GET /api/companion" => (200, companion_json(sh)),
         "GET /api/deck/press" => deck_press(sh, &q, ctx),
+        "GET /api/deck/stale" => (200, json!({ "ok": true, "stale": sh.deck_stale.lock().unwrap().iter().map(|(k, v)| { let mut v = v.clone(); v["deck"] = json!(k); v }).collect::<Vec<_>>() })),
         "GET /api/deck/dial" => (200, deck_dial(sh, &q)),
         "GET /api/outputs" => {
             if q.get("refresh").map(|s| s.as_str()) == Some("1") { refresh_adapters(sh, true); }
@@ -3629,6 +3634,9 @@ fn companion_json(sh: &Shared) -> Value {
     let (attn, why) = super::deck::attention(&v);
     v.insert("attn".into(), json!(attn as i32));
     v.insert("attn_text".into(), json!(why));
+    let stale = sh.deck_stale.lock().unwrap();
+    v.insert("deck_stale".into(), json!((!stale.is_empty()) as i32));
+    v.insert("deck_stale_text".into(), json!(stale.iter().map(|(k, x)| format!("{} {}", k.to_uppercase(), x["kind"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(" \u{b7} ")));
     Value::Object(v)
 }
 
@@ -3645,8 +3653,31 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
         Err(_) => None,
         Ok(None) => pg.and_then(|p| p["keys"].get(k.to_string()).cloned()),
     };
+    // The keys carry a stamp of the layout they were exported from (`v=`). A press that doesn't match this server's saved deck
+    // still fires when the key names its own action, but is flagged: the panel and the Companion variables say RE-EXPORT.
+    let stale = match (q.get("v").filter(|v| !v.is_empty()), &d) {
+        (Some(_), None) => Some("NO SUCH DECK HERE"),
+        (Some(v), Some(dd)) if *v != super::deck::layout_rev(dd) => Some("LAYOUT CHANGED"),
+        _ => None,
+    };
+    if q.get("v").map_or(false, |v| !v.is_empty()) {
+        let key_id = if let Some(dd) = &d { dd["id"].as_str().filter(|i| !i.is_empty()).unwrap_or(&deck_id).to_string() } else { deck_id.clone() };
+        let mut m = sh.deck_stale.lock().unwrap();
+        match stale {
+            None => { m.remove(&key_id); m.remove(&deck_id); }
+            Some(kind) => {
+                let first = m.get(&key_id).map_or(true, |x| x["kind"] != kind);
+                m.insert(key_id.clone(), json!({ "kind": kind, "at": now_ms(), "from": ctx.addr.trim_start_matches("::ffff:") }));
+                drop(m);
+                if first {
+                    sh.engine.lock().unwrap().log_fail(&format!("DECK {} KEYS", key_id.to_uppercase().chars().take(40).collect::<String>()), &format!("deck {}", ctx.addr.trim_start_matches("::ffff:")), &format!("COMPANION KEYS DO NOT MATCH THIS SHOW ({kind}) \u{b7} RE-EXPORT"));
+                }
+            }
+        }
+    }
     let Some(key) = key else {
         let message = match own { Err(m) => m, _ => if d.is_none() { format!("NO DECK {} ON THIS SERVER", deck_id.to_uppercase().chars().take(40).collect::<String>()) } else { "NO SUCH KEY ON THIS SERVER".into() } };
+        let message = if stale.is_some() { format!("{message} \u{b7} RE-EXPORT COMPANION") } else { message };
         let from = ctx.addr.trim_start_matches("::ffff:");
         let by = q.get("by").cloned().unwrap_or_else(|| format!("deck{}", if from.is_empty() { String::new() } else { format!(" {from}") }));
         let input = format!("DECK {} PAGE {} KEY {}", if deck_id.is_empty() { "?".to_string() } else { deck_id.chars().take(40).collect() }, page + 1, k + 1);

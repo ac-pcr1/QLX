@@ -99,6 +99,26 @@ pub fn enc(v: &str) -> String {
     o
 }
 
+/// A short hash of what a deck's keys DO (model, and per page and key slot: action, look or space, page jump, command line).
+/// Names, colours and notes are left out, so restyling a key doesn't change it. A Companion export is stamped with it (`v=`
+/// on every press), so a press from keys made for another layout, or another show, is recognised.
+pub fn layout_rev(d: &Value) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mut put = |x: &str| { for b in x.bytes().chain(std::iter::once(0x1f)) { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); } };
+    put(d.get("model").and_then(|m| m.as_str()).unwrap_or(""));
+    for (i, p) in d.get("pages").and_then(|a| a.as_array()).map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
+        put(&format!("#{i}"));
+        let mut slots: Vec<(usize, &Value)> = p.get("keys").and_then(|k| k.as_object()).map(|o| o.iter().filter(|(_, v)| !v.is_null()).filter_map(|(k, v)| k.parse().ok().map(|n| (n, v))).collect()).unwrap_or_default();
+        slots.sort_by_key(|(n, _)| *n);
+        for (n, k) in slots {
+            put(&format!("{n}"));
+            for f in ["do", "id", "space", "line"] { put(s(k, f)); }
+            put(&k.get("page").map(|v| v.to_string()).unwrap_or_default());
+        }
+    }
+    format!("{:08x}", h >> 32 ^ (h & 0xffff_ffff))
+}
+
 const QUERY_DOS: [&str; 9] = ["look", "overlay", "fx", "fxstop", "release", "onair", "blackout", "safe", "output"];
 
 /// Hold time a key has when it sets none: BLACKOUT and OUTPUT KILL ask for a 1 s hold, the rest fire on press.
@@ -282,6 +302,13 @@ mod tests {
         assert_eq!(key_query(&k), "do=look&id=main.am");
         assert_eq!(key_command(&doc, &st, &json!({ "do": "onair", "space": "main" })).unwrap()["on"], true);
         assert_eq!(pair_text(&json!({ "paired": false })), "NO PAIR");
+        let mut d = json!({ "model": "studio", "pages": [{ "name": "A", "keys": { "0": { "do": "look", "id": "x", "name": "ONE", "color": "#fff" } } }] });
+        let r = layout_rev(&d);
+        d["pages"][0]["keys"]["0"]["name"] = json!("TWO");
+        d["pages"][0]["keys"]["0"]["color"] = json!("#000");
+        assert_eq!(layout_rev(&d), r, "labels and colours are not layout");
+        d["pages"][0]["keys"]["0"]["id"] = json!("y");
+        assert_ne!(layout_rev(&d), r);
         let out = json!({ "do": "output" });
         assert_eq!(key_query(&out), "do=output");
         assert_eq!(key_label(&doc, &out), "OUTPUT KILL");

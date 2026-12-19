@@ -62,6 +62,18 @@
     }
     Q.render(true);
   };
+  // Companion keys carry a stamp of the layout they were exported from. The server flags a press from keys that don't match
+  // this show's saved deck; say so here until a matching press (after a re-export) clears it.
+  let staleList = [], staleAt = 0;
+  const refreshStale = async () => {
+    if (Date.now() - staleAt < 4000) return; staleAt = Date.now();
+    try { const r = await Q.call('GET', '/api/deck/stale'); const n = r.stale || []; if (JSON.stringify(n) !== JSON.stringify(staleList)) { staleList = n; Q.render(); } } catch {}
+  };
+  const staleBanner = () => {
+    refreshStale();
+    if (!staleList.length) return null;
+    return h('div', { class: 'warn m', role: 'alert' }, `COMPANION KEYS DO NOT MATCH THIS SHOW · ${staleList.map(x => `${U(x.deck)} ${x.kind}`).join(' · ')} · RE-EXPORT AND IMPORT`);
+  };
   const press = async (id, page, key, pages) => {
     const r = await Q.call('GET', `/api/deck/press?deck=${encodeURIComponent(id)}&page=${page}&key=${key}&by=panel&space=${encodeURIComponent(Q.space)}`);
     if (r.page != null) {
@@ -105,7 +117,7 @@
         } }, U(p.name || `PAGE ${n + 1}`)))) : null].filter(Boolean));
       const dials = (d.dials || []).map((sp, i) => ({ label: U(doc.spaces?.[sp]?.name || sp || ''), text: dialText[`${runDeck}:${i}`] || '',
         buttons: sp ? h('div', { class: 'turn' }, h('button', { onclick: () => turn(runDeck, i, '&step=-1') }, '◀'), h('button', { onclick: () => turn(runDeck, i, '&push=1') }, 'PUSH'), h('button', { onclick: () => turn(runDeck, i, '&step=1') }, '▶')) : null }));
-      $('#dbody').replaceChildren(rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i, pages), dials }));
+      $('#dbody').replaceChildren(...[staleBanner(), rack(d.model, pg.keys, { live: k => L.keyLive(show, status, k), onKey: (i, k) => k && press(runDeck, runPage, i, pages), dials })].filter(Boolean));
     },
   });
 
@@ -312,7 +324,7 @@
           h('button', { class: 'on', disabled: !dirty, onclick: () => guard.save() }, 'SAVE'),
           h('button', { disabled: !dirty, onclick: () => { delete drafts[did]; sKey = null; Q.feedback('DECK DRAFT · CHANGES DISCARDED'); redraw(); } }, 'UNDO CHANGES'),
           h('span', { class: 'dim m' }, 'COMPANION MAP AND RUN > DECK USE THE SAVED LAYOUT'));
-        editor = h('div', { class: 'panel dedit' },
+        editor = h('div', { class: 'panel dedit' }, staleBanner() || '',
           h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `DECK · ${U(d.name || sDeck)}`), h('span', { class: 'count' + (dirty ? ' warn' : '') }, dirty ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED'), h('span', { class: 'tbsp' }),
             h('a', { class: 'btn', href: `/api/deck/companion?deck=${encodeURIComponent(sDeck)}`, title: 'Per key: the GET Companion sends and the variable that lights it (as saved)' }, 'COMPANION MAP'),
             h('a', { class: 'btn', href: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}`, onclick: e => { e.preventDefault(); Q.files.save({ what: 'EXPORT COMPANION', name: 'companion.companionconfig', url: e.currentTarget.getAttribute('href'), type: 'application/octet-stream' }); }, title: 'Companion 5.x page import file for this page (as saved). Import > page; connection "qlx", Base URL = this controller' }, 'EXPORT COMPANION'),

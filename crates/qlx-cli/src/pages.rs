@@ -6,7 +6,7 @@ fn mode_word(m: &Value) -> Option<String> {
     match m.as_str() { Some("run") => Some("RUN".into()), Some("edit") => Some("EDIT".into()), Some("setup") => Some("SETTINGS".into()), _ => None }
 }
 fn aliases_of(id: &str) -> Vec<&'static str> {
-    match id { "pair" => vec!["PAIR"], "locations" => vec!["LOCATIONS"], "machine" => vec!["MACHINE"], "library" => vec!["LIBRARY"], "bus" => vec!["BUS", "EFFECTS"], "settings" => vec!["SETTINGS"], _ => vec![] }
+    match id { "pair" => vec!["PAIR"], "locations" => vec!["LOCATIONS"], "library" => vec!["LIBRARY"], "bus" => vec!["BUS", "EFFECTS"], "settings" => vec!["SETTINGS", "PREFS"], "show" => vec!["FILE"], "config" => vec!["SPACES"], "kiosks" => vec!["DEVICES"], "machine" => vec!["MACHINE", "SERVER"], _ => vec![] }
 }
 const NOT_BARE: [&str; 3] = ["TALENT", "FX", "LABS"];
 pub fn is_page_verb(w: &str) -> bool { w == "TAB" || w == "PAGE" }

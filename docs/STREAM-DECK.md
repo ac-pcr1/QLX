@@ -92,3 +92,17 @@ DECKS > ⋯ > COMPANION ALERT JUMP TRIGGER… asks for the Companion surface id 
 back page, and downloads a trigger file (`/api/deck/companion-alert-jump?surface=&page=&back=`). Import it as a trigger
 list. Trigger QLX ALERT JUMP sets that surface to the alert page when `attn` goes on; QLX ALERT CLEAR (only with `back`)
 returns it when `attn` clears. Put an ALERT key on the alert page. Needs the tally poll.
+## Keys that don't match the show
+
+Every key in an export carries `v=<layout stamp>`: a hash of what the deck's keys do (action, look or space, page jump, command
+line; names and colours don't count). The server compares it with the saved deck when a key is pressed.
+
+- **Same layout:** nothing to see; a previous warning clears.
+- **`LAYOUT CHANGED`:** the deck was edited, or the keys came from another show. A key that names its own look or action still
+  fires; the press is flagged.
+- **`NO SUCH DECK HERE`:** this show has no deck with that id. The press is refused (404, `… RE-EXPORT COMPANION`).
+
+A flag shows as a red line on RUN > DECK and SETUP > DECKS (`COMPANION KEYS DO NOT MATCH THIS SHOW … RE-EXPORT AND IMPORT`),
+one row in the trigger log, `GET /api/deck/stale`, and in the Companion variables `deck_stale` (0/1) and `deck_stale_text`
+(use a feedback on any key or a trigger to show them on the deck). Re-export from DECKS, import in Companion, and press a key.
+Keys exported before this version have no stamp and are never flagged.

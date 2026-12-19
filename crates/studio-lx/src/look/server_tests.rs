@@ -481,6 +481,30 @@ fn stream_deck_press_dial_companion_and_export() {
     let (_, r) = s.request("GET", "/api/deck/press?do=output", None);
     assert_eq!((r["ok"].clone(), r["message"].as_str().unwrap()), (json!(true), "OUTPUT RELEASED"), "{r}");
     assert_eq!(s.request("GET", "/api/companion", None).1["out_killed"], 0);
+    // keys are stamped with the layout they were exported from; a press from another layout is flagged, not lost
+    let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=0", None);
+    let body = r["download"]["body"].as_str().unwrap().to_string();
+    let rev = super::deck::layout_rev(&doc["decks"]["d"]);
+    assert!(body.contains(&format!("&v={rev}")), "export is stamped");
+    let (_, c) = s.request("GET", "/api/companion", None);
+    assert_eq!(c["deck_stale"], 0);
+    let (st, r) = s.request("GET", &format!("/api/deck/press?deck=d&page=0&key=0&v={rev}"), None);
+    assert_eq!((st, r["ok"].clone()), (200, json!(true)));
+    assert_eq!(s.request("GET", "/api/deck/stale", None).1["stale"].as_array().unwrap().len(), 0);
+    let (st, r) = s.request("GET", "/api/deck/press?deck=d&page=0&key=0&v=deadbeef", None);
+    assert_eq!((st, r["ok"].clone()), (200, json!(true)), "an old stamp still fires a key it can find");
+    let stale = s.request("GET", "/api/deck/stale", None).1;
+    assert_eq!((stale["stale"][0]["deck"].as_str(), stale["stale"][0]["kind"].as_str()), (Some("d"), Some("LAYOUT CHANGED")));
+    let (_, c) = s.request("GET", "/api/companion", None);
+    assert_eq!(c["deck_stale"], 1);
+    assert!(c["deck_stale_text"].as_str().unwrap().contains("LAYOUT CHANGED"));
+    let (_, lg) = s.request("GET", "/api/log", None);
+    assert!(lg.to_string().contains("RE-EXPORT"), "{lg}");
+    let (st, r) = s.request("GET", "/api/deck/press?deck=gone&page=0&key=0&v=deadbeef", None);
+    assert_eq!(st, 404);
+    assert!(r["message"].as_str().unwrap().ends_with("RE-EXPORT COMPANION"), "{r}");
+    let (_, _) = s.request("GET", &format!("/api/deck/press?deck=d&page=0&key=0&v={rev}"), None);
+    assert_eq!(s.request("GET", "/api/deck/stale", None).1["stale"].as_array().unwrap().iter().filter(|x| x["deck"] == "d").count(), 0, "a matching press clears it");
     // export files are downloads
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=0", None);
     let f: serde_json::Value = serde_json::from_str(r["download"]["body"].as_str().unwrap()).unwrap();
