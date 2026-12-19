@@ -448,7 +448,7 @@ fn stream_deck_press_dial_companion_and_export() {
     let look = doc["looks"].as_object().unwrap().iter().find(|(_, l)| l["space"] == sp.as_str()).unwrap().0.clone();
     doc["decks"] = json!({ "d": { "name": "Deck", "model": "studio", "dials": [sp],
         "pages": [{ "name": "One", "keys": { "0": { "do": "look", "id": look }, "1": { "do": "onair", "space": sp }, "2": { "do": "page", "page": 0 },
-        "3": { "do": "blackout", "space": sp, "hold": 1000 }, "4": { "do": "alert" } } }] } });
+        "3": { "do": "blackout", "space": sp }, "4": { "do": "alert" } } }] } });
     std::fs::write(&show, doc.to_string()).unwrap();
     let s = start_look_server(LookServerOpts::for_tests(&show)).expect("start");
 
@@ -491,6 +491,11 @@ fn stream_deck_press_dial_companion_and_export() {
     assert_eq!((sets["down"].clone(), sets["1000"].as_array().map(|a| a.len())), (json!([]), Some(1)), "{sets}");
     assert!(f["page"]["controls"]["0"]["5"]["style"]["text"].as_str().unwrap().contains("attn_text"), "{f}");
     assert_eq!(f["page"]["controls"]["0"]["5"]["feedbacks"].as_array().unwrap().len(), 2);
+    let (_, r) = s.request("GET", "/api/deck/companion-alert-jump?surface=streamdeck:X&page=3&back=1", None);
+    let j: serde_json::Value = serde_json::from_str(r["download"]["body"].as_str().unwrap()).unwrap();
+    assert_eq!((j["type"].clone(), j["triggers"].as_object().unwrap().len()), (json!("trigger_list"), 2), "{j}");
+    let (_, r) = s.request("GET", "/api/deck/companion-alert-jump?page=3", None);
+    assert!(r["message"].as_str().unwrap().starts_with("SURFACE ID REQUIRED"), "{r}");
     let (_, r) = s.request("GET", "/api/deck/companion-export?deck=d&page=5", None);
     assert_eq!(r["message"], "NO SUCH PAGE");
     // import: the export comes back as the same deck (new copy), then bad input
@@ -500,7 +505,7 @@ fn stream_deck_press_dial_companion_and_export() {
     assert_eq!(p["totals"]["skipped"], 0, "{p}");
     assert_eq!(p["deck"]["pages"][0]["keys"]["0"], json!({ "do": "look", "id": look }));
     assert_eq!(p["deck"]["pages"][0]["keys"]["2"], json!({ "do": "page", "page": 0 }));
-    assert_eq!(p["deck"]["pages"][0]["keys"]["3"], json!({ "do": "blackout", "space": sp, "hold": 1000 }), "{p}");
+    assert_eq!(p["deck"]["pages"][0]["keys"]["3"], json!({ "do": "blackout", "space": sp }), "{p}");
     assert_eq!(p["deck"]["pages"][0]["keys"]["4"], json!({ "do": "alert" }), "{p}");
     let (_, p) = s.request("POST", "/api/deck/companion-import", Some(json!({ "file": "nope" })));
     assert_eq!(p["ok"], false);

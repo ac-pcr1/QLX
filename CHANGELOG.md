@@ -6,7 +6,7 @@
 - DEV NOTES (Cargo feature `dev-tools`, off by default): NOTE button / `NOTE text` saves panel image, state and text to `.dev-notes/inbox`; `/fix-notes` works through them. LABS > DEV NOTES. See docs/DEV-NOTES.md.
 
 ### Operator
-- Stream Deck: HOLD guard per key (Companion press-and-hold), ALERT key (flashes on output killed or pair alert), new Companion variables (`<space>_state`, `_fading`, `_fade_ms`, `any_*`, `attn`, `attn_text`). docs/STREAM-DECK.md.
+- Stream Deck: ALERT JUMP trigger file (surface to alert page on `attn`). HOLD guard per key (Companion press-and-hold, default 1 s on BLACKOUT and OUTPUT KILL), ALERT key (flashes on output killed or pair alert), new Companion variables (`<space>_state`, `_fading`, `_fade_ms`, `any_*`, `attn`, `attn_text`). docs/STREAM-DECK.md.
 - OUTPUT panel: the LIVE / STANDBY / OUTPUT OFF badge and the status bar open one panel on any page. State, SEND ON / BACKUP / OFF, per-target ON / OFF, KILL OUTPUT / RELEASE, FORCE FAILOVER. Setup PIN in the panel.
 - Command line: `OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE` (Setup PIN; OFF, KILL, RELEASE ask first).
 

@@ -78,10 +78,17 @@ The per-space variables from before (`_look`, `_onair`, `_gm`, `_fx`, ...) are u
 ## HOLD guard
 
 Key field `hold`, 200 to 3000 ms (SETTINGS > SHOW > DECKS > key > HOLD). The Companion file puts the press in a
-press-and-hold set: released early does nothing, held that long fires. Off by default. Export and import keep it.
+press-and-hold set: released early does nothing, held that long fires. Default 1 s for BLACKOUT and OUTPUT KILL, on press for the rest; `hold: 0` sets a key to on press. Export and import keep it.
 The server doesn't enforce it: a key without it fires on press. Not tested on a real deck.
 
 ## ALERT key
 
 Key action `alert`. Text is `attn_text` or `OK`. While `attn` = 1 it flashes red and dark red once a second
 (`$(internal:time_s)`), and the PAIR key flashes dark red on `pair_alert`. Press only refreshes.
+
+## ALERT JUMP trigger
+
+DECKS > ⋯ > COMPANION ALERT JUMP TRIGGER… asks for the Companion surface id (Surfaces tab), the alert page and an optional
+back page, and downloads a trigger file (`/api/deck/companion-alert-jump?surface=&page=&back=`). Import it as a trigger
+list. Trigger QLX ALERT JUMP sets that surface to the alert page when `attn` goes on; QLX ALERT CLEAR (only with `back`)
+returns it when `attn` clears. Put an ALERT key on the alert page. Needs the tally poll.

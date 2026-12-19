@@ -101,9 +101,16 @@ pub fn enc(v: &str) -> String {
 
 const QUERY_DOS: [&str; 9] = ["look", "overlay", "fx", "fxstop", "release", "onair", "blackout", "safe", "output"];
 
-/// Hold-to-fire time in ms: the key's `hold` (200 to 3000, clamped), 0 = fires on press.
+/// Hold time a key has when it sets none: BLACKOUT and OUTPUT KILL ask for a 1 s hold, the rest fire on press.
+pub fn hold_default(d: &str) -> u32 { if matches!(d, "blackout" | "output") { 1000 } else { 0 } }
+
+/// Hold-to-fire time in ms: the key's `hold` (200 to 3000, clamped; 0 = fires on press), else the action's default.
 pub fn key_hold(key: &Value) -> u32 {
-    key.get("hold").and_then(|h| h.as_f64()).filter(|h| *h > 0.0).map_or(0, |h| (h as u32).clamp(200, 3000))
+    match key.get("hold").and_then(|h| h.as_f64()) {
+        Some(h) if h > 0.0 => (h as u32).clamp(200, 3000),
+        Some(_) => 0,
+        None => hold_default(s(key, "do")),
+    }
 }
 
 pub fn key_query(key: &Value) -> String {
@@ -281,6 +288,8 @@ mod tests {
         assert_eq!(key_hold(&json!({ "hold": 50 })), 200);
         assert_eq!(key_hold(&json!({ "hold": 99999 })), 3000);
         assert_eq!(key_hold(&json!({})), 0);
+        assert_eq!(key_hold(&json!({ "do": "blackout" })), 1000);
+        assert_eq!(key_hold(&json!({ "do": "output", "hold": 0 })), 0);
         assert_eq!(space_state(&json!({ "safe": true, "blackout": true })), "SAFE");
         assert_eq!(space_state(&json!({ "onAir": true, "look": "x" })), "ON AIR");
         assert_eq!(space_state(&json!({})), "HOME");

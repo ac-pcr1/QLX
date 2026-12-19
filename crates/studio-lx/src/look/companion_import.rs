@@ -154,8 +154,9 @@ pub fn plan(doc: &Value, file: &Value, target: Option<&Value>, name: &str, appen
                 }
                 if let Some(mut k) = key {
                     label(&mut k);
+                    // Only what differs from the action's default is kept on the key.
                     let h = hold_of(c);
-                    if h > 0 && k["do"] != "page" { k["hold"] = json!(h); }
+                    if h != super::deck::hold_default(k["do"].as_str().unwrap_or("")) && k["do"] != "page" { k["hold"] = json!(h); }
                     keys.insert(idx.to_string(), k);
                     if status == "ok" { ok += 1 } else { by_pos += 1 }
                 } else { skipped += 1; }

@@ -240,6 +240,28 @@ pub fn poll_export(o: &Opts) -> Value {
     json!({ "version": 12, "type": "trigger_list", "companionBuild": o.build, "triggers": poll_triggers(o, &mut ids), "instances": connection(&base_url(o)) })
 }
 
+/// Optional trigger file: jump a surface to an alert page when `attn` goes on, and (if `back` is given) back when it clears.
+/// `surface` is Companion's surface id (Surfaces tab), pages are 1-based Companion pages.
+pub fn alert_jump_export(o: &Opts, surface: &str, page: u32, back: Option<u32>) -> Value {
+    let mut ids = Ids;
+    let tid = ids.next();
+    let jump = |ids: &mut Ids, p: u32| json!({ "id": ids.next(), "type": "action", "definitionId": "set_page", "connectionId": "internal",
+        "options": { "surfaceId": { "isExpression": false, "value": surface }, "page": { "isExpression": false, "value": p.to_string() } } });
+    let expr = format!("{}[\"attn\"] == 1", cv(STATE_VAR));
+    let cond = json!({ "id": ids.next(), "type": "feedback", "definitionId": "check_expression", "connectionId": "internal",
+        "options": { "expression": { "isExpression": false, "value": expr } }, "isInverted": { "isExpression": false, "value": false } });
+    let ev = |ids: &mut Ids, t: &str| json!({ "id": ids.next(), "type": t, "enabled": true, "options": {} });
+    let mut triggers = Map::new();
+    triggers.insert(tid, json!({ "type": "trigger", "options": { "name": "QLX ALERT JUMP", "enabled": true, "sortOrder": 1 },
+        "actions": [jump(&mut ids, page)], "condition": [cond.clone()], "events": [ev(&mut ids, "condition_true")], "localVariables": [] }));
+    if let Some(b) = back {
+        let tid2 = ids.next();
+        triggers.insert(tid2, json!({ "type": "trigger", "options": { "name": "QLX ALERT CLEAR", "enabled": true, "sortOrder": 2 },
+            "actions": [jump(&mut ids, b)], "condition": [cond], "events": [ev(&mut ids, "condition_false")], "localVariables": [] }));
+    }
+    json!({ "version": 12, "type": "trigger_list", "companionBuild": o.build, "triggers": Value::Object(triggers), "instances": connection(&base_url(o)) })
+}
+
 pub fn deck_export(doc: &Value, deck_id: &str, d: &Value, o: &Opts) -> Result<Value, String> {
     let mut ids = Ids;
     if model(d["model"].as_str().unwrap_or("")).is_none() { return Err(format!("deck {deck_id}: unknown model")); }
