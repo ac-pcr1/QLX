@@ -30,6 +30,8 @@ pub struct OverlayInst {
     pub at: f64,
     pub p0: f64,
     pub rel: Option<f64>,
+    /// Fade-out seconds when a look change released it (the look's fade); None = the overlay's own `out`.
+    pub out: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +98,12 @@ pub struct SpaceRuntime {
     /// Talent: position id to the person on it, and the people recently on each position (newest first).
     pub talent_assign: indexmap::IndexMap<String, String>,
     pub talent_recent: indexmap::IndexMap<String, Vec<String>>,
+    /// When each position got its person (ms), for TALENT TIMEOUT.
+    pub talent_at: indexmap::IndexMap<String, f64>,
+    /// When automation last took a look here (ms).
+    pub auto_take_at: Option<f64>,
+    /// Surface hits that follow an automation take: (is FX, id, start ms). Automation look changes leave them up.
+    pub kept: Vec<(bool, String, u64)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -336,13 +344,13 @@ pub fn overlay_level(ov_: &super::show::Overlay, inst: &OverlayInst, now: f64) -
     match overlay_release_at(ov_, inst) {
         None => pin(now),
         Some(r) if now < r => pin(now),
-        Some(r) => pin(r) * (1.0 - progress(now, r, ov_.out, 0.0)),
+        Some(r) => pin(r) * (1.0 - progress(now, r, inst.out.unwrap_or(ov_.out), 0.0)),
     }
 }
 
 pub fn overlay_done(ov_: &super::show::Overlay, inst: &OverlayInst, now: f64) -> bool {
     match overlay_release_at(ov_, inst) {
-        Some(r) => now >= r && progress(now, r, ov_.out, 0.0) >= 1.0,
+        Some(r) => now >= r && progress(now, r, inst.out.unwrap_or(ov_.out), 0.0) >= 1.0,
         None => false,
     }
 }

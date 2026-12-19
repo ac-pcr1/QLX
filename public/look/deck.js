@@ -129,7 +129,7 @@
       Q.feedback(`${U(what)} · ${U(msg)}`); Q.toast(`${U(what)} · ${U(msg)}`, true); return;
     }
     const type = res.headers.get('content-type') || 'text/plain';
-    const dl = () => { const u = URL.createObjectURL(new Blob([text], { type })); const x = h('a', { href: u, download: name }); document.body.append(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+    const dl = () => Q.files.save({ what, name, text, type });
     const d = h('dialog', { class: 'dsheet' }, h('div', { class: 'hd' }, `${U(what)} · ${name}`), h('pre', { class: 'm' }, text),
       h('menu', {}, h('button', { onclick: async () => { try { await navigator.clipboard.writeText(text); Q.toast('COPIED'); } catch { Q.toast('COPY BLOCKED', true); } } }, 'COPY'),
         h('button', { onclick: dl }, 'DOWNLOAD'), h('button', { class: 'on', onclick: () => d.close() }, 'CLOSE')));
@@ -151,6 +151,55 @@
         const sp = Q.space && doc.spaces[Q.space] ? Q.space : spaces[0]?.[0];
         const r = await save(id, { name, model: 'studio', pages: L.autoFill(show, sp, 'studio'), dials: [sp, null] }, `DECK ${U(id)}`);
         if (r.ok) { sDeck = id; sPage = 0; sKey = null; Q.doc = null; redraw(); }
+      };
+      // IMPORT COMPANION: read a .companionconfig (page or full), preview what maps, then save it as a deck.
+      // Keys match by their press URL; the rest is listed as skipped. Nothing is written until APPLY.
+      const importCompanion = () => {
+        const inp = h('input', { type: 'file', accept: '.companionconfig,.json,application/json', hidden: true });
+        inp.onchange = async () => {
+          const f = inp.files?.[0]; inp.remove(); if (!f) return;
+          let text; try { text = await f.text(); } catch (e) { return Q.toast(`READ FAILED · ${U(e.message)}`, true); }
+          let tgt = sDeck ? 'append' : 'new', nid = '', nname = '', res = null, d = null;
+          const body = h('div', {});
+          const run = async () => {
+            const cur = tgt !== 'new' ? sDeck : '';
+            res = await Q.call('POST', '/api/deck/companion-import', { file: text, deck: cur, name: tgt === 'new' ? nname : '', append: tgt === 'append' });
+            draw();
+          };
+          const draw = () => {
+            const t = res?.totals;
+            const rows = (res?.pages || []).flatMap(p => [h('tr', {}, h('td', { colspan: 4, class: 'hd' }, `PAGE ${p.page} · ${U(p.name)}`)),
+              ...p.keys.map(k => h('tr', { class: k.status === 'skip' ? 'warn' : '' }, h('td', { class: 'dim m' }, `R${k.row} C${k.col}`), h('td', { class: 'm' }, k.text),
+                h('td', { class: 'm' }, k.status === 'ok' ? '▲ MATCH' : k.status === 'ref' ? '◆ BY POSITION' : '▼ SKIP'), h('td', { class: 'm' }, k.what)))]);
+            const nm = h('input', { class: 'm', placeholder: 'NEW DECK NAME', value: nname, 'aria-label': 'New deck name' });
+            nm.oninput = () => { nname = nm.value; nid = nname.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+            nm.onchange = run;
+            body.replaceChildren(
+              h('div', { class: 'row' }, h('span', { class: 'hd' }, 'INTO'),
+                h('div', { class: 'seg' }, [...(sDeck ? [['append', `ADD TO ${U(decks[sDeck]?.name || sDeck)}`], ['replace', `REPLACE ${U(decks[sDeck]?.name || sDeck)}`]] : []), ['new', 'NEW DECK']]
+                  .map(([v, l]) => h('button', { class: tgt === v ? 'sel' : '', onclick: () => { tgt = v; run(); } }, l))), tgt === 'new' ? nm : null),
+              res && !res.ok ? h('p', { class: 'warn m' }, U(res.message || 'REFUSED')) : null,
+              t ? h('p', { class: 'm' }, `${t.pages} PAGES · ${U(L.MODELS[res.model]?.name || res.model)} · ${t.matched} MATCHED · ${t.byPosition} BY POSITION · ${t.skipped} SKIPPED`) : null,
+              ...(res?.notes || []).map(n => h('p', { class: 'dim m' }, n)),
+              rows.length ? h('div', { class: 'scrollbox', style: { maxHeight: '45vh', overflow: 'auto' } }, h('table', { class: 't' }, rows)) : null);
+            const ok = res?.ok && (tgt !== 'new' || nid);
+            apply.disabled = !ok;
+            apply.textContent = tgt === 'replace' ? 'REPLACE' : tgt === 'new' ? 'CREATE DECK' : 'ADD PAGES';
+          };
+          const apply = h('button', { class: 'on', disabled: true, onclick: async () => {
+            const id = tgt === 'new' ? nid : sDeck;
+            if (tgt === 'new' && decks[id]) return Q.toast(`DECK ${U(id)} EXISTS`, true);
+            if (tgt === 'replace' && !await Q.confirm(`REPLACE ALL PAGES OF ${U(decks[id]?.name || id)}?.`, 'REPLACE', true)) return;
+            const r = await save(id, { ...res.deck, name: tgt === 'new' ? nname : res.deck.name }, `DECK ${U(id)}`);
+            if (r.ok) { dlg.close(); sDeck = id; sPage = 0; sKey = null; delete drafts[id]; Q.doc = null; redraw(); }
+          } }, 'APPLY');
+          const dlg = h('dialog', { class: 'dsheet' }, h('div', { class: 'hd' }, `IMPORT COMPANION · ${f.name}`), body,
+            h('menu', {}, h('button', { onclick: () => dlg.close() }, 'CANCEL'), apply));
+          dlg.onclose = () => dlg.remove();
+          document.body.append(dlg); dlg.showModal();
+          await run();
+        };
+        document.body.append(inp); inp.click();
       };
       const list = h('table', { class: 't' }, h('tr', {}, ['DECK', 'MODEL', 'PAGES'].map(x => h('th', {}, x))),
         Object.entries(decks).map(([id, d]) => h('tr', { class: 'rowtap' + (id === sDeck ? ' sel' : ''), onclick: () => {
@@ -262,11 +311,11 @@
         editor = h('div', { class: 'panel dedit' },
           h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, `DECK · ${U(d.name || sDeck)}`), h('span', { class: 'count' + (dirty ? ' warn' : '') }, dirty ? 'UNSAVED CHANGES' : 'ALL CHANGES SAVED'), h('span', { class: 'tbsp' }),
             h('a', { class: 'btn', href: `/api/deck/companion?deck=${encodeURIComponent(sDeck)}`, title: 'Per key: the GET Companion sends and the variable that lights it (as saved)' }, 'COMPANION MAP'),
-            h('a', { class: 'btn', href: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}`, title: 'Companion 5.x page import file for this page (as saved). Import > page; connection "qlx", Base URL = this controller' }, 'EXPORT COMPANION'),
-            h('a', { class: 'btn', href: `/api/deck/companion-export-all?deck=${encodeURIComponent(sDeck)}`, title: 'Companion 5.x import file: every page of this deck (as saved), tally trigger, custom variables. Full Import with Buttons ticked replaces all Companion pages; Buttons tab imports page by page'
+            h('a', { class: 'btn', href: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}`, onclick: e => { e.preventDefault(); Q.files.save({ what: 'EXPORT COMPANION', name: 'companion.companionconfig', url: e.currentTarget.getAttribute('href'), type: 'application/octet-stream' }); }, title: 'Companion 5.x page import file for this page (as saved). Import > page; connection "qlx", Base URL = this controller' }, 'EXPORT COMPANION'),
+            h('a', { class: 'btn', href: `/api/deck/companion-export-all?deck=${encodeURIComponent(sDeck)}`, onclick: e => { e.preventDefault(); Q.files.save({ what: 'EXPORT COMPANION · ALL PAGES', name: 'companion.companionconfig', url: e.currentTarget.getAttribute('href'), type: 'application/octet-stream' }); }, title: 'Companion 5.x import file: every page of this deck (as saved), tally trigger, custom variables. Full Import with Buttons ticked replaces all Companion pages; Buttons tab imports page by page'
               + (Q.state?.pair?.paired ? '. PAIRED: keys follow the leading copy (A and B), tally trigger required' : '') }, 'EXPORT COMPANION · ALL PAGES'),
             Q.more(d.name || sDeck, [{ label: 'COMPANION TALLY TRIGGER', run: () => { location.href = '/api/deck/companion-poll'; } },
-              { label: 'EXPORT COMPANION · WITH KEY HEADER', run: () => { location.href = `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}&key=1`; } },
+              { label: 'EXPORT COMPANION · WITH KEY HEADER', run: () => Q.files.save({ what: 'EXPORT COMPANION · WITH KEY HEADER', name: 'companion.companionconfig', url: `/api/deck/companion-export?deck=${encodeURIComponent(sDeck)}&page=${sPage}&key=1`, type: 'application/octet-stream' }) },
               { label: 'EXPORT COMPANION · ALL PAGES · WITH KEY HEADER', run: () => deckFile(`/api/deck/companion-export-all?deck=${encodeURIComponent(did)}&key=1`, 'EXPORT COMPANION · ALL PAGES · WITH KEY HEADER', guard, did) },
               { label: 'COMPANION TALLY TRIGGER · WITH KEY HEADER', run: () => { location.href = '/api/deck/companion-poll?key=1'; } },
               // A deck on a studio PC driving the network server: Companion's "qlx" connection Base URL = that server.
@@ -351,6 +400,7 @@
       }
       root.append(h('div', { class: 'pad' },
         h('div', { class: 'toolbar' }, h('span', { class: 'ttl' }, 'DECKS'), h('span', { class: 'count' }, `${Object.keys(decks).length} DECK${Object.keys(decks).length === 1 ? '' : 'S'}`), h('span', { class: 'tbsp' }),
+          h('button', { title: 'Read a Companion export (page or full) and map it to a deck', onclick: () => Q.leaving(importCompanion) }, 'IMPORT COMPANION…'),
           h('button', { class: 'act', title: 'Stream Deck layout: model, pages, key actions', onclick: () => Q.leaving(newDeck) }, 'NEW DECK…')),
         h('div', { class: 'deckpage' }, h('div', { class: 'panel' }, list), editor)));
     },

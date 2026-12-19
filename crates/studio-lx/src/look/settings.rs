@@ -18,6 +18,8 @@ fn defs() -> Vec<Def> {
         Def { key: "chipPrefix", bool_: false, min: 15, max: 100, default: json!(40), label: "CHIP PREFIX FADE" },
         Def { key: "popupOpacity", bool_: false, min: 50, max: 100, default: json!(100), label: "PANEL OPACITY" },
         Def { key: "wheelFine", bool_: true, min: 0, max: 0, default: json!(false), label: "LEVEL WHEEL FINE" },
+        Def { key: "talentTimeout", bool_: false, min: 0, max: 720, default: json!(60), label: "TALENT TIMEOUT MIN" },
+        Def { key: "manualAfterAuto", bool_: true, min: 0, max: 0, default: json!(true), label: "MANUAL AFTER AUTO" },
         Def { key: "cmdPanel", bool_: true, min: 0, max: 0, default: json!(false), label: "COMMAND DETAILS" },
     ]
 }

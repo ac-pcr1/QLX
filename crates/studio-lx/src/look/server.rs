@@ -346,6 +346,8 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
             None => u.ip.to_string(),
         }).collect::<Vec<_>>().join(",")),
     };
+    #[cfg(feature = "dev-tools")]
+    super::devnotes::init(&show_path, Arc::clone(&sh.settings));
     {
         let dir = super::persist::absolute(&show_path).parent().map(|d| d.to_path_buf()).unwrap_or_default();
         let moved = persist.moved.lock().unwrap();
@@ -355,6 +357,7 @@ pub fn start_look_server(opts: LookServerOpts) -> Result<LookServer, String> {
         if let Some(p) = &opts.library { sh.files.set_lib(p.clone()); }
     }
     apply_outputs(&sh);
+    { let s = sh.settings.lock().unwrap().clone(); apply_engine_settings(&sh, &s); }
     start_pair(&sh, false);
     {
         // RossTalk `CMD` and OSC `/qlx/cmd` lines run on a command bar of their own.
@@ -1536,6 +1539,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             (200, o)
         }
         "POST /api/show/save" => (200, sh.files.save_show_to(&doc.lock().unwrap(), sh.files.saved_as().as_deref(), "saved")),
+        // The desktop shell or a browser wrote a copy on the person's computer: remember where (full path when known).
+        "POST /api/show/copied" => {
+            let place = body["where"].as_str().unwrap_or("THIS COMPUTER").chars().take(40).collect::<String>().to_uppercase();
+            let path: String = body["path"].as_str().unwrap_or("").chars().take(500).collect();
+            sh.files.note_copy(&place, &path);
+            (200, json!({ "ok": true, "saved": sh.files.save_info() }))
+        }
         "POST /api/show/saveas" => {
             let name: String = body["name"].as_str().unwrap_or("").trim().chars().take(64).collect();
             let slug = super::files::lib_slug(&name);
@@ -1562,7 +1572,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 return (200, json!({ "ok": false, "exists": true, "file": file.display().to_string(), "message": format!("{}.QLX.JSON IS ALREADY THERE", slug.to_uppercase()) }));
             }
             match write_json_atomic(&file, &doc.lock().unwrap()) {
-                Ok(()) => (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()) })),
+                Ok(()) => { sh.files.note_copy("THIS MACHINE", &file.display().to_string()); (200, json!({ "ok": true, "file": file.display().to_string(), "message": format!("SAVED A COPY: {}", file.display()), "saved": sh.files.save_info() })) }
                 Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
             }
         }
@@ -1579,7 +1589,16 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let d = doc.lock().unwrap().clone();
             let name = if body["name"].is_null() { String::new() } else { qlx_cli::util::js_str(&body["name"]) };
             match sh.locations.save(&jss(&body["loc"]), &name, &d, body["replace"] == json!(true)) {
-                Ok(r) => { let mut o = json!({ "ok": true, "message": format!("SAVED TO {}", r["label"].as_str().unwrap_or("")) }); for (k, v) in r.as_object().unwrap() { o[k] = v.clone(); } (200, o) }
+                Ok(r) => {
+                    let mut o = json!({ "ok": true, "message": format!("SAVED TO {}", r["label"].as_str().unwrap_or("")) });
+                    for (k, v) in r.as_object().unwrap() { o[k] = v.clone(); }
+                    let place = r["label"].as_str().unwrap_or("LOCATION").to_uppercase();
+                    let sep = if r["where"].as_str().unwrap_or("").contains('\\') { "\\" } else { "/" };
+                    let path = format!("{}{sep}{}", r["where"].as_str().unwrap_or("").trim_end_matches(['/', '\\']), r["file"].as_str().unwrap_or(&name));
+                    sh.files.note_copy(&place, &path);
+                    o["saved"] = sh.files.save_info();
+                    (200, o)
+                }
                 Err(e) => (200, loc_err(&e)),
             }
         }
@@ -1795,6 +1814,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                     Err(e) => (200, json!({ "ok": false, "message": format!("NOT SAVED: {e}") })),
                     Ok(()) => {
                         *sh.settings.lock().unwrap() = next.clone();
+                        apply_engine_settings(sh, &next);
                         sh.hub.broadcast_all(&json!({ "type": "settings", "settings": next }));
                         (200, json!({ "ok": true, "settings": next, "message": message }))
                     }
@@ -1802,6 +1822,18 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             }
         }
         "GET /api/deck/companion" | "GET /api/deck/companion-export" | "GET /api/deck/companion-export-all" | "GET /api/deck/companion-poll" => deck_companion(sh, &path, &q, ctx),
+        "POST /api/deck/companion-import" => {
+            // Preview only: the plan and the deck it would make. The panel saves it as a normal DECKS config write.
+            let doc = sh.doc.lock().unwrap().clone();
+            let file = match &body["file"] { Value::String(t) => serde_json::from_str::<Value>(t).unwrap_or(Value::Null), v => v.clone() };
+            if !file.is_object() { (200, json!({ "ok": false, "message": "NOT A COMPANION FILE (JSON)" })) }
+            else {
+                let id = body["deck"].as_str().unwrap_or("");
+                let target = if id.is_empty() { None } else { super::deck::deck_of(&doc, id) };
+                if !id.is_empty() && target.is_none() { (200, json!({ "ok": false, "message": "NO SUCH DECK" })) }
+                else { (200, super::companion_import::plan(&doc, &file, target.as_ref(), body["name"].as_str().unwrap_or(""), body["append"] == true)) }
+            }
+        }
         "POST /api/parse" => (200, api_parse(sh, &body)),
         "POST /api/print" => {
             let view = cli_view(sh);
@@ -1829,36 +1861,15 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             v["output"] = { let out = out_info(sh); super::summary::output_status(&sh.engine.lock().unwrap().show, &out, self_url(sh).as_deref()) };
             (200, v)
         }
-        "POST /api/outputs/kill" | "POST /api/outputs/release" => {
+        "POST /api/outputs/kill" | "POST /api/outputs/release" | "POST /api/outputs/mode" => {
             if !is_setup(true) { return (200, json!({ "ok": false, "setup": false, "message": "SETUP PIN" })); }
             let by = format!("panel {}", ctx.addr);
-            let release = key.ends_with("release");
-            if release && sh.outputs.lock().unwrap().cfg.kill.is_none() { return (200, json!({ "ok": true, "message": "NOT KILLED" })); }
+            let action = if key.ends_with("release") { "release".to_string() } else if key.ends_with("mode") { body.get("mode").and_then(|v| v.as_str()).unwrap_or("").to_lowercase() } else { "kill".to_string() };
             let how = body.get("how").and_then(|v| v.as_str()).unwrap_or("stop").to_lowercase();
-            if !release && how != "stop" && how != "terminate" { return (200, json!({ "ok": false, "message": "KILL IS STOP OR TERMINATE" })); }
-            let op = if release { json!({ "release": true }) } else { json!({ "kill": { "how": how, "by": by.trim() } }) };
-            // Following with a leader answering: the leader sets it and this copy copies it back; applied here at once either way.
-            let pair = sh.pair.lock().unwrap().clone();
-            let mut forwarded = false;
-            if let Some(p) = pair.as_ref().filter(|p| !p.leading()) {
-                let st = p.status();
-                if st["peer"]["ok"] == true && st["peer"]["role"] == "leader" {
-                    let k = if release { Value::Null } else { json!({ "how": how, "by": by.trim() }) };
-                    forwarded = p.post_peer("/api/peer/kill", &json!({ "kill": k }), 2000).map_or(false, |r| r["ok"] == true);
-                }
-            }
-            let r = sh.outputs.lock().unwrap().edit(&op);
+            let r = output_action(sh, &action, &how, by.trim());
             match r {
                 Err(m) => (200, json!({ "ok": false, "message": m })),
-                Ok(m) => {
-                    apply_outputs(sh);
-                    let kill = sh.outputs.lock().unwrap().cfg.kill.clone();
-                    let msg = if release { "OUTPUT RELEASED".to_string() } else { format!("OUTPUT KILLED \u{b7} {}", if how == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }) };
-                    sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "KILL", "by": by.trim(), "cmd": null, "ok": true,
-                        "message": format!("{msg} \u{b7} {}", by.trim().to_uppercase()).chars().take(160).collect::<String>() }));
-                    let tail = match &pair { None => "", Some(p) => if forwarded { " \u{b7} BOTH COPIES" } else if p.leading() { " \u{b7} FOLLOWER COPIES IT" } else { " \u{b7} THIS COPY ONLY (NO LEADER)" } };
-                    (200, json!({ "ok": true, "message": format!("{m}{tail}"), "kill": kill }))
-                }
+                Ok(m) => (200, json!({ "ok": true, "message": m, "kill": sh.outputs.lock().unwrap().cfg.kill.clone() })),
             }
         }
         "GET /api/outputs/devices" => {
@@ -2072,6 +2083,7 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
                 "started": crate::util::iso(started), "uptime": ((now_ms() - started) / 1000.0).round() as i64,
                 "show": { "name": eng.show.name, "file": show_path.display().to_string(), "station": null },
                 "ports": { "http": port, "https": sh.https.port(), "rosstalk": sh.inputs.bound.rosstalk, "closures": sh.inputs.bound.closures, "osc": sh.inputs.bound.osc },
+                "devTools": dev_tools_about(),
                 "sacn": sh.sacn.lock().unwrap().is_some(), "tsl": sh.tsl.is_some(), "viewer": sh.viewer_on, "update": { "at": null, "ok": false, "message": "UPDATE CHECK OFF" }, "store": sh.store.as_ref().map(|s| s.status()), "https": sh.https.about() }))
         }
         "GET /api/levels" => {
@@ -2113,11 +2125,13 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let loc = |note: bool| -> Option<Value> {
                 let g = |k: &str, n: usize| { let v = d::text(&b[k], n); if v.is_empty() { d::text(&b["location"][k], n) } else { v } };
                 let (venue, site) = (g("venue", 80), g("site", 80));
-                let note_t = if note { g("note", 200) } else { String::new() };
+                let version = if note { let v = g("version", 40); if v.is_empty() { g("note", 40) } else { v } } else { String::new() };
+                let note_t = String::new();
                 let mut m = Map::new();
                 if !venue.is_empty() { m.insert("venue".into(), json!(venue)); }
                 if !site.is_empty() { m.insert("site".into(), json!(site)); }
-                if !note_t.is_empty() { m.insert("note".into(), json!(note_t)); }
+                if !version.is_empty() { m.insert("version".into(), json!(version)); }
+                let _ = note_t;
                 if !m.is_empty() { return Some(Value::Object(m)); }
                 if !note { match &b["location"] { Value::String(s) => { let t: String = s.trim().chars().take(120).collect(); return Some(json!(t)); } l @ Value::Object(_) => return Some(l.clone()), _ => {} } }
                 None
@@ -2359,6 +2373,12 @@ fn route(sh: &Shared, method: &str, path_full: &str, body: Value, ctx: &ReqCtx) 
             let _ = std::process::Command::new(opener).arg(&dir).spawn();
             (200, json!({ "ok": true, "message": format!("OPENED {}", dir.display()) }))
         }
+        "POST /api/devnotes" => {
+            #[cfg(feature = "dev-tools")]
+            { let seq = *show_seq.lock().unwrap(); let eng = engine.lock().unwrap(); (200, super::devnotes::request(&eng, seq, &body)) }
+            #[cfg(not(feature = "dev-tools"))]
+            (200, json!({ "ok": false, "message": "DEV NOTES NOT IN THIS BUILD" }))
+        }
         "POST /api/cmd" => (200, api_cmd(sh, &body, is_setup(false))),
         "POST /api/command" => {
             let view = cli_view(sh);
@@ -2404,8 +2424,10 @@ fn now_ms() -> f64 {
 
 /// What the output banner reads from the sender.
 fn out_info(sh: &Shared) -> super::summary::OutInfo {
-    let mut o = match sh.sacn.lock().unwrap().as_ref() {
-        Some(o) => super::summary::OutInfo { enabled: true, hold: o.hold, killed: o.killed, last_send: o.last_send.clone(), ..outputs_info(sh) },
+    // The sender's lock is let go before outputs_info takes the outputs lock: apply_outputs takes them the other way round.
+    let sent = sh.sacn.lock().unwrap().as_ref().map(|o| (o.hold, o.killed, o.last_send.clone()));
+    let mut o = match sent {
+        Some((hold, killed, last_send)) => super::summary::OutInfo { enabled: true, hold, killed, last_send, ..outputs_info(sh) },
         None => outputs_info(sh),
     };
     o.control = control_info(sh, &o);
@@ -2460,6 +2482,41 @@ fn rdm_with<R>(sh: &Shared, f: impl FnOnce(&super::rdm_session::Ctx) -> R) -> R 
 }
 
 /// Push the OUTPUTS list to the sender (after an edit, a kill, or an adapter coming or going).
+/// OUTPUT ON | BACKUP | OFF | KILL [TERMINATE] | RELEASE: the one path for the OUTPUT panel and the command line.
+/// Never call with the engine locked: the outputs lock is taken before the engine's elsewhere (outputs_info), so the
+/// command path runs this on its own thread.
+fn output_action(sh: &Shared, action: &str, how: &str, by: &str) -> Result<String, String> {
+    let kill = action == "kill";
+    let release = action == "release";
+    if !kill && !release && !["on", "backup", "off"].contains(&action) { return Err("OUTPUT ON, BACKUP, OFF, KILL OR RELEASE".into()); }
+    if release && sh.outputs.lock().unwrap().cfg.kill.is_none() { return Ok("NOT KILLED".into()); }
+    if kill && how != "stop" && how != "terminate" { return Err("KILL IS STOP OR TERMINATE".into()); }
+    let op = if kill { json!({ "kill": { "how": how, "by": by } }) } else if release { json!({ "release": true }) } else { json!({ "mode": action }) };
+    // Following with a leader answering: the leader sets a kill or release too; this copy applies it at once either way.
+    let pair = sh.pair.lock().unwrap().clone();
+    let mut asked = false;
+    if kill || release {
+        if let Some(p) = pair.clone().filter(|p| !p.leading()) {
+            let st = p.status();
+            if st["peer"]["ok"] == true && st["peer"]["role"] == "leader" {
+                let k = if release { Value::Null } else { json!({ "how": how, "by": by }) };
+                asked = true;
+                thread::spawn(move || { let _ = p.post_peer("/api/peer/kill", &json!({ "kill": k }), 2000); });
+            }
+        }
+    }
+    let r = sh.outputs.lock().unwrap().edit(&op);
+    let m = r?;
+    apply_outputs(sh);
+    let msg = if release { "OUTPUT RELEASED".to_string() }
+        else if kill { format!("OUTPUT KILLED \u{b7} {}", if how == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }) }
+        else { m.clone() };
+    sh.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": if kill || release { "KILL" } else { "OUTPUT" }, "by": by, "cmd": null, "ok": true,
+        "message": format!("{msg} \u{b7} {}", by.to_uppercase()).chars().take(160).collect::<String>() }));
+    let tail = match &pair { Some(p) if kill || release => if asked { " \u{b7} LEADER ASKED" } else if p.leading() { " \u{b7} FOLLOWER COPIES IT" } else { " \u{b7} THIS COPY ONLY (NO LEADER)" }, _ => "" };
+    Ok(if kill || release { format!("{m}{tail}") } else { m })
+}
+
 fn apply_outputs(sh: &Shared) {
     let e = sh.engine.lock().unwrap();
     let h = sh.outputs.lock().unwrap();
@@ -2695,6 +2752,14 @@ pub fn recover_access(show: &Path, name: &str) -> Result<String, String> {
 }
 
 /// `<show without .qlx.json>.<ext>`: the files Node keeps beside the show (`.access.json`, `.settings.json`, ...).
+/// `/api/about` `devTools`: null in a build without the feature, else where the notes go.
+fn dev_tools_about() -> Value {
+    #[cfg(feature = "dev-tools")]
+    { json!({ "dir": super::devnotes::dir_text() }) }
+    #[cfg(not(feature = "dev-tools"))]
+    { Value::Null }
+}
+
 fn sibling(show: &Path, ext: &str) -> PathBuf {
     PathBuf::from(format!("{}.{ext}", base_of(show)))
 }
@@ -2726,8 +2791,35 @@ fn exec_one(eng: &mut LookEngine, c: &Value, doc: &Arc<Mutex<Value>>, show_seq: 
     }
     if forward && c.get("op").and_then(|v| v.as_str()) != Some("pairtest") { if let Some(r) = eng.forward(c, input, by) { return r; } }
     let op = c.get("op").and_then(|v| v.as_str()).unwrap_or("");
+    if op == "devnote" {
+        #[cfg(feature = "dev-tools")]
+        { let (ok, message) = super::devnotes::run(eng, *show_seq.lock().unwrap(), c, by); return ExecResult { ok, message, ignored: false, ask: None }; }
+        #[cfg(not(feature = "dev-tools"))]
+        return ExecResult { ok: false, message: "DEV NOTES NOT IN THIS BUILD".into(), ignored: false, ask: None };
+    }
     if op == "pairtest" {
         if let Some(h) = eng.on_pairtest.clone() { return h(eng, c, input, by); }
+    }
+    if op == "output" {
+        let at = eng.now();
+        let (action, how) = (c["action"].as_str().unwrap_or(""), c["how"].as_str().unwrap_or("stop"));
+        if ["kill", "release", "off"].contains(&action) && c["confirm"] != true {
+            let q = match action {
+                "kill" if how == "terminate" => "KILL OUTPUT \u{b7} SEND STREAM TERMINATED, RECEIVERS DROP QLX AT ONCE, EVERY TARGET, BOTH PAIR COPIES",
+                "kill" => "KILL OUTPUT \u{b7} STOP SENDING, RECEIVERS HOLD THE LAST LOOK, EVERY TARGET, BOTH PAIR COPIES",
+                "off" => "OUTPUT OFF \u{b7} EVERY TARGET STOPS (STREAM TERMINATED)",
+                _ => "OUTPUT RELEASE \u{b7} QLX SENDS AGAIN AT ITS PRIORITY",
+            }.to_string();
+            let label = match action { "kill" => "KILL", "off" => "OFF", _ => "RELEASE" };
+            let mut again = c.clone(); again["confirm"] = json!(true);
+            return ExecResult { ok: false, message: q.clone(), ignored: false, ask: Some(json!({ "question": q, "options": [{ "label": label, "cmd": again }] })) };
+        }
+        let (ok, message) = match eng.on_output.clone() {
+            Some(h) => match h(action, how, by) { Ok(m) => (true, m), Err(m) => (false, m) },
+            None => (false, "OUTPUT NOT AVAILABLE".to_string()),
+        };
+        eng.log_push(json!({ "at": at, "input": input, "by": by, "cmd": c, "ok": ok, "message": message }));
+        return ExecResult { ok, message, ignored: false, ask: None };
     }
     if op == "place" || op == "recipe" || EDIT_OPS.contains(&op) {
         let r = match op {
@@ -3576,6 +3668,14 @@ fn deck_press(sh: &Shared, q: &HashMap<String, String>, ctx: &ReqCtx) -> (u16, V
             r["pair"] = pair_status(sh);
             return (200, r);
         }
+        "output" => {
+            // OUTPUT KILL key: STOP sending; the next press releases. Operator level like STUDIO OFF (the panel's KILL needs the Setup PIN).
+            let release = sh.outputs.lock().unwrap().cfg.kill.is_some();
+            return match output_action(sh, if release { "release" } else { "kill" }, "stop", &by) {
+                Ok(message) => (200, json!({ "ok": true, "message": message, "killed": !release })),
+                Err(message) => { sh.engine.lock().unwrap().log_fail(&input, &by, &message); (200, json!({ "ok": false, "message": message })) }
+            };
+        }
         "line" => {
             // A saved deck key is set up in advance: no question over 50 channels.
             let id = d.as_ref().and_then(|d| d["id"].as_str()).filter(|i| !i.is_empty()).unwrap_or("companion").to_string();
@@ -3725,6 +3825,17 @@ fn fail_test_problem(sh: &Shared, eng: &LookEngine) -> Option<String> {
 }
 
 fn install_failtest_hook(sh: &Shared) {
+    let sh3 = sh.clone();
+    // Runs on its own thread: the command path holds the engine, and this takes the outputs lock first (outputs_info does too).
+    sh.engine.lock().unwrap().on_output = Some(Arc::new(move |action: &str, how: &str, by: &str| {
+        if !["on", "backup", "off", "kill", "release"].contains(&action) { return Err("OUTPUT ON, BACKUP, OFF, KILL OR RELEASE".into()); }
+        if action == "kill" && how != "stop" && how != "terminate" { return Err("KILL IS STOP OR TERMINATE".into()); }
+        let (sh4, a, hw, b) = (sh3.clone(), action.to_string(), how.to_string(), by.to_string());
+        thread::spawn(move || if let Err(m) = output_action(&sh4, &a, &hw, &b) {
+            sh4.engine.lock().unwrap().log_push(json!({ "at": now_ms(), "input": "OUTPUT", "by": b, "cmd": null, "ok": false, "message": m }));
+        });
+        Ok(match action { "kill" => format!("OUTPUT KILLED \u{b7} {}", if how == "terminate" { "STREAM TERMINATED" } else { "STOPPED" }), "release" => "OUTPUT RELEASED".to_string(), m => format!("OUTPUT {}", m.to_uppercase()) })
+    }));
     let sh2 = sh.clone();
     sh.engine.lock().unwrap().on_pairtest = Some(Arc::new(move |eng: &mut LookEngine, cmd: &Value, input: &str, by: &str| {
         let sh = &sh2;
@@ -3892,4 +4003,11 @@ fn auth_route(sh: &Shared, method: &str, path: &str, body: &Value, ctx: &ReqCtx)
         }
     };
     (200, r)
+}
+
+/// The settings the engine itself reads: TALENT TIMEOUT (minutes, 0 = off) and MANUAL AFTER AUTO.
+fn apply_engine_settings(sh: &Shared, s: &Value) {
+    let mut e = sh.engine.lock().unwrap();
+    e.talent_timeout_min = s["talentTimeout"].as_f64().unwrap_or(60.0);
+    e.manual_after_auto = s["manualAfterAuto"].as_bool().unwrap_or(true);
 }

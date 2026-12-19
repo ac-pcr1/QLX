@@ -59,6 +59,7 @@ pub fn key_label(doc: &Value, key: &Value) -> String {
         "line" => return s(key, "line").to_string(),
         "handover" => return "HAND OVER".into(),
         "pair" => return "PAIR".into(),
+        "output" => return "OUTPUT KILL".into(),
         _ => {}
     }
     let sp = s(key, "space");
@@ -97,11 +98,12 @@ pub fn enc(v: &str) -> String {
     o
 }
 
-const QUERY_DOS: [&str; 8] = ["look", "overlay", "fx", "fxstop", "release", "onair", "blackout", "safe"];
+const QUERY_DOS: [&str; 9] = ["look", "overlay", "fx", "fxstop", "release", "onair", "blackout", "safe", "output"];
 
 pub fn key_query(key: &Value) -> String {
     let d = s(key, "do");
     if !QUERY_DOS.contains(&d) { return String::new(); }
+    if d == "output" { return "do=output".into(); }
     if sect(d).is_some() { format!("do={}&id={}", enc(d), enc(s(key, "id"))) } else { format!("do={}&kspace={}", enc(d), enc(s(key, "space"))) }
 }
 
@@ -109,6 +111,7 @@ pub fn key_query(key: &Value) -> String {
 pub fn key_from_query(doc: &Value, q: &std::collections::HashMap<String, String>) -> Result<Option<Value>, String> {
     let Some(what) = q.get("do").filter(|w| !w.is_empty()) else { return Ok(None) };
     if !QUERY_DOS.contains(&what.as_str()) { return Err(format!("UNKNOWN KEY ACTION {}", what.to_uppercase().chars().take(20).collect::<String>())); }
+    if what == "output" { return Ok(Some(json!({ "do": "output" }))); }
     if let Some(sec) = sect(what) {
         let id = q.get("id").cloned().unwrap_or_default();
         return if doc.get(sec).and_then(|x| x.get(&id)).is_some() { Ok(Some(json!({ "do": what, "id": id }))) }
@@ -234,5 +237,10 @@ mod tests {
         assert_eq!(key_query(&k), "do=look&id=main.am");
         assert_eq!(key_command(&doc, &st, &json!({ "do": "onair", "space": "main" })).unwrap()["on"], true);
         assert_eq!(pair_text(&json!({ "paired": false })), "NO PAIR");
+        let out = json!({ "do": "output" });
+        assert_eq!(key_query(&out), "do=output");
+        assert_eq!(key_label(&doc, &out), "OUTPUT KILL");
+        let q: std::collections::HashMap<String, String> = [("do".to_string(), "output".to_string())].into();
+        assert_eq!(key_from_query(&doc, &q), Ok(Some(out)));
     }
 }

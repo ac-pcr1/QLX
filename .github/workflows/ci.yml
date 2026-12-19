@@ -19,6 +19,7 @@ jobs:
       - run: cargo test --workspace --locked
       # Advisory until the copied look code is cleaned up.
       - run: cargo clippy --workspace --locked
+      - run: cargo clippy -p studio-lx --features dev-tools --locked
         continue-on-error: true
   docker:
     # The hosted deploy builds the Dockerfile from a bare checkout; a workspace member it doesn't copy breaks it.

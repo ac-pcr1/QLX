@@ -4,6 +4,10 @@ Inno Setup 6 installer for the desktop app: `QLX.exe` (Tauri shell), `qlx-engine
 `sample-show.qlx.json` (copied to the app data folder on the first start). Per-user by default
 (`%LOCALAPPDATA%\Programs\QLX`, no admin); the install dialog can switch to all users.
 
+All users: choose it in the first dialog (admin). Installs to Program Files; task "Keep the show and settings in
+C:\ProgramData\QLX" writes `qlx-data.txt` (data folder pointer). `portable.ps1` builds the no-install zip (after `build.ps1`).
+Details: docs/RELEASE.md.
+
 Options: Desktop shortcut, **Add QLX to the PATH** (checked), start when I sign in. Start Menu has QLX, QLX - Choose
 server and Uninstall.
 

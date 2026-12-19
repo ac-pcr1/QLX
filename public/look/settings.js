@@ -17,6 +17,11 @@
     { key: 'wheelFine', label: 'LEVEL WHEEL STEP', hint: 'Programmer level wheel: points per click', kind: 'bool', on: 'FINE 1', off: 'COARSE 5' },
     { key: 'popupOpacity', label: 'PANEL OPACITY', hint: 'Dialogs, menus, command chip list, messages', kind: 'pct', min: 50, max: 100 },
   ];
+  // Server-side (the engine reads them): SETUP > SYSTEM > MACHINE. TALENT TIMEOUT is also on USER > PREFERENCES.
+  const SYS_ROWS = [
+    { key: 'manualAfterAuto', label: 'MANUAL AFTER AUTO', hint: 'A surface hit within 2 s after a RossTalk or closure take stays through automation look changes', kind: 'bool', on: 'ON', off: 'OFF' },
+    { key: 'talentTimeout', label: 'TALENT TIMEOUT', hint: 'Clear a talent assignment after this long. 0 = never', kind: 'min', min: 0, max: 720 },
+  ];
   // Per-element tweaks: LABS, drop candidates.
   const LAB_ROWS = [
     { key: 'chipPrefix', label: 'CHIP PREFIX FADE', hint: 'Command words (TAKE LOOK) beside the bold name', kind: 'pct', min: 15, max: 100 },
@@ -25,7 +30,8 @@
     const d = Q.appSettingDefs?.[row.key];
     return { min: d?.min ?? row.min, max: d?.max ?? row.max };
   };
-  const sayValue = (row, v) => (row.kind === 'bool' ? (v ? row.on : row.off) : `${v}%`);
+  const sayNumber = (row, v) => (row.kind === 'min' ? (Number(v) === 0 ? 'OFF' : `${v} MIN`) : `${v}%`);
+  const sayValue = (row, v) => (row.kind === 'bool' ? (v ? row.on : row.off) : sayNumber(row, v));
 
   const userValue = key => ({ cmdChips: Q.cmdChipsOn(), cmdPanel: Q.cmdPanelOn(), chipPrefix: Q.cmdChipsPrefix(), popupOpacity: Q.popupOpacity(), wheelFine: Q.progFine() }[key]);
   const setUser = (key, v) => {
@@ -55,10 +61,10 @@
       }, l)));
     }
     const { min, max } = rangeOf(row);
-    const readout = h('b', { class: 'm setval' }, `${value}%`);
+    const readout = h('b', { class: 'm setval' }, sayNumber(row, value));
     const slider = h('input', { type: 'range', min, max, step: 1, value, disabled, 'aria-label': row.label });
     slider.addEventListener('input', () => {
-      readout.textContent = `${slider.value}%`;
+      readout.textContent = sayNumber(row, slider.value);
       if (row.key === 'popupOpacity') document.documentElement.style.setProperty('--pop', `${slider.value}%`);
     });
     slider.addEventListener('change', () => commit(Number(slider.value)));
@@ -76,9 +82,17 @@
     return h('div', { class: 'panel setpanel' },
       h('div', { class: 'hd' }, 'PREFERENCES', h('span', { class: 'r dim m' }, 'THIS BROWSER')),
       ...userRows(USER_ROWS),
+      talentTimeoutRow(),
       densityRow(),
       clockRow(),
       operatorRow());
+  }
+
+  // TALENT TIMEOUT: the engine clears talent after it, for every tablet (<show>.settings.json), so changing it needs the Setup PIN.
+  function talentTimeoutRow() {
+    const row = SYS_ROWS[1], locked = !Q.setupOk, v = Q.appSettings.talentTimeout;
+    return setrow(row.label, row.hint, control(row, v, n => setApp(row.key, n), locked),
+      h('span', { class: 'tag dim', title: locked ? 'Every tablet. Unlock SETUP (SYSTEM > MACHINE) to change' : 'Every tablet' }, locked ? 'EVERY TABLET · PIN' : 'EVERY TABLET'));
   }
 
   // This browser only (localStorage qlx.ui.density). Default: NORMAL in the desktop shell, SMALL in a browser.
@@ -240,6 +254,7 @@
           ['NOT COVERED', t?.outside?.length ? t.outside.join(', ') : null]]),
         t?.fingerprint && t.port ? h('div', { class: 'row', style: { marginTop: '10px' } }, h('a', { class: 'btn', href: '/qlx-ca.crt', download: 'qlx-ca.crt' }, 'CA CERTIFICATE')) : null),
       defaultsPanel(USER_ROWS),
+      defaultsPanel(SYS_ROWS, 'LOOK CHANGE'),
       h('div', { class: 'panel setpanel' }, h('div', { class: 'hd' }, 'FILES', h('span', { class: 'r dim m' }, 'NOT IN THE SHOW')),
         h('table', { class: 't' }, h('tr', {}, ['SETTING', 'FILE'].map(x => h('th', {}, x))),
           files.filter(([, , pg]) => pg !== 'SHOW').map(([k, f]) => h('tr', {}, h('td', {}, k), h('td', { class: 'dim m locwhere' }, f)))),
@@ -410,6 +425,7 @@
       eosTalentPanel(),
       playerPanel(),
       capsPanel(),
+      Q.devNotesPanel?.(),
       h('div', { class: 'panel setpanel' },
         h('div', { class: 'hd' }, 'SIMULATORS'),
         setrow('REDUNDANCY', 'A/B handover drill. Simulation only: no peer, no DMX. Real failover: SYSTEM > FAILOVER.',
@@ -435,6 +451,7 @@
     const cols = which === 'machine' || which === 'labs';
     rootEl.replaceChildren(h('div', { class: 'pad setpage' }, h('div', { class: `setgrid${cols ? ' setcols' : ''}` }, ...pages[which]().filter(Boolean))));
   }
+  Q.labsRedraw = () => { if (which === 'labs') redraw(true); };
   for (const id of Object.keys(pages)) {
     Q.addPage(id, {
       mount(root) {

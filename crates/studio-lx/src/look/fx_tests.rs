@@ -212,11 +212,10 @@ fn stop_on_take_and_exclusive() {
     e.exec(&json!({ "op": "fire", "look": "night" }));
     clock.at(24_000.0);
     let fx = e.status(None)["interview"]["fx"].as_array().unwrap().clone();
-    assert_eq!(fx.iter().find(|f| f["fx"] == "win").unwrap()["level"], 50);
-    assert_eq!(
-        fx.iter().find(|f| f["fx"] == "back-pulse").unwrap()["level"],
-        100
-    );
+    // fades out over the look's fade (night: 4 s), 1 s in
+    assert_eq!(fx.iter().find(|f| f["fx"] == "win").unwrap()["level"], 75);
+    // a look change releases every FX, not only stopOnTake ones
+    assert!(e.rt_ref("interview").unwrap().fx.iter().all(|i| i.rel.is_some()));
 
     // exclusive
     let (clock, mut e) = day_rig();
@@ -295,4 +294,96 @@ fn bounce_chase_sequence() {
         got.push(val(&e, "bg-1", "intensity").round() as i64);
     }
     assert_eq!(got, vec![10, 20, 30, 20, 10, 20, 30, 20]);
+}
+
+fn live_fx(e: &LookEngine) -> usize {
+    e.rt_ref("interview").unwrap().fx.iter().filter(|i| i.rel.is_none()).count()
+}
+
+#[test]
+fn look_change_releases_fx_unless_survive_and_retake_releases_all() {
+    let (clock, mut e) = day_rig();
+    e.exec(&json!({ "op": "fx", "fx": "back-pulse", "on": true }));
+    e.exec(&json!({ "op": "fx", "fx": "bg-wipe", "on": true }));
+    assert_eq!(live_fx(&e), 2);
+    e.show.fx.get_mut("bg-wipe").unwrap().survive = true;
+    clock.at(11_000.0);
+    let r = e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert!(r.message.contains("RELEASED 0 OVL 1 FX 0 TALENT"), "{}", r.message);
+    assert_eq!(live_fx(&e), 1, "survive stays");
+    clock.at(12_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert_eq!(live_fx(&e), 0, "re-take releases even a survive FX");
+}
+
+#[test]
+fn look_change_clears_talent_and_it_times_out() {
+    let (clock, mut e) = day_rig();
+    let put = |e: &mut LookEngine| { let at = e.now(); let rt = e.rt("interview"); rt.talent_assign.insert("desk_a".into(), "jane".into()); rt.talent_at.insert("desk_a".into(), at); };
+    put(&mut e);
+    clock.at(11_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night" }));
+    assert!(e.rt_ref("interview").unwrap().talent_assign.is_empty());
+    // timeout: 60 min
+    put(&mut e);
+    let t0 = e.now();
+    clock.at(11_000.0 + 59.0 * 60_000.0);
+    assert!(e.now() - t0 > 3_000_000.0);
+    e.tick(None);
+    assert_eq!(e.rt_ref("interview").unwrap().talent_assign.len(), 1);
+    clock.at(11_000.0 + 60.0 * 60_000.0);
+    e.tick(None);
+    assert!(e.rt_ref("interview").unwrap().talent_assign.is_empty());
+    // 0 = off
+    e.talent_timeout_min = 0.0;
+    put(&mut e);
+    clock.at(11_000.0 + 300.0 * 60_000.0);
+    e.tick(None);
+    assert_eq!(e.rt_ref("interview").unwrap().talent_assign.len(), 1);
+}
+
+#[test]
+fn surface_hit_after_automation_take_survives_the_next_automation_take() {
+    for on in [true, false] {
+        let (clock, mut e) = day_rig();
+        e.manual_after_auto = on;
+        clock.at(20_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "night" }), "RT", "rosstalk 10.0.0.1");
+        clock.at(20_500.0);
+        e.exec_logged(&json!({ "op": "fx", "fx": "back-pulse", "on": true }), "KEY", "deck studio");
+        clock.at(25_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "day" }), "RT", "rosstalk 10.0.0.1");
+        assert_eq!(live_fx(&e), on as usize, "switch {on}");
+        // a surface take releases it either way
+        clock.at(26_000.0);
+        e.exec_logged(&json!({ "op": "fire", "look": "night" }), "KEY", "deck studio");
+        assert_eq!(live_fx(&e), 0);
+    }
+}
+
+#[test]
+fn overlay_survive_and_release_fade_follow_the_look_fade() {
+    let (clock, mut e) = day_rig();
+    let ids: Vec<String> = e.show.overlays.keys().cloned().collect();
+    let ov = ids.iter().find(|i| e.show.overlays[*i].space == "interview").cloned().expect("an interview overlay");
+    e.exec(&json!({ "op": "overlay", "overlay": ov, "on": true }));
+    let live = |e: &LookEngine| e.rt_ref("interview").unwrap().overlays.iter().filter(|i| i.rel.is_none()).count();
+    assert_eq!(live(&e), 1);
+    // survive keeps it
+    e.show.overlays.get_mut(&ov).unwrap().survive = true;
+    clock.at(11_000.0);
+    e.exec(&json!({ "op": "fire", "look": "night", "fade": 4 }));
+    assert_eq!(live(&e), 1);
+    // not flagged: released at the take, fading over the look's 4 s
+    e.show.overlays.get_mut(&ov).unwrap().survive = false;
+    clock.at(12_000.0);
+    e.exec(&json!({ "op": "fire", "look": "day", "fade": 4 }));
+    assert_eq!(live(&e), 0);
+    let i = e.rt_ref("interview").unwrap().overlays[0].clone();
+    assert_eq!(i.out, Some(4.0));
+    let o = &e.show.overlays[&ov];
+    let (r, now) = (i.rel.unwrap(), e.now());
+    let lvl = |t: f64| super::resolve::overlay_level(o, &i, t);
+    assert!(lvl(r + 2_000.0) < lvl(r) && lvl(r + 2_000.0) > 0.0, "still fading at +2 s of 4 s (now {now})");
+    assert!(super::resolve::overlay_done(o, &i, r + 4_001.0));
 }
