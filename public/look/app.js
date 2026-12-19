@@ -781,12 +781,13 @@
       if (to && (scope.contains(to) || bar?.contains(to) || to.closest?.('#cmd, #top, dialog, .rowmenu'))) return;
       if (document.querySelector('dialog[open], .rowmenu')) return;
       asking = true;
-      const a = await Q.choose(`${label}: unsaved changes.`, [{ id: 'discard', label: 'DISCARD', cls: 'danger' }, { id: 'save', label: 'SAVE', cls: 'on' }]);
+      const a = await Q.choose(`Discard unsaved changes? ${label}`, [{ id: 'keep', label: 'KEEP EDITING' }, { id: 'discard', label: 'DISCARD', cls: 'danger' }, { id: 'save', label: 'SAVE', cls: 'on' }]);
       asking = false;
       if (a === 'save') {
         const r = await g.save();
         if (!r?.ok) { Q.feedback(`UNSAVED · ${label} NOT SAVED`, true); (scope.querySelector('input.bad, select.bad, textarea.bad') || scope.querySelector('input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])'))?.focus(); }
-      } else { g.discard(); Q.feedback(`UNSAVED · ${label} DISCARDED`); }
+      } else if (a === 'keep') (scope.querySelector('input.bad, select.bad, textarea.bad') || scope.querySelector('input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])'))?.focus();
+      else { g.discard(); Q.feedback(`UNSAVED · ${label} DISCARDED`); }
     }));
     requestAnimationFrame(() => { g.seen = true; g.paint(); });
     g.paint();
@@ -797,7 +798,7 @@
     const list = Q.unsaved();
     if (!list.length) return true;
     const what = list.map(g => g.label).join(' · ');
-    const a = await Q.choose(`Unsaved changes: ${what}. Save them before you go?`, [
+    const a = await Q.choose(`Discard unsaved changes? ${what}`, [
       { id: 'keep', label: 'KEEP EDITING' },
       { id: 'discard', label: 'DISCARD', cls: 'danger' },
       { id: 'save', label: list.length > 1 ? 'SAVE ALL' : 'SAVE', cls: 'on' }]);
