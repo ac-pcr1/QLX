@@ -325,9 +325,15 @@
     ['show', 'SHOW', ['show', 'config', 'triggers', 'tsl', 'patch', 'kiosks', 'decks']],
     // SYSTEM order and names (AC, Dec 14): SETUP (page id 'machine') first, the one-time config, then OUTPUTS, FAILOVER
     // (page id 'pair'), STORAGE (page id 'locations'), PATHS.
-    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths']],
-    ['user', 'USER', ['settings']],
+    // PREFERENCES (this browser, no PIN) sits in SYSTEM as PREFS; the USER scope is gone (two setup pages: SHOW, SYSTEM).
+    ['system', 'SYSTEM', ['machine', 'outputs', 'pair', 'locations', 'paths', 'settings']],
   ];
+  // One rail per scope. A section stacks its pages in one pane; the first page is the one a rail click opens and the PIN rule follows.
+  Q.SETUP_SECTIONS = {
+    show: [['file', 'FILE', ['show']], ['spaces', 'SPACES', ['config']], ['patch', 'PATCH', ['patch']], ['triggers', 'TRIGGERS', ['triggers', 'tsl']], ['devices', 'DEVICES', ['kiosks', 'decks']]],
+    system: [['server', 'SERVER', ['machine']], ['outputs', 'OUTPUTS', ['outputs']], ['failover', 'FAILOVER', ['pair']], ['storage', 'STORAGE', ['locations', 'paths']], ['prefs', 'PREFS', ['settings']]],
+  };
+  const sectionOf = id => { for (const [scope, list] of Object.entries(Q.SETUP_SECTIONS)) { const sec = list.find(([, , ids]) => ids.includes(id)); if (sec) return { scope, sec }; } return null; };
   const scopeOf = id => Q.SETUP_SCOPES.find(([, , ids]) => ids.includes(id))?.[0] || null;
   Q.setupScope = () => scopeOf(Q.page) || session.get('qlx.setup.scope') || 'show';
   // Pages that open without the Setup PIN while in SETUP.
@@ -989,6 +995,7 @@
   };
   // SETUP > SHOW / SYSTEM / USER: the last page used in that scope, else its first.
   Q.goScope = scope => {
+    if (scope === 'user') return Q.go('settings');
     const ids = Q.SETUP_SCOPES.find(([s]) => s === scope)?.[2];
     if (!ids) return;
     const last = session.get(`qlx.page.setup.${scope}`);
@@ -1279,8 +1286,7 @@
   // The tab row: the mode's pages, or in SETUP only the pages of the current scope (SHOW, SYSTEM or USER).
   const navFor = mode => {
     if (mode !== 'setup') return NAV[mode];
-    const ids = Q.SETUP_SCOPES.find(([sc]) => sc === Q.setupScope())?.[2] || [];
-    return NAV.setup.filter(([id]) => ids.includes(id));
+    return [];  // SETUP pages are the rail inside the page, not tabs in the bar
   };
   const viewButtons = () => {
     const diag = Q.page === 'diagnostics';
@@ -1291,8 +1297,8 @@
   // SETUP's scope switch, left of the tab row.
   const scopeSwitch = () => (Q.mode !== 'setup' ? null
     : h('div', { class: 'seg scopes', id: 'scopesel', role: 'group', 'aria-label': 'Settings scope' }, Q.SETUP_SCOPES.map(([id, l]) =>
-      h('button', { 'data-g': id, class: scopeOf(Q.page) === id ? 'sel' : '', title: SCOPE_TITLE[id], onclick: () => Q.goScope(id) }, h('span', { class: 'tabno', 'aria-hidden': 'true' }, { show: 3, system: 4, user: 5 }[id]), l))));
-  const SCOPE_TITLE = { show: 'Saved in the show file (Setup PIN)', system: 'This machine: setup, outputs, failover, storage, paths (Setup PIN)', user: 'This browser only' };
+      h('button', { 'data-g': id, class: scopeOf(Q.page) === id ? 'sel' : '', title: SCOPE_TITLE[id], onclick: () => Q.goScope(id) }, h('span', { class: 'tabno', 'aria-hidden': 'true' }, { show: 3, system: 4 }[id]), l))));
+  const SCOPE_TITLE = { show: 'Saved in the show file (Setup PIN)', system: 'This machine: server, outputs, failover, storage, paths. PREFS: this browser' };
   let navLayoutQueued = false;
   let navLayoutObs;
   const queueNavLayout = () => {
@@ -1601,7 +1607,8 @@
     document.getElementById('top')?.setAttribute('data-mode', Q.mode);
     const cl = $('#cmdline'); if (cl && cl.placeholder !== Q.pageHint()) cl.placeholder = Q.pageHint();
     const root = $('#page');
-    const pg = SIDE.includes(Q.page) ? (Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page])
+    const sx = Q.mode === 'setup' && !Q.phone && (!SIDE.includes(Q.page) || Q.page === 'show') ? sectionOf(Q.page) : null;
+    const pg = sx && !(Q.needsPin(Q.page) && !Q.setupOk) ? sectionPage(sx) : SIDE.includes(Q.page) ? (Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page])
       : Q.phone && Q.pages.phone ? Q.pages.phone : Q.needsPin(Q.page) && !Q.setupOk ? unlockPage : Q.pages[Q.page];
     if (!pg) { root.replaceChildren(h('div', { class: 'pad dim m' }, `NO PAGE ${Q.page}`)); return; }
     if (f || root.dataset.p !== pg.id) {
@@ -1616,6 +1623,26 @@
     pg.render?.(root, Q);
     renderStat(); renderBar(); decorate();
   }
+
+  // ---------- SETUP rail ----------
+  // The page for a rail section: rail on the left, the section's pages stacked on the right. PATCH folds the rail to
+  // short labels so the grid gets the width. Member pages mount into their own pane and draw as before.
+  const sectionPages = {};
+  const sectionPage = ({ scope, sec }) => {
+    const [sid, , ids] = sec;
+    return sectionPages[sid] ||= {
+      id: `section:${sid}`,
+      mount(root) {
+        const rail = h('nav', { class: `setrail${sid === 'patch' ? ' min' : ''}`, 'aria-label': 'Setup sections' }, Q.SETUP_SECTIONS[scope].map(([id, label, pids]) =>
+          h('button', { class: id === sid ? 'sel' : '', 'data-s': id, title: label, onclick: () => Q.go(pids[0]) }, h('span', { class: 'rl' }, label), h('span', { class: 'rs' }, label.slice(0, 2)))));
+        const panes = ids.map(pid => h('div', { class: 'setpane', 'data-pane': pid }));
+        root.append(h('div', { class: 'setshell' }, rail, h('div', { class: 'setbody' }, panes)));
+        panes.forEach((el, i) => Q.pages[ids[i]]?.mount?.(el, Q));
+      },
+      render(root) { ids.forEach(pid => { const el = root.querySelector(`[data-pane="${pid}"]`); if (el) Q.pages[pid]?.render?.(el, Q); }); },
+      leave() { ids.forEach(pid => Q.pages[pid]?.leave?.()); },
+    };
+  };
 
   // ---------- UNLOCK (Setup PIN) ----------
   const unlockPage = {
@@ -1636,7 +1663,7 @@
         h('div', { class: 'hd' }, 'SETUP'),
         h('p', { class: 'dim' }, 'SHOW and SYSTEM settings, SHOW FILE.'),
         h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, name, inp, code, h('button', { class: 'on', onclick: go }, 'UNLOCK')), msg,
-        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { title: 'This browser: no PIN', onclick: () => Q.goScope('user') }, 'USER PREFERENCES'))));
+        h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { title: 'This browser: no PIN', onclick: () => Q.go('settings') }, 'PREFERENCES'))));
       Q.call('GET', '/api/setup/whoami').then(w => { if (!w.pinSet) msg.textContent = 'NO PIN YET: THE PIN YOU TYPE BECOMES THE SETUP PIN'; });
       setTimeout(() => (Q.auth?.accounts ? name : inp).focus(), 50);
     },

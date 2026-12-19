@@ -1734,3 +1734,16 @@ button.killout.live{color:#ffb4ae;border:2px solid var(--air);background:transpa
 button.killout.killed{color:#fff;border:2px solid var(--air);background:var(--air);animation:killpulse 1.2s steps(2,end) infinite}
 @keyframes killpulse{50%{background:#8f1d17}}
 @media (prefers-reduced-motion:reduce){button.killout.killed{animation:none}}
+
+/* SETUP rail */
+.setshell{display:flex;align-items:flex-start;gap:0;min-height:100%}
+.setrail{flex:0 0 190px;display:flex;flex-direction:column;gap:6px;padding:8px;border-right:1px solid var(--line,#2a2e35);position:sticky;top:0}
+.setrail button{display:flex;justify-content:space-between;padding:12px 10px;text-align:left}
+.setrail .rs{display:none}
+.setrail.min{flex-basis:56px}
+.setrail.min .rl{display:none}
+.setrail.min .rs{display:inline}
+.setbody{flex:1;min-width:0}
+@media (max-width:700px){.setrail{flex-basis:56px}.setrail .rl{display:none}.setrail .rs{display:inline}}
+.setrail button.sel{border-color:var(--sel);color:#cfe4ff;background:#12263d}
+.setpane+.setpane{margin-top:12px}
