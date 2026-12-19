@@ -24,3 +24,7 @@ viewer-pack/
 
 # Tauri generated
 desktop/src-tauri/gen/
+
+# DEV NOTES bundles (feature dev-tools)
+.dev-notes/
+*.dev-notes/
